@@ -66,7 +66,11 @@ ns for decoder {
     }
     let sequence: list[u8] = .0
     loop {
-      let next = self._read(60)
+      // Escape alone has a deadline. Once CSI begins, an incomplete
+      // bracketed-paste marker can span arbitrarily many terminal reads.
+      let prefix = string/wrap-bytes(sequence.as-span())
+      let paste-prefix = kind == 91 and "200~".starts-with(prefix)
+      let next = self._read(if paste-prefix -1 else 60)
       if next < 0 {
         if next != -1 { self.held = :some next }
         return :ignored

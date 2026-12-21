@@ -1,0 +1,238 @@
+{
+  "arrow-Down-False": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "2",
+        "2",
+        null,
+        null
+      ]
+    }
+  ],
+  "arrow-Down-True": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "586162630a645965660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "2",
+        "2",
+        null,
+        null
+      ]
+    },
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "2",
+        "2",
+        null,
+        null
+      ]
+    }
+  ],
+  "arrow-Left-False": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "1",
+        null,
+        null
+      ]
+    }
+  ],
+  "arrow-Left-True": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "59586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "1",
+        null,
+        null
+      ]
+    },
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "1",
+        null,
+        null
+      ]
+    }
+  ],
+  "helix-delete-tab": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "2",
+        null,
+        null
+      ]
+    }
+  ],
+  "helix-enter": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "0d0a586162630d0a6465660d0a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "2",
+        "2",
+        null,
+        null
+      ]
+    }
+  ],
+  "helix-literal-tab": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "096162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "2",
+        null,
+        null
+      ]
+    }
+  ],
+  "helix-tab": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "09586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "3",
+        null,
+        null
+      ]
+    }
+  ],
+  "helix-tab-config": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "09586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "3",
+        null,
+        null
+      ]
+    }
+  ],
+  "join-crlf": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "616263645865660d0a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "5",
+        null,
+        null
+      ]
+    }
+  ],
+  "repeat-arrow": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "59586162630a596465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "2",
+        "1",
+        null,
+        null
+      ]
+    }
+  ],
+  "repeat-paste": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "68656c6c6f0a776f726c646162630a646568656c6c6f0a776f726c64660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "4",
+        "5",
+        null,
+        null
+      ]
+    }
+  ],
+  "switch-split": [
+    {
+      "dirty": false,
+      "disk": {
+        "a.txt": "586162630a6465660a",
+        "b.txt": "7576770a78797a0a"
+      },
+      "label": "a.txt",
+      "position": [
+        "1",
+        "1",
+        "2",
+        "2"
+      ]
+    }
+  ]
+}

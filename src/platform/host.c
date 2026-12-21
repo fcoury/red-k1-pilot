@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
@@ -23,7 +24,7 @@ enum { IO_ERROR = -1, MISSING = -2, LARGE = -3, SPECIAL = -4, LINK = -5,
 static struct termios saved;
 static int active;
 static volatile sig_atomic_t resized, stopped;
-static const int signals[] = { SIGWINCH, SIGINT, SIGHUP, SIGTERM, SIGQUIT, SIGPIPE };
+static const int signals[] = { SIGWINCH, SIGINT, SIGHUP, SIGTERM, SIGQUIT, SIGPIPE, SIGXFSZ };
 static struct sigaction previous[sizeof signals / sizeof *signals];
 
 static void notify(int signo) {
@@ -55,7 +56,8 @@ int red_enter(void) {
     sigemptyset(&action.sa_mask);
     if (atexit(restore_at_exit)) return -1;
     for (size_t i = 0; i < sizeof signals / sizeof *signals; ++i) {
-        action.sa_handler = signals[i] == SIGPIPE ? SIG_IGN : notify;
+        // EPIPE and EFBIG must reach the normal write and cleanup paths.
+        action.sa_handler = (signals[i] == SIGPIPE || signals[i] == SIGXFSZ) ? SIG_IGN : notify;
         if (sigaction(signals[i], &action, &previous[i])) {
             while (i > 0) {
                 --i;
@@ -142,6 +144,25 @@ int red_path(const char *path, char *out, size_t capacity) {
     return n;
 }
 
+// Compare existing files by identity on the actual volume. Before a file
+// exists, also fold ASCII case on case-insensitive volumes in the same dir.
+int red_same(const char *a, const char *b) {
+    if (!a || !b || !*a || !*b) return 0;
+    if (!strcmp(a, b)) return 1;
+    struct stat left, right;
+    if (!lstat(a, &left) && !lstat(b, &right))
+        return S_ISREG(left.st_mode) && S_ISREG(right.st_mode) &&
+               left.st_dev == right.st_dev && left.st_ino == right.st_ino;
+#ifdef _PC_CASE_SENSITIVE
+    char x[PATH_MAX], y[PATH_MAX];
+    const char *leaf_a, *leaf_b;
+    if (!split_path(a, x, &leaf_a) && !split_path(b, y, &leaf_b) &&
+        !strcmp(x, y) && !strcasecmp(leaf_a, leaf_b))
+        return pathconf(x, _PC_CASE_SENSITIVE) == 0;
+#endif
+    return 0;
+}
+
 int red_load(const char *path, unsigned char *out, size_t capacity) {
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
     if (fd < 0) return file_error();
@@ -197,7 +218,15 @@ int red_store(const char *path, const unsigned char *bytes, size_t length,
     const char *leaf;
     int rc = split_path(path, parent, &leaf);
     if (rc) return rc;
-    int dir = open(parent, O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+    // red_path resolves the parent on open. A replacement symlink at any
+    // depth must never redirect a later write to a different directory.
+    int flags = O_DIRECTORY | O_RDONLY | O_CLOEXEC;
+#ifdef O_NOFOLLOW_ANY
+    flags |= O_NOFOLLOW_ANY;
+#else
+    flags |= O_NOFOLLOW;
+#endif
+    int dir = open(parent, flags);
     if (dir < 0) return file_error();
     int source = -1, staged = -1, created = 0;
     struct stat original, current;

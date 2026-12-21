@@ -1,5 +1,16 @@
 type prefix = either { none, operator, object, record, play }
 type command = { key: char, motion: char, count: size }
+// Paste bodies own their normalized bytes, independently of the frame,
+// revision, and undo history. Ordinary input keeps its key semantics.
+type insert-event = either { key(u32), paste(span[u8]) }
+
+fn _clear-insertion(events: *list[insert-event]) {
+  for item in events {
+    if item is :paste bytes { bytes.inner-buffer().free-in(heap) }
+  }
+  events.clear()
+}
+
 type vim-state = {
   prefix,
   operator: char,
@@ -8,19 +19,20 @@ type vim-state = {
   last: ?command,
   inserting: command,
   insertion-start: u64,
-  typed: list[u32],
-  repeat-keys: list[u32],
+  typed: list[insert-event],
+  repeat-keys: list[insert-event],
   recording: bool,
   playing: bool,
   played: bool,
   generated-indent: bool,
-  pasted: bool,
   recorded: list[u32],
   a: register,
 }
 
 ns for vim-state {
   fn release(*self) {
+    _clear-insertion(self.typed.&)
+    _clear-insertion(self.repeat-keys.&)
     self.typed.inner-buffer().free-in(heap)
     self.repeat-keys.inner-buffer().free-in(heap)
     self.recorded.inner-buffer().free-in(heap)
@@ -96,6 +108,26 @@ ns for editor {
     }
   }
 
+  fn _remember-insert(*self) {
+    let vim = self.vim.&
+    if self.file.revision() == vim.insertion-start { return }
+    vim.last = :some vim.inserting
+    // Transfer the completed body to dot and recycle the old list.
+    let old = vim.repeat-keys
+    vim.repeat-keys = vim.typed
+    vim.typed = old
+  }
+
+  fn _replay-input(*self, item: insert-event, remember: bool) {
+    if item is {
+      :key key -> {
+        if remember { self.vim.typed.append-in(heap, item) }
+        self._vim-type(key, true)
+      },
+      :paste bytes -> self._insert-paste(bytes, remember),
+    }
+  }
+
   fn _finish-insert(*self) {
     let before-cleanup = self.cursor()
     self._remove-indent()
@@ -104,12 +136,13 @@ ns for editor {
     let at = self.at()
     let line = self.file.map.lines.[self.cursor().line.as-size()]
     let first = self.file.map.cursor-at(_back(at, 1).max(line.start))
-    if cmd.key != 'c' and cmd.count > 1 and vim.typed.non-empty() and not vim.pasted {
+    if cmd.key != 'c' and cmd.count > 1 and vim.typed.non-empty() {
       let extra = cmd.count - 1
       if self.reserve-steps(extra, vim.typed.len()) {
         let simple = true
         let text: list[u8] = .0
-        for key in vim.typed {
+        for item in vim.typed {
+          require item is :key key else { simple = false; break }
           if key == 9 or key == BACKSPACE or key == ENTER or key == REDO { simple = false; break }
           utf8/write-codepoint(text.&, key)
         }
@@ -118,7 +151,7 @@ ns for editor {
               self.replace(at, at, bytes) is :some after { self.move(after) }
         } else {
           for 0.until(extra) {
-            for key in vim.typed { self._vim-type(key, true) }
+            for item in vim.typed { self._replay-input(item, false) }
           }
         }
       }
@@ -129,14 +162,7 @@ ns for editor {
     if past-end { self.move(self.file.map.lines.[self.file.map.last-vim-line()].start) }
     self.mode = :normal
     self._reveal-vim-destination(:finish-edit)
-    if self.file.revision() != vim.insertion-start {
-      vim.last = if vim.pasted :none else :some cmd
-      // Transfer the completed body to dot. Recycling the old list avoids
-      // retaining a view into an in-progress insertion or the input stream.
-      let old = vim.repeat-keys
-      vim.repeat-keys = vim.typed
-      vim.typed = old
-    }
+    self._remember-insert()
     let final = self.cursor()
     // Red records the end of the first insertion for a counted insert.
     if cmd.key != 'c' and cmd.count > 1 { self.windows.current().cursor = first }
@@ -166,8 +192,7 @@ ns for editor {
     if self.mode == :insert {
       self.vim.inserting = cmd
       self.vim.insertion-start = revision
-      self.vim.pasted = false
-      self.vim.typed.clear()
+      _clear-insertion(self.vim.typed.&)
     } else {
       if self.file.revision() != revision { self.vim.last = :some cmd }
       self._finish-change(self.file.revision() != revision)
@@ -186,10 +211,7 @@ ns for editor {
     if not self.reserve-steps(1, if inserts keys.len() + 1 else 1) { return }
     self._change(cmd, true)
     if self.mode == :insert {
-      for key in keys {
-        self.vim.typed.append-in(heap, key)
-        self._vim-type(key, true)
-      }
+      for item in keys { self._replay-input(item, true) }
       self._finish-insert()
     }
   }
@@ -287,7 +309,7 @@ ns for editor {
     if self.mode == :insert {
       self.error = ""
       if key == ESCAPE { return self._finish-insert() }
-      vim.typed.append-in(heap, key)
+      vim.typed.append-in(heap, :key key)
       return self._vim-type(key, false)
     }
     if key == ESCAPE {

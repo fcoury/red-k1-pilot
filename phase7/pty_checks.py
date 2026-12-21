@@ -62,7 +62,7 @@ class Client:
 
 
 @contextmanager
-def terminal(program, root, args, config="wrap = false", signal_exit=False):
+def terminal(program, root, args, config="wrap = false", signal_exit=False, before_exec=None):
     configure(root, config)
     master, slave = pty.openpty()
     try:
@@ -75,6 +75,7 @@ def terminal(program, root, args, config="wrap = false", signal_exit=False):
             stderr=slave,
             cwd=root,
             env=environment(root),
+            preexec_fn=before_exec,
         )
         try:
             client = Client(master, slave, proc)
@@ -185,6 +186,7 @@ def measure(program):
         )
         with terminal(program, root, ["motion.txt"]) as (t, initial):
             samples = []
+            line = top = 0
             started = time.perf_counter_ns()
             for i, key in enumerate(b"j" * 150 + b"k" * 150 + b"j" * 20):
                 target = started + i * 1_000_000_000 // 60
@@ -194,8 +196,14 @@ def measure(program):
                 sent = time.perf_counter_ns()
                 data = t.key(bytes([key]))
                 samples.append(time.perf_counter_ns() - sent)
-                if len(data) <= len(END):
-                    raise ValueError("missing visible motion")
+                # The screen has 22 text rows, a three-line margin, and
+                # a six-cell gutter on this document. A flush alone could
+                # just be an ignored key or an unchanged cursor.
+                line += 1 if key == ord("j") else -1
+                top = min(max(top, line - 18), max(0, line - 3))
+                caret = f"\x1b[{line-top+1};7H".encode()
+                if f" {line+1}:1 ".encode() not in data or not data.endswith(caret + END):
+                    raise ValueError(f"missing or incorrect vertical motion at event {i + 1}")
                 if i == 0 and len(data) >= len(initial):
                     raise ValueError("first movement repainted the whole screen")
             duration = time.perf_counter_ns() - started
@@ -208,6 +216,7 @@ def measure(program):
         p95_ns=p95,
         median_ns=statistics.median(values),
         duration_ns=duration,
+        checked_moves=len(samples),
         passed=0 < p95 < 16_000_000 and duration >= 5_000_000_000,
     )
 

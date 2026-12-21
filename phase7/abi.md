@@ -9,6 +9,7 @@ The executable links a local static library named `redhost`. The K1 declarations
 | `red_size` | none | columns × 65536 + rows, zero when unavailable |
 | `red_next` | timeout in ms as i32, -1 waits | byte 0–255, -1 timeout, -2 resize, -3 EOF or termination signal, -4 input error |
 | `red_path` | path, ptr out, size capacity | bytes of absolute path (excluding NUL) or negative file error. Use 4096 bytes of output capacity. The parent must exist. |
+| `red_same` | two paths | 1 for the same existing file or matching name, 0 otherwise. Compares device and inode for existing regular files and checks volume case sensitivity for missing names. |
 | `red_load` | path, ptr out, size capacity | bytes read or negative file error. A missing file is distinct from an empty file. |
 | `red_store` | path, ptr bytes, size length, ptr expected, size expected-length, i32 policy | 0 on success or negative file error. 0 creates only, 1 replaces if stored bytes match expected, 2 permits explicit force. |
 

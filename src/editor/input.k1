@@ -8,13 +8,18 @@ ns for editor {
     require event is :paste bytes else { return }
     if self.mode != :insert or bytes.len() == 0 { return }
     self.error = ""
-    let normalized = normalize-in(mem/current-arena(), bytes)
+    self._insert-paste(normalize-in(mem/current-arena(), bytes), true)
+  }
+
+  fn _insert-paste(*self, normalized: span[u8], remember: bool) {
     let at = self.at()
     require self.replace(at, at, normalized) is :some after else { return }
     if self.config.helix { self._helix-after-input(after) }
     else {
       self.vim.generated-indent = false
-      self.vim.pasted = true
+      if remember {
+        self.vim.typed.append-in(heap, :paste normalized.copied-in(heap))
+      }
       self.move(after)
     }
   }
@@ -45,7 +50,14 @@ ns for editor {
     if self.config.helix {
       self.hx.append = false
       self._select(next, next)
-    } else { self.move(next) }
+    } else {
+      // Vimlet closes the current insertion at the motion boundary.
+      // Editing at the destination gets its own undo node and dot body.
+      self._remember-insert()
+      self.commit()
+      self.move(next)
+      self._change(.{ key = 'i', count = 1, motion = 'l' }, false)
+    }
   }
 
   // Match Red's fallback indentation. A negative softtabstop follows
@@ -93,7 +105,15 @@ ns for editor {
       let configured = self.config.softtabstop.is-some() or
           (leading and self.config.expandtab.is-some())
       if left == at or (not configured) or (not soft.is-some()) {
-        return self.replace(at - 1, at, .0)
+        // Red trims only LF when computing the old line's grapheme
+        // count. CRLF is removed together but CR contributes one column.
+        let crlf = map.clusters.[at - 1].text == "\r\n"
+        require self.replace(at - 1, at, .0) is :some after else { return :none }
+        if crlf {
+          let joined = self.file.map.lines.[self.file.map.line-at(after)]
+          return :some ((after + 1).min(joined.end))
+        }
+        return :some after
       }
     }
     let column = map.cell-at(at)

@@ -131,6 +131,15 @@ ns for editor {
     self._select(range.anchor, range.head)
   }
 
+  fn _helix-newline(self: *editor): span[u8] {
+    let map = self.file.map
+    let first = map.lines.[0]
+    if first.next > first.end and map.clusters.[first.end].text == "\r\n" {
+      return "\r\n".span-bytes()
+    }
+    "\n".span-bytes()
+  }
+
   fn _helix-insert(*self, append: bool) {
     let range = self.hx.range
     self.hx.append = append and range.start() != range.end()
@@ -138,7 +147,7 @@ ns for editor {
     if self.hx.append and range.end() == self.file.map.len() {
       // At a missing final line break, Helix creates one as part of this edit.
       self.begin()
-      let _ = self.replace(range.end(), range.end(), "\n".span-bytes())
+      let _ = self.replace(range.end(), range.end(), self._helix-newline())
     }
     if append { self._select(range.start(), range.end() + 1) }
     else { self._select(range.end(), range.start()) }
@@ -155,7 +164,7 @@ ns for editor {
     }
     let at = self.at()
     if key == REDO or (key == BACKSPACE and at == 0) { return }
-    let result = if key == 9 self._edit-indent(false)
+    let result = if key == ENTER self.replace(at, at, self._helix-newline())
     else if key == BACKSPACE self.replace(at - 1, at, .0)
     else self.replace(at, at, _input(key))
     require result is :some after else { return }

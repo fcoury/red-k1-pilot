@@ -25,7 +25,7 @@ ns for workspace {
 
   fn find(*self, path: string): ?size {
     for i in 0.until(self.files.len()) {
-      if self.files.[i].path() == path { return :some i }
+      if self.files.[i].matches(path) { return :some i }
     }
     :none
   }
@@ -66,9 +66,21 @@ ns for workspace {
   fn select(*self, index: size) {
     if index == self.active { return }
     let layout = self.current().windows
+    let slot = layout.active
+    self.files.[self.active].remembered.[slot] = :some layout.views.[slot]
     self.active = index
     let state = self.current()
-    layout.views.[layout.active] = state.windows.current().*
+    // Each split returns to its own cursor on this file. Another pane may
+    // have changed the contents since this view was last visible.
+    let pane = state.windows.current().*
+    if layout.count() == 2 {
+      pane = if self.files.[index].remembered.[slot] is :some saved saved
+      else .0 | .{ buffer = state.file.id }
+      let map = state.file.map
+      let line = map.lines.[pane.cursor.line.as-size().min(map.last-vim-line())]
+      pane.cursor = map.cursor-at((line.start + pane.cursor.grapheme.as-size()).min(map.horizontal-last(line)))
+    }
+    layout.views.[slot] = pane
     state.windows = layout
     self.resize(self.dimensions)
   }
@@ -87,6 +99,7 @@ ns for workspace {
   fn close-pane(*self): status {
     if self.current().windows.count() == 1 { return :err "Cannot close the only view" }
     self.focus()
+    for i in 0.until(self.files.len()) { self.files.[i].remembered = .0 }
     let state = self.current()
     let remaining = state.windows.current().*
     state.windows = window-manager/new(self.dimensions, state.file.id)
@@ -130,8 +143,12 @@ ns for workspace {
     let file = self.files.[self.active].&
     let path = if name.is-empty() file.path() else _resolve(name).try
     if path.is-empty() { return :err "No file name. Use :w <file>" }
-    if self.find(path) is :some index and index != self.active {
-      return :err "Refusing to overwrite another open buffer"
+    // Aliases may have appeared on disk since the initial open. Even
+    // forced writes must preserve every other buffer's backing file.
+    for i in 0.until(self.files.len()) {
+      if i != self.active and self.files.[i].matches(path) {
+        return :err "Refusing to overwrite another open buffer"
+      }
     }
     file.write(path, force).try
     self.notice = "Written"

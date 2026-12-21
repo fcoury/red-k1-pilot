@@ -4,6 +4,7 @@ ns(lib("redhost")) host {
   fn(extern("red_size")) dimensions(): i32
   fn(extern("red_next")) next(timeout: i32): i32
   fn(extern("red_path")) path(path: *u8, out: ptr, cap: size): i32
+  fn(extern("red_same")) same(a: *u8, b: *u8): i32
   fn(extern("red_load")) load(path: *u8, out: ptr, cap: size): i32
   fn(extern("red_store")) store(path: *u8, bytes: ptr, count: size,
                                expected: ptr, length: size, policy: i32): i32
@@ -53,7 +54,11 @@ fn _load(path: string): result[?span[u8], string] {
   :ok :some bytes
 }
 
-type opened-file = { editor, exists: bool }
+type opened-file = {
+  editor,
+  exists: bool,
+  remembered: array[?view, 2],
+}
 
 ns for opened-file {
   fn new(config, dimensions, index: size, path: string, initial: ?span[u8]): opened-file {
@@ -61,16 +66,21 @@ ns for opened-file {
     let state = editor/new(config, dimensions, path, bytes)
     state.file.id.number = index + 1
     state.windows.current().buffer = state.file.id
-    .{ editor = state, exists = initial.is-some() }
+    .0 | .{ editor = state, exists = initial.is-some() }
   }
 
   // The file owns the absolute name until Save As, reload or release.
   fn path(self: *opened-file): string { string/wrap-bytes(self.editor.file.label) }
 
+  fn matches(self: *opened-file, path: string): bool {
+    let own = self.path()
+    own == path or (own.non-empty() and path.non-empty() and host/same(own.to-c(), path.to-c()) > 0)
+  }
+
   fn write(*self, path: string, force: bool): status {
     let file = self.editor.file.&
     let bytes = file.map.bytes
-    let same = self.path() == path
+    let same = self.matches(path)
     let policy: i32 = if force 2 else if same and self.exists 1 else 0
     let expected: list[u8] = .0
     if policy == 1 {

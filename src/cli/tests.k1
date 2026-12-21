@@ -147,3 +147,65 @@ fn(test-runtime) packs-and-unpacks-soft-tabs-at-configured-stops() {
   _press(state.&, "u")
   _expect(state.&, "a\n")
 }
+
+fn(test-runtime) keeps-undo-and-repeat-local-to-the-last-insert-motion() {
+  let state = _example(false, "abc\ndef\n")
+  defer state.release()
+  _press(state.&, "iX")
+  let _ = state.update(:insert-arrow 'h')
+  _press(state.&, "Y")
+  let _ = state.update(:key ESCAPE)
+  _press(state.&, "j.")
+  _expect(state.&, "YXabc\nYdef\n")
+  _press(state.&, "uu")
+  _expect(state.&, "Xabc\ndef\n")
+  _press(state.&, "u")
+  _expect(state.&, "abc\ndef\n")
+}
+
+fn(test-runtime) repeats-owned-literal-paste-after-the-input-frame-expires() {
+  let state = _example(false, "abc\ndef\n")
+  defer state.release()
+  let temp = arena/init(32 * arena/kb)
+  defer temp.release()
+  _press(state.&, "i")
+  let literal = "hello\r\n${CSI}H"
+  let _ = state.update(:paste literal.span-bytes().copied-in(temp))
+  temp.reset()
+  temp.alloc-buffer[u8](1024).fill(65)
+  let _ = state.update(:key ESCAPE)
+  _press(state.&, "j.")
+  _expect(state.&, "hello\n${CSI}Habc\ndehello\n${CSI}Hf\n")
+  _press(state.&, "u.")
+  _expect(state.&, "hello\n${CSI}Habc\ndehello\n${CSI}Hf\n")
+}
+
+fn(test-runtime) preserves-helix-tabs-and-crlf-while-vim-counts-the-joined-cr() {
+  let helix = _example(true, "abc\r\ndef\r\n")
+  defer helix.release()
+  _press(helix.&, "i\t\rX")
+  _expect(helix.&, "\t\r\nXabc\r\ndef\r\n")
+  let vim = _example(false, "abc\r\ndef\r\n")
+  defer vim.release()
+  _press(vim.&, "ji")
+  let _ = vim.update(:key BACKSPACE)
+  _press(vim.&, "X")
+  _expect(vim.&, "abcdXef\r\n")
+}
+
+fn(test-runtime) restores-the-cursor-of-the-pane-that-switched-files() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let first = opened-file/new(.0, session.dimensions, 0, "a", :some "abc\ndef\n".span-bytes())
+  let second = opened-file/new(.0, session.dimensions, 1, "b", :some "uvw\nxyz\n".span-bytes())
+  session.files.append-in(heap, first)
+  session.files.append-in(heap, second)
+  session.execute("vsplit").!
+  session.select(1)
+  session.focus()
+  _press(session.current(), "j")
+  session.focus()
+  session.execute("bp").!
+  _press(session.current(), "iX")
+  _expect(session.current(), "Xabc\ndef\n")
+}
