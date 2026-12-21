@@ -1,9 +1,11 @@
 """Compare a fixture with Red, or try a custom key sequence in standalone K1."""
 
 import argparse
+from itertools import chain
 import re
 from pathlib import Path
 import sys
+import unicodedata
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -11,12 +13,22 @@ from cases import public
 from check import executable
 from freeze import oracle
 from harness import compare, replay
+from regressions import review
 
 
 def shown(key):
-    return {"\x1b": "Esc", "\x12": "Ctrl-R", "\x08": "BS", "\r": "Enter", " ": "Space"}.get(
-        key, key
-    )
+    names = {"\x1b": "Esc", "\x12": "Ctrl-R", "\x08": "BS", "\r": "Enter", " ": "Space"}
+    if key in names:
+        return names[key]
+    if len(key) == 1 and (not key.isprintable() or unicodedata.combining(key)):
+        return f"U+{ord(key):04X}"
+    return key
+
+
+def key_column(key):
+    label = shown(key)
+    cells = sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in label)
+    return label + " " * (7 - cells)
 
 
 def keystrokes(source):
@@ -37,7 +49,7 @@ def run(options):
             raise SystemExit("Use at most 4096 UTF-8 bytes in the example document.")
         case = ("custom", int(options.helix), text, keystrokes(options.keys))
     else:
-        scenarios = {c[0]: c for c in public()}
+        scenarios = {c[0]: c for c in chain(public(), review())}
         name = options.case or "vim-journey"
         if name not in scenarios:
             raise SystemExit("Unknown case. Use --list for available journeys.")
@@ -53,7 +65,7 @@ def run(options):
         compare(reference, candidate)
         print(f"{case[0]} matched Red after each key.")
     print("Cursor is (grapheme, line).")
-    print("Key     Mode     Cursor  History   Text and registers")
+    print("Key     Mode     Cursor  History  Rev  Dirty  Text and registers")
     for key, (s, _) in zip(["Start", *case[-1]], candidate[0][1], strict=True):
         mode = s["mode"] + ("…" if s["pending"] else "")
         cursor = ",".join(map(str, s["cursor"]))
@@ -68,7 +80,10 @@ def run(options):
             detail += f"  selection={s['ranges'][0]}"
         if s["error"]:
             detail += f"  {s['error']}"
-        print(f"{shown(key):7} {mode:8} {cursor:7} {hist:9} {detail}")
+        dirty = "yes" if s["dirty"] else "no"
+        print(
+            f"{key_column(key)} {mode:8} {cursor:7} {hist:8} {s['revision']:<4} {dirty:6} {detail}"
+        )
     print(
         "History shows current node / total nodes. * means an open edit. … means more keys expected."
     )
@@ -87,7 +102,7 @@ if __name__ == "__main__":
     if sum([options.list, options.case is not None, options.keys is not None]) > 1:
         parser.error("choose a named case, --list or --keys")
     if options.list:
-        for name, _, _, keys in public():
+        for name, _, _, keys in chain(public(), review()):
             print(name, " ".join(map(shown, keys)))
     else:
         run(options)

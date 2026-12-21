@@ -22,6 +22,45 @@ ns for helix-state {
   }
 }
 
+ns for positions {
+  fn ends-in-mark(self, at: size): bool {
+    if self.edges.[at + 1].scalar == self.edges.[at].scalar + 1 { return false }
+    let points = utf8/code-points(self.clusters.[at].text)
+    let last: u32 = 0
+    while points.next() is :some scalar { last = scalar }
+    (last >= 0x300 and last <= 0x36f) or (last >= 0x1ab0 and last <= 0x1aff) or
+      (last >= 0x1dc0 and last <= 0x1dff) or (last >= 0x20d0 and last <= 0x20ff) or
+      (last >= 0xfe20 and last <= 0xfe2f)
+  }
+
+  // The first move starts on the caret, further moves start after the
+  // previous selection. A standalone LF delimits lines. CRLF is one cluster
+  // and the CR participates in the trailing run of whitespace.
+  fn next-helix-word(self, at: size, on-caret: bool): ?selection {
+    let end = at
+    if end >= self.len() or (on-caret and end + 1 == self.len()) { return :none }
+    if on-caret {
+      let next = self.word-kind(end + 1)
+      let boundary = self.word-kind(end) != next or self.ends-in-mark(end)
+      if (boundary and next != :space) or self.clusters.[end + 1].text == "\n" {
+        end = end + 1
+      }
+    }
+    while end < self.len() and self.clusters.[end].text == "\n" { end = end + 1 }
+    let start = end
+    let kind = self.word-kind(start)
+    while end < self.len() and self.clusters.[end].text != "\n" {
+      let next = self.word-kind(end)
+      if next != kind and next != :space { break }
+      end = end + 1
+      if end > start + 1 and self.ends-in-mark(end - 1) { break }
+      if next == :space { kind = :space }
+    }
+    :some .{ anchor = start, head = end }
+  }
+
+}
+
 ns for editor {
   fn _select(*self, anchor: size, head: size) {
     let n = self.map.len()
@@ -53,40 +92,26 @@ ns for editor {
   }
 
   fn _helix-word(*self, count: size, forward: bool) {
-    let start = self.at()
-    let end = start
-    let n = self.map.len()
-    let initial = self.hx.range
+    let range = self.hx.range
+    let edge = range.caret()
     for 0.until(count) {
       if forward {
-        start = end
-        // When already on the last grapheme of a run, seek the next run.
-        if end + 1 == n and self.map.word-kind(end) != :space and it-index == 0 {
-          return
-        }
-        if it-index == 0 and end + 1 < n and
-            self.map.word-kind(end) != self.map.word-kind(end + 1) and
-            (self.map.word-kind(end + 1) != :space or self.map.clusters.[end + 1].newline()) {
-          end = end + 1
-        }
-        while end < n and self.map.word-kind(end) is :space { end = end + 1 }
-        if end == n { start = n; break }
-        start = end
-        end = self.map.word-end(start)
-        while end < n and self.map.clusters.[end].separator() { end = end + 1 }
+        require self.map.next-helix-word(edge, it-index == 0) is :some next else { break }
+        range = next
       } else {
-        if end == 0 and it-index == 0 { return }
-        while end > 0 and self.map.clusters.[end - 1].newline() { end = end - 1 }
-        start = end
-        end = self.map.previous-word(end)
-        if start < n and self.map.word-kind(start) != :space and
-            start > 0 and self.map.word-kind(start - 1) == self.map.word-kind(start) {
-          start = start + 1
+        if edge == 0 { break }
+        while edge > 0 and self.map.clusters.[edge - 1].newline() { edge = edge - 1 }
+        let start = edge
+        if edge < self.map.len() and self.map.word-kind(edge) != :space and
+            edge > 0 and self.map.word-kind(edge - 1) == self.map.word-kind(edge) {
+          start = edge + 1
         }
+        range = .{ anchor = start, head = self.map.previous-word(edge) }
       }
+      edge = range.head
     }
-    if self.mode == :select { start = initial.anchor }
-    self._select(start, end)
+    if self.mode == :select { range.anchor = self.hx.range.anchor }
+    self._select(range.anchor, range.head)
   }
 
   fn _helix-insert(*self, append: bool) {

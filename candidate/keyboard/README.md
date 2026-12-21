@@ -15,7 +15,7 @@ env -u NO_COLOR k1 test candidate/keyboard --debug --sanitize
 env -u NO_COLOR k1 build candidate/keyboard --optimize
 ```
 
-The tests include three static checks. All eleven run natively. The eight
+The tests include three static checks. All sixteen run natively. The thirteen
 native-only tests invoke grapheme segmentation through the archive.
 
 ## State and ownership
@@ -54,14 +54,23 @@ native-only tests invoke grapheme segmentation through the archive.
 - Red's `InsertNewLine` in `src/editor.rs` replaces the source line without
   its terminator. Treating it as a pure insertion changes replay revisions.
   The test `replays-a-line-split-as-a-distinct-replacement` checks this.
-- Red's `commit_transaction` in `src/editor.rs` groups successive macro
-  edits. `groups-counted-macro-edits-and-preserves-trailing-motion` checks
-  grouping and cursor restoration. A wider composition has a known
-  difference. On `abc`, play `qaA!<Esc>q2@a`, undo and redo. Both editors
-  restore the same text, cursor and history node. Phase 4 coalesces adjacent
-  pure inserts across the two appends, yielding revisions 4 and 5 where Red
-  reports 5 and 7. Matching those revisions requires a way to preserve inner
-  edit boundaries in a grouped transaction.
+- Red's `commit_with_previous_user_edit` in `src/undo.rs` appends each
+  completed macro action to the preceding one. [playback.k1](playback.k1)
+  takes ownership of each action's replacement headers and their images
+  while the outer session stays open. Only adjacent insertions within a
+  single action can combine. Playback transfers the ordered images back to
+  the pending transaction before commitment or continued insertion.
+  `preserves-separate-append-actions-in-one-macro-node` checks the edit
+  count, revision and history node through undo and redo.
+- Red's `InsertCharAtCursorPos` in `src/editor.rs` advances the cursor by
+  one typed key, bounded by the new line length. Dot in
+  `src/editor/file_vim/apply.rs` follows the end of the replay edit.
+  `distinguishes-native-typing-from-dot-replay` exercises both with a
+  combining accent. A failed dot target leaves the error field clear.
+- Horizontal Vim movement may land on the CR of CRLF. Character deletion
+  respects the logical line end and leaves that pair intact. New lines
+  copy indentation as spaces measured at four-cell tab stops. See
+  `visits-crlf-without-deleting-it-and-expands-indent`.
 - Red's `restore_felix_history` in `src/editor/felix.rs` restores direction
   as well as the range. `restores-helix-boundaries-on-each-branch` covers a
   joined grapheme and a new edit after undo.
@@ -73,5 +82,5 @@ native-only tests invoke grapheme segmentation through the archive.
   ignored or report an error. It excludes nested macro playback, text
   objects, multiple selections, syntax-aware insertion and full Vim or
   Helix conformance. Word motion uses ASCII classes and selected Unicode
-  space and symbol ranges. Grapheme boundaries use the complete Phase 2
+  space, symbol and combining mark ranges. Grapheme boundaries use the complete Phase 2
   segmenter. Text wrapping and visual-row navigation remain outside scope.

@@ -11,6 +11,7 @@ env -u NO_COLOR python3 -B phase5/build.py
 env -u NO_COLOR python3 -B phase5/check.py
 env -u NO_COLOR python3 -B phase5/show.py
 env -u NO_COLOR python3 -B phase5/show.py vim-macro-count
+env -u NO_COLOR python3 -B phase5/show.py macro-append-0
 env -u NO_COLOR python3 -B phase5/show.py helix-selection
 env -u NO_COLOR python3 -B phase5/show.py --list
 ```
@@ -25,8 +26,9 @@ env -u NO_COLOR python3 -B phase5/show.py --helix --text "abcde" --keys "vlduU"
 - [The Rust driver](oracle.rs) uses a new editor per sequence. It disables plugins, native clipboard access, external language servers, AI and update checks. It never receives precomputed actions.
 - [The public scenarios](cases.py) map each Unicode scalar in a key string to one keypress, including Escape, Backspace, Enter and Ctrl-R. The [public trace](visible.jsonl) holds expected initial and post-key observations. The [baseline](baseline.json) pins the generator, comparator, K1 dependencies and reference builds. No private input text is in these files.
 - [The comparison](harness.py) preserves all payloads, including register shape, empty values, selection direction, error text and every intermediate state. Only elapsed times are excluded.
+- [Review regressions](regressions.py) add 627 public scenarios. Their [separate digest](review.json) covers the input and every state, including repetitions with different starting text. The public check replays both Rust profiles and all four K1 builds against these scenarios. They do not count toward the original 149 scenarios.
 - [The terminal check](terminal.py) separately replays selected sequences through a real PTY using the original release binary. It waits for individual event completion and compares each disposable saved file with the K1 result. It never opens an existing user document.
-- For a named scenario, [the inspector](show.py) displays a trace only after every state matches the Rust reference. The node counter shows the selected node and total nodes. Zero means the history root.
+- For a named scenario, [the inspector](show.py) displays a trace only after every state matches the Rust reference. History shows the selected node and total nodes. Zero means the history root. Rev counts document mutations, including those during undo and redo. In `macro-append-0`, the two appends in one playback undo together. That single command moves the revision from 3 to 5.
 
 ## Coordinator run
 

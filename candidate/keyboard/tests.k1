@@ -157,3 +157,75 @@ fn(test-runtime) keeps-empty-fragments-and-reset-independent() {
   assert(next.unnamed.shape == :absent)
   assert(not next.hx.present)
 }
+
+fn(test-runtime) preserves-separate-append-actions-in-one-macro-node() {
+  let state = editor/new(false, "line".span-bytes())
+  defer state.release()
+  _press(state.&, "qaAxy")
+  state.dispatch(ESCAPE)
+  _press(state.&, "q3@a")
+  _expect(state.&, "linexyxyxyxy")
+  assert-equals(state.host.tree.nodes.len(), 2)
+  assert-equals(state.host.tree.nodes.[1].transaction.edits.len(), 3)
+  assert-equals(state.host.document.state.revision, 8)
+  _press(state.&, "u")
+  _expect(state.&, "linexy")
+  assert-equals(state.host.document.state.revision, 11)
+  state.dispatch(REDO)
+  _expect(state.&, "linexyxyxyxy")
+  assert-equals(state.host.document.state.revision, 14)
+}
+
+fn(test-runtime) distinguishes-native-typing-from-dot-replay() {
+  let state = editor/new(false, "a b".span-bytes())
+  defer state.release()
+  _press(state.&, "iéx")
+  state.dispatch(ESCAPE)
+  _expect(state.&, "éax b")
+  _press(state.&, "w.")
+  _expect(state.&, "éax éxb")
+  assert-equals(state.at(), 5)
+  _press(state.&, "u")
+  assert-equals(state.host.document.state.revision, 7)
+}
+
+fn(test-runtime) visits-crlf-without-deleting-it-and-expands-indent() {
+  let state = editor/new(false, "\tX\r\n".span-bytes())
+  defer state.release()
+  _press(state.&, "llx")
+  assert-equals(state.at(), 2)
+  assert-equals(state.host.document.state.revision, 0)
+  _press(state.&, "hi\rY")
+  _expect(state.&, "\t\n    YX\r\n")
+  assert-equals(state.host.cursor.grapheme, 5)
+}
+
+fn(test-runtime) changes-a-blank-line-and-repeats-past-the-end() {
+  let state = editor/new(false, "\n".span-bytes())
+  defer state.release()
+  _press(state.&, "cw")
+  assert(state.unnamed.shape == :line)
+  assert(state.host.tree.active)
+  _expect(state.&, "\n")
+  _press(state.&, "z")
+  state.dispatch(ESCAPE)
+  _press(state.&, "dw..")
+  _expect(state.&, "")
+  assert(state.error.len() == 0)
+  _press(state.&, "dw")
+  assert-equals(state.error, "invalid operator motion")
+}
+
+fn(test-runtime) selects-helix-whitespace-and-grapheme-boundaries() {
+  let state = editor/new(true, "  x\r\nnext".span-bytes())
+  defer state.release()
+  _press(state.&, "w")
+  assert-equals(state.hx.range.head, 2)
+  _press(state.&, "wd")
+  assert-equals(state.unnamed.bytes.as-span(), "x\r\n".span-bytes())
+  let word = editor/new(true, "éxp next".span-bytes())
+  defer word.release()
+  _press(word.&, "wd")
+  _expect(word.&, "énext")
+  assert-equals(word.unnamed.bytes.as-span(), "xp ".span-bytes())
+}

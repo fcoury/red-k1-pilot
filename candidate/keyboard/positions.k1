@@ -130,15 +130,24 @@ ns for positions {
     if at >= self.len() { return :space }
     let value = self.clusters.[at].text
     let c = value.[0]
-    if c.is-ascii-space() or value == " " or value == "　" { return :space }
+    if c.is-ascii-space() { return :space }
     if c.is-ascii-letter() or c.is-ascii-digit() or c == '_' { return :word }
     if c.is-ascii() { return :punctuation }
     let points = utf8/code-points(value)
     let scalar = points.next().!
-    if (scalar >= 0x2000 and scalar <= 0x200a) or scalar == 0x2028 or scalar == 0x2029 {
+    // Non-ASCII White_Space code points precede broader symbol ranges.
+    if scalar == 0x85 or scalar == 0xa0 or scalar == 0x1680 or
+        (scalar >= 0x2000 and scalar <= 0x200a) or scalar == 0x2028 or
+        scalar == 0x2029 or scalar == 0x202f or scalar == 0x205f or scalar == 0x3000 {
       return :space
     }
-    if (scalar >= 0x200b and scalar <= 0x2bff) or
+    if scalar < 0xc0 {
+      if scalar is {
+        0xaa or 0xb2 or 0xb3 or 0xb5 or 0xb9 or 0xba or 0xbc or 0xbd or 0xbe -> return :word,
+        _ -> return :punctuation,
+      }
+    }
+    if scalar == 0xd7 or scalar == 0xf7 or (scalar >= 0x200b and scalar <= 0x2bff) or
         (scalar >= 0x3001 and scalar <= 0x303f) or
         (scalar >= 0x1f000 and scalar <= 0x1faff) { return :punctuation }
     :word

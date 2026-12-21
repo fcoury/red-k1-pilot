@@ -14,8 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import HERE, ROOT, WORK, PROFILES
 from cases import public
 from freeze import fixed, hidden, oracle
-from harness import WORD, sha, compare, challenge, pack, invoke, replay, commitments, witnesses
+from harness import (
+    WORD,
+    sha,
+    stable,
+    compare,
+    challenge,
+    pack,
+    invoke,
+    replay,
+    commitments,
+    witnesses,
+)
 from harness import parse_k1, parse_rust
+from regressions import review, check_macro
 
 SOURCE = ROOT / "candidate/keyboard"
 K1_HOME = Path(os.environ.get("K1_HOME", "/opt/homebrew/share/k1/v2026.12.02"))
@@ -29,6 +41,7 @@ def snapshot():
         *HERE.glob("*.py"),
         *HERE.glob("*.rs"),
         HERE / "baseline.json",
+        HERE / "review.json",
         HERE / "contract.md",
     ]
     return {str(path.relative_to(ROOT)): sha(path.read_bytes()) for path in sorted(paths)}
@@ -91,7 +104,8 @@ def build(mode):
         for path in SOURCE.glob("*.k1"):
             shutil.copy2(path, module)
         if mode == "asan":
-            info = instrument(module, target)
+            built = module / "checked"
+            info = instrument(module, built)
         else:
             log = target.parent / "k1.log"
             with log.open("w") as stream:
@@ -118,7 +132,10 @@ def build(mode):
             ):
                 raise RuntimeError(output[-1500:])
             info = {"static" if tag else "native": int(n) for tag, n, _, _ in totals}
-            shutil.copy2(module / ".k1-out/keyboard", target)
+            built = module / ".k1-out/keyboard"
+        # Preserve the signed file's inode. An older process may still have
+        # the previous executable mapped when a clean rebuild finishes.
+        built.replace(target)
     info["unicode"] = lib_hash
     print(mode, info, flush=True)
     return {**info, "sha256": sha(target.read_bytes())}
@@ -168,12 +185,27 @@ def invalid(binary, is_rust):
     return list(failures)
 
 
+def check_trace(group, cases, rows, receipt):
+    records = commitments(cases, rows)
+    if group == "review":
+        check_macro(rows)
+        actual = {
+            "cases": len(records),
+            "keys": sum(row["keys"] for row in records),
+            "states": sum(len(states) for _, states in rows),
+            "sha256": sha(stable(records)),
+        }
+    else:
+        actual = records
+    if actual != receipt[group]:
+        raise ValueError(f"trace digest mismatch in {group}")
+
+
 def reference(group, cases, receipt):
     rows = None
     for mode in PROFILES:
         current = replay(oracle(mode), cases, True)
-        if commitments(cases, current) != receipt[group]:
-            raise RuntimeError(f"Rust reference drift in {group}/{mode}")
+        check_trace(group, cases, current, receipt)
         if rows is None:
             rows = current
         compare(rows, current)
@@ -193,8 +225,7 @@ def check_group(group, cases, receipt, info):
             compare(rows, result)
             if group == "visible":
                 witnesses(result)
-            if commitments(cases, result) != receipt[group]:
-                raise ValueError("trace digest mismatch")
+            check_trace(group, cases, result, receipt)
             info[group][mode] = {
                 "cases": len(cases),
                 "keys": sum(len(t) for *_, t in cases),
@@ -237,6 +268,8 @@ def check(score):
         "builds": {m: build(m) for m in [*FLAGS, "asan"]},
     }
     check_group("visible", list(public()), receipt, info)
+    additional = json.loads((HERE / "review.json").read_bytes())
+    check_group("review", list(review()), {"review": additional}, info)
     info["malformed"] = {m: invalid(executable(m), False) for m in info["builds"]}
     for m in PROFILES:
         info["malformed"]["rust-" + m] = invalid(oracle(m), True)

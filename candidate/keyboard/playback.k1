@@ -1,0 +1,42 @@
+use history/transaction
+
+// A macro is one history node, but each action within it has an independent
+// insertion run. Keep finished replacements out of the next action's reach.
+// session.replace still owns every image and session.replay applies it.
+type playback = { active: bool, completed: transaction }
+
+ns for playback {
+  fn release(*self) {
+    self.completed.release()
+    self.* = .0
+  }
+
+  fn finish-action(*self, host: *session) {
+    let pending = host.tree.pending.edits.&
+    if pending.len() == 0 { return }
+    let done = self.completed.edits.&
+    // Move the first list wholesale. Later transfers copy just the headers
+    // into the growing list and leave no live images in the source.
+    if done.len() == 0 {
+      done.* = pending.*
+      pending.* = .0
+    } else {
+      done.append-span-in(heap, pending.as-span())
+      pending.clear()
+    }
+    self.completed.after = host.cursor
+  }
+
+  // Return image ownership to Phase 4 before the normal commit, including
+  // any unfinished final insert if the last key leaves Insert mode active.
+  fn finish(*self, host: *session): ?cursor {
+    self.active = false
+    self.finish-action(host)
+    if self.completed.edits.len() == 0 { return :none }
+    let pending = host.tree.pending.edits.&
+    pending.inner-buffer().free-in(heap)
+    pending.* = self.completed.edits
+    self.completed.edits = .0
+    :some self.completed.after
+  }
+}

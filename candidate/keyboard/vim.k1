@@ -10,9 +10,8 @@ type vim-state = {
   typed: list[u32],
   repeat-keys: list[u32],
   recording: bool,
-  playing: bool,
+  playback,
   played: bool,
-  last-edit: ?cursor,
   generated-indent: bool,
   recorded: list[u32],
   a: register,
@@ -24,6 +23,7 @@ ns for vim-state {
     self.repeat-keys.inner-buffer().free-in(heap)
     self.recorded.inner-buffer().free-in(heap)
     self.a.release()
+    self.playback.release()
     self.* = .0
   }
 }
@@ -37,7 +37,7 @@ ns for editor {
     self.mode = :insert
   }
 
-  fn _vim-type(*self, key: u32) {
+  fn _vim-type(*self, key: u32, replay: bool) {
     let at = self.at()
     if key == ENTER { return self._split-line(at) }
     self.vim.generated-indent = false
@@ -48,8 +48,11 @@ ns for editor {
     if key == REDO { return }
     // InsertCharAtCursorPos advances by the grapheme count of this key
     // alone, even when a combining mark joins the preceding grapheme.
-    if self.replace(at, at, _input(key)) is :some _ {
-      self.host.cursor.grapheme = self.host.cursor.grapheme + 1
+    if self.replace(at, at, _input(key)) is :some after {
+      // Dot follows the replay edit's byte cursor. Native typing advances by
+      // one independent key, clamped against the resulting line length.
+      let line = self.map.lines.[self.host.cursor.line.as-size()]
+      self.move(if replay after else (at + 1).min(line.end))
     }
   }
 
@@ -65,7 +68,9 @@ ns for editor {
   fn _split-line(*self, at: size) {
     let line = self.map.lines.[self.host.cursor.line.as-size()]
     let indent = self.map.skip-indent(line)
-    let prefix = self.map.as-bytes(line.start, indent).copied-in(mem/current-arena())
+    let cells = self.map.cell-at(indent)
+    if cells > MAX_BYTES { self.error = "document too large"; return }
+    let prefix = buffer/filled[u8](cells, 32).as-span()
     self._remove-indent()
     line = self.map.lines.[self.host.cursor.line.as-size()]
     let end = line.end
@@ -84,7 +89,7 @@ ns for editor {
     replacement.append-span(tail)
     let blank = prefix.non-empty() and tail.len() == 0
     if self.replace(line.start, line.end, replacement.as-span()) is :some _ {
-      self.move(cut + 1 + indent - line.start)
+      self.move(cut + 1 + cells)
       self.vim.generated-indent = blank
     }
   }
@@ -111,7 +116,7 @@ ns for editor {
               self.replace(at, at, bytes) is :some after { self.move(after) }
         } else {
           for 0.until(extra) {
-            for key in vim.typed { self._vim-type(key) }
+            for key in vim.typed { self._vim-type(key, true) }
           }
         }
       }
@@ -141,17 +146,18 @@ ns for editor {
   }
 
   fn _finish-change(*self, changed: bool) {
-    if self.vim.playing {
-      if changed { self.vim.last-edit = :some self.host.cursor }
+    if self.vim.playback.active {
+      if changed { self.vim.playback.finish-action(self.host.&) }
+      else if self.vim.playback.completed.edits.len() == 0 { self.commit() }
     } else self.commit()
   }
 
-  fn _change(*self, cmd: command) {
+  fn _change(*self, cmd: command, from-dot: bool) {
     let revision = self.host.document.state.revision
     if cmd.key is {
       'i' or 'a' or 'A' -> self._start-insert(cmd),
       'p' or 'P' -> self._put(cmd),
-      'x' or 'd' or 'c' or 'y' -> self._operate(cmd),
+      'x' or 'd' or 'c' or 'y' -> self._operate(cmd, from-dot),
       _ -> return,
     }
     if self.mode == :insert {
@@ -174,11 +180,11 @@ ns for editor {
     let keys = self.vim.repeat-keys.as-span()
     let inserts = cmd.key == 'i' or cmd.key == 'a' or cmd.key == 'A' or cmd.key == 'c'
     if not self.reserve-steps(1, if inserts keys.len() + 1 else 1) { return }
-    self._change(cmd)
+    self._change(cmd, true)
     if self.mode == :insert {
       for key in keys {
         self.vim.typed.append-in(heap, key)
-        self._vim-type(key)
+        self._vim-type(key, true)
       }
       self._finish-insert()
     }
@@ -203,7 +209,7 @@ ns for editor {
   }
 
   fn _play(*self, count: size) {
-    if self.vim.playing or self.vim.recording {
+    if self.vim.playback.active or self.vim.recording {
       self.error = "nested macro playback is unsupported"
       return
     }
@@ -212,17 +218,16 @@ ns for editor {
     if not self.reserve-steps(count, keys.len()) { return }
     // Recording controls are disabled while this span borrows the key list.
     // Begin lazily at the first actual edit, after any leading motions.
-    self.vim.playing = true
+    self.vim.playback.active = true
     self.vim.played = true
-    self.vim.last-edit = :none
     for 0.until(count) {
       for key in keys { self.dispatch(key) }
     }
-    self.vim.playing = false
+    let last-edit = self.vim.playback.finish(self.host.&)
     if self.mode != :insert {
       // Trailing motions affect the live cursor but redo ends at the last edit.
       let final = self.host.cursor
-      if self.vim.last-edit is :some after { self.host.cursor = after }
+      if last-edit is :some after { self.host.cursor = after }
       self.commit()
       self.host.cursor = final
     }
@@ -241,7 +246,7 @@ ns for editor {
         } else if c == 'a' or c == '@' { self._play(count) }
       },
       :record -> {
-        if c == 'a' and self.vim.playing == false {
+        if c == 'a' and self.vim.playback.active == false {
           self.vim.recorded.clear()
           self.vim.recording = true
         }
@@ -250,7 +255,7 @@ ns for editor {
         if c == 'i' or c == 'a' { self.vim.prefix = :object; return }
         let times = (count * self.take-count()).min(65535)
         if op == 'c' and c != 'w' { self.error = "invalid operator motion"; return }
-        self._change(.{ key = op, motion = c, count = times })
+        self._change(.{ key = op, motion = c, count = times }, false)
       },
       :object -> {
         self.count = 0
@@ -274,7 +279,7 @@ ns for editor {
       self.error = ""
       if key == ESCAPE { return self._finish-insert() }
       vim.typed.append-in(heap, key)
-      return self._vim-type(key)
+      return self._vim-type(key, false)
     }
     if key == ESCAPE {
       if vim.prefix != :none {
@@ -299,7 +304,7 @@ ns for editor {
     if c is {
       'u' -> self.replay(:undo, count),
       '.' -> self._dot(explicit),
-      'i' or 'a' or 'A' or 'p' or 'P' or 'x' -> self._change(.{ key = c, motion = 'l', count }),
+      'i' or 'a' or 'A' or 'p' or 'P' or 'x' -> self._change(.{ key = c, motion = 'l', count }, false),
       _ -> self._vim-motion(c, count),
     }
   }
