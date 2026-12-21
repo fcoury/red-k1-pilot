@@ -1,0 +1,36 @@
+{
+  "cohort": "cohort-uau2wisz",
+  "inputs": [
+    {
+      "id": "H01",
+      "driver": "core",
+      "input_sha256": "ff84d3abd2afd124910c4af195bddb0be07a65d013df1b8cdd6c64e52719d892"
+    },
+    {
+      "id": "H02",
+      "driver": "core",
+      "input_sha256": "8194884afc6f572512ed1099f04eb5a09166d3063093ac1347058a481134d827"
+    },
+    {
+      "id": "H03",
+      "driver": "core",
+      "input_sha256": "4a507a7c45dcbe8ff764047e3e540a00e8d64da5921b11d50c2186f9faba4efa"
+    },
+    {
+      "id": "H04",
+      "driver": "core",
+      "input_sha256": "ff60ec8ff19a1c476f2d81671899e4f52da1a677f435ad7edc4d87a5d2ffb1ff"
+    },
+    {
+      "id": "H05",
+      "driver": "core",
+      "input_sha256": "7a22a07b57b885f1a2222bf7c65668785cfbccd6cd973f0864de1493cf04b117"
+    },
+    {
+      "id": "H06",
+      "driver": "core",
+      "input_sha256": "9171f45e891fc85f6bf8e091196355198a9412c97efeab231f40c23ff45a4c0e"
+    }
+  ],
+  "expected_sha256": "8c7d8f85f8199f608dd9289d90d9bbccc1ed31274cc289a3c17ea7f0f63b78a7"
+}

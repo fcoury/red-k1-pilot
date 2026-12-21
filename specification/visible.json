@@ -1,0 +1,152 @@
+[
+  {
+    "id": "P01-empty",
+    "driver": "core",
+    "input_sha256": "ef0ff48c517ed47b7ff93d19aaf39e9df29cd45573584338e09565dbfd3a21b2"
+  },
+  {
+    "id": "P01-ascii",
+    "driver": "core",
+    "input_sha256": "1d6cb2cdf6174e196a7b9113204648a0055b4a53314638343d7ef8e48af5ba86"
+  },
+  {
+    "id": "P01-lf",
+    "driver": "core",
+    "input_sha256": "c83ada68695378141699848af4b52acf31506fe7e9621dd30fa6d7248795b358"
+  },
+  {
+    "id": "P01-cr",
+    "driver": "core",
+    "input_sha256": "6cef76fd3761e8686743986e104d6052750b364f4736e874ae95d06baa7d6ad0"
+  },
+  {
+    "id": "P01-crlf",
+    "driver": "core",
+    "input_sha256": "1a68619d6f26f33982f3d5c9318daf42601dc7ad2387a18a9a662514bac50cd1"
+  },
+  {
+    "id": "P01-trailing",
+    "driver": "core",
+    "input_sha256": "366c13d6e514ee30322857078158b0f8a353ce01dfc222c99a2ee6635b9aaaf9"
+  },
+  {
+    "id": "P02-below",
+    "driver": "core",
+    "input_sha256": "51ce9855c7267c574d4a1c869a2336ecbbcd4f4ba6deac7f7d24bc6884098b67"
+  },
+  {
+    "id": "P02-exact",
+    "driver": "core",
+    "input_sha256": "9462443554804184addfe2aa4a2c2d877a2c50f673361cb7b1e9d5a87f941517"
+  },
+  {
+    "id": "P02-above",
+    "driver": "core",
+    "input_sha256": "7680256aff6e18eab2df4fac87f2dda7ac8db71fceff6c698f45975d39cc8d2e"
+  },
+  {
+    "id": "P03-two",
+    "driver": "core",
+    "input_sha256": "d315bb9c16ce051e90cb32fcdd6e808394852a5fc39b8d3415bb8155429014ba"
+  },
+  {
+    "id": "P03-three",
+    "driver": "core",
+    "input_sha256": "e353fabedb54359b4b7391d9d35cdda4f413d0f12347346b75d18fb73db5f98c"
+  },
+  {
+    "id": "P03-four",
+    "driver": "core",
+    "input_sha256": "47f055572725f91b5d6da821d1774c0e3d5dd6b3da3ec7f33b42bc8f07ac2d6c"
+  },
+  {
+    "id": "P03-combining",
+    "driver": "core",
+    "input_sha256": "c5a48b88c076660e1ef7e0928bb5bb08bdbcb36728dd2ba5b752b07876a29aa2"
+  },
+  {
+    "id": "P03-zwj",
+    "driver": "core",
+    "input_sha256": "5d5de07c9c09729d4a2f9c7d180445aff5ad1ff6a668e33eb66dd07125cdb4d5"
+  },
+  {
+    "id": "P03-crlf",
+    "driver": "core",
+    "input_sha256": "1e6fed593c4b388992a44e052a40d14e1e2726e9ccbe595227544d01f5517ecf"
+  },
+  {
+    "id": "P04-final",
+    "driver": "core",
+    "input_sha256": "a9215a5c12092c7765155ec2a6981e67700205baef7a94191c2dae0f6eae17f3"
+  },
+  {
+    "id": "P05-appearance",
+    "driver": "core",
+    "input_sha256": "a674d1f5ee5113168c6bf837d4a958f39738a9e527d9774b0f5efd4c33022966"
+  },
+  {
+    "id": "P05-key",
+    "driver": "core",
+    "input_sha256": "0631e67c2fe46a9c6560cdee016c62a37d2cd85a59803959427867c0c7a7fa2a"
+  },
+  {
+    "id": "P05-mouse",
+    "driver": "core",
+    "input_sha256": "0a8d0af9197eda780f03807d6b2da9d5e306c084ff61965e2ad1c9aa255cc6c6"
+  },
+  {
+    "id": "P05-paste",
+    "driver": "core",
+    "input_sha256": "91d5df51e0f914d69989483563e48ed5d2827ef71bcd684a77a92d2f768cb03a"
+  },
+  {
+    "id": "P06-overflow",
+    "driver": "core",
+    "input_sha256": "c060f09dfc785c46656db9f8e8a6ade1dbcc75b135704003b15ca02167916758"
+  },
+  {
+    "id": "P06-cancel",
+    "driver": "core",
+    "input_sha256": "47c53fb7407eebd6bfcb8d7731ed8813f2b2ba1b5d95198e4093c6d5418e7513"
+  },
+  {
+    "id": "P06-wire-overflow",
+    "driver": "wire",
+    "input_sha256": "80a6ece55370ded00a40ba36b483e308b56eca7f22dbbc4a821d6d14b54e5ed5"
+  },
+  {
+    "id": "P07-reconnect",
+    "driver": "wire",
+    "input_sha256": "73dbb564bcbe8296297d68e95589b0e1b7f0cb9da983e5849554edcf17ab86c5"
+  },
+  {
+    "id": "P08-undo-redo",
+    "driver": "core",
+    "input_sha256": "1911e03c772158da887aad8accb2c32729a624a2f20670142d20930ed0cea4a6"
+  },
+  {
+    "id": "P09-controls",
+    "driver": "core",
+    "input_sha256": "1dfe6c08e762705380d5f582a0df5a16e403da58c56201eff2224c6b721b219a"
+  },
+  {
+    "id": "P09-malformed",
+    "driver": "wire",
+    "input_sha256": "b12a2a785015b5634ff97af4b8e43ef8071bed8b42c42b5bfc628d19e5100067"
+  },
+  {
+    "id": "P09-truncated",
+    "driver": "wire",
+    "input_sha256": "45126e4e3a1690ae893c50b723c2e4579d01977ac3f95ade22bbdb6d65c9771e"
+  },
+  {
+    "id": "P09-oversize",
+    "driver": "wire",
+    "input_sha256": "f21e85a505b2f80a6a13a2ec704bc125c978ef64ca3d87f53971aee0d0175043"
+  },
+  {
+    "id": "P09-clipboard",
+    "driver": "wire",
+    "input_sha256": "d9d27b0722a2abd9beb1d5b0e66f89880ce9ceace827da06b208f7348d636282"
+  }
+]

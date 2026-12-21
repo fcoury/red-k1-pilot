@@ -1,0 +1,48 @@
+# Red K1 migration pilot
+
+Start with the [Phase 0 report](reports/phase-0.md), [migration plan and K1 conventions](MIGRATION.md) and [comparison contract](specification/contract.md).
+
+This repository owns the checks. Red remains an independent Rust checkout. The checked-in [visible manifest](specification/visible.json) and [Rust trace](specification/rust.jsonl) let a reviewer inspect expected behavior without building an editor. There is no production K1 implementation in Phase 0.
+
+## Reproduce on this Mac
+
+Run from this repository in fish. The existing checkout lives under `reference/`. The build requires the pinned Red source, Rust and Cargo 1.99.1, the macOS SDK and Python 3.11 or later. The scripts use Python's standard library.
+
+```fish
+env -u NO_COLOR python3 -B verification/build.py
+env -u NO_COLOR python3 -B verification/run.py
+env -u NO_COLOR python3 -B verification/compare.py specification/rust.jsonl .work/runs/release-2.jsonl
+env -u NO_COLOR python3 -B verification/terminal.py
+```
+
+If the binaries are already built, start at the second command. The runner fails on any unexpected difference. It also challenges the comparator on deliberately corrupted copies. Read `.work/runs/summary.json` for the build hashes, matrix, fault results and retained capacities. Each run writes its own JSONL file and allocation counters under `.work/runs/`.
+
+On another checkout, create the linked reference once. Set the two paths for that machine and use an unused local branch name.
+
+```fish
+set pilot_root (pwd)
+set red_repo /Users/felipe.coury/code/red
+env -u NO_COLOR wt -C "$red_repo" switch --create red-k1-pilot-reference --base 705bf1bd203f49d99aeedd9468bad19a1ffa54bd --path "$pilot_root/reference" --no-hooks --no-cd
+```
+
+The [build script](verification/build.py) builds the pristine CLI for Unix socket checks. It also stages tracked source in `.work/observed/`, adds five observation points, and compiles the [probe](verification/probe.rs) with Red's production sender and in-memory LSP fixture. Both builds use Cargo's lock file. The source checkout must stay clean. Give the two source trees separate Cargo target directories. Reusing one can silently link the unchanged library into the probe.
+
+The [terminal check](verification/terminal.py) runs Red's own bracketed-paste replay through a real PTY in both modes. It checks saved bytes and full and incremental synchronization with a local LSP fixture. These four checks are separate from the detached matrix. Its only change to the disposable script is disabling update and clipboard services. Read `.work/terminal.json` for the results.
+
+## Review the evidence
+
+1. **Read one journey.** Pick `P08-undo-redo` in [cases.py](verification/cases.py). Follow it through [the independent checks](verification/checks.py) and the trace. Use the command below for readable JSON.
+2. **Check a failure.** Look at `P06-overflow` for the direct core error and `P06-wire-overflow` for client disconnection and recovery.
+3. **Check the comparator.** [compare.py](verification/compare.py) rejects wrong values, errors, case sets and fixture names. [wire.py](verification/wire.py) validates and canonicalizes the temporary save path before hashing frames.
+4. **Protect the baseline.** Run `env -u NO_COLOR shasum -a 256 -c specification/protected.sha256` before handing work to another agent. Compare again after the handoff.
+
+```fish
+env -u NO_COLOR python3 -c 'import json,sys; print(json.dumps(next(r for r in map(json.loads,sys.stdin) if r["id"] == "P08-undo-redo"), indent=2, ensure_ascii=False))' < specification/rust.jsonl
+```
+
+## Coordinator only
+
+- `verification/run.py --smoke` runs an unscored debug pass. The default command checks the full matrix against the saved baseline.
+- `verification/run.py --freeze` is for the first baseline only. It refuses to replace an existing one. Version a new contract if observations must change.
+- `verification/holdout.py --reserve` generates one private cohort, verifies it twice per Rust mode and publishes only commitments. Rerun `env -u NO_COLOR python3 -B verification/holdout.py` on the original coordinator machine. Keep the local cohort outside translator and reviewer workspaces. Loss of the local cohort requires a fresh cohort before blind scoring.
+- A future candidate must emit the same observations through an independently controlled adapter. No candidate results are present yet. Keep private data out of Git and give translators only the visible materials.

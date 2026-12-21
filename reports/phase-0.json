@@ -1,0 +1,91 @@
+{
+  "tools": {
+    "system": "Darwin",
+    "macos": "27.3",
+    "machine": "arm64",
+    "cpu": "Chip: Apple M5 Max",
+    "python": "3.13.16",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "sdk": "27.3",
+    "source": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+    "tree": "f7d51e782c4617da2816c2223da0ff48869bf0d1",
+    "lock_sha256": "f52fc31b3e8d99b00adf13c0543c849345d42b450736f519623e20f788b332e8",
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "k1_module_files": 120,
+    "k1_modules_sha256": "eeb0e77ea623b90d81179aad455dc0445f3c15538f232c552feaf2a3c038d557"
+  },
+  "profiles": {
+    "debug-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 3.5,
+      "cancel_reserved_bytes": 16777216,
+      "overflow_reserved_bytes": 16777216,
+      "trace_sha256": "0f04c5bc077fb29265f134d36012e49ff653b4887583974ab0bbf78193920ece"
+    },
+    "debug-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 3.27,
+      "cancel_reserved_bytes": 16777216,
+      "overflow_reserved_bytes": 16777216,
+      "trace_sha256": "0f04c5bc077fb29265f134d36012e49ff653b4887583974ab0bbf78193920ece"
+    },
+    "release-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 1.56,
+      "cancel_reserved_bytes": 16777216,
+      "overflow_reserved_bytes": 16777216,
+      "trace_sha256": "0f04c5bc077fb29265f134d36012e49ff653b4887583974ab0bbf78193920ece"
+    },
+    "release-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 1.53,
+      "cancel_reserved_bytes": 16777216,
+      "overflow_reserved_bytes": 16777216,
+      "trace_sha256": "0f04c5bc077fb29265f134d36012e49ff653b4887583974ab0bbf78193920ece"
+    }
+  },
+  "protected": {
+    "AGENTS.md": "35638c37d1f8a714353974af427224d02dd71f30af0e4338b863d8268e68a1e7",
+    "MIGRATION.md": "e62de8f1bb1947a937bee2edef50aa321e887bb4f886836bdcb1b66936b244f7",
+    "specification/contract.md": "7ef314dc542fcfa85020c7689583f7ba65b34872643ff79250b1b2c01e12973f",
+    "specification/held-out.json": "509d9fd30ec0f655f2fe2002cc59c7b75b8dfc9485913ebce1ec702acc8ff10f",
+    "specification/rust.jsonl": "55abd3654d0b9c0a0766e81a23a1652899f22eeecfa09513078ac3f161ce77ff",
+    "specification/visible.json": "f928a91a08619c4146a7a7321c4c77fed9756733e634b275b65972174b86b488",
+    "verification/build.py": "d1d7dbfdec9937859800aadce51b74762061e511f0acdab4971bd0bc827d1521",
+    "verification/cases.py": "7e9cec04ad62349a4d67de3fe8f2e72ca9b1caecb43bb7b71b1d9bdea1d12cef",
+    "verification/checks.py": "62d7f4d5067cf7f271bef0ea0a71b8209d59796a431341e75f9760d776781000",
+    "verification/compare.py": "90c1199c2df0faafedd3f4c00f6d9ea239ecfba33d8a0d51be8aaf47b776d2f3",
+    "verification/holdout.py": "901be3440a66b19b517317f83fd516e6496480be0c333f4ca21cbf3921bb159a",
+    "verification/observe.rs": "011cd069751a3dee68fc80caaf9bb5abe15757bbc1514eaa2db157d07af2ecbe",
+    "verification/probe.rs": "3fce0a07014a2186202677840f2e0dd227f048d862eb6914b702365e93ade511",
+    "verification/run.py": "58e58706457968eb8a69ff8dd23185055a97fb1f5e170f583d9fb6d923e7c26f",
+    "verification/terminal.py": "ba543e9a9f3ef9e28f12e2930942a17e65f7e54d660b9f065b71d0ff095afa1f",
+    "verification/wire.py": "5f5311f6bd6f0a889fec80d4be004b0f59c696e375afcfa03cd17ababc95176a"
+  },
+  "binaries": {
+    "debug/red": "5db264782971b0b1d282aace66817af0de2159a6919ffdd9a3e99ce97c9d7ad4",
+    "debug/pilot-probe": "85b0bb24c7ca8a93feebd9cbe401fc9ac5f876469d8d330e262b985a89da1827",
+    "release/red": "81f765af99299e652580a57679dec4a802440aa014912e68633a47e1a4216702",
+    "release/pilot-probe": "9d9edcb9e0e4a79cfe87f42a37f18333375b61d04186fa4cf668f047c048a5d2"
+  },
+  "challenges": {
+    "wrong_value": "P04-final.steps[1].state.revision: 0 != 1",
+    "wrong_error": "P06-overflow.steps[2].outcome.error: 'detach paste exceeds 16777216 bytes before completion' != 'unrelated failure'",
+    "reversed_effects": "P08-undo-redo.steps[1].state.effects[2]: changed keys ['buffer:changed', 'didChange']",
+    "leaked_fragment": "P07-reconnect.disk: 'kept fresh end\\n' != 'kept discard fresh end\\n'",
+    "missing_case": "missing ['P09-clipboard'], unexpected []",
+    "duplicate_case": "P01-empty: duplicate case",
+    "skipped_case": "P01-empty: skipped injected",
+    "different_file": "P01-empty: invalid fixture path",
+    "allowed_temp_root": "accepted"
+  }
+}

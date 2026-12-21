@@ -2,7 +2,7 @@
 
 **First decision — build the comparison harness, then try detached paste.** A successful trial earns a review of the text foundations. Keep the Rust editor available throughout. This is a fresh plan based on upstream Red, independent of any other port.
 
-**Status · 2026-12-21** — Planning only. The three K1 examples below passed static and native tests in debug and optimized builds on Apple Silicon. Red parity, resource use and release readiness remain unmeasured.
+**Status · 2026-12-21** — [Phase 0 verification](reports/phase-0.md) covers the Rust reference. The three K1 examples below passed static and native tests in debug and optimized builds on Apple Silicon. No K1 port has been scored.
 
 [Baseline](#baseline) · [K1 style](#idiomatic-k1-for-red) · [Verification](#freeze-the-checks-first) · [Paste pilot](#detached-paste-pilot) · [Review](#review-and-decide) · [Roadmap](#migration-roadmap)
 
@@ -160,7 +160,7 @@ fn(test) distinguishes-text-units() {
 
 ## Freeze the checks first
 
-Create the following layout when the pilot starts. The only initial deliverable is this plan.
+The pilot uses the following layout. See the [reproduction instructions](README.md) and [comparison contract](specification/contract.md).
 
 ```text
 red-k1-pilot/
@@ -254,7 +254,7 @@ The candidate owns pending bytes until cancellation or successful handoff. If th
 
 The [wire protocol][ipc] has a 2 MiB frame bound, separate from the aggregate limit. Exercise large pastes through legal frames. Compare core errors separately from what a socket client observes. [The server][server-input] can end a connection when input handling fails. Reconnect before testing recovery on that path.
 
-Use the existing [one-undo test][undo-test] and [cross-client test][reconnect] as witnesses. Give each concrete case its own ID. Measure the actual number of passes, failures and skips by build. Each row describes a coverage family. Test execution is pending.
+Use the existing [one-undo test][undo-test] and [cross-client test][reconnect] as witnesses. Give each concrete case its own ID. Measure the actual number of passes, failures and skips by build. Each row describes a coverage family. The [visible manifest](specification/visible.json) identifies the individual cases.
 
 **Excluded from this trial** — reimplementation of the transport, editor, renderer, text store, clipboard service, LSP, plugin runtime and Revide. Use the Rust host and local fixtures to observe downstream effects. No live services, release changes or hosted fleet.
 

@@ -1,0 +1,42 @@
+{
+  "debug-full": {
+    "chars": 128,
+    "lines": 2000,
+    "unicode": true,
+    "crlf": true,
+    "lsp": "full",
+    "lsp_full": 1,
+    "lsp_incremental": 0,
+    "lsp_notifications": 1
+  },
+  "debug-incremental": {
+    "chars": 128,
+    "lines": 2000,
+    "unicode": true,
+    "crlf": true,
+    "lsp": "incremental",
+    "lsp_full": 0,
+    "lsp_incremental": 1,
+    "lsp_notifications": 1
+  },
+  "release-full": {
+    "chars": 128,
+    "lines": 2000,
+    "unicode": true,
+    "crlf": true,
+    "lsp": "full",
+    "lsp_full": 1,
+    "lsp_incremental": 0,
+    "lsp_notifications": 1
+  },
+  "release-incremental": {
+    "chars": 128,
+    "lines": 2000,
+    "unicode": true,
+    "crlf": true,
+    "lsp": "incremental",
+    "lsp_full": 0,
+    "lsp_incremental": 1,
+    "lsp_notifications": 1
+  }
+}
