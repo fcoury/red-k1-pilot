@@ -1,0 +1,61 @@
+use history/replacement
+use history/applied
+
+// A replacement can include a whole unchanged prefix and suffix. Narrow
+// both images at UTF-8 boundaries before moving the sibling's scalar marks.
+fn _continuation(byte: u8): bool { byte.bit-and(0xc0) == 0x80 }
+
+fn _changed-span(change: replacement, undo: bool): applied {
+  let before = change.before
+  let after = change.after.as-span()
+  let limit = before.len().min(after.len())
+  let lo: size = 0
+  while lo < limit and before.[lo] == after.[lo] { lo = lo + 1 }
+  while lo > 0 and lo < before.len() and _continuation(before.[lo]) { lo = lo - 1 }
+  let tail: size = 0
+  while tail < limit - lo and before.[before.len() - tail - 1] == after.[after.len() - tail - 1] {
+    tail = tail + 1
+  }
+  while tail > 0 and _continuation(before.[before.len() - tail]) { tail = tail - 1 }
+  let prefix = utf8/count-code-points(string/wrap-bytes(before.take(lo)))
+  let suffix = utf8/count-code-points(string/wrap-bytes(before.drop(before.len() - tail)))
+  let removed = if undo change.inserted-scalars else change.removed-scalars
+  let inserted = if undo change.removed-scalars else change.inserted-scalars
+  .{
+    start = change.start-scalar + prefix,
+    end = change.start-scalar + removed - suffix,
+    inserted = inserted - prefix - suffix,
+  }
+}
+
+type anchors = { at: size, top: size }
+
+ns for anchors {
+  fn adjust(*self, change: replacement, undo: bool) {
+    let edit = _changed-span(change, undo)
+    self.at = edit.transform(.{ scalar = self.at, right = true })
+    self.top = edit.transform(.{ scalar = self.top, right = true })
+  }
+
+  // Borrow the transaction images only after dispatch, while history
+  // is stable. Undo runs replacements in reverse order, redo forwards.
+  fn follow-history(*self, tree: *history/tree, from: size) {
+    let node = from
+    while node > tree.current {
+      let item = tree.nodes.[node - 1]
+      let edits = item.transaction.edits.as-span()
+      for i in 0.until(edits.len()) { self.adjust(edits.[edits.len() - i - 1], true) }
+      node = item.parent
+    }
+    let path: list[size] = .0
+    node = tree.current
+    while node > from {
+      path.append(node)
+      node = tree.nodes.[node - 1].parent
+    }
+    for i in 0.until(path.len()) {
+      let id = path.[path.len() - i - 1]
+      for change in tree.nodes.[id - 1].transaction.edits { self.adjust(change, false) }
+    }
+  }
+}

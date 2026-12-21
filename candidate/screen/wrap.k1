@@ -3,10 +3,37 @@ use text/grapheme
 
 let TABS: tab-stops = .0 | .{ width = 4 }
 
-// Vim controls occupy zero cells. Helix gives them one blank cell.
+// Felix pins unicode-width 0.1.12. It sums joined emoji components
+// and counts skin-tone modifiers separately. The grid keeps the original
+// cluster intact, so the extra display cells are continuation spaces.
+fn _helix-width(cluster: grapheme): size {
+  let text = cluster.text
+  if text.[0].is-ascii() { return 1 }
+  if text.len() <= 4 { return cluster.cells.max(1) }
+  let width = cluster.cells
+  let joiner = "‍" // U+200D
+  if text.contains-string(joiner) {
+    let frame = mem/current-arena()
+    let mark = frame.mark()
+    defer frame.pop-to-mark(mark)
+    width = 0
+    for part in text.split(joiner) {
+      if part.len() == 0 { continue }
+      for piece in grapheme/as-clusters-in(frame, part).! { width = width + piece.cells }
+    }
+  }
+  let points = utf8/code-points(text)
+  let first = true
+  while points.next() is :some cp {
+    if cp >= 0x1f3fb and cp <= 0x1f3ff and not first { width = width + 2 }
+    first = false
+  }
+  width.max(1)
+}
+
 fn _width(cluster: grapheme, column: size, helix: bool): size {
-  let width = cluster.width(column, TABS)
-  if helix width.max(1) else width
+  if helix and cluster.text != "\t" { return _helix-width(cluster) }
+  cluster.width(column, TABS)
 }
 
 fn _text-column(map: positions, at: size, helix: bool): size {
@@ -73,6 +100,9 @@ ns for view {
     let target = state.host.cursor.line.as-size()
     self.left = 0
     self.top = self.top.max(_back(target + 1, height)).min(target)
+    // A resize keeps the old skipped source column. Count only rows
+    // ending at or before that column under the new geometry.
+    self.skip = 0
     let starts: array[size, 100] = .0
     let total: size = 0
     let cursor-row: size = 0
@@ -81,6 +111,9 @@ ns for view {
       let rows = segments/new(map, line, width, state.helix)
       loop {
         let segment = rows.next(map)
+        if line == self.top and segment.limit <= self.skip-column and segment.end < rows.source.end {
+          self.skip = self.skip + 1
+        }
         if line == target and column >= segment.column { cursor-row = total }
         total = total + 1
         if segment.end == rows.source.end { break }
@@ -112,6 +145,10 @@ ns for view {
         self.top = original
       }
     }
+    // Editor::ensure_cursor_visible checks for any visible segment on
+    // subsequent logical lines. A goal beyond it stays on the last visible row.
+    if target > self.top and starts.[target - self.top] < self.skip + height and
+        cursor-row >= self.skip + height { return }
     let first = self.skip.min(cursor-row).max(_back(cursor-row + 1, height))
     if target == map.last-vim-line() {
       first = first.max(_back(total, height).min(cursor-row))

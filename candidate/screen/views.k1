@@ -43,38 +43,21 @@ ns for dimensions {
 
 fn _back(value: size, n: size): size { value - value.min(n) }
 
-type view = { top: size, left: size, skip: size, previous-line: size, goal: ?size }
+type view = { top: size, left: size, skip: size, skip-column: size, goal: ?size }
 
 ns for view {
-  // A focus command runs Red's bounds check on both sides of the
-  // switch. Its upper and lower margins can overlap in a short split.
-  fn focus(*self, line: size, last: size, height: size) {
+  // Match Editor::check_bounds, including the order of the two checks.
+  // Short horizontal splits can have overlapping top and bottom margins.
+  fn reveal-line(*self, line: size, last: size, height: size, flexible: bool) {
+    let limit = if flexible last else _back(last + 1, height)
     let margin = SCROLLOFF.min(height - 1)
-    self.top = self.top.max(_back(line + 1, height)).min(line)
+    self.top = self.top.max(_back(line + 1, height)).min(line).min(limit)
     if line < self.top + margin.min(line) {
       self.top = _back(line, margin)
     } else {
       self.top = self.top.max(_back((line + margin).min(last) + 1, height))
     }
-    self.top = self.top.min(_back(last + 1, height))
-  }
-
-  fn reveal-line(*self, line: size, last: size, height: size, flexible: bool) {
-    let limit = if flexible last else _back(last, height - 1)
-    let margin = SCROLLOFF.min(height - 1)
     self.top = self.top.min(limit)
-    // On a short split the two margins overlap. Keep room on the
-    // side toward which the cursor is moving.
-    if line == self.previous-line and height <= 2 * margin and
-        line >= self.top and line < self.top + height { return }
-    let downward = line > self.previous-line
-    self.previous-line = line
-    if line < self.top + margin and ((not downward) or height > 2 * margin) {
-      self.top = _back(line, margin)
-    } else {
-      let bottom = (line + margin).min(last)
-      self.top = self.top.max(_back(bottom + 1, height)).min(limit)
-    }
   }
 
   fn reveal-column(*self, column: size, width: size, helix: bool) {
@@ -116,8 +99,8 @@ ns for display {
     if key == FOCUS {
       if self.split is :single { return }
       let height = self.bounds-at(self.active).height
-      self.views.[self.active].focus(state.host.cursor.line.as-size(),
-          state.map.last-vim-line(), height)
+      self.views.[self.active].reveal-line(state.host.cursor.line.as-size(),
+          state.map.last-vim-line(), height, false)
     } else {
       if self.split != :single { return }
       self.split = if key == VERTICAL :vertical else :horizontal
@@ -131,8 +114,6 @@ ns for display {
     state.move((line.start + pos.grapheme.as-size()).min(state.map.horizontal-last(line)))
     state.goal = self.views.[next].goal
     self.active = next
-    self.views.[next].focus(state.host.cursor.line.as-size(), state.map.last-vim-line(),
-        self.bounds-at(next).height)
     self._track-sibling()
   }
 
@@ -143,27 +124,21 @@ ns for display {
     state.host.set-mark(INACTIVE_TOP, state.map.edges.[start].scalar, true).!
   }
 
-  fn _follow-edit(*self, old: cursor, split-at: ?size, old-offset: size, old-top: size) {
+  fn _follow-edit(*self, offsets: anchors, old-text: span[u8]) {
     let index = 1 - self.active
     let pane = self.views.[index].&
     let state = self.editor.&
     let map = state.map
-    let at = state.host.marks.[index].!.scalar
-    let top = state.host.marks.[INACTIVE_TOP].!.scalar
-    // Enter replaces the entire logical line in Phase 5. A cursor or
-    // first visible line before the insertion still points into its prefix.
-    if split-at is :some cut {
-      if old-offset < cut { at = old-offset }
-      if old-top < cut { top = old-top }
-    }
+    let at = offsets.at
+    let top = offsets.top
     let edge = map.from-scalar(at)
     let line = map.line-at(edge).min(map.last-vim-line())
     let row = map.lines.[line]
     let clamped = edge.min(row.last())
     if pane.goal is :some goal and goal == u32/max-value.as-size() {
       clamped = row.last()
-    } else if old.grapheme.as-size() != clamped - row.start {
-      pane.goal = :none
+    } else if pane.goal.is-some() and old-text != map.as-bytes(row.start, row.end) {
+      pane.goal = :some _text-column(map, clamped, false)
     }
     state.host.set-mark(index, map.edges.[clamped].scalar, true).!
     let height = self.bounds-at(index).height
@@ -175,16 +150,53 @@ ns for display {
     let state = self.editor.&
     let index = 1 - self.active
     let original = self.cursor-at(index)
-    let at = state.host.marks.[index].!.scalar
-    let top = state.host.marks.[INACTIVE_TOP].!.scalar
-    let revision = state.host.document.state.revision
-    let split-at: ?size = if key == keyboard/ENTER and state.mode == :insert {
-      :some state.map.edges.[state.at()].scalar
-    } else :none
-    state.dispatch(key)
-    if state.host.document.state.revision != revision {
-      self._follow-edit(original, split-at, at, top)
+    let row = state.map.lines.[original.line.as-size()]
+    // Only the preferred-column check needs old line bytes. Copy them
+    // into this frame before dispatch invalidates the keyboard index.
+    let old-text: span[u8] = if self.views.[index].goal.is-some() {
+      state.map.as-bytes(row.start, row.end).copied()
+    } else .0
+    let before: anchors = .{
+      at = state.host.marks.[index].!.scalar,
+      top = state.host.marks.[INACTIVE_TOP].!.scalar,
     }
+    let tree = state.host.tree.&
+    let from = tree.current
+    let count = tree.pending.edits.len()
+    let revision = state.host.document.state.revision
+    let replay = state.mode == :normal and state.vim.prefix == :none and
+        (key == keyboard/REDO or keyboard/_command(key) == 'u')
+    state.dispatch(key)
+    if state.host.document.state.revision == revision { return }
+
+    // History already transformed simple insertions and deletions. A
+    // whole-line replacement needs the narrower view of the changed text.
+    if replay and from != tree.current {
+      before.follow-history(tree, from)
+    } else if tree.active and tree.pending.edits.len() == count + 1 {
+      before.adjust(tree.pending.edits.[count], false)
+    } else {
+      before.at = state.host.marks.[index].!.scalar
+      before.top = state.host.marks.[INACTIVE_TOP].!.scalar
+    }
+    self._follow-edit(before, old-text)
+  }
+
+  // Red checks bounds before a motion or an insert and once more during
+  // rendering. With overlapping margins both checks affect the final top.
+  fn _before-key(*self, key: u32) {
+    if self.split != :horizontal or self.wrap { return }
+    let height = self.bounds-at(self.active).height
+    if height > 2 * SCROLLOFF { return }
+    let state = self.editor.&
+    let inserting = state.mode == :insert
+    let motion = if keyboard/_command(key) is {
+      'h' or 'j' or 'k' or 'l' or '0' or '$' or 'w' or 'b' or 'i' or 'a' or 'A' -> true,
+      _ -> false,
+    }
+    if key == keyboard/ESCAPE or ((not inserting) and (not motion)) { return }
+    let last = if inserting state.map.lines.len() - 1 else state.map.last-vim-line()
+    self.views.[self.active].reveal-line(state.host.cursor.line.as-size(), last, height, false)
   }
 
   fn dispatch(*self, key: u32): bool {
@@ -199,6 +211,7 @@ ns for display {
       return true
     }
     if not keyboard/_valid(key) { return false }
+    self._before-key(key)
     if self.split is :single { self.editor.dispatch(key) } else { self._dispatch-shared(key) }
     // Phase 5 stores the object prefix but omits its echoed 'i' or 'a'.
     if self.editor.vim.prefix is :object { self.object-key = key.low[u8].as-char() }

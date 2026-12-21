@@ -154,3 +154,128 @@ fn(test-runtime) clips-wide-glyphs-and-omits-terminal-controls() {
   assert-equals(image.row(0).[5].text, "[")
   assert-equals(image.row(1).[47].text, " ")
 }
+
+fn(test) narrows-history-images-at-scalar-boundaries() {
+  let change: replacement = .0 | .{
+    start-scalar = 7,
+    before = "é漢y".span-bytes(),
+    removed-scalars = 4,
+    inserted-scalars = 5,
+  }
+  change.after.append-span("é\n漢y".span-bytes())
+  let pair: anchors = .{ at = 10, top = 7 }
+  pair.adjust(change, false)
+  assert-equals(pair.at, 11)
+  assert-equals(pair.top, 7)
+  pair.adjust(change, true)
+  assert-equals(pair.at, 10)
+  assert-equals(pair.top, 7)
+}
+
+fn _type(state: *display, keys: string) {
+  let points = utf8/code-points(keys)
+  while points.next() is :some key { assert(state.dispatch(key)) }
+}
+
+fn(test-runtime) tracks-sibling-offsets-through-line-split-and-replay() {
+  let state = _example(false, "a漢b")
+  defer state.editor.release()
+  _type(state.&, "ll")
+  assert(state.dispatch(VERTICAL))
+  _type(state.&, "li\r")
+  assert(state.dispatch(keyboard/ESCAPE))
+  assert-equals(state.cursor-at(0).line, 1)
+  assert-equals(state.cursor-at(0).grapheme, 1)
+  _type(state.&, "u")
+  assert-equals(state.cursor-at(0).line, 0)
+  assert-equals(state.cursor-at(0).grapheme, 2)
+  assert(state.dispatch(keyboard/REDO))
+  assert(state.dispatch(FOCUS))
+  assert-equals(state.editor.host.cursor.line, 1)
+  assert-equals(state.editor.host.cursor.grapheme, 1)
+}
+
+fn(test-runtime) refreshes-goal-only-when-the-sibling-line-changes() {
+  for same-line in [false, true] {
+    let state = _example(false, "ab\nx\nab")
+    defer state.editor.release()
+    _type(state.&, "lj")
+    assert(state.dispatch(VERTICAL))
+    if same-line { _type(state.&, "j") }
+    _type(state.&, "aX")
+    assert(state.dispatch(keyboard/ESCAPE))
+    assert(state.dispatch(FOCUS))
+    _type(state.&, "j")
+    assert-equals(state.editor.host.cursor.grapheme, if same-line 0 else 1)
+  }
+}
+
+fn(test-runtime) measures-helix-joined-emoji-without-splitting-the-cell-text() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let state = _example(true, "a👩‍💻z")
+  defer state.editor.release()
+  _type(state.&, "vl")
+  let image = state.render(frame)
+  assert-equals(image.row(0).[5].text, "👩‍💻")
+  for x in 6.until(9) {
+    assert-equals(image.row(0).[x].text, " ")
+    assert-equals(image.row(0).[x].style.bg, HEAD.bg)
+  }
+  assert-equals(image.row(0).[9].text, "z")
+}
+
+fn(test-runtime) preserves-skipped-source-column-while-reflowing() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let source = buffer/filled[u8](353, 97)
+  let state = _example(false, string/wrap-byte-buffer(source))
+  defer state.editor.release()
+  state.wrap = true
+  assert(state.dispatch(36))
+  let before = state.render(frame)
+  assert-equals(before.caret.y, 7)
+  assert-equals(state.views.[0].skip-column, 44)
+  frame.reset()
+  assert(state.dispatch(0x20310a))
+  let after = state.render(frame)
+  assert-equals(state.views.[0].skip-column, 0)
+  assert-equals(after.caret.x, 41)
+  assert-equals(after.caret.y, 7)
+}
+
+fn(test-runtime) clips-a-line-end-goal-to-the-last-visible-segment() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let tail = buffer/filled[u8](309, 97)
+  let state = _example(false, "z\n".concat(string/wrap-byte-buffer(tail)))
+  defer state.editor.release()
+  state.wrap = true
+  assert(state.dispatch(36))
+  let _ = state.render(frame)
+  frame.reset()
+  _type(state.&, "j")
+  let image = state.render(frame)
+  assert-equals(state.views.[0].top, 0)
+  assert-equals(image.caret.x, 47)
+  assert-equals(image.caret.y, 7)
+}
+
+fn(test-runtime) rechecks-overlapping-scroll-margins-after-an-edit() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let state = _example(false, "a\nb\nc\nd\ne\n")
+  defer state.editor.release()
+  assert(state.dispatch(HORIZONTAL))
+  let _ = state.render(frame)
+  frame.reset()
+  _type(state.&, "j")
+  let moved = state.render(frame)
+  assert-equals(moved.caret.y, 4)
+  assert-equals(state.views.[1].top, 1)
+  frame.reset()
+  _type(state.&, "x")
+  let edited = state.render(frame)
+  assert-equals(edited.caret.y, 5)
+  assert-equals(state.views.[1].top, 0)
+}
