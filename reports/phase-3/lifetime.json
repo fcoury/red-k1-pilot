@@ -1,0 +1,42 @@
+{
+  "debug": {
+    "steps": 1225,
+    "live_capacity": 131584,
+    "with_eight_snapshots": 131584,
+    "before_last_release": 131589,
+    "after_last_release": 5,
+    "after_restore_cycles": 133632,
+    "after_reset": 0,
+    "peak_index_bytes": 14672
+  },
+  "release": {
+    "steps": 1225,
+    "live_capacity": 131584,
+    "with_eight_snapshots": 131584,
+    "before_last_release": 131589,
+    "after_last_release": 5,
+    "after_restore_cycles": 133632,
+    "after_reset": 0,
+    "peak_index_bytes": 14672
+  },
+  "sanitize": {
+    "steps": 1225,
+    "live_capacity": 131584,
+    "with_eight_snapshots": 131584,
+    "before_last_release": 131589,
+    "after_last_release": 5,
+    "after_restore_cycles": 133632,
+    "after_reset": 0,
+    "peak_index_bytes": 14672
+  },
+  "asan": {
+    "steps": 1225,
+    "live_capacity": 131584,
+    "with_eight_snapshots": 131584,
+    "before_last_release": 131589,
+    "after_last_release": 5,
+    "after_restore_cycles": 133632,
+    "after_reset": 0,
+    "peak_index_bytes": 14672
+  }
+}

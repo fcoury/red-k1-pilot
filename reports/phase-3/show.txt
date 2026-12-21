@@ -1,0 +1,12 @@
+K1 matched Red at every step.
+Operation           Revision  Dirty  Lines  Live text
+Open                      0    no       2  'a👋\r\n漢'
+Snapshot 0                0    no       2  'a👋\r\n漢'
+Replace                   1    yes      2  'aé\r\n漢'
+End of line 0             1    yes      2  'aé\r\n漢'
+  Scalar 3, byte 4, LSP line 0, UTF-16 column 3
+Read snapshot 0           1    yes      2  'aé\r\n漢'
+  Snapshot at revision 0 contains 'a👋\r\n漢'
+Restore text              2    no       2  'a👋\r\n漢'
+Drop snapshot 0           2    no       2  'a👋\r\n漢'
+Mark saved                2    no       2  'a👋\r\n漢'

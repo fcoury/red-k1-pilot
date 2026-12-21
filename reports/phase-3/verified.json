@@ -1,0 +1,196 @@
+{
+  "sources": {
+    "candidate/storage/README.md": "55dfa4a4a733ecfd063e11fc2a43a7673319282eaaeacaa9e4461cff3f34b05e",
+    "candidate/storage/build.k1": "5bc31fc1c643682868e5ba3910155f4d520d4ce225dec250fd76e22b03a6581f",
+    "candidate/storage/chunks.k1": "10bf89a55ac9048101637d14c46a5d3b6545fba68ebea043bdbcbcc6776a7316",
+    "candidate/storage/coordinates.k1": "59b59d38295b0cad6b64a479caae1b9864088924907a7ae535a8890d8aa44718",
+    "candidate/storage/document.k1": "7367ee9b2ff1c50be14acbef0709468a2deb04ffd973dc8513aa19650f834e3a",
+    "candidate/storage/driver.k1": "8002cee1e902dda894affe141893d6e082ba88c819a8e452c290901fa09e5a9c",
+    "phase3/baseline.json": "c986b89fa9be549993ae84a5c60633bb6260e0c9a16230fd6882147c81f16345",
+    "phase3/build.py": "addeec4d4eade8ae29c0f6bc0933b8ac7d8473f63a0fa697e57b37e17a0ec546",
+    "phase3/cases.py": "fd86b4563aeb3cef7b2557a962f0eb2c17db2ba9e23ac78cf40ccb7abd5b7ad9",
+    "phase3/check.py": "351a4a52ec76bc3bc7fa68378b845393d3a5e132f44ad6fc905b8c46de829116",
+    "phase3/contract.md": "ae4d9a0ec519a4493a4d07ffa4ce5420747fd94cdd2e000c9d533e242891121c",
+    "phase3/freeze.py": "0bc086f358ced155aa75b8bcd3312e1ba397a27a1231891605c64d84f45bf7a5",
+    "phase3/harness.py": "444fc35954cb466afa2f81873ee9ced23402927d710b8c39a76cc72e7728a107",
+    "phase3/journey.py": "121a4198d086cd6451745259677ba54870faa149f2a2da05b538c5072c2f3da0",
+    "phase3/lifetime.py": "3b7ea7fd9b78a5ec45ede4135647ae6067ed8796589504a47f9f22c34038b168",
+    "phase3/measure.py": "6e35a1ed32f489a493792d415fc04fd83a1a71df32557d904b7a2dde564ee530",
+    "phase3/model.py": "8cf1724a732981d9f4e7f63c9ad2a3d5b2f0195cc9ab8b415e0b26a74d44de65",
+    "phase3/oracle.rs": "206113289552f70777c258d3aba3c45403a972bf204a72d0a71acd0e872d379d",
+    "phase3/regressions.py": "23d21a64924f2e132ba3debfdc3b096f20ad96901ff51364f3147546388a4d40",
+    "phase3/show.py": "3ad4f8aa91c6b12ed3e2993b8832eeb25948f422d141ba87197810884085e335"
+  },
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "builds": {
+    "debug": {
+      "static": 6,
+      "native": 10,
+      "sha256": "02eff678ee6c993367a6bd3a2ea605fab0e30706c7de140c7be6fa17a121fceb"
+    },
+    "release": {
+      "static": 6,
+      "native": 10,
+      "sha256": "a1df87c3f198cdd67f7552e2ff683f911ad6d696ed3ce2612b5c5eb31bf7ea33"
+    },
+    "sanitize": {
+      "static": 6,
+      "native": 10,
+      "sha256": "b13a0b0df101006ce094ebd1889789ed83788f6205a36dd29b67c99d042cfee1"
+    },
+    "asan": {
+      "functions": 77,
+      "hooks": [
+        "__asan_report_load1",
+        "__asan_report_load2",
+        "__asan_report_load4",
+        "__asan_report_load8",
+        "__asan_report_load_n",
+        "__asan_report_store1",
+        "__asan_report_store16",
+        "__asan_report_store4",
+        "__asan_report_store8",
+        "__asan_report_store_n"
+      ],
+      "sha256": "cb6fac38e5fd5fcd1741ca102fd8f47e6de07b21a00c39f80b81a01018131829"
+    }
+  },
+  "reference": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "oracles": {
+    "debug": "f5340e8828604e8f00fc66098fe7d690211fb9c9b2a1fdecb3e7eff2829295a3",
+    "release": "4aa58993d437454c8afdcf6bdf3e47dde9c05cb7434ab5c0e738e9d3b1f3b701"
+  },
+  "visible": {
+    "histories": 44,
+    "steps": 4128,
+    "failed": 0,
+    "skipped": 0
+  },
+  "malformed": {
+    "rust-debug": [
+      "empty",
+      "bad-count",
+      "zero-count",
+      "bad-mode",
+      "first",
+      "short-header",
+      "bad-text",
+      "trailing",
+      "bad-origin",
+      "oversize",
+      "bad-op",
+      "slot",
+      "read",
+      "drop",
+      "suffix",
+      "truncated",
+      "surrogate"
+    ],
+    "rust-release": [
+      "empty",
+      "bad-count",
+      "zero-count",
+      "bad-mode",
+      "first",
+      "short-header",
+      "bad-text",
+      "trailing",
+      "bad-origin",
+      "oversize",
+      "bad-op",
+      "slot",
+      "read",
+      "drop",
+      "suffix",
+      "truncated",
+      "surrogate"
+    ],
+    "debug": [
+      "empty",
+      "bad-count",
+      "zero-count",
+      "bad-mode",
+      "first",
+      "short-header",
+      "bad-text",
+      "trailing",
+      "bad-origin",
+      "oversize",
+      "bad-op",
+      "slot",
+      "read",
+      "drop",
+      "suffix",
+      "truncated",
+      "surrogate"
+    ],
+    "release": [
+      "empty",
+      "bad-count",
+      "zero-count",
+      "bad-mode",
+      "first",
+      "short-header",
+      "bad-text",
+      "trailing",
+      "bad-origin",
+      "oversize",
+      "bad-op",
+      "slot",
+      "read",
+      "drop",
+      "suffix",
+      "truncated",
+      "surrogate"
+    ],
+    "sanitize": [
+      "empty",
+      "bad-count",
+      "zero-count",
+      "bad-mode",
+      "first",
+      "short-header",
+      "bad-text",
+      "trailing",
+      "bad-origin",
+      "oversize",
+      "bad-op",
+      "slot",
+      "read",
+      "drop",
+      "suffix",
+      "truncated",
+      "surrogate"
+    ],
+    "asan": [
+      "empty",
+      "bad-count",
+      "zero-count",
+      "bad-mode",
+      "first",
+      "short-header",
+      "bad-text",
+      "trailing",
+      "bad-origin",
+      "oversize",
+      "bad-op",
+      "slot",
+      "read",
+      "drop",
+      "suffix",
+      "truncated",
+      "surrogate"
+    ]
+  },
+  "reserved": {
+    "histories": 18,
+    "steps": 3858,
+    "failed": 0,
+    "skipped": 0
+  }
+}

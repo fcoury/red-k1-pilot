@@ -1,0 +1,57 @@
+{
+  "synthetic_p95": 115,
+  "seams": {
+    "left-2049": {
+      "reindexed": 1024,
+      "retained": 3073
+    },
+    "right-2049": {
+      "reindexed": 1025,
+      "retained": 3074
+    },
+    "left-4096": {
+      "reindexed": 2048,
+      "retained": 6144
+    },
+    "right-4096": {
+      "reindexed": 2048,
+      "retained": 6144
+    },
+    "left-8192": {
+      "reindexed": 2048,
+      "retained": 10240
+    },
+    "right-8192": {
+      "reindexed": 2048,
+      "retained": 10240
+    },
+    "insert": {
+      "reindexed": 1,
+      "retained": 8193
+    },
+    "delete": {
+      "reindexed": 0,
+      "retained": 8192
+    },
+    "replace": {
+      "reindexed": 1,
+      "retained": 8193
+    },
+    "join-both": {
+      "reindexed": 4096,
+      "retained": 12288
+    },
+    "join-through-payload": {
+      "reindexed": 4098,
+      "retained": 12290
+    },
+    "join-left": {
+      "reindexed": 4095,
+      "retained": 12287
+    },
+    "join-right": {
+      "reindexed": 4095,
+      "retained": 12287
+    }
+  }
+}
