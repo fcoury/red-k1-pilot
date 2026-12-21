@@ -91,6 +91,8 @@ def check_trace(group, cases, rows, receipt):
             "states": sum(len(states) for _, states in rows),
             "sha256": sha(stable(records)),
         }
+    elif group == "architecture":
+        actual = validate.review_digest(records)
     else:
         actual = records
     if actual != receipt[group]:

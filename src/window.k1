@@ -53,6 +53,21 @@ ns for view {
     self.top = self.top.min(limit)
   }
 
+  // A Vimlet destination uses Red's non-overlapping margins before
+  // check_bounds applies the full scrolloff, even in a very short pane.
+  fn reveal-destination(*self, line: size, last: size, height: size) {
+    let half = (height - 1) / 2
+    let margin = SCROLLOFF.min(half)
+    let start = self.top + margin.min(line)
+    let end = self.top + height - 1 - margin.min(_back(last, line))
+    if line >= start and line <= end { return }
+    let distance = _back(self.top, line).max(_back(line, self.top + height - 1))
+    let limit = _back(last + 1, height)
+    if distance >= height { self.top = _back(line, half).min(limit) }
+    else if line < start { self.top = _back(line, margin) }
+    else { self.top = _back(line + margin + 1, height).min(limit) }
+  }
+
   fn reveal-column(*self, column: size, width: size, helix: bool) {
     let margin = if helix SCROLLOFF else 0
     if column < self.left + margin { self.left = _back(column, margin) }
@@ -106,14 +121,19 @@ ns for window-manager {
 
   // Keep a sibling in scalar coordinates while a key runs. Cursor and scroll
   // are window state, independent of the file's own marks and history cursor.
-  fn _follow-edit(*self, map: positions, offsets: anchors, old-text: span[u8]) {
+  fn _follow-edit(*self, map: positions, offsets: anchors, old-text: span[u8], untouched: bool) {
     let index = 1 - self.active
     let pane = self.views.[index].&
     let edge = map.from-scalar(offsets.at)
-    let line = map.line-at(edge).min(map.last-vim-line())
+    let mapped = map.cursor-at(edge)
+    let line = mapped.line.as-size().min(map.last-vim-line())
     let row = map.lines.[line]
-    let clamped = edge.min(row.last())
-    if pane.goal is :some goal and goal == u32/max-value.as-size() {
+    // An offset on the empty row after a final newline maps back to
+    // the last navigable row while keeping its own column.
+    let clamped = (row.start + mapped.grapheme.as-size()).min(row.last())
+    if untouched {
+      clamped = row.start + pane.cursor.grapheme.as-size()
+    } else if pane.goal is :some goal and goal == u32/max-value.as-size() {
       clamped = row.last()
     } else if pane.goal.is-some() and old-text != map.as-bytes(row.start, row.end) {
       pane.goal = :some _text-column(map, clamped, false)
@@ -163,6 +183,8 @@ ns for editor {
     if pane.buffer != self.file.id { return self._dispatch-key(key) }
     let map = self.file.map
     let row = map.lines.[pane.cursor.line.as-size()]
+    let start = map.edges.[row.start].scalar
+    let end = map.edges.[row.next].scalar
     let old-text: span[u8] = if pane.goal.is-some() {
       map.as-bytes(row.start, row.end).copied()
     } else .0
@@ -172,8 +194,16 @@ ns for editor {
     }
     self._dispatch-key(key)
     if self.file.changes.len() == 0 { return }
-    for edit in self.file.changes { offsets.adjust(edit) }
-    self.windows._follow-edit(self.file.map, offsets, old-text)
+    // Match TrackedViews::shifted_line. Untouched rows move as a whole
+    // and keep their exact cursor, including a CR and the display goal.
+    let untouched = true
+    for edit in self.file.changes {
+      offsets.adjust(edit)
+      if edit.end >= start and edit.start <= end { untouched = false }
+      start = edit.transform(.{ scalar = start, right = true })
+      end = edit.transform(.{ scalar = end, right = true })
+    }
+    self.windows._follow-edit(self.file.map, offsets, old-text, untouched)
   }
 
   // A short horizontal split may have overlapping scroll margins. Red
@@ -183,13 +213,27 @@ ns for editor {
     let height = self.windows.bounds-at(self.windows.active).height
     if height > 2 * SCROLLOFF { return }
     let inserting = self.mode == :insert
-    let motion = if _command(key) is {
-      'h' or 'j' or 'k' or 'l' or '0' or '$' or 'w' or 'b' or 'i' or 'a' or 'A' -> true,
+    let action = if _command(key) is {
+      'h' or 'j' or 'k' or 'l' or '0' or '$' or 'w' or 'b' or 'i' or 'a' or 'A' or 'x' -> true,
       _ -> false,
     }
-    if key == ESCAPE or ((not inserting) and (not motion)) { return }
+    if key == ESCAPE or ((not inserting) and (not action)) { return }
     let last = if inserting self.file.map.lines.len() - 1 else self.file.map.last-vim-line()
     self.windows.current().reveal-line(self.cursor().line.as-size(), last, height, false)
+  }
+
+  // In a short split Red reveals the resolved edit destination before
+  // the next bounds check. Atomic edits and exiting insert also finish
+  // a Normal-mode update before the final viewport preparation.
+  fn _reveal-vim-edit(*self, entering-insert: bool) {
+    if self.windows.split != :horizontal or self.config.wrap { return }
+    let height = self.windows.bounds-at(self.windows.active).height
+    if height > 2 * SCROLLOFF { return }
+    let line = self.cursor().line.as-size()
+    let last = self.file.map.last-vim-line()
+    let pane = self.windows.current()
+    pane.reveal-destination(line, last, height)
+    if not entering-insert { pane.reveal-line(line, last, height, false) }
   }
 
   fn prepare(*self) {

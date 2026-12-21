@@ -223,3 +223,59 @@ fn(test-runtime) selects-helix-whitespace-and-grapheme-boundaries() {
   _expect(word.&, "énext")
   assert-equals(word.unnamed.bytes.as-span(), "xp ".span-bytes())
 }
+
+fn(test) classifies-felix-word-boundaries-by-scalar() {
+  assert(_scalar-class(0) is :other)
+  assert(_scalar-class(10) is :space)
+  assert(_scalar-class(95) is :word)
+  assert(_scalar-class(0x301) is :other)
+  assert(_scalar-class(0x231a) is :other)
+  assert(_scalar-class(0x2776) is :word)
+  assert(_scalar-class(0x20ac) is :punctuation)
+  assert(_scalar-class(0x10ffff) is :other)
+}
+
+fn(test-runtime) keeps-combining-marks-with-symbols-but-not-numbers() {
+  let symbol = _keyboard(true, "é⌚".span-bytes())
+  defer symbol.release()
+  _press(symbol.&, "wd")
+  _expect(symbol.&, "")
+  let number = _keyboard(true, "é❶".span-bytes())
+  defer number.release()
+  _press(number.&, "wd")
+  _expect(number.&, "é")
+}
+
+fn(test-runtime) separates-vim-operator-start-from-the-history-cursor() {
+  for source in ["ba\r", "ba\r\n"] {
+    let state = _keyboard(false, source.span-bytes())
+    defer state.release()
+    _press(state.&, "lldl")
+    assert-equals(state.unnamed.bytes.as-span(), "a".span-bytes())
+    assert-equals(state.cursor().grapheme, 1)
+    _press(state.&, "u")
+    _expect(state.&, source)
+    assert-equals(state.cursor().grapheme, 2)
+    _press(state.&, "yl")
+    assert-equals(state.cursor().grapheme, 1)
+    let _ = state.update(:key REDO)
+    assert-equals(state.cursor().grapheme, 1)
+  }
+}
+
+fn(test-runtime) deletes-interior-cr-and-restores-it-on-undo() {
+  let state = _keyboard(false, "ab\rcd".span-bytes())
+  defer state.release()
+  _press(state.&, "llx")
+  _expect(state.&, "abcd")
+  assert-equals(state.unnamed.bytes.as-span(), "\r".span-bytes())
+  _press(state.&, "u")
+  _expect(state.&, "ab\rcd")
+  assert-equals(state.cursor().grapheme, 2)
+  let _ = state.update(:key REDO)
+  _expect(state.&, "abcd")
+  let counted = _keyboard(false, "a\rb\r\nc".span-bytes())
+  defer counted.release()
+  _press(counted.&, "9x")
+  _expect(counted.&, "\r\nc")
+}

@@ -4,13 +4,23 @@
 type target = { start: size, end: size, linewise: bool }
 
 ns for positions {
-  // Horizontal navigation can visit CR, alone or before LF. Operator ranges still
-  // exclude both line-ending scalars and x is a no-op at that position.
+  // Red counts CR as a cursor stop, alone or before LF.
   fn horizontal-last(self, line: row): size {
     if line.end < line.next and self.clusters.[line.end].text.[0] == '\r' {
       return line.end
     }
     line.last()
+  }
+
+  // Vimlet's x consumes characters through interior bare CRs. It stops at
+  // an LF or CRLF boundary and leaves the file's final terminator intact.
+  fn _delete-end(self, line: row, limit: size): size {
+    let current = line
+    while current.end < limit and current.next < self.len() and
+          self.clusters.[current.end].text == "\r" {
+      current = self.lines.[self.line-at(current.next)]
+    }
+    limit.min(current.end)
   }
 
   fn skip-indent(self, line: row): size {
@@ -67,9 +77,12 @@ ns for positions {
     }
   }
 
-  fn operator-target(self, at: size, cmd: command): ?target {
-    let y = self.line-at(at)
+  fn operator-target(self, origin: size, cmd: command): ?target {
+    let y = self.line-at(origin)
     let line = self.lines.[y]
+    // Vimlet resolves an operator from a character in the line without
+    // its terminator. A direct x keeps the actual cursor instead.
+    let at = if (cmd.key == 'x') origin else origin.min(line.last())
     let count = cmd.count
     let motion = cmd.motion
     if motion == cmd.key { return :some self._line-target(y, y + count - 1) }
@@ -77,11 +90,8 @@ ns for positions {
     if motion == 'j' and y >= self.last-vim-line() { return :none }
     if motion == 'j' { return :some self._line-target(y, y + count) }
     if motion == 'k' { return :some self._line-target(_back(y, count), y) }
-    if motion == '$' and count == 1 and at == line.end and line.start < at {
-      return :some .{ start = line.last(), end = line.end, linewise = false }
-    }
     let other = if motion is {
-      'l' -> (at + count).min(line.end),
+      'l' -> if (cmd.key == 'x') self._delete-end(line, at + count) else (at + count).min(line.end),
       'h' -> _back(at, count).max(line.start),
       '0' -> line.start,
       '$' -> self.lines.[(y + count - 1).min(self.last-vim-line())].end,
@@ -172,8 +182,9 @@ ns for editor {
         self.move(left)
       } else {
         let to = if linewise self.file.map.skip-indent(line) else left
-        self.move(to.min(line.last()))
+        self.move(to.min(self.file.map.horizontal-last(line)))
       }
+      self._reveal-vim-edit(cmd.key == 'c')
     }
     if cmd.key == 'c' { self.mode = :insert }
   }

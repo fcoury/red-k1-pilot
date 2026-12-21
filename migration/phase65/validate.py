@@ -11,7 +11,8 @@ import sys
 import tempfile
 
 from layers import DRIVERS, ROOT, SOURCE, layer_sources
-from .trials import reserved
+from .trials import corrections, reserved
+from .review import cases as review_cases
 
 HERE = Path(__file__).resolve().parent
 SDK = Path(os.environ.get("K1_HOME", "/opt/homebrew/share/k1/v2026.12.02"))
@@ -60,7 +61,19 @@ def fixed(phase, original):
         expected = {**original.protected(), **lower, **old_keys}
         if expected != base["protected"]:
             raise RuntimeError("Phase 6 protected inputs changed")
-    return {**base, "corrections": current["corrections"], "fresh": current["fresh"]}
+    review = json.loads((HERE / "review.json").read_bytes())
+    if digest(HERE / "review.py") != review["generator_sha256"]:
+        raise ValueError("Phase 6.5 review cases changed")
+    return {
+        **base,
+        "corrections": current["corrections"],
+        "fresh": current["fresh"],
+        "architecture": review[f"phase{phase}"],
+    }
+
+
+def review_digest(records):
+    return hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()
 
 
 def fresh(phase, original, variations):
@@ -81,8 +94,10 @@ def snapshot():
         *modules(),
         *HERE.glob("*.py"),
         *HERE.glob("*.json"),
+        *HERE.glob("*.rs"),
         HERE / "contract.md",
         HERE.parent / "layers.py",
+        ROOT / "tests/preview.py",
     ]
     for phase in ("phase5", "phase6"):
         folder = ROOT / phase
@@ -164,8 +179,7 @@ def build(target, mode):
             ):
                 raise RuntimeError(output[-1600:])
             info = {
-                name + ("_static" if tag else "_native"): int(n)
-                for name, tag, n, _, _ in totals
+                name + ("_static" if tag else "_native"): int(n) for name, tag, n, _, _ in totals
             }
             if len(info) != 4:
                 raise RuntimeError("missing core or adapter test results")
@@ -213,9 +227,8 @@ def verify(phase, work, original, program, public, review, variations, group, in
     else:
         review_receipt = receipt
     group("review", list(review()), review_receipt, info)
-    from .trials import corrections
-
     group("corrections", list(corrections(phase)), receipt, info)
+    group("architecture", list(review_cases(phase)), receipt, info)
     info["malformed"] = {m: invalid(program(m), False) for m in info["builds"]}
     for mode in PROFILES:
         info["malformed"]["rust-" + mode] = invalid(original.oracle(mode), True)

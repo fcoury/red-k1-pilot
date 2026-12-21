@@ -108,6 +108,9 @@ def check_group(group, cases, receipt, info):
                 digest = sha(json.dumps(records, sort_keys=True).encode())
                 if digest != info.setdefault("review_sha256", digest):
                     raise ValueError("review frame drift")
+            elif group == "architecture":
+                if validate.review_digest(records) != receipt[group]:
+                    raise ValueError("architecture frame drift")
             elif records != receipt[group]:
                 raise ValueError(f"unexpected {group} frame digest")
             counts[name] = {

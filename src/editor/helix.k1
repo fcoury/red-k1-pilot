@@ -19,15 +19,22 @@ type helix-state = {
 // Keep Vim's cluster-based word classes separate.
 type helix-class = either { space, word, punctuation, other }
 
-fn _helix-other(c: u32): bool {
-  if (c >= 0x300 and c <= 0x36f) or (c >= 0x1ab0 and c <= 0x1aff) or
-     (c >= 0x1dc0 and c <= 0x1dff) or (c >= 0x20d0 and c <= 0x20ff) or
-     (c >= 0xfe00 and c <= 0xfe0f) or (c >= 0xfe20 and c <= 0xfe2f) {
-    return true
+// Entries are sorted by first scalar, with the class in the two low
+// bits. The first entry covers U+0000 so the predecessor always exists.
+fn _scalar-class(c: u32): helix-class {
+  let classes = HELIX_CATEGORIES.&.as-span()
+  let lo: size = 0
+  let hi = classes.len()
+  while hi - lo > 1 {
+    let mid = (lo + hi) / 2
+    if (classes.[mid] >> 2) <= c { lo = mid } else { hi = mid }
   }
-  c == 0xa9 or c == 0xae or c == 0x200d or c == 0x2122 or
-    (c >= 0x2600 and c <= 0x26ff) or (c >= 0x2700 and c <= 0x27bf) or
-    (c >= 0x1f000 and c <= 0x1faff and (c < 0x1f3fb or c > 0x1f3ff))
+  if classes.[lo].bit-and(3) is {
+    0 -> :space,
+    1 -> :word,
+    2 -> :punctuation,
+    _ -> :other,
+  }
 }
 
 ns for positions {
@@ -37,12 +44,7 @@ ns for positions {
     if trailing {
       while points.next() is :some scalar { c = scalar }
     }
-    if _helix-other(c) { return :other }
-    if self.word-kind(at) is {
-      :space -> :space,
-      :word -> :word,
-      :punctuation -> :punctuation,
-    }
+    _scalar-class(c)
   }
 
   // Compare the previous cluster's final scalar to the next cluster's

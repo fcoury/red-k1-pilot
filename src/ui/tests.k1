@@ -402,3 +402,32 @@ fn(test-runtime) owns-input-text-and-label-beyond-the-host-frame() {
   assert-equals(image.row(8).[10].text, "漢")
   assert-equals(image.row(8).[12].text, "a")
 }
+
+fn(test-runtime) preserves-shifted-and-trailing-sibling-columns() {
+  let untouched = _example(false, "b\na\r")
+  defer untouched.release()
+  _press(untouched.&, "jl")
+  let _ = untouched.update(:split-vertical)
+  _press(untouched.&, "x")
+  let _ = untouched.update(:focus-next)
+  assert-equals(untouched.cursor().grapheme, 1)
+  let trailing = _example(false, "ab\n")
+  defer trailing.release()
+  let _ = trailing.update(:split-vertical)
+  _press(trailing.&, "ddu")
+  let _ = trailing.update(:focus-next)
+  _press(trailing.&, "x")
+  _expect(trailing.&, "b\n")
+}
+
+fn(test-runtime) reveals-edit-destinations-with-overlapping-margins() {
+  for entry in ["i", "a", "A", "x"] {
+    let state = _example(false, "a\na\na\na\na\n")
+    defer state.release()
+    let _ = state.update(:split-horizontal)
+    _press(state.&, "3j")
+    assert-equals(state.windows.current().top, 1)
+    _press(state.&, entry)
+    assert-equals(state.windows.current().top, if (entry == "x") 1 else 0)
+  }
+}
