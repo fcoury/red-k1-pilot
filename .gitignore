@@ -14,3 +14,8 @@
 /candidate/screen/.k1-out/
 /candidate/screen/.scratch/
 __pycache__/
+/k1_lsp.log.*
+/src/**/.k1-out/
+/src/text/libs/
+/migration/drivers/**/.k1-out/
+/migration/drivers/**/.scratch/
