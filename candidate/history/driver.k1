@@ -1,0 +1,208 @@
+use core/platform/io/STDIN
+use core/platform/io/STDOUT
+use std/fd
+use std/time
+use std/utf8
+
+let MAX_RECORDS: size = 4096
+let MAX_NODES: u32 = 512
+type driver-error = either { invalid, io }
+type(alias) sent = result[empty, driver-error]
+
+fn _read-exact(dst: buffer[u8]): sent {
+  let rest = dst
+  while rest.non-empty() {
+    if fd/read(STDIN, rest.data-ptr(), rest.len()).result() is {
+      :ok 0 -> return :err :invalid,
+      :ok n -> { rest = rest.drop(n) },
+      :err _ -> return :err :io,
+    }
+  }
+  :ok
+}
+
+fn _require-eof(): sent {
+  let extra: u8 = 0
+  if fd/read(STDIN, extra.&.as[ptr], 1).result() is {
+    :ok 0 -> :ok,
+    :ok _ -> :err :invalid,
+    :err _ -> :err :io,
+  }
+}
+
+// The trial host is little-endian. Keep word storage aligned, independent
+// of any adjacent payload with a non-word length.
+fn _read-words(dst: buffer[u32]): sent {
+  _read-exact(buffer/wrap-raw[u8](dst.data-ptr(), dst.size-bytes()))
+}
+
+fn _write-words(words: span[u32]): sent {
+  let bytes = span/wrap-raw[u8](words.data-ptr(), words.len() * 4)
+  if fd/write-all(STDOUT, bytes) is :err _ { return :err :io }
+  :ok
+}
+
+fn _perform(host: *session, words: span[u32], bytes: span[u8], changes: *list[applied]): outcome {
+  let a = words.[1].as-size()
+  let b = words.[2].as-size()
+  let position: cursor = .{ grapheme = words.[1], line = words.[2], top = words.[3] }
+  if words.[0] is {
+    0 -> {
+      let revision = words.[2].as[u64] | (words.[3].as[u64] << 32)
+      host.reset(a, revision, bytes)
+      :ok
+    },
+    1 -> host.begin(position, words.[4]),
+    2 -> host.replace(a, b, bytes, changes),
+    3 -> host.commit(position),
+    4 -> host.replay(:undo, changes),
+    5 -> host.replay(:redo, changes),
+    6 -> host.tree.select-branch(false),
+    7 -> host.tree.select-branch(true),
+    8 -> {
+      host.mark-saved()
+      :ok
+    },
+    9 -> host.tree.set-cap(a),
+    10 -> host.set-mark(a, b, words.[3] == 1),
+    11 -> {
+      host.capture()
+      :ok
+    },
+    12 -> host.restore(),
+    13 -> {
+      host.cursor = position
+      :ok
+    },
+    14 -> :ok,
+    15 -> host.drop-checkpoint(),
+    16 -> host.tree.cancel-empty(),
+    _ -> crash("unvalidated operation"),
+  }
+}
+
+fn _status(answer: outcome): u32 {
+  if answer is {
+    :ok -> 0,
+    :err :unchanged -> 1,
+    :err :invalid-range -> 2,
+    :err :transaction-state -> 3,
+    :err :missing -> 4,
+    :err :too-large -> 5,
+  }
+}
+
+fn _put-cursor(dst: buffer[u32], cursor) {
+  dst.[0] = cursor.grapheme
+  dst.[1] = cursor.line
+  dst.[2] = cursor.top
+}
+
+fn _put-node(dst: buffer[u32], node) {
+  let item = node.transaction
+  dst.[0] = node.parent.low[u32]
+  dst.[1] = node.children.selected.low[u32]
+  dst.[2] = item.before-revision
+  dst.[3] = item.after-revision
+  dst.[4] = item.label
+  _put-cursor(dst.drop(5), item.before)
+  _put-cursor(dst.drop(8), item.after)
+  dst.[11] = item.edits.len().low[u32]
+}
+
+fn _send(host: *session, answer: outcome, changes: span[applied], elapsed: u64, full: bool): sent {
+  let doc = host.document.&
+  let log = host.tree.&
+  let choices = log._children()
+  let count: size = if full log.nodes.len() else 0
+  let words: buffer[u32] = buffer/allocate-in(heap, 29 + 3 * changes.len() + 12 * count)
+  defer words.free-in(heap)
+  words.[0] = _status(answer)
+  words.[1] = doc.state.revision.low[u32]
+  words.[2] = (doc.state.revision >> 32).low[u32]
+  words.[3] = if doc.state.dirty 1 else 0
+  words.[4] = if log.revision != log.saved-revision 1 else 0
+  words.[5] = if log.active 1 else 0
+  _put-cursor(words.drop(6), host.cursor)
+  words.[9] = log.current.low[u32]
+  words.[10] = log.nodes.len().low[u32]
+  words.[11] = log.cap.low[u32]
+  words.[12] = choices.selected.low[u32]
+  words.[13] = choices.count.low[u32]
+  words.[14] = log.pending.edits.len().low[u32]
+  for i in 0.until(host.marks.len()) {
+    words.[15 + i] = if host.marks.[i] is :some anchor anchor.scalar.low[u32] else u32/max-value
+  }
+  words.[19] = log.revision
+  words.[20] = log.saved-revision
+  words.[21] = log.next-revision
+  words.[22] = if host.checkpoint is :some _ 1 else 0
+  words.[23] = changes.len().low[u32]
+  words.[24] = count.low[u32]
+  words.[25] = if full doc.live.total.bytes.low[u32] else 0
+  words.[26] = elapsed.low[u32]
+  words.[27] = (elapsed >> 32).low[u32]
+  words.[28] = log.retained-bytes().low[u32]
+  let dst = words.drop(29)
+  for change in changes {
+    dst.[0] = change.start.low[u32]
+    dst.[1] = change.end.low[u32]
+    dst.[2] = change.inserted.low[u32]
+    dst = dst.drop(3)
+  }
+  if full {
+    for item in log.nodes {
+      _put-node(dst, item)
+      dst = dst.drop(12)
+    }
+  }
+  _write-words(words.as-span()).try
+  if full {
+    for part in doc.live.chunks {
+      if fd/write-all(STDOUT, part.bytes) is :err _ { return :err :io }
+    }
+  }
+  :ok
+}
+
+fn _record(host: *session, verbose: bool, first: bool, last: bool): sent {
+  let words: array[u32, 6] = .0
+  _read-words(words.&.as-buffer()).try
+  let op = words.[0]
+  let a = words.[1]
+  let n = words.[5].as-size()
+  if op > 16 or (first and op != 0) { return :err :invalid }
+  if n > MAX_BYTES or (op != 0 and op != 2 and n != 0) { return :err :invalid }
+  if (op == 0 or op == 9) and a > MAX_NODES { return :err :invalid }
+  if op == 10 and (a >= 4 or words.[3] >= 2) { return :err :invalid }
+
+  let input: buffer[u8] = buffer/allocate-in(heap, n)
+  defer input.free-in(heap)
+  _read-exact(input).try
+  if not utf8/is-valid(input.as-span()) { return :err :invalid }
+  if last { _require-eof().try }
+
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  let start = time/read-cpu-counter()
+  let answer = _perform(host, words.&.as-span(), input.as-span(), changes.&)
+  let elapsed = time/elapsed-nanos(start)
+  _send(host, answer, changes.as-span(), elapsed, verbose or op == 14)
+}
+
+fn _run(): sent {
+  let header: array[u32, 2] = .0
+  _read-words(header.&.as-buffer()).try
+  let count = header.[1].as-size()
+  if header.[0] > 1 or count == 0 or count > MAX_RECORDS { return :err :invalid }
+  _write-words(header.&.as-span().drop(1)).try
+
+  let host: session = .0
+  defer host.release()
+  for i in 0.until(count) {
+    _record(host.&, header.[0] == 0, i == 0, i + 1 == count).try
+  }
+  :ok
+}
+
+fn main(): i32 { if (_run() is :ok) 0 else 1 }

@@ -1,0 +1,195 @@
+fn(test) replays-an-offset-inside-a-new-crlf() {
+  let host: session = .0
+  defer host.release()
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  host.reset(5, 0, "a\rb\nc".span-bytes())
+  host.begin(.0, 1).!
+  host.replace(2, 3, .0, changes.&).!
+  host.replace(2, 2, "漢".span-bytes(), changes.&).!
+  assert-equals(changes.[1].start, 1)
+  assert-equals(changes.[1].end, 3)
+  assert-equals(changes.[1].inserted, 3)
+  host.commit(.0).!
+  host.replay(:undo, changes.&).!
+  assert-equals(changes.[2].start, 1)
+  assert-equals(changes.[3].start, 2)
+  assert-equals(changes.[3].end, 2)
+  assert(not host.document.state.dirty)
+  host.replay(:redo, changes.&).!
+  assert(host.document.live.matches(0, "a\r漢\nc".span-bytes()))
+  assert-equals(host.document.state.revision, 6)
+}
+
+fn(test) keeps-an-active-copy-independent-through-a-merged-insertion() {
+  let host: session = .0
+  defer host.release()
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  host.reset(1, 0, .0)
+  host.set-mark(0, 0, true).!
+  host.begin(.0, 3).!
+  let body = "👋".span-bytes().inner-buffer().copied-in(heap)
+  defer body.free-in(heap)
+  host.replace(0, 0, body.as-span(), changes.&).!
+  body.fill(0)
+  host.cursor = .{ grapheme = 4, line = 3, top = 2 }
+  host.capture()
+  assert(host.tree.active)
+  assert-equals(host.tree.nodes.len(), 0)
+  assert(host.replace(1, 0, .0, changes.&) is :err :invalid-range)
+  assert(host.replace(0, 1, "👋".span-bytes(), changes.&) is :err :unchanged)
+  host.replace(1, 1, "a".span-bytes(), changes.&).!
+  assert-equals(host.tree.pending.edits.len(), 1)
+  assert-equals(host.tree.pending.edits.[0].inserted-scalars, 2)
+  host.restore().!
+  assert(not host.tree.active)
+  assert-equals(host.marks.[0].!.scalar, 1)
+  assert-equals(host.tree.nodes.[0].transaction.label, 3)
+  host.replay(:undo, changes.&).!
+  assert-equals(host.marks.[0].!.scalar, 0)
+  assert-equals(host.cursor.grapheme, 0)
+  host.replay(:redo, changes.&).!
+  assert-equals(host.cursor.grapheme, 4)
+  assert-equals(host.cursor.top, 2)
+  assert-equals(host.document.live.total.scalars, 1)
+  assert(host.document.live.matches(0, "👋".span-bytes()))
+}
+
+fn(test) restores-dirty-empty-text-at-revision-zero() {
+  let host: session = .0
+  defer host.release()
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  host.reset(0, u64/max-value, "a".span-bytes())
+  host.begin(.0, 2).!
+  host.replace(0, 1, .0, changes.&).!
+  host.capture()
+  host.mark-saved()
+  for 0.until(2) {
+    host.restore().!
+    assert-equals(host.document.state.revision, 0)
+    assert-equals(host.document.live.total.bytes, 0)
+    assert(host.document.state.dirty)
+    assert-equals(host.tree.revision, 1)
+    host.replay(:undo, changes.&).!
+    assert-equals(host.document.state.revision, 1)
+    assert(not host.document.state.dirty)
+    assert-equals(host.tree.revision, 0)
+    host.mark-saved()
+  }
+  host.drop-checkpoint().!
+  assert(host.restore() is :err :missing)
+  host.reset(1, 0, .0)
+  assert-equals(host.tree.retained-bytes(), 0)
+}
+
+fn(test) restores-root-selection-and-separates-content-from-history() {
+  let host: session = .0
+  defer host.release()
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  host.reset(3, 0, .0)
+  host.set-mark(3, 0, true).!
+  for i in 0.until(2) {
+    host.begin(.0, i.low[u32]).!
+    host.replace(0, 0, "x".span-bytes(), changes.&).!
+    host.commit(.0).!
+    if i == 0 { host.mark-saved() }
+    host.replay(:undo, changes.&).!
+  }
+  host.tree.select-branch(false).!
+  host.capture()
+  for 0.until(2) {
+    host.restore().!
+    assert-equals(host.tree.root.selected, 1)
+    assert-equals(host.marks.[3].!.scalar, 0)
+    host.tree.select-branch(true).!
+    host.replay(:redo, changes.&).!
+    assert-equals(host.marks.[3].!.scalar, 1)
+    assert(not host.document.state.dirty)
+    assert-equals(host.tree.revision, 2)
+    assert-equals(host.tree.saved-revision, 1)
+    host.replay(:undo, changes.&).!
+    host.tree.set-cap(1).!
+    assert-equals(host.tree.retained-bytes(), 0)
+    assert-equals(host.tree.root.count, 0)
+  }
+  host.restore().!
+  host.tree.select-branch(true).!
+  host.replay(:redo, changes.&).!
+  host.capture()
+  host.mark-saved()
+  host.restore().!
+  assert(not host.document.state.dirty)
+  assert-equals(host.tree.saved-revision, 1)
+  assert-equals(host.tree.revision, 2)
+}
+
+fn(test-runtime) rejects-too-large-before-retaining-a-replacement() {
+  let host: session = .0
+  defer host.release()
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  let full: buffer[u8] = buffer/filled-in(heap, MAX_BYTES, 97)
+  defer full.free-in(heap)
+  host.reset(5, 7, full.as-span())
+  host.begin(.0, 1).!
+  assert(host.replace(1, 0, full.as-span(), changes.&) is :err :invalid-range)
+  assert(host.replace(0, 1, "👋".span-bytes(), changes.&) is :err :too-large)
+  assert-equals(host.tree.retained-bytes(), 0)
+  assert-equals(host.document.state.revision, 7)
+  host.replace(0, MAX_BYTES, "👋".span-bytes(), changes.&).!
+  assert(host.tree.retained-bytes() >= MAX_BYTES + 4)
+  host.commit(.0).!
+  host.replay(:undo, changes.&).!
+  assert(not host.document.state.dirty)
+  host.reset(0, 0, .0)
+  assert-equals(host.tree.retained-bytes(), 0)
+}
+
+fn(test-runtime) bounds-the-retained-ancestry-and-replays-the-oldest-survivor() {
+  let host: session = .0
+  defer host.release()
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  let text: buffer[u8] = buffer/filled-in(heap, 65536, 97)
+  defer text.free-in(heap)
+  host.reset(16, 0, text.as-span())
+  for i in 0.until(32) {
+    let at = 30000 + i
+    host.begin(.0, i.low[u32]).!
+    host.replace(at, at + 1, "B".span-bytes(), changes.&).!
+    host.commit(.0).!
+  }
+  assert-equals(host.tree.nodes.len(), 16)
+  assert(host.tree.retained-bytes() <= 65536)
+  for 0.until(16) { host.replay(:undo, changes.&).! }
+  assert(host.replay(:undo, changes.&) is :err :unchanged)
+  assert-equals(host.tree.revision, 16)
+  assert-equals(host.tree.next-revision, 33)
+  assert(host.document.live.matches(30015, "Ba".span-bytes()))
+  host.replay(:redo, changes.&).!
+  assert(host.document.live.matches(30015, "BBa".span-bytes()))
+}
+
+fn(test-runtime) bounds-typing-and-undoes-it-in-one-replacement() {
+  let host: session = .0
+  defer host.release()
+  let changes: list[applied] = .0
+  defer changes.inner-buffer().free-in(heap)
+  host.reset(32, 0, .0)
+  host.begin(.0, 1).!
+  for i in 0.until(1024) { host.replace(i, i, "x".span-bytes(), changes.&).! }
+  let capacity = host.tree.retained-bytes()
+  assert(capacity >= 1024)
+  host.commit(.{ grapheme = 1024, line = 0, top = 0 }).!
+  assert-equals(host.tree.nodes.len(), 1)
+  assert-equals(host.tree.retained-bytes(), capacity + host.tree.nodes.inner-buffer().size-bytes())
+  assert(host.tree.retained-bytes() <= 16384)
+  changes.clear()
+  host.replay(:undo, changes.&).!
+  assert-equals(changes.len(), 1)
+  assert-equals(changes.[0].end, 1024)
+  assert-equals(host.document.live.total.bytes, 0)
+}

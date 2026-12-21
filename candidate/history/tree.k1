@@ -1,0 +1,184 @@
+// Commit order defines child order. Store one-based node references and
+// ordinals so zero means the virtual root or no selection respectively.
+type branch = { count: size, selected: size }
+type node = { parent: size, children: branch, transaction }
+type direction = either { undo, redo }
+
+type tree = {
+  nodes: list[node],
+  root: branch,
+  current: size,
+  cap: size,
+  revision: u32,
+  saved-revision: u32,
+  next-revision: u32,
+  active: bool,
+  pending: transaction,
+}
+
+ns for tree {
+  fn new(cap: size): tree {
+    .0 | .{ cap = cap.max(1), next-revision = 1 }
+  }
+
+  fn _release-nodes(*self) {
+    for i in 0.until(self.nodes.len()) { self.nodes.[i].transaction.release() }
+    self.nodes.inner-buffer().free-in(heap)
+    self.nodes = .0
+  }
+
+  fn release(*self) {
+    self._release-nodes()
+    self.pending.release()
+    self.* = .0
+  }
+
+  fn copied(self): tree {
+    let nodes: list[node] = list/new-in(heap, self.nodes.len())
+    for item in self.nodes {
+      nodes.append-in(heap, .{
+        parent = item.parent,
+        children = item.children,
+        transaction = item.transaction.copied(),
+      })
+    }
+    .{
+      nodes,
+      root = self.root,
+      current = self.current,
+      cap = self.cap,
+      revision = self.revision,
+      saved-revision = self.saved-revision,
+      next-revision = self.next-revision,
+      active = self.active,
+      pending = self.pending.copied(),
+    }
+  }
+
+  fn retained-bytes(self): size {
+    let total = self.nodes.inner-buffer().size-bytes() + self.pending.retained-bytes()
+    for item in self.nodes { total = total + item.transaction.retained-bytes() }
+    total
+  }
+
+  // Borrowed only for the current operation, before any node growth or pruning.
+  fn _children(*self): *branch {
+    if self.current == 0 self.root.& else self.nodes.[self.current - 1].children.&
+  }
+
+  fn begin(*self, before: cursor, label: u32): outcome {
+    if self.active { return :err :unchanged }
+    self.active = true
+    self.pending = .0 | .{ before, label, before-revision = self.revision }
+    :ok
+  }
+
+  fn cancel-empty(*self): outcome {
+    if (not self.active) or self.pending.edits.non-empty() { return :err :unchanged }
+    self.active = false
+    self.pending.release()
+    :ok
+  }
+
+  fn commit(*self, after: cursor): outcome {
+    if not self.active { return :err :unchanged }
+    if self.pending.edits.len() == 0 {
+      self.cancel-empty().try
+      return :err :unchanged
+    }
+    self.pending.after = after
+    self.pending.after-revision = self.next-revision
+    self.revision = self.next-revision
+    self.next-revision = self.next-revision + 1
+    let children = self._children()
+    children.count = children.count + 1
+    children.selected = children.count
+    self.nodes.append-in(heap, .{ parent = self.current, children = .0, transaction = self.pending })
+    self.active = false
+    self.pending = .0
+    self.current = self.nodes.len()
+    self._prune()
+    :ok
+  }
+
+  fn set-cap(*self, cap: size): outcome {
+    if self.active { return :err :transaction-state }
+    self.cap = cap.max(1)
+    self._prune()
+    :ok
+  }
+
+  // Move only the newest ancestry into exact-sized storage. Detach its
+  // transactions before releasing the old directory and all discarded edits.
+  fn _prune(*self) {
+    if self.nodes.len() <= self.cap { return }
+    let count: size = 0
+    let at = self.current
+    while at != 0 and count < self.cap {
+      at = self.nodes.[at - 1].parent
+      count = count + 1
+    }
+    let keep: list[node] = list/filled-in(heap, count, .0)
+    let single: branch = .{ count = 1, selected = 1 }
+    at = self.current
+    let remaining = count
+    while remaining > 0 {
+      let old = self.nodes.[at - 1].&
+      keep.[remaining - 1] = .{
+        parent = remaining - 1,
+        children = if remaining == count .0 else single,
+        transaction = old.transaction,
+      }
+      old.transaction = .0
+      at = old.parent
+      remaining = remaining - 1
+    }
+    self._release-nodes()
+    self.nodes = keep
+    self.current = count
+    self.root = if count == 0 .0 else single
+  }
+
+  fn select-branch(*self, forward: bool): outcome {
+    if self.active { return :err :transaction-state }
+    let choices = self._children()
+    if choices.count == 0 { return :err :unchanged }
+    if forward {
+      choices.selected = (choices.selected + 1).min(choices.count)
+    } else {
+      choices.selected = (choices.selected - 1).max(1)
+    }
+    :ok
+  }
+
+  fn replay-target(*self, direction): result[size, issue] {
+    if self.active { return :err :transaction-state }
+    if direction is :undo {
+      if self.current == 0 { return :err :unchanged }
+      return :ok self.current
+    }
+    let ordinal = self._children().selected
+    if ordinal == 0 { return :err :unchanged }
+    for i in self.current.until(self.nodes.len()) {
+      if self.nodes.[i].parent == self.current {
+        ordinal = ordinal - 1
+        if ordinal == 0 { return :ok (i + 1) }
+      }
+    }
+    crash("selected redo child missing")
+  }
+
+  // Called only after every replacement has been applied in replay order.
+  fn finish-replay(*self, direction, target: size): cursor {
+    let item = self.nodes.[target - 1]
+    if direction is :undo {
+      self.current = item.parent
+      self.revision = item.transaction.before-revision
+      item.transaction.before
+    } else {
+      self.current = target
+      self.revision = item.transaction.after-revision
+      item.transaction.after
+    }
+  }
+}

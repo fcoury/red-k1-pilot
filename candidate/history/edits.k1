@@ -1,0 +1,165 @@
+use storage/version
+use std/utf8
+
+let MAX_BYTES: size = 512 * 1024
+
+type issue = either { unchanged, invalid-range, transaction-state, missing, too-large }
+type(alias) outcome = result[empty, issue]
+
+type cursor = { grapheme: u32, line: u32, top: u32 }
+type mark = { scalar: size, right: bool }
+type(alias) marks = array[?mark, 4]
+type applied = { start: size, end: size, inserted: size } // Absolute scalar units.
+
+ns for applied {
+  fn transform(self, mark): size {
+    if mark.scalar < self.start { return mark.scalar }
+    if mark.scalar >= self.end and mark.scalar != self.start {
+      return mark.scalar - (self.end - self.start) + self.inserted
+    }
+    if mark.right self.start + self.inserted else self.start
+  }
+}
+
+// Return a new heap allocation, never a view into the document's shared chunks.
+fn _copy-range(text: version, byte-start: size, byte-end: size): span[u8] {
+  let copy: buffer[u8] = buffer/allocate-in(heap, byte-end - byte-start)
+  let dst = copy
+  let skip = byte-start
+  for part in text.chunks {
+    if dst.len() == 0 { break }
+    if part.bytes.len() <= skip {
+      skip = skip - part.bytes.len()
+      continue
+    }
+    let bytes = part.bytes.drop(skip).take(dst.len())
+    buffer/copy(bytes.inner-buffer(), dst)
+    dst = dst.drop(bytes.len())
+    skip = 0
+  }
+  assert(dst.len() == 0)
+  copy.as-span()
+}
+
+// Each replacement owns both images. Only the most recent pure insertion
+// can grow, and only while its transaction is active.
+type replacement = {
+  start-scalar: size,
+  before: span[u8],
+  after: list[u8],
+  removed-scalars: size,
+  inserted-scalars: size,
+}
+
+ns for replacement {
+  fn release(*self) {
+    self.before.inner-buffer().free-in(heap)
+    self.after.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  fn copied(self): replacement {
+    .{
+      start-scalar = self.start-scalar,
+      before = self.before.copied-in(heap),
+      after = self.after.copied-in(heap),
+      removed-scalars = self.removed-scalars,
+      inserted-scalars = self.inserted-scalars,
+    }
+  }
+
+  // Input UTF-8 is validated by the driver. Expand only new requests at
+  // CRLF interiors. Replay uses these exact images without expanding again.
+  fn prepare(text: version, start: size, end: size, bytes: span[u8]): result[replacement, issue] {
+    if start > end or end > text.total.scalars { return :err :invalid-range }
+    let lo = text.scalar-to-byte(start)
+    let hi = text.scalar-to-byte(end)
+    let remaining = text.total.bytes - (hi - lo)
+    if bytes.len() > MAX_BYTES - remaining { return :err :too-large }
+    if hi - lo == bytes.len() and text.matches(lo, bytes) { return :err :unchanged }
+
+    let crlf = "\r\n".span-bytes()
+    let left: size = if lo > 0 and text.matches(lo - 1, crlf) 1 else 0
+    let right: size = if hi > 0 and text.matches(hi - 1, crlf) 1 else 0
+    let after: list[u8] = list/new-in(heap, left + bytes.len() + right)
+    if left > 0 { after.append-in(heap, 13) }
+    if bytes.non-empty() { after.append-span-in(heap, bytes) }
+    if right > 0 { after.append-in(heap, 10) }
+    :ok .{
+      start-scalar = start - left,
+      before = _copy-range(text, lo - left, hi + right),
+      after,
+      removed-scalars = end - start + left + right,
+      inserted-scalars = utf8/count-code-points(string/wrap-bytes(bytes)) + left + right,
+    }
+  }
+}
+
+type transaction = {
+  label: u32,
+  before: cursor,
+  after: cursor,
+  before-revision: u32,
+  after-revision: u32,
+  edits: list[replacement],
+}
+
+ns for transaction {
+  fn release(*self) {
+    for i in 0.until(self.edits.len()) { self.edits.[i].release() }
+    self.edits.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  fn copied(self): transaction {
+    let edits: list[replacement] = list/new-in(heap, self.edits.len())
+    for change in self.edits { edits.append-in(heap, change.copied()) }
+    .{
+      label = self.label,
+      before = self.before,
+      after = self.after,
+      before-revision = self.before-revision,
+      after-revision = self.after-revision,
+      edits,
+    }
+  }
+
+  fn retained-bytes(self): size {
+    let total = self.edits.inner-buffer().size-bytes()
+    for change in self.edits {
+      total = total + change.before.len() + change.after.cap()
+    }
+    total
+  }
+
+  // Take ownership of change. Rejected edits never reach this function.
+  fn record(*self, change: replacement) {
+    if change.removed-scalars == 0 and self.edits.non-empty() {
+      let previous = self.edits.[self.edits.len() - 1].&
+      if previous.removed-scalars == 0 and
+          previous.start-scalar + previous.inserted-scalars == change.start-scalar {
+        // These bytes are contiguous in the bounded live document. Avoid
+        // growing past that limit when the list would double its capacity.
+        let needed = previous.after.len() + change.after.len()
+        if needed > previous.after.cap() and previous.after.cap() > MAX_BYTES / 2 {
+          previous.after.reserve-in(heap, MAX_BYTES)
+        }
+        previous.after.append-span-in(heap, change.after.as-span())
+        previous.inserted-scalars = previous.inserted-scalars + change.inserted-scalars
+        let merged = change
+        merged.release()
+        return
+      }
+    }
+    self.edits.append-in(heap, change)
+  }
+}
+
+fn(test) transforms-anchors-at-both-edges() {
+  let edit: applied = .{ start = 2, end = 5, inserted = 1 }
+  assert-equals(edit.transform(.{ scalar = 1, right = true }), 1)
+  assert-equals(edit.transform(.{ scalar = 2, right = false }), 2)
+  assert-equals(edit.transform(.{ scalar = 4, right = true }), 3)
+  assert-equals(edit.transform(.{ scalar = 5, right = false }), 3)
+  assert-equals(edit.transform(.{ scalar = 6, right = true }), 4)
+}

@@ -1,0 +1,152 @@
+use storage/document
+
+type checkpoint = {
+  text: span[u8],
+  // When clean, text is also the saved baseline.
+  distinct-baseline: ?span[u8],
+  revision: u64,
+  tree,
+  cursor,
+  marks,
+}
+
+ns for checkpoint {
+  fn release(*self) {
+    self.text.inner-buffer().free-in(heap)
+    if self.distinct-baseline is :some baseline { baseline.inner-buffer().free-in(heap) }
+    self.tree.release()
+    self.* = .0
+  }
+}
+
+type session = {
+  document,
+  tree,
+  cursor,
+  marks,
+  checkpoint: ?checkpoint,
+}
+
+ns for session {
+  fn release(*self) {
+    self.document.release()
+    self.tree.release()
+    let _ = self.drop-checkpoint()
+    self.* = .0
+  }
+
+  fn reset(*self, cap: size, revision: u64, text: span[u8]) {
+    self.release()
+    self.document.reset(:file, revision, text)
+    self.tree = tree/new(cap)
+  }
+
+  fn begin(*self, before: cursor, label: u32): outcome {
+    self.tree.begin(before, label).try
+    self.cursor = before
+    :ok
+  }
+
+  fn commit(*self, after: cursor): outcome {
+    if self.tree.active { self.cursor = after }
+    self.tree.commit(after)
+  }
+
+  fn set-mark(*self, slot: size, scalar: size, right: bool): outcome {
+    if scalar > self.document.live.total.scalars { return :err :invalid-range }
+    self.marks.[slot] = :some .{ scalar, right }
+    :ok
+  }
+
+  fn mark-saved(*self) {
+    self.document.mark-saved()
+    self.tree.saved-revision = self.tree.revision
+  }
+
+  // Both newly prepared images and recorded inverses are valid, non-identical
+  // replacements. No other path can change the document between these edits.
+  fn _apply(*self, edit: applied, bytes: span[u8], changes: *list[applied]) {
+    self.document.replace(edit.start, edit.end, bytes).!
+    for i in 0.until(self.marks.len()) {
+      if self.marks.[i] is :some anchor {
+        self.marks.[i] = :some .{ scalar = edit.transform(anchor), right = anchor.right }
+      }
+    }
+    changes.append-in(heap, edit)
+  }
+
+  fn replace(*self, start: size, end: size, bytes: span[u8], changes: *list[applied]): outcome {
+    if not self.tree.active { return :err :transaction-state }
+    let change = replacement/prepare(self.document.live, start, end, bytes).try
+    let edit: applied = .{
+      start = change.start-scalar,
+      end = change.start-scalar + change.removed-scalars,
+      inserted = change.inserted-scalars,
+    }
+    self._apply(edit, change.after.as-span(), changes)
+    self.tree.pending.record(change)
+    :ok
+  }
+
+  fn replay(*self, direction, changes: *list[applied]): outcome {
+    let target = self.tree.replay-target(direction).try
+    // The tree stays unchanged while the document borrows the stored images.
+    let edits = self.tree.nodes.[target - 1].transaction.edits.as-span()
+    let undo = direction is :undo
+    for i in 0.until(edits.len()) {
+      let change = edits.[if undo edits.len() - 1 - i else i]
+      let removed = if undo change.inserted-scalars else change.removed-scalars
+      let edit: applied = .{
+        start = change.start-scalar,
+        end = change.start-scalar + removed,
+        inserted = if undo change.removed-scalars else change.inserted-scalars,
+      }
+      let bytes = if undo change.before else change.after.as-span()
+      self._apply(edit, bytes, changes)
+    }
+    self.cursor = self.tree.finish-replay(direction, target)
+    :ok
+  }
+
+  fn drop-checkpoint(*self): outcome {
+    require self.checkpoint is :some saved else { return :err :missing }
+    let old = saved
+    self.checkpoint = :none
+    old.release()
+    :ok
+  }
+
+  fn capture(*self) {
+    let _ = self.drop-checkpoint()
+    let frozen = self.tree.copied()
+    let _ = frozen.commit(self.cursor)
+    let doc = self.document.&
+    self.checkpoint = :some .{
+      text = _copy-range(doc.live, 0, doc.live.total.bytes),
+      distinct-baseline = if doc.state.dirty {
+        :some _copy-range(doc.saved, 0, doc.saved.total.bytes)
+      } else :none,
+      revision = doc.state.revision,
+      tree = frozen,
+      cursor = self.cursor,
+      marks = self.marks,
+    }
+  }
+
+  fn restore(*self): outcome {
+    require self.checkpoint is :some saved else { return :err :missing }
+    self.tree.release()
+    self.tree = saved.tree.copied()
+    // Reconstruct a trusted baseline through the Phase 3 API. A dirty
+    // snapshot needs one replacement, so start one wrapping revision earlier.
+    if saved.distinct-baseline is :some baseline {
+      self.document.reset(:file, saved.revision.sub-overflow(1).value, baseline)
+      self.document.replace(0, self.document.live.total.scalars, saved.text).!
+    } else {
+      self.document.reset(:file, saved.revision, saved.text)
+    }
+    self.cursor = saved.cursor
+    self.marks = saved.marks
+    :ok
+  }
+}
