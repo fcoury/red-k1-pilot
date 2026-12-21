@@ -160,7 +160,8 @@ fn(test-runtime) rejects-bad-ranges-before-size-and-keeps-the-last-revision() {
   assert-equals(doc.retained.text-bytes, 1)
   assert-equals(doc.state.revision, 90)
   assert(not doc.state.dirty)
-  assert(doc.replace(1, 1, "b".span-bytes()) is :ok 2)
+  assert(doc.replace(1, 1, "b".span-bytes()) is :ok 1)
+  assert-equals(doc.retained.text-bytes, 2)
   assert(doc.live.matches(0, "ab".span-bytes()))
   assert(doc.slots.[1].!.version.matches(0, "a".span-bytes()))
 }

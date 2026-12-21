@@ -9,6 +9,7 @@ Start in the pilot repository root on Apple Silicon macOS. Follow the [reference
 ```fish
 env -u NO_COLOR python3 -B phase3/build.py
 env -u NO_COLOR python3 -B phase3/check.py
+env -u NO_COLOR python3 -B phase3/regressions.py
 env -u NO_COLOR python3 -B phase3/lifetime.py
 env -u NO_COLOR python3 -B phase3/show.py
 env -u NO_COLOR python3 -B phase3/show.py --text "abc" --start 1 --end 2 --insert "👋"
@@ -20,6 +21,7 @@ env -u NO_COLOR python3 -B phase3/show.py --text "abc" --start 1 --end 2 --inser
 - [check.py](check.py) builds clean copies and runs the public cases against the real Rust buffer and K1. It checks the ordinary debug, optimized and K1 sanitizer configurations, plus a separate AddressSanitizer build with verified load and store hooks. The latter instruments K1-generated code only.
 - [show.py](show.py) prints an example only after the K1 and Rust histories agree. The offsets in its arguments are Unicode scalars. Use equal start and end offsets to insert and an empty replacement to delete.
 - [lifetime.py](lifetime.py) holds eight snapshots, releases them in sequence, verifies the last copy and repeats 300 edits and restorations across a CRLF seam. Its 1,225 steps are separate from the original visible and reserved histories.
+- [regressions.py](regressions.py) checks shared neighbors on both sides of an edit, legitimate CRLF repairs, and exclusion of warmup values from p95. These reviewer cases stay separate from the frozen suite.
 
 ## Replay one paste across the three modules
 
@@ -31,6 +33,7 @@ The initial freeze ran both Rust profiles twice against the independent model be
 
 ```fish
 env -u NO_COLOR python3 -B phase3/check.py --score
+env -u NO_COLOR python3 -B phase3/regressions.py
 env -u NO_COLOR python3 -B phase3/lifetime.py
 env -u NO_COLOR python3 -B phase3/measure.py
 ```

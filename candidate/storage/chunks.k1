@@ -116,9 +116,8 @@ ns for version {
     bytes.len()
   }
 
-  // The left flank includes the byte immediately before the edit, even
-  // when the start is exactly on a seam. The right flank similarly includes
-  // the first surviving byte. Any newly formed CRLF is inside the splice.
+  // A complete shared neighbor stays shared unless a new CRLF straddles
+  // its boundary. Pack repeated typing into one small private edge chunk.
   fn splice(*self, from-byte: size, to-byte: size, text: span[u8], *retained): size {
     let parts = self.chunks.as-span()
     let left: size = 0
@@ -146,6 +145,24 @@ ns for version {
       right = right - 1
     }
 
+    let following = if text.non-empty() text else tail
+    let preceding = if text.non-empty() text else head
+    let join-left = _forms-crlf(head, following)
+    let join-right = _forms-crlf(preceding, tail)
+    let typing = from-byte == to-byte and not (join-left or join-right)
+    let pack-left = typing and head.non-empty() and parts.[left].refs == 1 and
+      head.len() + text.len() <= CHUNK_BYTES
+    let pack-right = typing and (not pack-left) and tail.non-empty() and
+      parts.[right - 1].refs == 1 and tail.len() + text.len() <= CHUNK_BYTES
+    if head.non-empty() and head.len() == parts.[left].bytes.len() and not (join-left or pack-left) {
+      left = left + 1
+      head = .0
+    }
+    if tail.non-empty() and tail.len() == parts.[right - 1].bytes.len() and not (join-right or pack-right) {
+      right = right - 1
+      tail = .0
+    }
+
     let middle: buffer[u8] = buffer/allocate-in(heap, head.len() + text.len() + tail.len())
     defer middle.free-in(heap)
     if head.non-empty() { buffer/copy(head.inner-buffer(), middle) }
@@ -160,6 +177,52 @@ ns for version {
     self.* = next
     indexed
   }
+}
+
+fn _forms-crlf(before: span[u8], after: span[u8]): bool {
+  before.non-empty() and after.non-empty() and
+    before.[before.len() - 1] == 13 and after.[0] == 10
+}
+
+fn(test-runtime) packs-repeated-typing-without-copying-a-snapshot() {
+  let doc: document = .0
+  defer doc.release()
+  doc.reset(:file, 0, "x".span-bytes())
+  doc.capture(0)
+  for 0.until(256) {
+    let end = doc.live.total.scalars
+    assert(doc.replace(end, end, "b".span-bytes()) is :ok _)
+    assert(doc.replace(0, 0, "a".span-bytes()) is :ok _)
+  }
+  assert-equals(doc.live.total.bytes, 513)
+  assert-equals(doc.slots.[0].!.version.total.bytes, 1)
+  assert(doc.live.chunks.len() <= 3)
+}
+
+fn(test-runtime) retains-whole-neighbors-unless-a-crlf-joins-them() {
+  let doc: document = .0
+  defer doc.release()
+  let n = CHUNK_BYTES
+  let input: buffer[u8] = buffer/filled-in(heap, 4 * n, 97)
+  defer input.free-in(heap)
+  doc.reset(:file, 0, input.as-span())
+  let first = doc.live.chunks.[0]
+  let last = doc.live.chunks.[3]
+  assert-equals(doc.replace(n, n + 1, "X".span-bytes()).!, n)
+  assert-equals(first.refs, 2)
+  assert-equals(doc.replace(3 * n - 1, 3 * n, "Y".span-bytes()).!, n)
+  assert-equals(last.refs, 2)
+  assert-equals(doc.replace(n, 3 * n, .0).!, 0)
+  assert-equals(doc.retained.text-bytes, 4 * n)
+  assert-equals(first.refs, 2)
+  assert-equals(last.refs, 2)
+
+  input.[n - 1] = 13
+  input.[3 * n] = 10
+  doc.reset(:file, 0, input.as-span())
+  assert-equals(doc.replace(n, 3 * n, .0).!, 2 * n)
+  assert-equals(doc.live.total.breaks, 1)
+  assert-equals(doc.live.resolve(1, 0).scalar, n + 1)
 }
 
 fn(test) avoids-dividing-a-four-byte-scalar() {

@@ -23,6 +23,7 @@ def summarize(values):
         raise ValueError("clock resolution cannot measure p95")
     return {
         "warmups": 20,
+        "warmup_ns": values[:20],
         "median_ns": statistics.median(samples),
         "p95_ns": p95,
         "samples_ns": samples,
@@ -62,6 +63,7 @@ def measure():
             info["initial_index_bytes"] = stats[0][1]
             info["initial_text_capacity"] = stats[0][2]
             info["reindexed_bytes"] = [e[3] for e in edits[20:]]
+            info["warmup_reindexed_bytes"] = [e[3] for e in edits[:20]]
             info["max_reindexed_bytes"] = max(info["reindexed_bytes"])
         print(
             name,

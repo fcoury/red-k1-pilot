@@ -29,8 +29,10 @@ and writes binary replies to stdout on the little-endian trial host.
 
 A chunk holds up to 2 KiB of UTF-8 plus byte, scalar, line break and UTF-16
 counts. Splits preserve scalars and CRLF. A splice re-chunks its insertion
-and its two surviving edge fragments together, so a new CRLF stays intact.
-Other chunks retain their text and counts. Directory copying and lookup
+and any partially edited edges together, so a new CRLF stays intact.
+Whole neighbors keep their text and counts unless a new CRLF spans the
+boundary. For repeated typing, one small unshared neighbor can absorb
+the insertion to avoid producing one chunk per key. Directory copying and lookup
 take linear time in the number of chunks. Each seek decodes at most one
 chunk. Exact equality can compare the whole document in the worst case.
 
