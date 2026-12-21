@@ -1,0 +1,52 @@
+# Migration tooling
+
+[The application source](../src/README.md) is separate from the pilot. The editor can run with a host that never renders. The existing interactive host still runs with `env -u NO_COLOR python3 -B phase6/show.py` from the repository root.
+
+## Source and test map
+
+| Responsibility | Implementation | Verification |
+| --- | --- | --- |
+| Detached paste | [Paste](../src/paste/paste.k1) | [Phase 1](../phase1/README.md) |
+| Graphemes and layout | [Text](../src/text/) | [Phase 2](../phase2/README.md) |
+| Document text | [Storage](../src/storage/) | [Phase 3](../phase3/README.md) |
+| Undo and saved state | [History](../src/history/) | [Phase 4](../phase4/README.md) |
+| Key processing | [Editor](../src/editor.k1) | [Keyboard adapter](drivers/keyboard/README.md) |
+| Frames and views | [Windows](../src/window.k1) and [UI](../src/ui/) | [Screen adapter](drivers/screen/README.md) |
+
+The earlier phase directories, [specification](../specification/) and [verification](../verification/) keep their original entry points. [The adapter sources](drivers/) hold the pilot protocols and timing. [Layer assembly](layers.py) pairs earlier drivers with the same K1 source files compiled into the editor. The six paths in `candidate/storage/` are links because the Phase 4 reference checks the exact file names and hashes from Phase 3. The historical reports describe the source layout at the corresponding `phase-N` branch.
+
+## Phase 6.5 checks
+
+Once the Rust hosts and Unicode libraries for all phases are staged, use `env -u NO_COLOR python3 -B migration/verify.py` for the full public regression run. The command runs the component suites sequentially and ends with an interactive terminal check. The coordinator can append `--score` on a reviewed snapshot to include private cases, terminal comparisons and measurements.
+
+The [architecture contract](phase65/contract.md) keeps the original comparisons and introduces two new sets of expected results. Each [keyboard](phase65/phase5.json) and [screen](phase65/phase6.json) receipt was frozen before implementation. The [additional review cases](phase65/review.py) have a [separate digest](phase65/review.json). The current code reconstructs the earlier hash map for unchanged sources. Phase 6 previously depended on the exact Phase 5 keyboard. That keyboard is now part of the implementation being evaluated, so its archived hash is checked against the Phase 5 report and its replacement runs both original protocols.
+
+After staging the earlier [Rust reference](../README.md#reproduce-on-this-mac) and [Unicode archives](../phase2/README.md), run from the root.
+
+```fish
+env -u NO_COLOR python3 -B phase5/build.py
+env -u NO_COLOR python3 -B phase6/build.py
+env -u NO_COLOR python3 -B migration/phase65/check_categories.py
+env -u NO_COLOR python3 -B migration/phase65/boundaries.py
+env -u NO_COLOR python3 -B phase5/check.py
+env -u NO_COLOR python3 -B phase6/check.py
+env -u NO_COLOR python3 -B tests/preview.py
+env -u NO_COLOR python3 -B scripts/test_complete_phase.py
+```
+
+The generated [Helix classification table](../src/editor/categories.k1) has one entry per class transition. [The generator](phase65/categories.rs) enumerates Unicode scalars with the locked Rust compiler and regular expression tables. [The check](phase65/check_categories.py) rebuilds the table and compares every byte. The runtime K1 code looks up the class without a new native call.
+
+The checker builds the application and the selected driver together in fresh directories. The two adapters share [wire framing](drivers/wire/io.k1). Debug, optimized, sanitizer and Clang ASan builds must agree with both Rust profiles.
+
+On the original coordinator machine, after freezing the reviewed snapshot, run the following commands. Historical reserved cases count as regressions. The additional reserved cases require the Phase 6.5 seeds outside Git. Use a fresh cohort for a changed candidate.
+
+```fish
+env -u NO_COLOR python3 -B phase5/check.py --score
+env -u NO_COLOR python3 -B phase6/check.py --score
+env -u NO_COLOR python3 -B phase5/terminal.py
+env -u NO_COLOR python3 -B phase6/terminal.py
+env -u NO_COLOR python3 -B phase5/measure.py
+env -u NO_COLOR python3 -B phase6/measure.py
+```
+
+The new checks write `public-65.json` or `verified-65.json` under the corresponding `.work/phaseN/` directory. Timing and terminal checks use the scored binaries. Original reports and reference traces remain unchanged.

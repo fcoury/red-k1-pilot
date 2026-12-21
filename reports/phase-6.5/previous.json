@@ -1,0 +1,210 @@
+{
+  "phase-0": {
+    "debug-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0
+    },
+    "debug-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "phase-1": {
+    "debug-direct": {
+      "visible": 24,
+      "reserved": 6
+    },
+    "release-direct": {
+      "visible": 24,
+      "reserved": 6
+    },
+    "sanitize-direct": {
+      "visible": 24,
+      "reserved": 6
+    },
+    "debug-integrated": {
+      "visible": 30,
+      "reserved": 6
+    },
+    "release-integrated": {
+      "visible": 30,
+      "reserved": 6
+    },
+    "terminal_runs": 4,
+    "timing_passed": true,
+    "sources": {
+      "migration/drivers/paste/README.md": "35d95a0389d56342f8b8de59e649c665636cbe190cd7530ff394656c6574e162",
+      "migration/drivers/paste/benchmark.k1": "075f58f80f17bd4b2fc381acf0d0bdc98b8b66fce3102f554332e37d11524e09",
+      "migration/drivers/paste/build.k1": "5bc31fc1c643682868e5ba3910155f4d520d4ce225dec250fd76e22b03a6581f",
+      "migration/drivers/paste/driver.k1": "073ecd7bff1be60ecd7235db958e81001600fe7fa16a35745c0afa16d8062a46",
+      "migration/drivers/paste/tests.k1": "f2d5ebcc68ab1b7e6de1157cd169ba21e6854aca376557f3b660d3c8ae82209b",
+      "phase1/bench.rs": "5e68399ecd66314d1311041cff017eba1692459978dfc1fc09ce67e5e7686fe7",
+      "phase1/benchmark.py": "3b122cd24f7a7dba06ab83bcc0a301d8e1ef4f51089e7601655ef3968f57cd64",
+      "phase1/check.py": "3ae25b4c12f36a76a4e61e23f5bf563c56ad29d57a5d251c4a203e670242a1da",
+      "phase1/contract.md": "60aa4934fd47dc9497f44bfc3c16f8c0e454ac91eab87ff9ae33708ba05c2ed9",
+      "phase1/peer.rs": "241b3879ffdfa16f5516c2d422405f1fcae1adbc4708ce1d3629ad67f8f3718d",
+      "phase1/regressions.py": "9c34e7b501679be6a479dae646e661e97637d6f448b1d909e8b27ecbf284f8e2",
+      "phase1/stage.py": "0534bef03d00477019a2591a4f591659cfce750a853a3f1bfae8c22e927c590e",
+      "phase1/transport.py": "be7e72d87022f766fd680bd74cb011b772dc9c7bcc4661e2de850e1f28b52c2a",
+      "src/paste/paste.k1": "3f724ab2197afaef9eb8e7db803729d96b2b4de96bb3d67877bd0b1e9eb65513"
+    }
+  },
+  "phase-2": {
+    "visible": {
+      "debug": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "reserved": {
+      "debug": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "timing_passed": true,
+    "sources": {
+      "migration/drivers/text/README.md": "c1229bddc0b0f0aa89d1ecf8e28416c6cab0f42c9427353536c2a6005b0af55f",
+      "migration/drivers/text/build.k1": "0bdbf05f5a0524c8198aae6ab3f2b2ecaccad3836df33366457ea5f9e57e5a4b",
+      "migration/drivers/text/driver.k1": "0b5ed437dc5b7601cf9be7b03fb6233ebd0a35c246554e65901fe97807131bc7",
+      "migration/drivers/text/layout-wire.k1": "78f5c1a5b377c911078040af5cde79bc2bffc2862dbaaca98297983458ef3e9d",
+      "phase2/asan.py": "07db291e467f2950127be47260b39d7ef9be4cebf71d7aca2ebac60a2ba8b545",
+      "phase2/baseline-v2.json": "690e6e9e6ab1776d278a0cd944443d945288aec7da62ea909cc208b44ea9dc7c",
+      "phase2/build.py": "f71c5c736124c4f53647a7411596a5344657d2671c77095a34f2c1ea32dd12ab",
+      "phase2/cases.py": "37389e05d10e88cc436af9cd296a1ad8e887845ac6aabab7b748218f14878a46",
+      "phase2/check.py": "7ba92f29867260e23e8983dc4b6289d3814849977b968535dc559d2c5b5b8fed",
+      "phase2/contract.md": "6296a62f84a75de01ed25635658597e18d71989ef3cffd5231791e6ee267ef46",
+      "phase2/freeze.py": "d0fed96a602237c7580a9ab0c98792dc97621d8bad8dd5bc4a687ad8de296228",
+      "phase2/harness.py": "54993fd09e62ddc6a93d179008eb49b02cc33bc1a771a45401d6825ab21198cd",
+      "phase2/measure.py": "7f8b5d0dbc271e80ad48510f306e54575a194a9b8e6c4cebbac9d53640924271",
+      "phase2/oracle.rs": "df90abcdaee92828854b5e326bf82787b0aa159581f2b9d8b52551871f314dd9",
+      "phase2/reference_tests.py": "c3c6201f38f8532fc0fdab52eaccf880dde7efc7792de1d578da28e7963f224d",
+      "phase2/regressions.py": "72bf315c9bd2fd42407d1f821441692707a6f01e7980633ac7eeaecf44fd898d",
+      "phase2/show.py": "ce3076c8292af9570d2e24ee909feff5d306d6c82b5d11027eb55c726da327cf",
+      "phase2/unicode.rs": "72defdd308602f5c7271b8a53e4a34fb469f822f3d4dcc1fd5638e499ec40c99",
+      "src/text/coordinates.k1": "3d04203b02694a62a63614c66846ecb885ee9c43991277195176ab02a5bd105b",
+      "src/text/document.k1": "92d81cf4b8addad4f55a281809083ba663c65cb0f95f86a5b52c067aa089f6d6",
+      "src/text/graphemes.k1": "71a5398a22119daac14f22258429ae38aef8e595474b811fcd524b4fad8ac2b0",
+      "src/text/layout.k1": "e9f692059721571cd7e279ec8cd0a3cc8e0ee5c824b1d5ae4f3edab0e952a2a4",
+      "src/text/tab-stops.k1": "107d3e9ea131eb248b4075ccaa16a02eebfd2b68c7ca16de3b332b00d6c2ab8a",
+      "src/text/wrap.k1": "8ea82f542abdff6c1b370708786961f7be540d2978af4eced1c3fd051c3ae235"
+    }
+  },
+  "phase-3": {
+    "visible": {
+      "histories": 44,
+      "steps": 4128,
+      "failed": 0,
+      "skipped": 0
+    },
+    "reserved": {
+      "histories": 18,
+      "steps": 3858,
+      "failed": 0,
+      "skipped": 0
+    },
+    "timing_passed": true,
+    "sources": {
+      "candidate/storage/README.md": "55dfa4a4a733ecfd063e11fc2a43a7673319282eaaeacaa9e4461cff3f34b05e",
+      "candidate/storage/build.k1": "5bc31fc1c643682868e5ba3910155f4d520d4ce225dec250fd76e22b03a6581f",
+      "candidate/storage/chunks.k1": "10bf89a55ac9048101637d14c46a5d3b6545fba68ebea043bdbcbcc6776a7316",
+      "candidate/storage/coordinates.k1": "59b59d38295b0cad6b64a479caae1b9864088924907a7ae535a8890d8aa44718",
+      "candidate/storage/document.k1": "7367ee9b2ff1c50be14acbef0709468a2deb04ffd973dc8513aa19650f834e3a",
+      "candidate/storage/driver.k1": "8002cee1e902dda894affe141893d6e082ba88c819a8e452c290901fa09e5a9c",
+      "phase3/baseline.json": "c986b89fa9be549993ae84a5c60633bb6260e0c9a16230fd6882147c81f16345",
+      "phase3/build.py": "addeec4d4eade8ae29c0f6bc0933b8ac7d8473f63a0fa697e57b37e17a0ec546",
+      "phase3/cases.py": "fd86b4563aeb3cef7b2557a962f0eb2c17db2ba9e23ac78cf40ccb7abd5b7ad9",
+      "phase3/check.py": "351a4a52ec76bc3bc7fa68378b845393d3a5e132f44ad6fc905b8c46de829116",
+      "phase3/contract.md": "ae4d9a0ec519a4493a4d07ffa4ce5420747fd94cdd2e000c9d533e242891121c",
+      "phase3/freeze.py": "0bc086f358ced155aa75b8bcd3312e1ba397a27a1231891605c64d84f45bf7a5",
+      "phase3/harness.py": "444fc35954cb466afa2f81873ee9ced23402927d710b8c39a76cc72e7728a107",
+      "phase3/journey.py": "121a4198d086cd6451745259677ba54870faa149f2a2da05b538c5072c2f3da0",
+      "phase3/lifetime.py": "3b7ea7fd9b78a5ec45ede4135647ae6067ed8796589504a47f9f22c34038b168",
+      "phase3/measure.py": "6e35a1ed32f489a493792d415fc04fd83a1a71df32557d904b7a2dde564ee530",
+      "phase3/model.py": "8cf1724a732981d9f4e7f63c9ad2a3d5b2f0195cc9ab8b415e0b26a74d44de65",
+      "phase3/oracle.rs": "206113289552f70777c258d3aba3c45403a972bf204a72d0a71acd0e872d379d",
+      "phase3/regressions.py": "23d21a64924f2e132ba3debfdc3b096f20ad96901ff51364f3147546388a4d40",
+      "phase3/show.py": "3ad4f8aa91c6b12ed3e2993b8832eeb25948f422d141ba87197810884085e335"
+    }
+  },
+  "phase-4": {
+    "visible": {
+      "histories": 35,
+      "steps": 3377,
+      "failed": 0,
+      "skipped": 0
+    },
+    "reserved": {
+      "histories": 18,
+      "steps": 3087,
+      "failed": 0,
+      "skipped": 0
+    },
+    "timing_passed": true,
+    "sources": {
+      "migration/drivers/history/README.md": "9195185ecd9f3b056b3ca2af668c776ccc128c4b7c64d3c519e89185a5ad50a7",
+      "migration/drivers/history/build.k1": "e23ffe1b251690bce78ecee0dbb7dcd42b38bafe3986f4b50dabf4b9cce87431",
+      "migration/drivers/history/driver.k1": "2bdbce94313e5624e66b291f35a84aa92967c73a3be4c76db2f3ff73186f227f",
+      "phase4/baseline.json": "a22bad46f5df5e7e6a4ab1cef44c1421e5e497bbd9044cb543f77da61e324657",
+      "phase4/build.py": "c962b4a52909f37a38e98bf42f2196392574ebf285b19dfa4e99db914a1a1f35",
+      "phase4/cases.py": "0f369d75d4f216a2e483fd6b4aecb62bda5296332d250d8941cda53fd01f496c",
+      "phase4/check.py": "0fb90fa72d6c144a7b60aad03caead2a02eb9fc6aabfa38609d4dff7417ce958",
+      "phase4/contract.md": "94d28de5356a1a7970991f734c571aca929270e64d56665b7c015cd88131275e",
+      "phase4/freeze.py": "75debe539b679bbd0bd5b2eaa4fc4a085aa1421c8fd08aa49ffc07760e1a7f9d",
+      "phase4/harness.py": "0dcff90d595d2b76b2c09eb8d1f8d48fa9155a381020a3c98bfd1fa5f1d5bd95",
+      "phase4/lifetime.py": "a87d2b1423bf88e7686601e78529d204e9e26c272dcaa6d407b1c30dc5653602",
+      "phase4/measure.py": "e9919fc05ff4a56e2c74b30cfff308e0cb7b1d8f2847a85b0e4acbb68ccf47ce",
+      "phase4/model.py": "3f73a34756dfd4a41a8598a8400f07f23ab0b75baa1933358b9d5e8ceaab91c9",
+      "phase4/oracle.rs": "99e346d7df6cf114c1c24b15edc737e90821a2b440709940579398de41c9efb2",
+      "phase4/show.py": "e5fa41637bd039bead38b34fa6414877daa78d06a9f03463b9d0eaf818a28ec3",
+      "src/history/edits.k1": "6d3aa442de8efb4b715a3cf45e97d6e503e0cab36e0dfa77946cc6bfffec1971",
+      "src/history/session.k1": "a16a6b6ce657300c172c3a3d2433e7705bd9f59998e9e040e1ee3871f7cd3b74",
+      "src/history/tests.k1": "ab3f3447b984bf97165bce9a569ba7826de643c539116635d1039634c53a48cc",
+      "src/history/tree.k1": "5a34ce7760a6f913990ee16f100b5adaec95450d74db5fc8415ebdfcf49945a3"
+    }
+  }
+}

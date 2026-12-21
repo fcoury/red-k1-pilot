@@ -1,0 +1,4 @@
+status 0 bytes 22737691 cases 128 binary 47b88d4307d9ba8161cd068e4e22e13dad29b69c2a1a77179cde486f7f39b861
+
+[b'Process 29522: 185 nodes malloced for 19 KB', b'Process 29522: 0 leaks for 0 total leaked bytes.']
+All 812 frames agreed, no leaks reported

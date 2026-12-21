@@ -1,0 +1,22 @@
+{
+  "release-4096": {
+    "matched_frames": 4097,
+    "accepted": true,
+    "sha256": "47b88d4307d9ba8161cd068e4e22e13dad29b69c2a1a77179cde486f7f39b861"
+  },
+  "release-4097": {
+    "matched_frames": 4097,
+    "accepted": false,
+    "sha256": "47b88d4307d9ba8161cd068e4e22e13dad29b69c2a1a77179cde486f7f39b861"
+  },
+  "asan-4096": {
+    "matched_frames": 4097,
+    "accepted": true,
+    "sha256": "4031bf663f8191c0c13e8cf3dc880b1dc11de34dde35b064988c2d68b9e9f286"
+  },
+  "asan-4097": {
+    "matched_frames": 4097,
+    "accepted": false,
+    "sha256": "4031bf663f8191c0c13e8cf3dc880b1dc11de34dde35b064988c2d68b9e9f286"
+  }
+}

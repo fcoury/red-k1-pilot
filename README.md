@@ -1,5 +1,17 @@
 # Red K1 migration pilot
 
+## Read the editor
+
+The K1 implementation lives in [src/](src/README.md). Begin with [editor.k1](src/editor.k1) for ownership and [app.k1](src/app.k1) for a single event. The same editor powers the keyboard tests and the live preview.
+
+| Question | Start here |
+| --- | --- |
+| Where does a key become an edit? | [Vim](src/editor/vim.k1), [Helix](src/editor/helix.k1) and [motions](src/editor/motions.k1) |
+| Who changes the document? | [File buffer](src/buffer.k1), [history session](src/history/session.k1) and [storage](src/storage/document.k1) |
+| Where do split cursors and scroll positions live? | [Windows](src/window.k1) and [wrapping](src/wrap.k1) |
+| How is a screen drawn? | [Display](src/app.k1), [renderer](src/ui/render.k1) and [grid](src/ui/grid.k1) |
+| Where are the Rust comparison drivers? | [Migration guide](migration/README.md) |
+
 ## Branches
 
 Keep completed work in `main`. At the end of every phase, commit the final report and preserve that exact commit as `phase-N`. Leave earlier milestones fixed and continue on `main`. Run `env -u NO_COLOR python3 scripts/complete_phase.py N` from the clean pilot checkout. This command works locally and checks that every completed milestone is an ancestor of `main`.
@@ -13,17 +25,18 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-4` | [Transactions and branching history](reports/phase-4/README.md) |
 | `phase-5` | [Vim and Helix keyboard editing](reports/phase-5/README.md) |
 | `phase-6` | [Terminal grid, splits, scrolling and interactive preview](reports/phase-6/README.md) |
+| `phase-6.5` | [Editor architecture and keyboard corrections](reports/phase-6.5/README.md) |
 
 ## Try the editor
 
-**Phase 6 passed its rendering checks.** Open the [interactive preview](phase6/README.md) to edit a practice document, scroll, split the screen and try undo. The [K1 renderer](candidate/screen/README.md) draws the grid. A small Python host connects it to your terminal. **Ctrl-Q exits and discards edits.** Opening and saving real files belong to Phase 7.
+Open the [interactive preview](phase6/README.md) to edit a practice document, scroll, split the screen and try undo. The [K1 renderer](src/ui/render.k1) draws the grid. A small Python host connects it to your terminal. **Ctrl-Q exits and discards edits.** Opening and saving real files belong to Phase 7.
 
 ```fish
 env -u NO_COLOR python3 -B phase6/show.py
 env -u NO_COLOR python3 -B phase6/show.py --helix
 ```
 
-Press `i` to type and Escape to return to Normal mode. In Vim mode, try Ctrl-W then `v` to split, and Ctrl-W then `w` to switch views. See the [Phase 6 report](reports/phase-6/README.md) for the two known keyboard differences and performance results.
+Press `i` to type and Escape to return to Normal mode. In Vim mode, try Ctrl-W then `v` to split, and Ctrl-W then `w` to switch views. The [Phase 6.5 report](reports/phase-6.5/README.md) covers both keyboard fixes, review findings and timing.
 
 ## Inspect earlier phases
 

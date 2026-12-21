@@ -1,0 +1,421 @@
+{
+  "phase": "6.5",
+  "sources": {
+    "migration/drivers/keyboard/build.k1": "37e82a3333ed0ac3ca6ca00f88a923069e4310a1b08b319835d0a0ab54dea87e",
+    "migration/drivers/keyboard/driver.k1": "3b6c45055d65fb07b19d880bacc990125371ff41f226ec7bc0179b7c6b247823",
+    "migration/drivers/keyboard/tests.k1": "b7520e1311b39b10129909428b0709619f66f4d6a9a093749ca2ae81c738e61b",
+    "migration/drivers/screen/build.k1": "37e82a3333ed0ac3ca6ca00f88a923069e4310a1b08b319835d0a0ab54dea87e",
+    "migration/drivers/screen/driver.k1": "7ed71b20f6f1f9bd36b144344280361f429351f87a27152f09a45eddb4a71ce2",
+    "migration/drivers/screen/tests.k1": "4cf2a20fc056816a019d67e1d3686082101514dec241c82d4acb877cf033166e",
+    "migration/drivers/wire/build.k1": "c9fce4597a2ebf3b742a5d600dd894383998ca8c1ad66a457f339f2088993d70",
+    "migration/drivers/wire/io.k1": "4f9d358c796955df6fc6606e596e167d59e07756a6bf96a110fcca549f081471",
+    "migration/layers.py": "9f7f1e509f8e40d0d552615dc89d8aeb4c1da45a0fd0d9b844338438771d00d2",
+    "migration/phase65/boundaries.py": "92fb2cd278039120f06adc7fa13ef34952436332f6a593c0c9f93864c9f7ea5b",
+    "migration/phase65/categories.rs": "73d03ded6798337b9730292c9b7778a41884a1421a88d5a0a5be37235d9c3338",
+    "migration/phase65/check_categories.py": "a9aaf1440f321f52c55e29f87c816be13f53c6cee301941da2a028230d9b5d2a",
+    "migration/phase65/contract.md": "dafa72811d383531fa0994b2bb9b081a000ee1442dcaaf9316307d1a3f355278",
+    "migration/phase65/freeze.py": "8c5c033cbf904bd355f28bbbc1f80beccde5b4f65018be2804b339f0d89f07fa",
+    "migration/phase65/phase5.json": "f5333cbad74757cbeacfc5617b427d577d2756e45f9188c8eb119f7784d75ff2",
+    "migration/phase65/phase6.json": "688ae3a10f771379b5b644710f24346c3d2db6269a69c03141876616891481af",
+    "migration/phase65/review.json": "95f73c8e778d9eb5deaa1e9b98c72e530b56cb459c66a107b470a26f30da57e9",
+    "migration/phase65/review.py": "82b864122d0f7073953dd653c403d19ef26f2d5b145e2bd10e33838dd8f26af9",
+    "migration/phase65/trials.py": "f7db5185cf9f6e00a7db91fdd55e6f741a150f07469f1e621305124632cd201b",
+    "migration/phase65/validate.py": "ceaf95bc9f61c9cafaf868b0a817c8f1fa4b6c8d3edb3db1177fa54ee7d71789",
+    "phase5/baseline.json": "ff28fc411ede0bd1e24c60b61cae0f32c95b9905dad1efb005a1c989aaf1b11d",
+    "phase5/build.py": "236337c83e4b547f11199261902f578edd6ef534a2991a4d635c1d8a1be4edc9",
+    "phase5/cases.py": "c8689e4b0724ae31fdaa5b62963816dc38dd986ec39e2610134194b5edd7bc78",
+    "phase5/check.py": "12403daee1d8d1d39f29b258083db9508869caed85dbf02b896e257bb68e2d4f",
+    "phase5/contract.md": "68e7088ffbb5e135e7c57b2e5ab77aa0e280b9c21aeb488db3b3b2d756b21d7c",
+    "phase5/freeze.py": "319945294abd09d65e8908353a046f4cf9c86b1021f930cf55bf18e65d9c1761",
+    "phase5/harness.py": "6929a1fc6c07663cf9bca12be966dc7f1bf8f1424a44ff7f3efa60e443f3d82e",
+    "phase5/measure.py": "1606474bd1f8872dd82e17e582d41dfd25e0b31ba5a54dc5c544a2b887f2b806",
+    "phase5/observe.rs": "fe256f6212571cc5bd397c2a998f3de4a846351d825e20970b611d1766c6a08a",
+    "phase5/oracle.rs": "a6ece772254b159e15a8d9624c85425cd6e3de84b136226bd996bf769cb86cb8",
+    "phase5/regressions.py": "d791cc9e0c35d017033dd7b085a61684dc0ef37940656f3c4441d1dacbd7ef32",
+    "phase5/review.json": "878058a0f6b4bea342aae127edf7f36c2f6fe709fc917b2d9d0a5851a624e277",
+    "phase5/show.py": "392a1798ccb2d38001ca09042ff20223f5c82813e021c84cd74520d8d4c78171",
+    "phase5/terminal.py": "265f21a459f1da8f195f692741dbb62c6e77303cd50ae4687174669b2a267d9d",
+    "phase6/baseline.json": "82510aedcffda65f92dc287bd9847f31aa35235d75e6f9106e2387df716d4905",
+    "phase6/build.py": "baf328e4697c8e90da44d3ff735f7de1709f1b158f36b9b3b84dcf37bd48de7c",
+    "phase6/cases.py": "1b558427693c3cad29b1e81631fa7b04257615056ce32e6af40c794ba0e3ea12",
+    "phase6/check.py": "3fa031fd416fa01871fd5c2af005787012cc44fa9ad05b143a9a692b849e3860",
+    "phase6/contract.md": "0bcc96a282532605af07deb82cc47359be4b6fb67206143aa773b5293c364bb2",
+    "phase6/freeze.py": "85ae005d4a9f3a958ba1e9b3e3740d429b55ec5444baa3069dba98dc31830edd",
+    "phase6/harness.py": "7b52f2f332181d53b117ef330a9eff1d8cd89bb4cbb8229cea3532af7e9f8da1",
+    "phase6/measure.py": "75afe377e9611ca9470eaa99b109f28901a837ea1485cee05051d029c7b2750e",
+    "phase6/oracle.rs": "bddfa2ed27966c67c0976b26e72d89b3d11bb1db9346b22abc44b13b43bf5431",
+    "phase6/regressions.py": "8266f1c2f5156e84f7d9c7cec8e271f7cbd6406d6bce616600bd2bf8be3b0753",
+    "phase6/show.py": "f09ebecfce1abf6f9086733ced9e54cd50221bb586abc698ae8a982148fb74f2",
+    "phase6/terminal.py": "fd3ed5e912aeab2af7610c86621ba35a7717310855e48ad7e02364311e1a5f02",
+    "src/anchors.k1": "d84878d719e18be4a31b1c41b3a989fdcb0e74f3e136ffdb34405b92028df5ba",
+    "src/app.k1": "57aad89928ceb41ec474559daa915a9c5d5b8c7b641140558d5d5d96521897ab",
+    "src/buffer.k1": "d4196305cac5aef74c4cf8f06fdb20128ff483e4fc5bbb123e89ec71ac36f329",
+    "src/build.k1": "fa2ab7416bd80c291dd228f88635ce9579f8f0094fad4086e70753599ad913e6",
+    "src/editor/categories.k1": "9f36fd072d05c70cdf976870ae3d1a64cd46b4d28a486de35d2d5d4e5c0d452b",
+    "src/editor/helix.k1": "f7154e796a80232affd6889fea0f1f56f68dc428e49735c5e1cdabee58d36acb",
+    "src/editor/motions.k1": "55d1dd9e3e3d5d432e673593be59cf8b40495b8674076e5aee117299b4be12a6",
+    "src/editor/playback.k1": "4de0a7694e3871c8bde4903525af5a8b5ab0c15509b29bf029d157f828ce3f7f",
+    "src/editor/positions.k1": "4354528b247ca8074a950abb77fb7c37aa62840eee63315f5903458222b534f7",
+    "src/editor/tests.k1": "dbcc039537213746ceab7027feb2ff3e438f3df4613687855725bc7653ab4706",
+    "src/editor/vim.k1": "9973cc15315aa7b70e0a3690980f3b01a029ebd1fa8cb6c1d1b41e26cb532d66",
+    "src/editor.k1": "228bde70f7bc132619e307db6906764e504dbe37eaeb9de3e00b8b4f4e4ef798",
+    "src/history/build.k1": "a6c31d34b5690675e4447ceb983022493f721ccdf5a2b9b3e0bf0ebb21d39874",
+    "src/history/edits.k1": "6d3aa442de8efb4b715a3cf45e97d6e503e0cab36e0dfa77946cc6bfffec1971",
+    "src/history/session.k1": "a16a6b6ce657300c172c3a3d2433e7705bd9f59998e9e040e1ee3871f7cd3b74",
+    "src/history/tests.k1": "ab3f3447b984bf97165bce9a569ba7826de643c539116635d1039634c53a48cc",
+    "src/history/tree.k1": "5a34ce7760a6f913990ee16f100b5adaec95450d74db5fc8415ebdfcf49945a3",
+    "src/paste/build.k1": "c9fce4597a2ebf3b742a5d600dd894383998ca8c1ad66a457f339f2088993d70",
+    "src/paste/paste.k1": "3f724ab2197afaef9eb8e7db803729d96b2b4de96bb3d67877bd0b1e9eb65513",
+    "src/storage/build.k1": "c9fce4597a2ebf3b742a5d600dd894383998ca8c1ad66a457f339f2088993d70",
+    "src/storage/chunks.k1": "10bf89a55ac9048101637d14c46a5d3b6545fba68ebea043bdbcbcc6776a7316",
+    "src/storage/coordinates.k1": "59b59d38295b0cad6b64a479caae1b9864088924907a7ae535a8890d8aa44718",
+    "src/storage/document.k1": "7367ee9b2ff1c50be14acbef0709468a2deb04ffd973dc8513aa19650f834e3a",
+    "src/text/build.k1": "1405d952b086d352b3b8e746be43fde50ad8ac608041484c7df93cdee0b2dfd1",
+    "src/text/coordinates.k1": "3d04203b02694a62a63614c66846ecb885ee9c43991277195176ab02a5bd105b",
+    "src/text/document.k1": "92d81cf4b8addad4f55a281809083ba663c65cb0f95f86a5b52c067aa089f6d6",
+    "src/text/graphemes.k1": "71a5398a22119daac14f22258429ae38aef8e595474b811fcd524b4fad8ac2b0",
+    "src/text/layout.k1": "e9f692059721571cd7e279ec8cd0a3cc8e0ee5c824b1d5ae4f3edab0e952a2a4",
+    "src/text/tab-stops.k1": "107d3e9ea131eb248b4075ccaa16a02eebfd2b68c7ca16de3b332b00d6c2ab8a",
+    "src/text/wrap.k1": "8ea82f542abdff6c1b370708786961f7be540d2978af4eced1c3fd051c3ae235",
+    "src/ui/brackets.k1": "9287f5290e5f1766de523b5f7f9256d871be6f80c609e60edb1f2274eaf7bf55",
+    "src/ui/grid.k1": "e2bb0708567b1bbf7b5a83ef2da57ebeea4d12134a1a55fca9656d7f2d29260d",
+    "src/ui/render.k1": "72a59eab3f1ac2a583bee43eeb76428660bd83c79ec1e288f24d2428c0ff705a",
+    "src/ui/status.k1": "21122abe3776be96a1e278c7d1b86ab733857e8619979313edc5888e3ab11bd3",
+    "src/ui/tests.k1": "d8e3b7f3c4288573c94a8873638abb117b46c81edb5e87ce8593b936a01aa433",
+    "src/window.k1": "073ea69fea3d10d83cdf472305bada26d7cb6fc4e78f637de729952852b91bb3",
+    "src/wrap.k1": "d6484d24258e2515beb0c7221f48cb740cffb14736c9198ecd16e7c82a99d49c",
+    "tests/preview.py": "8cf1f637cd76e7b454b1f79480e9250975c575c2a9e48f03c94a5df2cac82b60"
+  },
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "reference": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "oracles": {
+    "debug": "fa491fee9ccaf04a9b4c90f8ec3c5d59bc73712fa6dcaeca0d26387804cb9ba8",
+    "release": "9482358d5a7408d2cca10ef43a2761135b55e9d0d283c7aa83e9ba5c848bd2c3"
+  },
+  "builds": {
+    "debug": {
+      "src_static": 6,
+      "src_native": 44,
+      "keyboard_static": 1,
+      "keyboard_native": 1,
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "6ad1a334e152a7500706d1f61f28584ed87bc9554f57e572ee20b2c2245378b6"
+    },
+    "release": {
+      "src_static": 6,
+      "src_native": 44,
+      "keyboard_static": 1,
+      "keyboard_native": 1,
+      "unicode": "53544eba27bc4497453810c187869c88d35a161301c8421f58940df72c7e2770",
+      "sha256": "ee03a1411ae43d52d8720be5bb1e762f60ed32b7d2e456303ce75a19f05ea134"
+    },
+    "sanitize": {
+      "src_static": 6,
+      "src_native": 44,
+      "keyboard_static": 1,
+      "keyboard_native": 1,
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "e2e752145358dc9427f148ca3c2ccc5482fd1343ce5fbb19c8ec9738bf96c332"
+    },
+    "asan": {
+      "functions": 215,
+      "hooks": [
+        "__asan_report_load1",
+        "__asan_report_load2",
+        "__asan_report_load4",
+        "__asan_report_load8",
+        "__asan_report_load_n",
+        "__asan_report_store1",
+        "__asan_report_store16",
+        "__asan_report_store4",
+        "__asan_report_store8",
+        "__asan_report_store_n"
+      ],
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "f33dc19368894ac721c66166fec354b90dcbd61bc9599e1472cee546f551b752"
+    }
+  },
+  "visible": {
+    "debug": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "review": {
+    "debug": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "corrections": {
+    "debug": {
+      "cases": 12,
+      "keys": 41,
+      "states": 53,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 12,
+      "keys": 41,
+      "states": 53,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 12,
+      "keys": 41,
+      "states": 53,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 12,
+      "keys": 41,
+      "states": 53,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "architecture": {
+    "debug": {
+      "cases": 81,
+      "keys": 375,
+      "states": 456,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 81,
+      "keys": 375,
+      "states": 456,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 81,
+      "keys": 375,
+      "states": 456,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 81,
+      "keys": 375,
+      "states": 456,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "malformed": {
+    "debug": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "release": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "sanitize": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "asan": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "rust-debug": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "rust-release": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ]
+  },
+  "reserved": {
+    "debug": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "fresh": {
+    "debug": {
+      "cases": 48,
+      "keys": 281,
+      "states": 329,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 48,
+      "keys": 281,
+      "states": 329,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 48,
+      "keys": 281,
+      "states": 329,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 48,
+      "keys": 281,
+      "states": 329,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}
