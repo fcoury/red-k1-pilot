@@ -1,0 +1,18 @@
+{
+  "source_sha256": "3d04203b02694a62a63614c66846ecb885ee9c43991277195176ab02a5bd105b",
+  "benchmark": {
+    "input_bytes": 3584,
+    "scalars": 1792,
+    "index_bytes": 143400
+  },
+  "max_ascii": {
+    "input_bytes": 65536,
+    "scalars": 65536,
+    "index_bytes": 2621480
+  },
+  "demo": {
+    "input_bytes": 16,
+    "scalars": 10,
+    "index_bytes": 680
+  }
+}

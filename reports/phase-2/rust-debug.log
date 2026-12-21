@@ -1,0 +1,33 @@
+
+running 29 tests
+test source::tests::batch_and_single_offsets_match_indexed_lookups ... ok
+test source::tests::converts_utf16_positions_without_splitting_scalars ... ok
+test text_layout::tests::full_rows_have_a_bounded_caret_and_forward_soft_break_affinity ... ok
+test text_layout::tests::indexed_cursor_lookup_preserves_linear_scan_tie_breaks_for_both_wrap_modes ... ok
+test text_layout::tests::legacy_layout_keeps_existing_rows_positions_and_tie_breaks ... ok
+test text_layout::tests::source_ranges_preserve_separators_hard_breaks_and_indentation ... ok
+test text_layout::tests::table_columns_fit_the_budget_without_growing_pinned_minimums ... ok
+test text_layout::tests::wide_graphemes_tabs_and_zero_width_views_are_bounded ... ok
+test text_layout::tests::word_layout_partitions_source_and_maps_every_cursor_at_many_widths ... ok
+test text_layout::tests::word_wrap_prefers_breaks_and_reflows_the_complete_remaining_word ... ok
+test unicode_utils::tests::ascii_grapheme_count_preserves_crlf_and_unicode_cluster_boundaries ... ok
+test unicode_utils::tests::control_graphemes_do_not_occupy_terminal_columns ... ok
+test unicode_utils::tests::marker_truncation_preserves_configured_direction_and_width ... ok
+test unicode_utils::tests::printable_ascii_coordinates_preserve_unicode_controls_tabs_and_bounds ... ok
+test unicode_utils::tests::printable_ascii_fast_path_excludes_control_characters ... ok
+test unicode_utils::tests::printable_ascii_word_scanning_preserves_every_ascii_byte_and_alignment ... ok
+test unicode_utils::tests::suffix_truncation_preserves_complete_graphemes ... ok
+test unicode_utils::tests::test_byte_to_column ... ok
+test unicode_utils::tests::test_char_column_conversions ... ok
+test unicode_utils::tests::test_char_display_width ... ok
+test unicode_utils::tests::test_char_slicing ... ok
+test unicode_utils::tests::test_column_to_byte ... ok
+test unicode_utils::tests::test_display_width ... ok
+test unicode_utils::tests::test_fit_display_width ... ok
+test unicode_utils::tests::test_grapheme_boundaries ... ok
+test unicode_utils::tests::test_grapheme_operations ... ok
+test unicode_utils::tests::test_tab_aware_columns ... ok
+test unicode_utils::tests::test_trim_line_ending_handles_lf_and_crlf ... ok
+test unicode_utils::tests::word_backspace_preserves_graphemes_and_existing_word_boundaries ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s

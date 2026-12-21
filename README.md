@@ -8,8 +8,11 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | --- | --- |
 | `phase-0` | [Rust baseline](reports/phase-0.md) |
 | `phase-1` | [Detached paste](reports/phase-1/README.md) |
+| `phase-2` | [Text coordinates and layout](reports/phase-2/README.md) |
 
-**Phase 1 passed.** See the [detached paste report](reports/phase-1/README.md), [K1 source](candidate/paste.k1) and [reproduction instructions](phase1/README.md). The next proposed trial is Unicode coordinate conversion. The installed editor stays untouched.
+**Phase 2 passed.** The [text module](candidate/text/README.md) works on immutable UTF-8 input. The [paste implementation](candidate/paste.k1) remains independent. The next proposed trial is bounded document edits. The installed editor stays untouched.
+
+Use `env -u NO_COLOR python3 -B phase2/show.py` to inspect byte, scalar, UTF-16 and cell positions in a mixed Unicode example. The [Phase 2 instructions](phase2/README.md) cover rebuilding and verifying it.
 
 The [Phase 0 report](reports/phase-0.md), [migration plan and K1 conventions](MIGRATION.md) and [comparison contract](specification/contract.md) remain the original reference. Their status text describes the baseline milestone. The [visible manifest](specification/visible.json) and [Rust trace](specification/rust.jsonl) let a reviewer inspect expected behavior without building an editor.
 

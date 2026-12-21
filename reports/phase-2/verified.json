@@ -1,0 +1,232 @@
+{
+  "sources": {
+    "candidate/text/README.md": "752caa6adeac22c4e635f29a912972d5a945d069ad4d8b3ef0815d35d1364599",
+    "candidate/text/build.k1": "0bdbf05f5a0524c8198aae6ab3f2b2ecaccad3836df33366457ea5f9e57e5a4b",
+    "candidate/text/coordinates.k1": "3d04203b02694a62a63614c66846ecb885ee9c43991277195176ab02a5bd105b",
+    "candidate/text/document.k1": "92d81cf4b8addad4f55a281809083ba663c65cb0f95f86a5b52c067aa089f6d6",
+    "candidate/text/driver.k1": "0b5ed437dc5b7601cf9be7b03fb6233ebd0a35c246554e65901fe97807131bc7",
+    "candidate/text/graphemes.k1": "71a5398a22119daac14f22258429ae38aef8e595474b811fcd524b4fad8ac2b0",
+    "candidate/text/layout-wire.k1": "78f5c1a5b377c911078040af5cde79bc2bffc2862dbaaca98297983458ef3e9d",
+    "candidate/text/layout.k1": "e9f692059721571cd7e279ec8cd0a3cc8e0ee5c824b1d5ae4f3edab0e952a2a4",
+    "candidate/text/tab-stops.k1": "107d3e9ea131eb248b4075ccaa16a02eebfd2b68c7ca16de3b332b00d6c2ab8a",
+    "candidate/text/wrap.k1": "8ea82f542abdff6c1b370708786961f7be540d2978af4eced1c3fd051c3ae235",
+    "phase2/asan.py": "6e79722de14720c862572f99cc9aec93ffaff083977e41ccd69ca17cc0155b3d",
+    "phase2/baseline-v2.json": "690e6e9e6ab1776d278a0cd944443d945288aec7da62ea909cc208b44ea9dc7c",
+    "phase2/build.py": "f71c5c736124c4f53647a7411596a5344657d2671c77095a34f2c1ea32dd12ab",
+    "phase2/cases.py": "37389e05d10e88cc436af9cd296a1ad8e887845ac6aabab7b748218f14878a46",
+    "phase2/check.py": "e484118ef13cdb49f7a5da73e5bc8a656b032cc7041e373bf5afb29f7485f82d",
+    "phase2/contract.md": "6296a62f84a75de01ed25635658597e18d71989ef3cffd5231791e6ee267ef46",
+    "phase2/freeze.py": "d0fed96a602237c7580a9ab0c98792dc97621d8bad8dd5bc4a687ad8de296228",
+    "phase2/harness.py": "54993fd09e62ddc6a93d179008eb49b02cc33bc1a771a45401d6825ab21198cd",
+    "phase2/measure.py": "7f8b5d0dbc271e80ad48510f306e54575a194a9b8e6c4cebbac9d53640924271",
+    "phase2/oracle.rs": "df90abcdaee92828854b5e326bf82787b0aa159581f2b9d8b52551871f314dd9",
+    "phase2/reference_tests.py": "c3c6201f38f8532fc0fdab52eaccf880dde7efc7792de1d578da28e7963f224d",
+    "phase2/regressions.py": "72bf315c9bd2fd42407d1f821441692707a6f01e7980633ac7eeaecf44fd898d",
+    "phase2/show.py": "ce3076c8292af9570d2e24ee909feff5d306d6c82b5d11027eb55c726da327cf",
+    "phase2/unicode.rs": "72defdd308602f5c7271b8a53e4a34fb469f822f3d4dcc1fd5638e499ec40c99"
+  },
+  "builds": {
+    "debug": {
+      "sha256": "5ce972eb0b3a9d0c85f947cbd907fb426c71d3648c5ca63935d3ccc5cf682baf",
+      "tests": {
+        "static": 4,
+        "native": 9
+      },
+      "bridge": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10"
+    },
+    "release": {
+      "sha256": "99a95cf002a0c255cbaf824e8be0c84ff13f59bc059fb3628c4466843946cd42",
+      "tests": {
+        "static": 4,
+        "native": 9
+      },
+      "bridge": "53544eba27bc4497453810c187869c88d35a161301c8421f58940df72c7e2770"
+    },
+    "sanitize": {
+      "sha256": "729d92a717e4efcff5eea32250b3d16fc642e3aa93f0b55d4141c2f947540437",
+      "tests": {
+        "static": 4,
+        "native": 9
+      },
+      "bridge": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "hooks": []
+    },
+    "asan": {
+      "sha256": "2bc213bab9f223604dcc87e27cd1ae955f2d67e8fe1609b2ab8391058ff98cf9",
+      "bridge": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "functions": 103,
+      "hooks": [
+        "__asan_report_load1",
+        "__asan_report_load2",
+        "__asan_report_load4",
+        "__asan_report_load8",
+        "__asan_report_load_n",
+        "__asan_report_store1",
+        "__asan_report_store16",
+        "__asan_report_store4",
+        "__asan_report_store8",
+        "__asan_report_store_n"
+      ],
+      "clang": "Apple clang version 21.0.0 (clang-2100.5.3.3)"
+    }
+  },
+  "invalid": {
+    "debug": [
+      "short_header",
+      "short_text",
+      "short_args",
+      "bad_operation",
+      "odd_document",
+      "tab_overrun",
+      "bad_viewport",
+      "odd_hit",
+      "bad_mode",
+      "bad_utf8",
+      "surrogate",
+      "trailing",
+      "over_count",
+      "over_text",
+      "over_args"
+    ],
+    "release": [
+      "short_header",
+      "short_text",
+      "short_args",
+      "bad_operation",
+      "odd_document",
+      "tab_overrun",
+      "bad_viewport",
+      "odd_hit",
+      "bad_mode",
+      "bad_utf8",
+      "surrogate",
+      "trailing",
+      "over_count",
+      "over_text",
+      "over_args"
+    ],
+    "sanitize": [
+      "short_header",
+      "short_text",
+      "short_args",
+      "bad_operation",
+      "odd_document",
+      "tab_overrun",
+      "bad_viewport",
+      "odd_hit",
+      "bad_mode",
+      "bad_utf8",
+      "surrogate",
+      "trailing",
+      "over_count",
+      "over_text",
+      "over_args"
+    ],
+    "asan": [
+      "short_header",
+      "short_text",
+      "short_args",
+      "bad_operation",
+      "odd_document",
+      "tab_overrun",
+      "bad_viewport",
+      "odd_hit",
+      "bad_mode",
+      "bad_utf8",
+      "surrogate",
+      "trailing",
+      "over_count",
+      "over_text",
+      "over_args"
+    ]
+  },
+  "reference": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "python": "3.13.16",
+    "sdk": "27.3",
+    "lock_sha256": "f52fc31b3e8d99b00adf13c0543c849345d42b450736f519623e20f788b332e8"
+  },
+  "oracles": {
+    "debug": "17fd31f75508ae087a801b97c51caa353551bd0a8f388e1fce250533fe700200",
+    "release": "905399ad2d92edbfb7201c215e22f5771960d4c12eeb48f216ef0d9f2833a70b"
+  },
+  "visible": {
+    "operations": {
+      "1": 27,
+      "2": 27,
+      "3": 100,
+      "4": 400,
+      "5": 1
+    },
+    "modes": {
+      "debug": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.0286,
+        "digest": "119eb04a8ea2848715493883fe78ec329795da24675649715865967090c9f0b5"
+      },
+      "release": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.0201,
+        "digest": "119eb04a8ea2848715493883fe78ec329795da24675649715865967090c9f0b5"
+      },
+      "sanitize": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.0353,
+        "digest": "119eb04a8ea2848715493883fe78ec329795da24675649715865967090c9f0b5"
+      },
+      "asan": {
+        "passed": 555,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.2292,
+        "digest": "119eb04a8ea2848715493883fe78ec329795da24675649715865967090c9f0b5"
+      }
+    }
+  },
+  "reserved": {
+    "operations": {
+      "1": 24,
+      "2": 24,
+      "3": 24,
+      "4": 48
+    },
+    "modes": {
+      "debug": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.0062,
+        "digest": "b801037b108f59bf416c8d1fe5803c558acc783e96d9eee27e78fcfea2f932cc"
+      },
+      "release": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.006,
+        "digest": "b801037b108f59bf416c8d1fe5803c558acc783e96d9eee27e78fcfea2f932cc"
+      },
+      "sanitize": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.0169,
+        "digest": "b801037b108f59bf416c8d1fe5803c558acc783e96d9eee27e78fcfea2f932cc"
+      },
+      "asan": {
+        "passed": 120,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 0.0155,
+        "digest": "b801037b108f59bf416c8d1fe5803c558acc783e96d9eee27e78fcfea2f932cc"
+      }
+    }
+  }
+}
