@@ -1,0 +1,195 @@
+use history/session
+use history/direction
+use history/applied
+use history/MAX_BYTES
+use std/utf8
+
+let ESCAPE: u32 = 27
+let BACKSPACE: u32 = 8
+let ENTER: u32 = 13
+let REDO: u32 = 18
+let MAX_KEYS: size = 4096
+let MAX_EXPANSION: size = 10000
+
+type mode = either { normal, insert, select }
+type shape = either { absent, character, line, fragment }
+
+type register = { shape, bytes: list[u8] }
+
+ns for register {
+  // Never retain a view into a mutable document or a scratch allocation.
+  fn store(*self, shape, bytes: span[u8]) {
+    self.shape = shape
+    self.bytes.clear()
+    if bytes.non-empty() { self.bytes.append-span-in(heap, bytes) }
+  }
+
+  fn release(*self) {
+    self.bytes.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+}
+
+type editor = {
+  host: session,
+  revision-frame: ?*arena,
+  map: positions,
+  mode,
+  helix: bool,
+  count: size,
+  goal: ?size,
+  unnamed: register,
+  error: string,
+  vim: vim-state,
+  hx: helix-state,
+  expanded: size,
+}
+
+ns for editor {
+  fn new(helix: bool, initial: span[u8]): editor {
+    let state: editor = .0
+    state.helix = helix
+    state.revision-frame = :some arena/init(128 * arena/kb)
+    // No pruning during a trial. One node per physical key plus bounded replay.
+    state.host.reset(MAX_KEYS + MAX_EXPANSION, 0, initial)
+    state._reindex()
+    state
+  }
+
+  fn _reindex(*self) {
+    self.revision-frame.!.reset()
+    self.map = positions/new-in(self.revision-frame.!, self.host.document.live)
+  }
+
+  fn release(*self) {
+    self.host.release()
+    if self.revision-frame is :some frame { frame.release() }
+    self.unnamed.release()
+    self.vim.release()
+    self.hx.release()
+    self.* = .0
+  }
+
+  fn at(self: *editor): size { self.map.at-cursor(self.host.cursor) }
+
+  fn move(*self, to: size) { self.host.cursor = self.map.cursor-at(to) }
+
+  fn begin(*self) {
+    if self.host.tree.active { return }
+    self.host.begin(self.host.cursor, 0).!
+    if self.helix { self.hx.before = self.hx.range }
+  }
+
+  fn commit(*self) {
+    if not self.host.tree.active { return }
+    // The host cancels empty transactions and transfers committed images.
+    if self.host.commit(self.host.cursor) is :ok and self.helix {
+      self.hx.saved.append-in(heap, .{ before = self.hx.before, after = self.hx.range })
+    }
+  }
+
+  // The only route from keyboard decisions to mutation. Return the boundary
+  // after the replacement, accounting for any clusters that just joined.
+  fn replace(*self, start: size, end: size, bytes: span[u8]): ?size {
+    let lo = self.map.edges.[start].scalar
+    let hi = self.map.edges.[end].scalar
+    let after = lo + utf8/count-code-points(string/wrap-bytes(bytes))
+    let changes: list[applied] = .0
+    defer changes.inner-buffer().free-in(heap)
+    if self.host.replace(lo, hi, bytes, changes.&) is {
+      :ok -> {
+        self._reindex()
+        :some self.map.from-scalar(after)
+      },
+      :err :too-large -> {
+        self.error = "document too large"
+        :none
+      },
+      :err :unchanged -> :none,
+      :err _ -> {
+        self.error = "invalid edit"
+        :none
+      },
+    }
+  }
+
+  fn replay(*self, direction, count: size) {
+    if self.host.tree.active { return }
+    let changes: list[applied] = .0
+    defer changes.inner-buffer().free-in(heap)
+    let previous = self.host.document.state.revision
+    for 0.until(count) {
+      let from = self.host.tree.current
+      if self.host.replay(direction, changes.&) is :err _ {
+        self.error = if (direction is :undo) "already at oldest change" else "already at newest change"
+        break
+      }
+      if self.helix {
+        self.hx.range = if direction is :undo {
+          self.hx.saved.[from - 1].before
+        } else self.hx.saved.[self.host.tree.current - 1].after
+      }
+    }
+    if previous != self.host.document.state.revision {
+      self._reindex()
+      if self.helix { self.move(self.hx.range.caret()) }
+    }
+  }
+
+  fn pending(self: *editor): bool {
+    self.count > 0 or self.vim.prefix != :none
+  }
+
+  fn read-digit(*self, key: u32): bool {
+    if key > 57 or key < 48 or (key == 48 and self.count == 0) { return false }
+    self.count = (self.count * 10 + key.as-size() - 48).min(65535)
+    true
+  }
+
+  fn take-count(*self): size {
+    let n = self.count
+    self.count = 0
+    n.max(1)
+  }
+
+  fn reserve-steps(*self, count: size, width: size): bool {
+    if width > 0 and count > (MAX_EXPANSION - self.expanded) / width {
+      self.error = "macro instruction limit (10000) reached"
+      return false
+    }
+    self.expanded = self.expanded + count * width
+    true
+  }
+
+  fn dispatch(*self, key: u32) {
+    let scratch = mem/current-arena()
+    let mark = scratch.mark()
+    defer scratch.pop-to-mark(mark)
+    if self.helix { self.handle-helix(key) } else { self.handle-vim(key) }
+  }
+}
+
+// ASCII command handling must never confuse non-ASCII scalars with low bytes.
+fn _command(key: u32): char { if key < 128 key.low[u8].as-char() else ' ' }
+
+// Temporary UTF-8 and paste buffers expire at the end of this key dispatch.
+fn _input(key: u32): span[u8] {
+  if key == ENTER { return "\n".span-bytes() }
+  let bytes: list[u8] = list/new(4)
+  utf8/write-codepoint(bytes.&, key)
+  bytes.as-span()
+}
+
+ns for editor {
+  fn repeated(self: *editor, bytes: span[u8], n: size): ?span[u8] {
+    if bytes.len() == 0 { return :none }
+    if n > (MAX_BYTES - self.map.bytes.len()) / bytes.len() {
+      self.error = "document too large"
+      return :none
+    }
+    if n == 1 { return :some bytes }
+    let result: list[u8] = list/new(n * bytes.len())
+    for 0.until(n) { result.append-span(bytes) }
+    :some result.as-span()
+  }
+}

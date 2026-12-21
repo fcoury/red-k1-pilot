@@ -1,0 +1,138 @@
+use core/platform/io/STDIN
+use core/platform/io/STDOUT
+use std/fd
+use std/time
+use std/utf8
+
+type wire-error = either { invalid, io }
+type(alias) sent = result[empty, wire-error]
+
+fn _read(dst: buffer[u8]): sent {
+  let rest = dst
+  while rest.non-empty() {
+    if fd/read(STDIN, rest.data-ptr(), rest.len()).result() is {
+      :ok 0 -> return :err :invalid,
+      :ok n -> { rest = rest.drop(n) },
+      :err _ -> return :err :io,
+    }
+  }
+  :ok
+}
+
+// Never borrow a u32 pointer into unaligned UTF-8. The trial host is little-endian.
+fn _read-words(dst: buffer[u32]): sent {
+  _read(buffer/wrap-raw[u8](dst.data-ptr(), dst.size-bytes()))
+}
+
+fn _word(maximum: size): result[size, wire-error] {
+  let n: array[u32, 1] = .0
+  _read-words(n.&.as-buffer()).try
+  let value = n.[0].as-size()
+  if value > maximum :err :invalid else :ok value
+}
+
+fn _write(bytes: span[u8]): sent {
+  if bytes.non-empty() and fd/write-all(STDOUT, bytes) is :err _ { return :err :io }
+  :ok
+}
+
+fn _words(words: span[u32]): sent {
+  _write(span/wrap-raw[u8](words.data-ptr(), words.len() * 4))
+}
+
+fn _kind(tag: shape): u32 {
+  if tag is { :absent -> 0, :character -> 1, :line -> 2, :fragment -> 3 }
+}
+
+fn _emit(state: *editor, elapsed: u64): sent {
+  let host = state.host.&
+  let doc = host.document.&
+  let log = host.tree.&
+  let body = state.unnamed.bytes.as-span()
+  let recorded = state.vim.a.bytes.as-span()
+  let fields: array[u32, 20] = [
+    if state.mode is { :normal -> 0, :insert -> 1, :select -> 2 },
+    host.cursor.grapheme,
+    host.cursor.line,
+    if doc.state.dirty 1 else 0,
+    doc.state.revision.low[u32],
+    (doc.state.revision >> 32).low[u32],
+    log.nodes.len().low[u32],
+    log.current.low[u32],
+    if log.active 1 else 0,
+    if state.pending() 1 else 0,
+    doc.live.total.bytes.low[u32],
+    _kind(state.unnamed.shape),
+    body.len().low[u32],
+    _kind(state.vim.a.shape),
+    recorded.len().low[u32],
+    state.error.len().low[u32],
+    u32/max-value,
+    u32/max-value,
+    elapsed.low[u32],
+    (elapsed >> 32).low[u32],
+  ]
+  if state.hx.present {
+    fields.[16] = state.map.edges.[state.hx.range.anchor].scalar.low[u32]
+    fields.[17] = state.map.edges.[state.hx.range.head].scalar.low[u32]
+  }
+  _words(fields.&.as-span()).try
+  for part in doc.live.chunks { _write(part.bytes).try }
+  _write(body).try
+  _write(recorded).try
+  _write(state.error.span-bytes())
+}
+
+fn _valid(key: u32): bool {
+  if key == ESCAPE or key == ENTER or key == BACKSPACE or key == REDO { return true }
+  key >= 32 and (key < 127 or key > 159) and
+    (key < 0xd800 or key > 0xdfff) and key <= 0x10ffff
+}
+
+fn _scenario(last: bool): sent {
+  let model = _word(1).try
+  let n = _word(65536).try
+  let initial: buffer[u8] = buffer/allocate-in(heap, n)
+  defer initial.free-in(heap)
+  _read(initial).try
+  if not utf8/is-valid(initial.as-span()) { return :err :invalid }
+  let count = _word(MAX_KEYS).try
+  let keys: buffer[u32] = buffer/allocate-in(heap, count)
+  defer keys.free-in(heap)
+  _read-words(keys).try
+  for key in keys { if not _valid(key) { return :err :invalid } }
+  if last {
+    let extra: u8 = 0
+    if fd/read(STDIN, extra.&.as[ptr], 1).result() is {
+      :ok 0 -> {},
+      :ok _ -> return :err :invalid,
+      :err _ -> return :err :io,
+    }
+  }
+
+  let state = editor/new(model == 1, initial.as-span())
+  defer state.release()
+  _words([(count + 1).low[u32]]).try
+  _emit(state.&, 0).try
+  for key in keys {
+    let start = time/read-cpu-counter()
+    state.dispatch(key)
+    let elapsed = time/elapsed-nanos(start)
+    _emit(state.&, elapsed).try
+  }
+  :ok
+}
+
+fn _run(): sent {
+  let n = _word(1024).try
+  if n == 0 { return :err :invalid }
+  _words([n.low[u32]]).try
+  let scratch = arena/init(64 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  defer { mem/pop-arena() }
+  for i in 0.until(n) { _scenario(i + 1 == n).try }
+  :ok
+}
+
+fn main(): i32 { if (_run() is :ok) 0 else 1 }

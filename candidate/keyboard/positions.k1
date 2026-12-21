@@ -1,0 +1,163 @@
+use history/cursor
+use storage/version
+use text/grapheme
+use text/tab-stops
+use std/utf8
+
+// All positions in the dispatchers are absolute grapheme boundaries unless
+// explicitly named otherwise. A line excludes its terminator. 'next' includes it.
+type row = { start: size, end: size, next: size }
+
+fn _back(at: size, n: size): size { at - at.min(n) }
+
+ns for row {
+  fn last(self): size { self.start.max(_back(self.end, 1)) }
+}
+
+type edge = { byte: size, scalar: size }
+type word-class = either { space, word, punctuation }
+type positions = {
+  bytes: span[u8],
+  clusters: span[grapheme],
+  edges: span[edge],
+  lines: span[row],
+}
+
+fn _separator(text: string): bool {
+  let c = text.[0].as-u8()
+  if c < 128 { return c == 11 or c == 12 }
+  let points = utf8/code-points(text)
+  let scalar = points.next().!
+  scalar == 0x85 or scalar == 0x2028 or scalar == 0x2029
+}
+
+ns for positions {
+  // Snapshot bytes, cluster labels and both indexes live in the editor's
+  // revision arena. Any edit, replay or release invalidates all of them.
+  fn new-in(frame: *arena, source: version): positions {
+    let bytes = frame.alloc-buffer[u8](source.total.bytes)
+    let offset: size = 0
+    for part in source.chunks {
+      buffer/copy(part.bytes.inner-buffer(), bytes.drop(offset))
+      offset = offset + part.bytes.len()
+    }
+    let text = string/wrap-bytes(bytes.as-span())
+    // Phase 3 guarantees valid UTF-8, checked again by the segmentation bridge.
+    let clusters = grapheme/as-clusters-in(frame, text).!
+    let edges = frame.alloc-buffer[edge](clusters.len() + 1)
+    let lines = frame.alloc-list[row](source.total.breaks + 1)
+    let start: size = 0
+    let here: edge = .0
+    for item in clusters {
+      let i = it-index
+      edges.[i] = here
+      here.byte = here.byte + item.text.len()
+      here.scalar = here.scalar + utf8/count-code-points(item.text)
+      if item.newline() or _separator(item.text) {
+        lines.append-in(frame, .{ start, end = i, next = i + 1 })
+        start = i + 1
+      }
+    }
+    edges.[clusters.len()] = here
+    lines.append-in(frame, .{ start, end = clusters.len(), next = clusters.len() })
+    .{ bytes = bytes.as-span(), clusters, edges = edges.as-span(), lines = lines.as-span() }
+  }
+
+  fn len(self): size { self.clusters.len() }
+
+  fn last-vim-line(self): size {
+    let n = self.lines.len() - 1
+    if n > 0 and self.lines.[n].start == self.len() n - 1 else n
+  }
+
+  fn line-at(self, at: size): size {
+    let lo: size = 0
+    let hi = self.lines.len()
+    while hi - lo > 1 {
+      let mid = (lo + hi) / 2
+      if self.lines.[mid].start <= at { lo = mid } else { hi = mid }
+    }
+    lo
+  }
+
+  fn at-cursor(self, caret: cursor): size {
+    let line = self.lines.[caret.line.as-size().min(self.lines.len() - 1)]
+    (line.start + caret.grapheme.as-size()).min(line.end)
+  }
+
+  fn cursor-at(self, at: size): cursor {
+    let line = self.line-at(at)
+    .0 | .{
+      line = line.low[u32],
+      grapheme = (at.min(self.len()) - self.lines.[line].start).low[u32],
+    }
+  }
+
+  // The scalar following inserted text may fall inside a newly joined cluster.
+  fn from-scalar(self, scalar: size): size {
+    let lo: size = 0
+    let hi = self.len()
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if self.edges.[mid].scalar < scalar { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+  }
+
+  fn as-bytes(self, start: size, end: size): span[u8] {
+    self.bytes.slice(self.edges.[start].byte, self.edges.[end].byte)
+  }
+
+  fn cell-at(self, at: size): size {
+    let row = self.lines.[self.line-at(at)]
+    let tabs: tab-stops = .0 | .{ width = 4 }
+    let cell: size = 0
+    for i in row.start.until(at) { cell = cell + self.clusters.[i].width(cell, tabs).max(1) }
+    cell
+  }
+
+  fn at-cell(self, row, goal: size): size {
+    let tabs: tab-stops = .0 | .{ width = 4 }
+    let cell: size = 0
+    for i in row.start.until(row.end) {
+      cell = cell + self.clusters.[i].width(cell, tabs).max(1)
+      if cell > goal { return i }
+    }
+    row.end
+  }
+
+  fn word-kind(self, at: size): word-class {
+    if at >= self.len() { return :space }
+    let value = self.clusters.[at].text
+    let c = value.[0]
+    if c.is-ascii-space() or value == " " or value == "　" { return :space }
+    if c.is-ascii-letter() or c.is-ascii-digit() or c == '_' { return :word }
+    if c.is-ascii() { return :punctuation }
+    let points = utf8/code-points(value)
+    let scalar = points.next().!
+    if (scalar >= 0x2000 and scalar <= 0x200a) or scalar == 0x2028 or scalar == 0x2029 {
+      return :space
+    }
+    if (scalar >= 0x200b and scalar <= 0x2bff) or
+        (scalar >= 0x3001 and scalar <= 0x303f) or
+        (scalar >= 0x1f000 and scalar <= 0x1faff) { return :punctuation }
+    :word
+  }
+
+  fn word-end(self, start: size): size {
+    let kind = self.word-kind(start)
+    let i = start
+    while i < self.len() and self.word-kind(i) == kind { i = i + 1 }
+    i
+  }
+
+  fn previous-word(self, at: size): size {
+    let i = at
+    while i > 0 and self.word-kind(i - 1) is :space { i = i - 1 }
+    if i > 0 {
+      let kind = self.word-kind(i - 1)
+      while i > 0 and self.word-kind(i - 1) == kind { i = i - 1 }
+    }
+    i
+  }
+}

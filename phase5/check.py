@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -162,7 +161,7 @@ def invalid(binary, is_rust):
                         continue
                     previous = parse_k1(WORD.pack(1) + output[4:], prior)
                 compare(replay(binary, prior, is_rust), previous)
-            elif len(output) > (0 if is_rust else 4):
+            elif output and (is_rust or len(data) < 4 or output != data[:4]):
                 raise ValueError("emitted states for an invalid scenario")
         except Exception as exc:
             raise ValueError(f"bad rejection {name}: {exc}") from exc
@@ -213,8 +212,14 @@ def check_group(group, cases, receipt, info):
 def check(score):
     os.environ.pop("NO_COLOR", None)
     os.environ["UBSAN_OPTIONS"] = "halt_on_error=1"
+    # Select the exact compiler we hash, including for the LLVM pass.
+    os.environ["K1_HOME"] = str(K1_HOME)
+    os.environ["PATH"] = str(K1_HOME / "bin") + os.pathsep + os.environ["PATH"]
     receipt = fixed()
     start = snapshot()
+    scored = WORK / "verified.json"
+    if score and scored.exists() and json.loads(scored.read_bytes())["sources"] != start:
+        raise RuntimeError("a changed candidate needs a fresh reserved cohort")
     baseline = json.loads((ROOT / "reports/phase-0.json").read_bytes())["tools"]
     tools = {
         "k1_sha256": sha((K1_HOME / "bin/k1").read_bytes()),
@@ -240,6 +245,8 @@ def check(score):
         check_group("reserved", hidden(receipt), receipt, info)
     if snapshot() != start or fixed() != receipt:
         raise ValueError("source drift")
+    if {m: sha(oracle(m).read_bytes()) for m in PROFILES} != info["oracles"]:
+        raise ValueError("reference binary drift")
     for m, d in info["builds"].items():
         if sha(executable(m).read_bytes()) != d["sha256"]:
             raise ValueError("binary drift")

@@ -117,11 +117,17 @@ auto_trigger = false
 
 def main():
     verify()
-    from check import executable
+    from check import executable, snapshot
     from freeze import fixed
     from harness import replay
 
     fixed()
+    verified = json.loads((WORK / "verified.json").read_bytes())
+    if (
+        snapshot() != verified["sources"]
+        or sha(executable("release").read_bytes()) != verified["builds"]["release"]["sha256"]
+    ):
+        raise RuntimeError("keyboard source or executable drift")
     editor = ROOT / ".work/bin/release/red"
     if (
         sha(editor.read_bytes())
@@ -129,6 +135,8 @@ def main():
     ):
         raise RuntimeError("original terminal binary changed")
     cases = [case for case in public() if case[0] in PICKS]
+    if {case[0] for case in cases} != PICKS:
+        raise ValueError("missing terminal journey")
     expected = replay(executable("release"), cases)
     results = {}
     for case, (name, rows) in zip(cases, expected, strict=True):

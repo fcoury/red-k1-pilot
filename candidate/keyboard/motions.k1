@@ -1,0 +1,175 @@
+// Vim motions either place the cursor on a grapheme or supply a half-open
+// range to an operator. For example, 'l' stops before EOL but 'dl' can take
+// the last grapheme. The operator never receives an already clamped cursor.
+type target = { start: size, end: size, linewise: bool }
+
+ns for positions {
+  fn skip-indent(self, line: row): size {
+    let at = line.start
+    while at < line.end and self.clusters.[at].separator() { at = at + 1 }
+    at
+  }
+
+  fn _next-word(self, at: size): size {
+    let i = if (self.word-kind(at) is :space) at else self.word-end(at)
+    while i < self.len() and self.word-kind(i) is :space {
+      if i > at and self.clusters.[i].newline() and self.clusters.[i - 1].newline() { break }
+      i = i + 1
+    }
+    i
+  }
+
+  fn _word-motion(self, at: size, count: size, forward: bool): size {
+    let i = at
+    for 0.until(count) {
+      let next = if forward self._next-word(i) else self.previous-word(i)
+      if next == i { break }
+      i = next
+    }
+    i
+  }
+
+  fn _word-target(self, start: size, count: size, change: bool): size {
+    let at = self._word-motion(start, count - 1, true)
+    if at == self.len() { return at }
+    let line = self.lines.[self.line-at(at)]
+    if change and self.word-kind(at) != :space { return self.word-end(at) }
+    let next = self._next-word(at)
+    if start < line.end and at < line.end next.min(line.end) else next
+  }
+
+  fn _line-target(self, first: size, last: size): target {
+    .{
+      start = self.lines.[first].start,
+      end = self.lines.[last.min(self.last-vim-line())].next,
+      linewise = true,
+    }
+  }
+
+  fn operator-target(self, at: size, cmd: command): ?target {
+    let y = self.line-at(at)
+    let line = self.lines.[y]
+    let count = cmd.count
+    let motion = cmd.motion
+    if motion == cmd.key { return :some self._line-target(y, y + count - 1) }
+    if motion == 'k' and y == 0 { return :none }
+    if motion == 'j' and y >= self.last-vim-line() { return :none }
+    if motion == 'j' { return :some self._line-target(y, y + count) }
+    if motion == 'k' { return :some self._line-target(_back(y, count), y) }
+    let other = if motion is {
+      'l' -> (at + count).min(line.end),
+      'h' -> _back(at, count).max(line.start),
+      '0' -> line.start,
+      '$' -> self.lines.[(y + count - 1).min(self.last-vim-line())].end,
+      'w' -> self._word-target(at, count, cmd.key == 'c'),
+      'b' -> self._word-motion(at, count, false),
+      _ -> return :none,
+    }
+    if motion == 'w' and cmd.key != 'c' {
+      let last = self.line-at(other)
+      let end = self.lines.[last]
+      if last > y and other == end.end {
+        if at == line.start { return :some self._line-target(y, last) }
+        if last > self.last-vim-line() { other = self.lines.[self.last-vim-line()].end }
+      }
+    }
+    if motion == 'b' and at == line.start and other < at and
+        other == self.lines.[self.line-at(other)].start {
+      return :some self._line-target(self.line-at(other), y - 1)
+    }
+    if other == at { return :none }
+    :some .{ start = at.min(other), end = at.max(other), linewise = false }
+  }
+}
+
+ns for editor {
+  fn _vim-motion(*self, c: char, count: size) {
+    let at = self.at()
+    let y = self.host.cursor.line.as-size()
+    let line = self.map.lines.[y]
+    let dst = if c is {
+      '0' -> line.start,
+      '$' -> {
+        self.goal = :some u32/max-value.as-size()
+        line.last()
+      },
+      'h' -> _back(at, count).max(line.start),
+      'l' -> (at + count).min(line.last()),
+      'j' or 'k' -> {
+        let column = if self.goal is :some n n else self.map.cell-at(at)
+        self.goal = :some column
+        let row = if c == 'j' (y + count).min(self.map.last-vim-line()) else _back(y, count)
+        let target = self.map.lines.[row]
+        self.map.at-cell(target, column).min(target.last())
+      },
+      'w' or 'b' -> {
+        let edge = self.map._word-motion(at, count, c == 'w')
+        let row = self.map.line-at(edge)
+        let target = self.map.lines.[row.min(self.map.last-vim-line())]
+        if row > self.map.last-vim-line() target.start else edge.min(target.last())
+      },
+      _ -> return,
+    }
+    self.move(dst)
+  }
+
+  fn _operate(*self, cmd: command) {
+    let at = self.at()
+    require self.map.operator-target(at, cmd) is :some range else {
+      if cmd.key != 'x' { self.error = "invalid operator motion" }
+      return
+    }
+    let linewise = range.linewise
+    let bytes = self.map.as-bytes(range.start, range.end)
+    self.unnamed.store(if linewise :line else :character, bytes)
+    if linewise and (bytes.len() == 0 or bytes.[bytes.len() - 1] != 10) {
+      self.unnamed.bytes.append-in(heap, 10)
+    }
+    if cmd.key == 'y' {
+      if not linewise { self.move(range.start) }
+      return
+    }
+    let start = range.start
+    if linewise and range.end == self.map.len() { start = _back(start, 1) }
+    self.begin()
+    if self.replace(start, range.end, .0) is :some left {
+      let row = self.map.line-at(left).min(self.map.last-vim-line())
+      let line = self.map.lines.[row]
+      if cmd.key == 'c' {
+        self.move(left)
+      } else {
+        let to = if linewise self.map.skip-indent(line) else left
+        self.move(to.min(line.last()))
+      }
+    }
+    if cmd.key == 'c' { self.mode = :insert }
+  }
+
+  fn _put(*self, cmd: command) {
+    let before = cmd.key == 'P'
+    let linewise = self.unnamed.shape == :line
+    let line = self.map.lines.[self.host.cursor.line.as-size()]
+    let at = self.at()
+    let bytes = self.unnamed.bytes.as-span()
+    if linewise {
+      at = if before line.start else line.next
+      if (not before) and line.end == line.next and line.end > line.start {
+        // Putting past an unterminated last line moves the final LF in front.
+        let shifted: list[u8] = list/new(bytes.len())
+        shifted.append(10)
+        shifted.append-span(bytes.take(bytes.len() - 1))
+        bytes = shifted.as-span()
+      }
+    } else if not before { at = (at + 1).min(line.end) }
+    require self.repeated(bytes, cmd.count) is :some insertion else { return }
+    self.begin()
+    if self.replace(at, at, insertion) is :some after {
+      if linewise {
+        let row = self.host.cursor.line.as-size()
+        let next = if before or line.start == line.next row else row + 1
+        let target = self.map.lines.[next.min(self.map.last-vim-line())]
+        self.move(self.map.skip-indent(target).min(target.last()))
+      } else self.move(_back(after, 1))
+    }
+  }
+}

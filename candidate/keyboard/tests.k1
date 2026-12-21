@@ -1,0 +1,159 @@
+fn(test) validates-normalized-keys() {
+  for k in [8, 13, 18, 27, 32, 126, 160, 0x1f44b, 0x10ffff] {
+    assert(_valid(k.low[u32]))
+  }
+  for k in [0, 9, 10, 31, 127, 159, 0xd800, 0xdfff, 0x110000] {
+    assert(not _valid(k.low[u32]))
+  }
+  assert(_command(0x0178) != 'x')
+}
+
+fn(test) saturates-counts-and-bounds-replay() {
+  let state: editor = .0
+  assert(not state.read-digit(48))
+  for 0.until(32) { assert(state.read-digit(57)) }
+  assert(state.pending())
+  assert-equals(state.take-count(), 65535)
+  assert(not state.pending())
+  assert(state.reserve-steps(2, 5000))
+  assert(not state.reserve-steps(1, 1))
+  assert-equals(state.expanded, MAX_EXPANSION)
+}
+
+fn(test) distinguishes-forward-and-backward-carets() {
+  let forward: selection = .{ anchor = 1, head = 5 }
+  let reverse: selection = .{ anchor = 5, head = 1 }
+  assert-equals(forward.caret(), 4)
+  assert-equals(reverse.caret(), 1)
+  assert-equals(forward.start(), reverse.start())
+  assert-equals(forward.end(), reverse.end())
+}
+
+fn _press(state: *editor, keys: string) {
+  let points = utf8/code-points(keys)
+  while points.next() is :some key { state.dispatch(key) }
+}
+
+fn _expect(state: *editor, text: string) {
+  assert-equals(state.map.bytes, text.span-bytes())
+  assert-equals(state.host.document.live.total.bytes, text.len())
+  assert(state.host.document.live.matches(0, text.span-bytes()))
+}
+
+fn(test-runtime) extends-counts-and-cancels-invalid-operators() {
+  let state = editor/new(false, "αβγδεζηθ".span-bytes())
+  defer state.release()
+  _press(state.&, "diz")
+  assert-equals(state.error, "invalid operator motion")
+  assert(not state.pending())
+  _press(state.&, "2d3")
+  assert(state.pending())
+  _press(state.&, "l")
+  _expect(state.&, "ηθ")
+  assert-equals(state.unnamed.bytes.as-span(), "αβγδεζ".span-bytes())
+  assert-equals(state.host.tree.current, 1)
+  assert(state.error.len() == 0)
+}
+
+fn(test-runtime) keeps-graphemes-and-display-columns-distinct() {
+  let state = editor/new(false, "a👋é\n12345\nx\nabcdef".span-bytes())
+  defer state.release()
+  _press(state.&, "lljjj")
+  assert-equals(state.host.cursor.grapheme, 3)
+  _press(state.&, "3kx")
+  assert-equals(state.unnamed.bytes.as-span(), "é".span-bytes())
+  _press(state.&, "u")
+  _expect(state.&, "a👋é\n12345\nx\nabcdef")
+}
+
+fn(test-runtime) repeats-a-change-at-a-different-word() {
+  let state = editor/new(false, "east north south".span-bytes())
+  defer state.release()
+  _press(state.&, "cw雨")
+  assert(state.host.tree.active)
+  state.dispatch(ESCAPE)
+  _press(state.&, "w.")
+  _expect(state.&, "雨 雨 south")
+  assert-equals(state.unnamed.bytes.as-span(), "north".span-bytes())
+  assert-equals(state.host.tree.current, 2)
+  _press(state.&, "u")
+  _expect(state.&, "雨 north south")
+  state.dispatch(REDO)
+  _expect(state.&, "雨 雨 south")
+}
+
+fn(test-runtime) replays-a-line-split-as-a-distinct-replacement() {
+  let state = editor/new(false, "fox\n".span-bytes())
+  defer state.release()
+  _press(state.&, "liZ\rαβ")
+  state.dispatch(ESCAPE)
+  _expect(state.&, "fZ\nαβox\n")
+  assert-equals(state.host.tree.current, 1)
+  _press(state.&, "u")
+  _expect(state.&, "fox\n")
+  assert-equals(state.host.document.state.revision, 7)
+  assert(not state.host.document.state.dirty)
+}
+
+fn(test-runtime) groups-counted-macro-edits-and-preserves-trailing-motion() {
+  let state = editor/new(false, "abcdefghi".span-bytes())
+  defer state.release()
+  _press(state.&, "qaxlq2@a")
+  _expect(state.&, "bdfghi")
+  assert-equals(state.host.tree.current, 2)
+  assert-equals(state.at(), 3)
+  _press(state.&, "u")
+  _expect(state.&, "bcdefghi")
+  assert-equals(state.at(), 1)
+  state.dispatch(REDO)
+  assert-equals(state.at(), 2)
+  assert-equals(state.vim.a.bytes.as-span(), "xl".span-bytes())
+}
+
+fn(test-runtime) records-insert-keys-by-value-and-rejects-excess-playback() {
+  let state = editor/new(false, "ab".span-bytes())
+  defer state.release()
+  _press(state.&, "qaiq<")
+  state.dispatch(ESCAPE)
+  _press(state.&, "q")
+  assert-equals(state.vim.a.bytes.as-span(), "iq<lt><Esc>".span-bytes())
+  _press(state.&, "99999@a")
+  _expect(state.&, "q<ab")
+  assert(state.error.non-empty())
+  assert(not state.host.tree.active)
+  _press(state.&, "@a")
+  _expect(state.&, "qq<<ab")
+}
+
+fn(test-runtime) restores-helix-boundaries-on-each-branch() {
+  let state = editor/new(true, "a👩‍💻bcd\n".span-bytes())
+  defer state.release()
+  assert(not state.hx.present)
+  _press(state.&, "vl")
+  assert-equals(state.map.edges.[state.hx.range.head].scalar, 4)
+  _press(state.&, "du")
+  assert-equals(state.hx.range.anchor, 0)
+  assert-equals(state.hx.range.head, 2)
+  assert-equals(state.unnamed.bytes.as-span(), "a👩‍💻".span-bytes())
+  _press(state.&, "liλ")
+  state.dispatch(ESCAPE)
+  _press(state.&, "uU")
+  _expect(state.&, "a👩‍💻λbcd\n")
+  assert-equals(state.hx.range.anchor, 4)
+  assert-equals(state.hx.range.head, 3)
+  assert-equals(state.host.tree.current, 2)
+}
+
+fn(test-runtime) keeps-empty-fragments-and-reset-independent() {
+  let state = editor/new(true, "".span-bytes())
+  defer state.release()
+  _press(state.&, "d")
+  assert(state.unnamed.shape == :fragment)
+  assert(state.unnamed.bytes.len() == 0)
+  assert(not state.host.tree.active)
+  assert(state.host.tree.current == 0)
+  let next = editor/new(false, "ok".span-bytes())
+  defer next.release()
+  assert(next.unnamed.shape == :absent)
+  assert(not next.hx.present)
+}
