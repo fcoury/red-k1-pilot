@@ -5,4 +5,6 @@
 /candidate/text/libs/
 /candidate/text/.checks/
 /candidate/text/.scratch/
+/candidate/storage/.k1-out/
+/candidate/storage/.scratch/
 __pycache__/
