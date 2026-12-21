@@ -1,0 +1,167 @@
+ns(lib("redunicode")) unicode {
+  fn(extern("red_unicode")) segments(input: ptr, len: size, output: ptr, capacity: size): size
+}
+
+type grapheme = { text: string, cells: size, break-after: bool }
+
+ns for grapheme {
+  // C0, DEL and C1 are whole clusters, except that CR and LF can pair.
+  fn _control(bytes: span[u8]): bool {
+    let first = bytes.[0]
+    first < 0x20 or first == 0x7F or (first == 0xC2 and bytes.[1] <= 0x9F)
+  }
+
+  // The frame owns the descriptors. Their strings borrow the immutable input
+  // until the input expires. Both are valid for the entire request.
+  fn as-clusters-in(frame: *arena, text: string): ?span[grapheme] {
+    let bytes = text.span-bytes()
+    let triples = frame.alloc-buffer[u32](bytes.len() * 3)
+    let count = unicode/segments(bytes.data-ptr(), bytes.len(), triples.data-ptr(), bytes.len())
+    if count > bytes.len() { return :none }
+    let clusters = frame.alloc-buffer[grapheme](count)
+    let start: size = 0
+    for i in 0.until(count) {
+      let end = triples.[3 * i].as-size()
+      if end <= start or end > bytes.len() { return :none }
+      if end < bytes.len() and bytes.[end].bit-and(0xC0) == 0x80 { return :none }
+      let part = bytes.slice(start, end)
+      clusters.[i] = .{
+        text = string/wrap-bytes(part),
+        cells = if _control(part) 0 else triples.[3 * i + 1].as-size(),
+        break-after = triples.[3 * i + 2] != 0,
+      }
+      start = end
+    }
+    if start != bytes.len() { return :none }
+    :some clusters.as-span()
+  }
+
+  fn width(self, column: size, tabs: tab-stops): size {
+    if self.text == "\t" tabs.around(column).next - column else self.cells
+  }
+
+  fn separator(self): bool { self.text == " " or self.text == "\t" }
+
+  fn newline(self): bool { self.text == "\n" or self.text == "\r\n" or self.text == "\r" }
+}
+
+// Boundaries include EOF. Every span belongs to this revision's frame and
+// becomes invalid on reset or release, including those inside coordinates.
+type display-index = {
+  coordinates,
+  bytes: span[size],
+  columns: span[size],
+  printable-prefix: size,
+}
+
+ns for display-index {
+  fn new-in(frame: *arena, text: string, tabs: tab-stops): ?display-index {
+    require grapheme/as-clusters-in(frame, text) is :some clusters else { return :none }
+    let bytes = frame.alloc-buffer[size](clusters.len() + 1)
+    let columns = frame.alloc-buffer[size](clusters.len() + 1)
+    bytes.[0] = 0
+    columns.[0] = 0
+    for cluster in clusters {
+      let i = it-index
+      bytes.[i + 1] = bytes.[i] + cluster.text.len()
+      columns.[i + 1] = columns.[i] + cluster.width(columns.[i], tabs)
+    }
+    let printable-prefix: size = 0
+    for b in text.span-bytes() {
+      if b < 0x20 or b > 0x7E { break }
+      printable-prefix = printable-prefix + 1
+    }
+    :some .{
+      coordinates = coordinates/new-in(frame, text),
+      bytes = bytes.as-span(),
+      columns = columns.as-span(),
+      printable-prefix,
+    }
+  }
+
+  fn count(self): size { self.bytes.len() - 1 }
+
+  fn _ascii(self): bool {
+    self.coordinates.scalar-count() == self.bytes.[self.count()]
+  }
+
+  // Red uses byte coordinates for ASCII indexing even inside a CRLF pair.
+  // Movement, count and tab expansion still use extended grapheme boundaries.
+  fn grapheme-to-byte(self, index: size): size {
+    if self._ascii() index.min(self.coordinates.scalar-count())
+    else self.bytes.[index.min(self.count())]
+  }
+
+  fn grapheme-to-scalar(self, index: size): size {
+    self.coordinates.containing.[self.grapheme-to-byte(index)]
+  }
+
+  // Prefix segmentation counts even a partially consumed grapheme. Count its
+  // start, excluding EOF and any start exactly at the requested byte.
+  fn _prefix-count(self, byte: size): size {
+    if byte == 0 { return 0 }
+    _upper-bound(self.bytes.take(self.count()), byte - 1)
+  }
+
+  fn _boundary-to-grapheme(self, byte: size): size {
+    if self._ascii() byte.min(self.coordinates.scalar-count()) else self._prefix-count(byte)
+  }
+
+  fn byte-to-grapheme(self, byte: size): offset {
+    self.coordinates.byte-to-scalar(byte).try
+    :ok self._boundary-to-grapheme(byte)
+  }
+
+  fn scalar-to-grapheme(self, scalar: size): size {
+    self._boundary-to-grapheme(self.coordinates.scalar-to-byte(scalar))
+  }
+
+  fn next-byte(self, byte: size): ?size {
+    let index = _upper-bound(self.bytes, byte)
+    if index < self.bytes.len() :some self.bytes.[index] else :none
+  }
+
+  fn previous-byte(self, byte: size): ?size {
+    let index = self._prefix-count(byte)
+    if index == 0 :none else :some self.bytes.[index - 1]
+  }
+
+  // The printable shortcut tests just the byte prefix, even if its final
+  // ASCII letter is the start of a wider multi-scalar grapheme.
+  fn grapheme-to-column(self, index: size): size {
+    if index <= self.printable-prefix index else self.columns.[index.min(self.count())]
+  }
+
+  fn column-to-grapheme(self, column: size): size {
+    if column < self.printable-prefix column else _upper-bound(self.columns, column) - 1
+  }
+}
+
+fn(test-runtime) preserves-ascii-crlf-indexing-and-real-movement() {
+  let frame = arena/init(16 * arena/kb)
+  defer frame.release()
+  let index = display-index/new-in(frame, "a\r\nb", .0).!
+  assert-equals(index.count(), 3)
+  assert-equals(index.grapheme-to-byte(2), 2)
+  assert(index.byte-to-grapheme(3) is :ok 3)
+  assert(index.next-byte(1) is :some 3)
+  assert(index.previous-byte(3) is :some 1)
+  assert(index.previous-byte(20) is :some 3)
+  assert-equals(index.column-to-grapheme(1), 2)
+}
+
+fn(test-runtime) maps-combining-prefixes-and-wide-cells() {
+  let frame = arena/init(16 * arena/kb)
+  defer frame.release()
+  let tabs = tab-stops/new-in(frame, 4, .0)
+  let index = display-index/new-in(frame, "é\t👩‍💻", tabs).!
+  assert-equals(index.count(), 3)
+  assert-equals(index.grapheme-to-scalar(3), 6)
+  assert(index.byte-to-grapheme(1) is :ok 1)
+  assert(index.byte-to-grapheme(2) is :err :split-utf8)
+  assert-equals(index.scalar-to-grapheme(4), 3)
+  assert-equals(index.grapheme-to-column(3), 6)
+  assert-equals(index.column-to-grapheme(3), 1)
+  assert-equals(index.column-to-grapheme(5), 2)
+  assert(index.next-byte(15) is :none)
+}

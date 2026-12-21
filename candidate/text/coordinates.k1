@@ -1,0 +1,85 @@
+type position-error = either { missing-line, outside-line, split-surrogate, split-utf8 }
+type(alias) offset = result[size, position-error]
+type scalar-boundary = { byte: size, utf16: size }
+
+// One immutable revision. The arena owns all three spans until reset or release.
+// Include EOF in each map so both empty text and trailing line breaks are exact.
+type coordinates = {
+  boundaries: span[scalar-boundary],
+  containing: span[size],
+  utf16-bytes: span[?size],
+}
+
+ns for coordinates {
+  // The adapter has validated the UTF-8, so a lead byte determines both widths.
+  fn new-in(frame: *arena, text: string): coordinates {
+    let bytes = text.span-bytes()
+    let capacity = bytes.len() + 1
+    let boundaries = frame.alloc-buffer[scalar-boundary](capacity)
+    let containing = frame.alloc-buffer[size](capacity)
+    let utf16-bytes = frame.alloc-buffer[?size](capacity)
+    let scalar: size = 0
+    let byte: size = 0
+    let utf16: size = 0
+    while byte < bytes.len() {
+      boundaries.[scalar] = .{ byte, utf16 }
+      utf16-bytes.[utf16] = :some byte
+      let lead = bytes.[byte]
+      let width: size = if lead < 0x80 1 else if lead < 0xE0 2 else if lead < 0xF0 3 else 4
+      if width == 4 {
+        utf16 = utf16 + 1
+        utf16-bytes.[utf16] = :none
+      }
+      for i in byte.until(byte + width) { containing.[i] = scalar }
+      byte = byte + width
+      scalar = scalar + 1
+      utf16 = utf16 + 1
+    }
+    boundaries.[scalar] = .{ byte, utf16 }
+    utf16-bytes.[utf16] = :some byte
+    containing.[byte] = scalar
+    .{
+      boundaries = boundaries.take(scalar + 1).as-span(),
+      containing = containing.as-span(),
+      utf16-bytes = utf16-bytes.take(utf16 + 1).as-span(),
+    }
+  }
+
+  fn scalar-count(self): size { self.boundaries.len() - 1 }
+
+  fn scalar-to-byte(self, scalar: size): size {
+    self.boundaries.[scalar.min(self.scalar-count())].byte
+  }
+
+  fn byte-to-scalar(self, byte: size): offset {
+    if byte >= self.containing.len() { return :ok self.scalar-count() }
+    let scalar = self.containing.[byte]
+    if self.boundaries.[scalar].byte == byte :ok scalar else :err :split-utf8
+  }
+
+  fn utf16-to-byte(self, utf16: size): offset {
+    if utf16 >= self.utf16-bytes.len() { return :err :outside-line }
+    if self.utf16-bytes.[utf16] is :some byte :ok byte else :err :split-surrogate
+  }
+}
+
+fn(test) checks-scalar-and-surrogate-boundaries() {
+  let frame = arena/init(16 * arena/kb)
+  defer frame.release()
+  let index = coordinates/new-in(frame, "a👋é")
+  assert-equals(index.scalar-count(), 4)
+  assert-equals(index.scalar-to-byte(2), 5)
+  assert-equals(index.scalar-to-byte(100), 8)
+  assert(index.byte-to-scalar(2) is :err :split-utf8)
+  assert(index.byte-to-scalar(7) is :err :split-utf8)
+  assert(index.byte-to-scalar(8) is :ok 4)
+  assert(index.byte-to-scalar(100) is :ok 4)
+  assert(index.utf16-to-byte(2) is :err :split-surrogate)
+  assert(index.utf16-to-byte(3) is :ok 5)
+  assert(index.utf16-to-byte(5) is :ok 8)
+  assert(index.utf16-to-byte(6) is :err :outside-line)
+  frame.reset()
+  let empty-text = coordinates/new-in(frame, "")
+  assert(empty-text.utf16-to-byte(0) is :ok 0)
+  assert(empty-text.utf16-to-byte(1) is :err :outside-line)
+}

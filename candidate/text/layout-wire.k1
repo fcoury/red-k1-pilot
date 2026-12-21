@@ -1,0 +1,70 @@
+// Output can dwarf a request with many tabs. Only keep a bounded staging
+// buffer and flush it synchronously before the frame is reset.
+type word-writer = { pending: buffer[u32], used: size }
+
+ns for word-writer {
+  fn flush(*self): sent {
+    _write(self.pending.take(self.used).as-span()).try
+    self.used = 0
+    :ok
+  }
+
+  fn put(*self, n: size): sent {
+    if self.used == self.pending.len() { self.flush().try }
+    self.pending.[self.used] = n.low[u32]
+    self.used = self.used + 1
+    :ok
+  }
+
+  fn put-row(*self, row: layout-row): sent {
+    self.put(row.start).try
+    self.put(row.end).try
+    self.put(if row.break-after is { :end -> 0, :soft -> 1, :hard -> 2 }).try
+    self.put(row.byte-count).try
+    for rendered in row.visible {
+      if rendered is {
+        :literal text -> {
+          for b in text.span-bytes() { self.put(b.as-size()).try }
+        },
+        :spaces count -> {
+          // No tab can be wider than the viewport or staging buffer.
+          if count > self.pending.len() - self.used { self.flush().try }
+          self.pending.slice(self.used, self.used + count).fill(32)
+          self.used = self.used + count
+        },
+      }
+    }
+    :ok
+  }
+}
+
+fn _send-layout(frame: *arena, text: string, args: span[u32]): sent {
+  if args.len() < 3 or args.len() % 2 == 0 { return :err :invalid }
+  let mode: wrap-mode = if args.[0] is {
+    0 -> :grapheme,
+    1 -> :word,
+    _ -> return :err :invalid,
+  }
+  let viewport = args.[1].as-size()
+  if viewport > MAX_CELLS { return :err :invalid }
+  let options = layout-options/new(mode, viewport, args.[2].as-size())
+  require layout/new-in(frame, text, options) is :some view else { return :err :unicode }
+  let hits = args.drop(3)
+  let length = 2 + 4 * view.rows.len() + 2 * view.positions.len() + hits.len() / 2
+  for row in view.rows { length = length + row.byte-count }
+
+  let out: word-writer = .{ pending = frame.alloc-buffer[u32](MAX_CELLS), used = 0 }
+  out.put(length).try
+  out.put(view.rows.len()).try
+  for row in view.rows { out.put-row(row).try }
+  out.put(view.positions.len()).try
+  for pos in view.positions {
+    out.put(pos.row).try
+    out.put(pos.column).try
+  }
+  for i in 0.until(hits.len() / 2) {
+    let nearest = view.nearest(hits.[2 * i].as-size(), hits.[2 * i + 1].as-size())
+    out.put(_optional(nearest).as-size()).try
+  }
+  out.flush()
+}

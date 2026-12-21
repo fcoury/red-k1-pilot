@@ -1,0 +1,193 @@
+use core/platform/io/STDIN
+use core/platform/io/STDOUT
+use std/fd
+use std/time
+use std/utf8
+
+let MAX_RECORDS: size = 4096
+let MAX_BYTES: size = 65536
+let MAX_ARGUMENTS: size = 4096
+let MAX_CELLS: size = 4096
+let NONE: u32 = 4294967295
+let MISSING_LINE: u32 = 4294967294
+let OUTSIDE_LINE: u32 = 4294967293
+let SPLIT_SURROGATE: u32 = 4294967292
+let SPLIT_UTF8: u32 = 4294967291
+
+type driver-error = either { invalid, io, unicode, overflow }
+type(alias) sent = result[empty, driver-error]
+
+fn _encode(value: offset): u32 {
+  if value is {
+    :ok n -> n.low[u32],
+    :err :missing-line -> MISSING_LINE,
+    :err :outside-line -> OUTSIDE_LINE,
+    :err :split-surrogate -> SPLIT_SURROGATE,
+    :err :split-utf8 -> SPLIT_UTF8,
+  }
+}
+
+fn _optional(value: ?size): u32 {
+  if value is :some n n.low[u32] else NONE
+}
+
+// Read directly into aligned storage on the little-endian trial host. The
+// unpadded text never shares a word with the following argument count.
+fn _read-exact(dst: buffer[u8]): sent {
+  let rest = dst
+  while rest.non-empty() {
+    if fd/read(STDIN, rest.data-ptr(), rest.len()).result() is {
+      :ok 0 -> return :err :invalid,
+      :ok n -> { rest = rest.drop(n) },
+      :err _ -> return :err :io,
+    }
+  }
+  :ok
+}
+
+fn _read-word(): result[size, driver-error] {
+  let word: u32 = 0
+  _read-exact(buffer/wrap-raw[u8](word.&.as[ptr], 4)).try
+  :ok word.as-size()
+}
+
+fn _write(words: span[u32]): sent {
+  let bytes = span/wrap-raw[u8](words.data-ptr(), words.len() * 4)
+  if fd/write-all(STDOUT, bytes) is :err _ { return :err :io }
+  :ok
+}
+
+fn _write-word(word: size): sent {
+  let value = word.low[u32]
+  _write(span/wrap-single(value.&))
+}
+
+fn _raw(frame: *arena, text: string, args: span[u32]): span[u32] {
+  let index = coordinates/new-in(frame, text)
+  let answer = frame.alloc-buffer[u32](3 * args.len())
+  for arg in args {
+    let n = arg.as-size()
+    let base = it-index * 3
+    answer.[base] = index.scalar-to-byte(n).low[u32]
+    answer.[base + 1] = _encode(index.byte-to-scalar(n))
+    answer.[base + 2] = _encode(index.utf16-to-byte(n))
+  }
+  answer.as-span()
+}
+
+fn _send-raw(frame: *arena, text: string, args: span[u32], timed: bool): sent {
+  let mark: u64 = if timed time/read-cpu-counter() else 0
+  let answer = _raw(frame, text, args)
+  if timed {
+    let elapsed = time/elapsed-nanos(mark)
+    if elapsed > 4294967295 { return :err :overflow }
+    _write-word(answer.len() + 1).try
+    _write-word(elapsed.low[u32].as-size()).try
+  } else {
+    _write-word(answer.len()).try
+  }
+  _write(answer)
+}
+
+fn _send-document(frame: *arena, text: string, args: span[u32]): sent {
+  if args.len() % 2 != 0 { return :err :invalid }
+  let doc = document/new-in(frame, text)
+  let pairs = args.len() / 2
+  let answer = frame.alloc-buffer[u32](8 * pairs)
+  for i in 0.until(pairs) {
+    let line = args.[2 * i].as-size()
+    let n = args.[2 * i + 1].as-size()
+    let pos = doc.resolve(line, n)
+    let base = 8 * i
+    answer.[base] = pos.scalar.low[u32]
+    answer.[base + 1] = pos.byte.low[u32]
+    answer.[base + 2] = pos.line.low[u32]
+    answer.[base + 3] = pos.utf16.low[u32]
+    answer.[base + 4] = _encode(doc.strict-byte(line, n))
+    if doc.byte-to-position(n) is :some at {
+      answer.[base + 5] = at.line.low[u32]
+      answer.[base + 6] = at.column.low[u32]
+      answer.[base + 7] = at.scalar.low[u32]
+    } else {
+      answer.slice(base + 5, base + 8).fill(NONE)
+    }
+  }
+  _write-word(answer.len()).try
+  _write(answer.as-span())
+}
+
+fn _send-display(frame: *arena, text: string, args: span[u32]): sent {
+  if args.len() < 2 { return :err :invalid }
+  let intervals = args.[1].as-size()
+  if intervals > args.len() - 2 { return :err :invalid }
+  let tabs = tab-stops/new-in(frame, args.[0].as-size(), args.slice(2, 2 + intervals))
+  require display-index/new-in(frame, text, tabs) is :some index else { return :err :unicode }
+  let probes = args.drop(2 + intervals)
+  let answer = frame.alloc-buffer[u32](probes.len() * 11)
+  for probe in probes {
+    let n = probe.as-size()
+    let base = it-index * 11
+    let stops = tabs.around(n)
+    answer.[base] = index.count().low[u32]
+    answer.[base + 1] = index.grapheme-to-byte(n).low[u32]
+    answer.[base + 2] = index.grapheme-to-scalar(n).low[u32]
+    answer.[base + 3] = _encode(index.byte-to-grapheme(n))
+    answer.[base + 4] = index.scalar-to-grapheme(n).low[u32]
+    answer.[base + 5] = _optional(index.next-byte(n))
+    answer.[base + 6] = _optional(index.previous-byte(n))
+    answer.[base + 7] = index.grapheme-to-column(n).low[u32]
+    answer.[base + 8] = index.column-to-grapheme(n).low[u32]
+    answer.[base + 9] = stops.next.low[u32]
+    answer.[base + 10] = stops.before.low[u32]
+  }
+  _write-word(answer.len()).try
+  _write(answer.as-span())
+}
+
+fn _record(frame: *arena, last: bool): sent {
+  let op = _read-word().try
+  let len = _read-word().try
+  if op < 1 or op > 5 or len > MAX_BYTES { return :err :invalid }
+  let input = frame.alloc-buffer[u8](len)
+  _read-exact(input).try
+  if not utf8/is-valid(input.as-span()) { return :err :invalid }
+  let text = string/wrap-byte-buffer(input)
+  let count = _read-word().try
+  if count > MAX_ARGUMENTS { return :err :invalid }
+  let words = frame.alloc-buffer[u32](count)
+  _read-exact(buffer/wrap-raw[u8](words.data-ptr(), count * 4)).try
+  if last { _require-eof().try }
+  let args = words.as-span()
+  if op is {
+    1 or 5 -> _send-raw(frame, text, args, op == 5),
+    2 -> _send-document(frame, text, args),
+    3 -> _send-display(frame, text, args),
+    4 -> _send-layout(frame, text, args),
+    _ -> :err :invalid,
+  }
+}
+
+fn _require-eof(): sent {
+  let extra: u8 = 0
+  if fd/read(STDIN, extra.&.as[ptr], 1).result() is {
+    :ok 0 -> :ok,
+    :ok _ -> :err :invalid,
+    :err _ -> :err :io,
+  }
+}
+
+fn _run(): sent {
+  let count = _read-word().try
+  if count > MAX_RECORDS { return :err :invalid }
+  if count == 0 { _require-eof().try }
+  _write-word(count).try
+  let frame = arena/init(256 * arena/kb)
+  defer frame.release()
+  for i in 0.until(count) {
+    _record(frame, i + 1 == count).try
+    frame.reset()
+  }
+  :ok
+}
+
+fn main(): i32 { if (_run() is :ok) 0 else 1 }

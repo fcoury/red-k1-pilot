@@ -1,0 +1,54 @@
+// Number of sorted entries at or below the target. For equal cell positions
+// this steps past zero-width graphemes before choosing a containing cluster.
+fn _upper-bound(values: span[size], target: size): size {
+  let lo: size = 0
+  let hi = values.len()
+  while lo < hi {
+    let mid = (lo + hi) / 2
+    if values.[mid] <= target { lo = mid + 1 } else { hi = mid }
+  }
+  lo
+}
+
+// The frame owns the cumulative stops until reset or release. The last
+// interval repeats forever. The wire limits keep all sums within 64 bits.
+type tab-stops = { width: size, boundaries: span[size] }
+
+ns for tab-stops {
+  fn new-in(frame: *arena, fixed: size, intervals: span[u32]): tab-stops {
+    let width = fixed.max(1)
+    let boundaries = frame.alloc-buffer[size](intervals.len())
+    let stop: size = 0
+    for interval in intervals {
+      width = interval.as-size().max(1)
+      stop = stop + width
+      boundaries.[it-index] = stop
+    }
+    .{ width, boundaries = boundaries.as-span() }
+  }
+
+  fn around(self, column: size): { before: size, next: size } {
+    let i = _upper-bound(self.boundaries, column)
+    let start: size = if i == 0 0 else self.boundaries.[i - 1]
+    if i < self.boundaries.len() {
+      return .{ before = start, next = self.boundaries.[i] }
+    }
+    let width = self.width.max(1)
+    let before = column - (column - start) % width
+    .{ before, next = before + width }
+  }
+}
+
+fn(test) repeats-last-interval-and-clamps-zero-width() {
+  let frame = arena/init(16 * arena/kb)
+  defer frame.release()
+  let fixed = tab-stops/new-in(frame, 0, .0)
+  assert-equals(fixed.around(4).next, 5)
+  let tabs = tab-stops/new-in(frame, 9, [3, 0, 7])
+  assert-equals(tabs.around(0).next, 3)
+  assert-equals(tabs.around(3).next, 4)
+  assert-equals(tabs.around(4).before, 4)
+  assert-equals(tabs.around(10).next, 11)
+  assert-equals(tabs.around(20).before, 18)
+  assert-equals(tabs.around(20).next, 25)
+}

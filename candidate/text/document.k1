@@ -1,0 +1,109 @@
+use std/utf8
+
+type scalar-line = { start: size, end: size }
+type canonical = { scalar: size, byte: size, line: size, utf16: size }
+type source-position = { line: size, column: size, scalar: size }
+
+// Both sets of lines refer to the same immutable coordinates in the frame.
+// Neither borrows text. Reset or release the frame to discard this revision.
+type document = {
+  coordinates,
+  lines: span[scalar-line],
+  strict-lines: span[scalar-line],
+}
+
+ns for document {
+  fn new-in(frame: *arena, text: string): document {
+    let index = coordinates/new-in(frame, text)
+    let lines: list[scalar-line] = .0
+    let strict-lines: list[scalar-line] = .0
+    let start: size = 0
+    let strict-start: size = 0
+    let after-cr = false
+    let scalar: size = 0
+    let points = utf8/code-points(text)
+    while points.next() is :some cp {
+      // A CR before LF belongs to the same delimiter. Only LF starts a new
+      // strict line. The buffer also counts other Unicode separators.
+      if cp == 10 {
+        let end = if after-cr scalar - 1 else scalar
+        strict-lines.append-in(frame, .{ start = strict-start, end })
+        lines.append-in(frame, .{ start, end })
+        strict-start = scalar + 1
+        start = scalar + 1
+      } else if cp == 13 {
+        if points.pos == text.len() or text.span-bytes().[points.pos] != 10 {
+          lines.append-in(frame, .{ start, end = scalar })
+          start = scalar + 1
+        }
+      } else if cp == 11 or cp == 12 or cp == 0x85 or cp == 0x2028 or cp == 0x2029 {
+        // Only CR and LF are stripped from a canonical line's scalar length.
+        lines.append-in(frame, .{ start, end = scalar + 1 })
+        start = scalar + 1
+      }
+      after-cr = cp == 13
+      scalar = scalar + 1
+    }
+    lines.append-in(frame, .{ start, end = scalar })
+    strict-lines.append-in(frame, .{
+      start = strict-start,
+      end = if after-cr scalar - 1 else scalar,
+    })
+    .{ coordinates = index, lines = lines.as-span(), strict-lines = strict-lines.as-span() }
+  }
+
+  fn resolve(self, line: size, column: size): canonical {
+    let row = line.min(self.lines.len() - 1)
+    let body = self.lines.[row]
+    let scalar = if line >= self.lines.len() self.coordinates.scalar-count()
+      else body.start + column.min(body.end - body.start)
+    let point = self.coordinates.boundaries.[scalar]
+    .{
+      scalar,
+      byte = point.byte,
+      line = row,
+      utf16 = point.utf16 - self.coordinates.boundaries.[body.start].utf16,
+    }
+  }
+
+  fn strict-byte(self, line: size, utf16: size): offset {
+    if line >= self.strict-lines.len() { return :err :missing-line }
+    let body = self.strict-lines.[line]
+    let start = self.coordinates.boundaries.[body.start].utf16
+    let end = self.coordinates.boundaries.[body.end].utf16
+    if utf16 > end - start { return :err :outside-line }
+    self.coordinates.utf16-to-byte(start + utf16)
+  }
+
+  fn byte-to-position(self, byte: size): ?source-position {
+    if byte >= self.coordinates.containing.len() { return :none }
+    let scalar = self.coordinates.containing.[byte]
+    let lo: size = 0
+    let hi = self.lines.len()
+    while lo + 1 < hi {
+      let mid = (lo + hi) / 2
+      if self.lines.[mid].start <= scalar { lo = mid } else { hi = mid }
+    }
+    :some .{ line = lo, column = scalar - self.lines.[lo].start, scalar }
+  }
+}
+
+fn(test) keeps-buffer-and-strict-lines-distinct() {
+  let frame = arena/init(16 * arena/kb)
+  defer frame.release()
+  let doc = document/new-in(frame, "a\r👋\r\nβ\n")
+  assert-equals(doc.lines.len(), 4)
+  assert-equals(doc.strict-lines.len(), 3)
+  assert-equals(doc.resolve(0, 20).scalar, 1)
+  assert-equals(doc.resolve(1, 20).utf16, 2)
+  assert-equals(doc.resolve(8, 0).byte, 11)
+  assert(doc.strict-byte(0, 3) is :err :split-surrogate)
+  assert(doc.strict-byte(0, 4) is :ok 6)
+  assert(doc.strict-byte(0, 5) is :err :outside-line)
+  assert(doc.strict-byte(2, 0) is :ok 11)
+  assert(doc.strict-byte(3, 0) is :err :missing-line)
+  assert-equals(doc.byte-to-position(5).!.scalar, 2)
+  assert-equals(doc.byte-to-position(7).!.column, 2)
+  assert-equals(doc.byte-to-position(11).!.line, 3)
+  assert(doc.byte-to-position(12) is :none)
+}

@@ -1,0 +1,73 @@
+type wrap-mode = either { grapheme, word }
+type row-end = { end: size, visible-end: size }
+type layout-options = { mode: wrap-mode, width: size, tabs: tab-stops }
+
+ns for layout-options {
+  fn new(mode: wrap-mode, width: size, tab-width: size): layout-options {
+    .{ mode, width, tabs = .0 | .{ width = tab-width.max(1) } }
+  }
+
+  fn hard-break(self, cluster: grapheme): bool {
+    if (self.mode is :word) cluster.newline() else cluster.text == "\n"
+  }
+
+  // Measure from column zero on each new row. A tab which did not fit
+  // after a word can be a different width when that word wraps.
+  fn fit(self, clusters: span[grapheme], start: size, limit: size): row-end {
+    let column: size = 0
+    let index = start
+    let separator: ?size = :none
+    let candidate: ?row-end = :none
+    while index < limit {
+      if self.mode is :grapheme and column == self.width { break }
+      let cluster = clusters.[index]
+      let width = cluster.width(column, self.tabs)
+      if column == 0 and width > self.width { width = 1 }
+      if width > self.width - column { break }
+      column = column + width
+      if self.mode is :word {
+        if cluster.separator() {
+          if separator is :none { separator = :some index }
+        } else {
+          separator = :none
+        }
+        if cluster.break-after and index + 1 < limit {
+          let visible = if separator is :some run run else index + 1
+          if visible > start {
+            candidate = :some .{ end = index + 1, visible-end = visible }
+          }
+        }
+      }
+      index = index + 1
+    }
+    if index == limit or self.mode is :grapheme {
+      return .{ end = index, visible-end = index }
+    }
+
+    // Consume a separator after a full word only when there is another
+    // word and the end of the run permits a break. Keep real indentation
+    // and trailing whitespace editable.
+    let run-start = if separator is :some run run else index
+    if run-start > start and clusters.[index].separator() {
+      let end = index
+      while end < limit and clusters.[end].separator() { end = end + 1 }
+      if end < limit and clusters.[end - 1].break-after {
+        return .{ end, visible-end = run-start }
+      }
+    }
+    if candidate is :some split { return split }
+    .{ end = index, visible-end = index }
+  }
+}
+
+fn(test) consumes-an-internal-separator-run-only() {
+  let options = layout-options/new(:word, 1, 4)
+  let letter: grapheme = .{ text = "a", cells = 1, break-after = false }
+  let space: grapheme = .{ text = " ", cells = 1, break-after = true }
+  let source: span[grapheme] = [letter, space, space, letter]
+  let internal = options.fit(source, 0, 4)
+  assert-equals(internal.end, 3)
+  assert-equals(internal.visible-end, 1)
+  assert-equals(options.fit(source, 0, 3).end, 1)
+  assert-equals(options.fit(source, 1, 4).visible-end, 2)
+}

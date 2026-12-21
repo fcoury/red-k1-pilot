@@ -1,0 +1,217 @@
+type caret = { row: size, column: size }
+
+ns for caret {
+  fn after(row: size, column: size, viewport: size): caret {
+    if column == viewport .{ row = row + 1, column = 0 } else .{ row, column }
+  }
+}
+
+type line-break = either { end, soft, hard }
+
+// Keep expanded tabs as runs. A legal all-tab input at 4096 cells can
+// otherwise require a quarter GiB of text before encoding the response.
+type glyph = either { literal(string), spaces(size) }
+
+ns for glyph {
+  fn byte-count(self): size {
+    if self is {
+      :literal text -> text.len(),
+      :spaces n -> n,
+    }
+  }
+}
+
+type layout-row = {
+  start: size,
+  end: size,
+  break-after: line-break,
+  visible: span[glyph],
+  byte-count: size,
+}
+
+type layout-builder = {
+  rows: list[layout-row],
+  positions: buffer[caret],
+  glyphs: buffer[glyph],
+  options: layout-options,
+}
+
+ns for layout-builder {
+  fn _render(*self, frame: *arena, clusters: span[grapheme], start: size,
+             plan: row-end, end: size, reason: line-break) {
+    let row = self.rows.len()
+    let column: size = 0
+    let byte-count: size = 0
+    let viewport = self.options.width
+    for i in start.until(plan.visible-end) {
+      // Word wrapping moves the cursor before a reflowed word to its new
+      // row. Grapheme wrapping leaves the preceding caret where it was.
+      if self.options.mode is :word {
+        self.positions.[i] = caret/after(row, column, viewport)
+      }
+      let cluster = clusters.[i]
+      let width = cluster.width(column, self.options.tabs)
+      let rendered: glyph = if width > viewport :literal "?"
+        else if cluster.text == "\t" :spaces width
+        else :literal cluster.text
+      self.glyphs.[i] = rendered
+      byte-count = byte-count + rendered.byte-count()
+      column = column + (if width > viewport 1 else width)
+      self.positions.[i + 1] = caret/after(row, column, viewport)
+    }
+    if self.options.mode is :word {
+      let after = caret/after(row, column, viewport)
+      self.positions.slice(plan.visible-end, end + 1).fill(after)
+    } else if reason is :hard {
+      self.positions.[end] = .{ row = row + 1, column = 0 }
+    }
+    // This slice is complete. Subsequent rows only write disjoint glyphs.
+    self.rows.append-in(frame, .{
+      start,
+      end,
+      break-after = reason,
+      visible = self.glyphs.slice(start, plan.visible-end).as-span(),
+      byte-count,
+    })
+  }
+
+  fn append-line(*self, frame: *arena, clusters: span[grapheme], first: size, limit: size) {
+    let start = first
+    loop {
+      let plan = self.options.fit(clusters, start, limit)
+      let reason: line-break = if plan.end < limit :soft
+        else if limit < clusters.len() :hard
+        else :end
+      let end = if (reason is :hard) limit + 1 else plan.end
+      self._render(frame, clusters, start, plan, end, reason)
+      if plan.end == limit { break }
+      start = plan.end
+    }
+  }
+}
+
+// The frame owns rows, glyph spans and caret positions until reset or
+// release. Literal glyphs borrow the immutable source for the same lifetime.
+type layout = { mode: wrap-mode, rows: span[layout-row], positions: span[caret] }
+
+ns for layout {
+  fn new-in(frame: *arena, text: string, options: layout-options): ?layout {
+    require grapheme/as-clusters-in(frame, text) is :some clusters else { return :none }
+    let count = clusters.len()
+    let positions = frame.alloc-buffer[caret](count + 1)
+    positions.fill(.0)
+    if options.width == 0 {
+      return :some .{ mode = options.mode, rows = .0, positions = positions.as-span() }
+    }
+    let builder: layout-builder = .{
+      rows = frame.alloc-list[layout-row](count + 1),
+      positions,
+      glyphs = frame.alloc-buffer[glyph](count),
+      options,
+    }
+    let start: size = 0
+    for cluster in clusters {
+      if options.hard-break(cluster) {
+        builder.append-line(frame, clusters, start, it-index)
+        start = it-index + 1
+      }
+    }
+    builder.append-line(frame, clusters, start, count)
+    if positions.[count].row >= builder.rows.len() {
+      builder.rows.[builder.rows.len() - 1].break-after = :soft
+      builder.rows.append-in(frame, .0 | .{ start = count, end = count })
+    }
+    :some .{
+      mode = options.mode,
+      rows = builder.rows.as-span(),
+      positions = positions.as-span(),
+    }
+  }
+
+  fn _lower-bound(self, row: size, column: size): size {
+    let lo: size = 0
+    let hi = self.positions.len()
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      let pos = self.positions.[mid]
+      if pos.row < row or (pos.row == row and pos.column < column) {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    lo
+  }
+
+  fn nearest(self, row: size, column: size): ?size {
+    if row >= self.rows.len() { return :none }
+    let right = self._lower-bound(row, column)
+    let closest: ?size = :none
+    if right < self.positions.len() and self.positions.[right].row == row {
+      closest = :some self.positions.[right].column
+    }
+    if right > 0 and self.positions.[right - 1].row == row {
+      let left = self.positions.[right - 1].column
+      if closest is :some other {
+        if column - left <= other - column { closest = :some left }
+      } else {
+        closest = :some left
+      }
+    }
+    require closest is :some cell else { return :none }
+    // Ties between cells favor the left. Within a cell, word mode selects
+    // the last offset and grapheme mode the first.
+    if self.mode is :word {
+      return :some (self._lower-bound(row, cell + 1) - 1)
+    }
+    :some self._lower-bound(row, cell)
+  }
+}
+
+fn(test-runtime) distinguishes-wrap-affinity-and-line-endings() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let legacy = layout-options/new(:grapheme, 4, 4)
+  let word = layout-options/new(:word, 4, 4)
+  let first = layout/new-in(frame, "abcd\nx", legacy).!
+  let last = layout/new-in(frame, "abcd\nx", word).!
+  assert(first.nearest(1, 0) is :some 4)
+  assert(last.nearest(1, 0) is :some 5)
+  assert(last.nearest(2, 0) is :none)
+  let crlf = layout/new-in(frame, "a\r\nb", legacy).!
+  assert-equals(crlf.rows.len(), 1)
+  assert-equals(crlf.rows.[0].byte-count, 4)
+  let hard = layout/new-in(frame, "a\r\nb", word).!
+  assert-equals(hard.rows.len(), 2)
+  assert(hard.rows.[0].break-after is :hard)
+  assert-equals(hard.rows.[0].end, 2)
+}
+
+fn(test-runtime) preserves-source-when-hiding-spaces-and-clipping() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let words = layout/new-in(frame, "one   two", layout-options/new(:word, 3, 4)).!
+  assert-equals(words.rows.[0].end, 6)
+  assert-equals(words.rows.[0].visible.len(), 3)
+  assert-equals(words.rows.[2].start, 9)
+  assert(words.nearest(1, 0) is :some 6)
+  let wide = layout/new-in(frame, "漢x", layout-options/new(:word, 4, 4)).!
+  assert(wide.nearest(0, 1) is :some 0)
+  let narrow = layout/new-in(frame, "漢", layout-options/new(:word, 1, 4)).!
+  assert(narrow.rows.[0].visible.[0] is :literal "?")
+  assert-equals(narrow.rows.[1].byte-count, 0)
+  let hidden = layout/new-in(frame, "é\r\n", layout-options/new(:word, 0, 0)).!
+  assert-equals(hidden.rows.len(), 0)
+  assert-equals(hidden.positions.len(), 3)
+  assert(hidden.nearest(0, 0) is :none)
+}
+
+fn(test-runtime) remeasures-tabs-after-wrapping() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let view = layout/new-in(frame, "abcde\tZ", layout-options/new(:grapheme, 6, 4)).!
+  assert(view.rows.[1].visible.[0] is :spaces 4)
+  assert-equals(view.positions.[5].column, 5)
+  assert-equals(view.positions.[6].column, 4)
+  assert-equals(view.positions.[6].row, 1)
+}
