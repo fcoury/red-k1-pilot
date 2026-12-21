@@ -13,11 +13,13 @@ env -u NO_COLOR python3 -B verification/run.py
 env -u NO_COLOR python3 -B verification/terminal.py
 env -u NO_COLOR python3 -B phase1/stage.py
 env -u NO_COLOR python3 -B phase1/check.py
+env -u NO_COLOR python3 -B phase1/regressions.py
 ```
 
 - [stage.py](stage.py) stages a Rust host with K1 substitutions in both the sender and editor. Build only once when iterating on K1.
 - [check.py](check.py) builds clean K1 copies. The direct check compares K1 output with Rust's frozen per-event observations. The integration check launches the substituted Rust probe or CLI, then applies the original Phase 0 assertions and comparator. Terminal checks use Red's own bracketed-paste replay.
 - For faster visible feedback, use `env -u NO_COLOR python3 -B phase1/check.py --standalone`. This omits integration. It cannot authorize a decision.
+- [regressions.py](regressions.py) checks the reviewer examples in isolation. It verifies a benchmark run cannot consume a live paste and the Rust host rejects impossible replies from a synthetic peer.
 - Look under `.work/phase1/logs/` for K1 test runs and under `.work/phase1/development.json` for the visible run manifest. Results are separate from the frozen Rust files.
 
 ## Coordinator scoring
@@ -27,6 +29,7 @@ Keep the reserved corpus and its results out of all translator and reviewer inpu
 ```fish
 env -u NO_COLOR python3 -B verification/holdout.py
 env -u NO_COLOR python3 -B phase1/check.py --score
+env -u NO_COLOR python3 -B phase1/regressions.py
 env -u NO_COLOR python3 -B phase1/benchmark.py
 env -u NO_COLOR shasum -a 256 -c specification/protected.sha256
 ```

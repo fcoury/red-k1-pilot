@@ -56,12 +56,18 @@ impl Peer {
     }
 
     pub fn input(&mut self, opcode: u8, text: &str) -> Result<Option<String>> {
+        let previous = self.pending;
         let (tag, bytes) = self.exchange(opcode, text)?;
-        match tag {
-            b'W' if bytes.is_empty() => Ok(None),
-            b'P' => Ok(Some(String::from_utf8(bytes)?)),
-            b'E' => anyhow::bail!("{}", String::from_utf8(bytes)?),
-            _ => anyhow::bail!("invalid assembler reply {tag}"),
+        ensure!(self.reserved >= self.pending, "inconsistent K1 storage");
+        match (opcode, tag) {
+            (b'C', b'W') if bytes.is_empty() && self.pending == previous + text.len() => Ok(None),
+            (b'A', b'W') if bytes.is_empty() && self.pending == previous => Ok(None),
+            (b'R', b'W') if bytes.is_empty() && self.pending == 0 => Ok(None),
+            (b'P' | b'F', b'P') if self.pending == 0 => Ok(Some(String::from_utf8(bytes)?)),
+            (b'C' | b'F', b'E') if self.pending == 0 => {
+                anyhow::bail!("{}", String::from_utf8(bytes)?)
+            }
+            _ => anyhow::bail!("invalid assembler reply {tag} for {opcode}"),
         }
     }
 
@@ -92,8 +98,20 @@ impl Peer {
         );
         let mut rest = text;
         let mut events = Vec::new();
-        for record in records.chunks_exact(5) {
+        let count = records.len() / 5;
+        for (i, record) in records.chunks_exact(5).enumerate() {
             let len = u32::from_le_bytes(record[1..].try_into().unwrap()) as usize;
+            let expected = if count == 1 {
+                b'P'
+            } else if i + 1 == count {
+                b'F'
+            } else {
+                b'C'
+            };
+            ensure!(
+                record[0] == expected && (len > 0 || count == 1),
+                "invalid K1 split sequence"
+            );
             let Some((piece, tail)) = rest.split_at_checked(len) else {
                 anyhow::bail!("invalid byte boundary {len}");
             };

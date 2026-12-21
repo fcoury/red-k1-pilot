@@ -53,23 +53,33 @@ fn main() -> io::Result<()> {
     };
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
-    let mut loaded = String::new();
+    let mut loaded = None;
     let mut op = [0u8; 1];
     while input.read(&mut op)? == 1 {
         let mut size = [0u8; 4];
         input.read_exact(&mut size)?;
+        if u32::from_le_bytes(size) > MAX_PENDING_PASTE_BYTES as u32 + 1
+            || (matches!(op[0], b'R' | b'B') && size != [0; 4])
+            || !matches!(op[0], b'L' | b'B' | b'R' | b'C' | b'F')
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let mut data = vec![0; u32::from_le_bytes(size) as usize];
         input.read_exact(&mut data)?;
-        let text = String::from_utf8(data).unwrap();
+        let text = String::from_utf8(data).map_err(|_| io::ErrorKind::InvalidData)?;
         let mut elapsed = None;
         let (tag, body) = match op[0] {
             b'L' => {
-                loaded = text;
+                loaded = Some(text);
                 (b'W', String::new())
             }
             b'B' => {
+                let preload = loaded.as_deref().ok_or(io::ErrorKind::InvalidInput)?;
+                // Each sample gets its own receiver. Pending interaction state
+                // must neither leak into a sample nor be consumed by it.
+                let mut sample = Owner::default();
                 let start = Instant::now();
-                let (result, backing) = black_box(owner.process(black_box(&loaded)));
+                let (result, backing) = black_box(sample.process(black_box(preload)));
                 elapsed = Some(start.elapsed().as_nanos() as u64);
                 drop(backing);
                 (b'B', result)
@@ -83,7 +93,7 @@ fn main() -> io::Result<()> {
                 Ok(None) => (b'W', String::new()),
                 Err(error) => (b'E', error),
             },
-            _ => panic!("unexpected benchmark operation"),
+            _ => unreachable!(),
         };
         let length = body.len() + if elapsed.is_some() { 8 } else { 0 };
         output.write_all(&[tag])?;

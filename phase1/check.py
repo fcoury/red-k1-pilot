@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -58,6 +60,9 @@ def private_cases():
 
 
 def build_candidate():
+    def names(block):
+        return re.findall(r"^ok\s+candidate/(\S+)", block, re.MULTILINE)
+
     result = {}
     (TRIAL / "logs").mkdir(parents=True, exist_ok=True)
     for mode, flags in MODES_K1.items():
@@ -79,8 +84,18 @@ def build_candidate():
                         timeout=100,
                     )
             shutil.copy2(path / ".k1-out/candidate", dest / "paste-k1")
-        result[mode] = digest((dest / "paste-k1").read_bytes())
-        print("Built and tested", mode, result[mode][:12], flush=True)
+        transcript = (TRIAL / "logs" / f"k1-{mode}.log").read_text()
+        static, native = transcript.split("candidate static test results:")
+        if (
+            "6 passed, 0 failed" not in native
+            or "9 passed, 0 failed, 0 skipped" not in native
+            or "runtime error:" in transcript
+            or "ERROR: AddressSanitizer" in transcript
+        ):
+            raise RuntimeError(f"unexpected K1 test results in {mode}")
+        result[mode] = {"static": names(static), "native": names(native)}
+        equal((6, 9), (len(names(static)), len(names(native))), "static and native test counts")
+        print("Built and tested", mode, digest((dest / "paste-k1").read_bytes())[:12], flush=True)
     return result
 
 
@@ -156,13 +171,14 @@ def exercise(mode, cases, golden, layer, private=False):
 
 def check(score, standalone):
     verify_protected()
+    os.environ["UBSAN_OPTIONS"] = "halt_on_error=1"
     frozen = frozen_hashes()
     public = index(read(run.GOLDEN))
     run.challenge(list(public.values()))
     baseline = json.loads((ROOT / "reports/phase-0.json").read_bytes())
     equal(baseline["tools"], run.tools(), "pinned tools")
     info = {"sources": frozen, "binaries": {}, "results": {}, "terminal": {}}
-    build_candidate()
+    info["unit_tests"] = build_candidate()
     for mode in MODES_K1:
         for exe in (
             ("paste-k1",)
