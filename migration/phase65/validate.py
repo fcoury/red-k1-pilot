@@ -83,7 +83,7 @@ def fresh(phase, original, variations):
 
 
 def modules():
-    yield SOURCE / "platform/host.c"
+    yield from (SOURCE / "platform").glob("*.c")
     for directory in (SOURCE, DRIVERS / "keyboard", DRIVERS / "screen", DRIVERS / "wire"):
         for file in directory.rglob("*.k1"):
             if not any(part.startswith(".") for part in file.relative_to(ROOT).parts):
@@ -112,10 +112,20 @@ def snapshot():
 def instrument(module, library, target, *, host=None):
     # The pinned compiler links ASan but doesn't instrument loads and stores.
     subprocess.run(
-        ["k1", "build", ".", "--emit-llvm", "--no-cache"], cwd=module, check=True, timeout=120
+        ["k1", "build", ".", "--emit-llvm", "--no-cache"],
+        cwd=module,
+        check=True,
+        timeout=120,
     )
     llvm = (module / f".k1-out/{module.name}.ll").read_text()
     ir = re.sub(r"(?m)^(attributes #\d+ = \{ [^\n]*?)nocreateundeforpoison ", r"\1", llvm)
+    # The JSON decoder brings in f64 comparisons. K1 emits LLVM 23's
+    # infinity literals, while the Apple assembler needs their IEEE bits.
+    ir = re.sub(
+        r"(?m)^([ \t]*%[^=\n]+ = fcmp \w+ double [^,\n]+, )([+-])inf\b",
+        lambda m: m[1] + ("0x7FF0000000000000" if m[2] == "+" else "0xFFF0000000000000"),
+        ir,
+    )
     ir, count = re.subn(r"(?m)^(define [^\n]*\)) (#[0-9]+.*\{)$", r"\1 sanitize_address \2", ir)
     if not count or count != len(re.findall(r"(?m)^define ", llvm)):
         raise ValueError("unrecognized IR shape")

@@ -9,6 +9,31 @@ ns for workspace {
     let name = if force token.take(token.len() - 1) else token
     let path = line.drop(token.len()).trim-ascii-space()
     if name is {
+      "grep" -> {
+        // Only the first space separates this command from the literal.
+        let command = input.drop-while(fn c. c.is-ascii-space())
+        if command.len() <= token.len() + 1 { return :err "Usage: grep <text>" }
+        let query = command.drop(token.len() + 1)
+        self.cancel-format()
+        self.search.start(self.root, query).try
+        self.notice = "Searching"
+      },
+      "cn" or "cp" -> {
+        if path.non-empty() { return :err "Unexpected argument" }
+        self.navigate(name == "cp").try
+      },
+      "format" -> {
+        if path.non-empty() { return :err "Unexpected argument" }
+        self.start-format().try
+      },
+      "diagnostics" -> {
+        if path.non-empty() { return :err "Unexpected argument" }
+        self.show-diagnostics()
+      },
+      "cancel" -> {
+        if path.non-empty() { return :err "Unexpected argument" }
+        self.cancel()
+      },
       "w" or "write" or "wq" or "saveas" -> {
         if name == "saveas" and path.is-empty() { return :err "Usage: saveas <file>" }
         self.save(path, force).try
@@ -47,7 +72,11 @@ ns for workspace {
   // borrows this heap list only until execute returns.
   fn _command-key(*self, key: u32): status {
     let bytes = self.command-line.&
-    if key == ESCAPE { self.cancel-command(); return :ok }
+    if key == ESCAPE {
+      self.cancel-command()
+      if self.search.pending() or self.job.is-some() { self.cancel() }
+      return :ok
+    }
     if self.invalid-command {
       if key == ENTER { self.cancel-command() }
       return :err "Command cancelled. Invalid input"
@@ -102,6 +131,10 @@ ns for workspace {
     self.notice = ""
     if key == CTRL_Q { return self.request-quit(false) }
     if self.command-line.non-empty() { return self._command-key(key) }
+    if key == ESCAPE and (self.search.pending() or self.job.is-some()) {
+      self.cancel()
+      return :ok
+    }
     if self.chord {
       self.chord = false
       if _command(key) is {

@@ -1,0 +1,132 @@
+let ROW_LIMIT: size = 500
+let SPANS_PER_LINE: size = 256
+
+type hit-range = { start: size, end: size }
+type search-row = { path: string, line: size, byte: size, ranges: list[hit-range] }
+
+// Precompute the longest proper prefix ending at each byte, so even long
+// repeated prefixes cost linear time. Only ASCII letters participate in folding.
+type matcher = { pattern: string, sensitive: bool, prefixes: span[size] }
+
+ns for matcher {
+  fn new-in(frame: *arena, query: string): matcher {
+    let sensitive = false
+    for c in query { if c.is-ascii-upper() { sensitive = true; break } }
+    let data = frame.alloc-buffer[char](query.len())
+    let prefixes = frame.alloc-buffer[size](query.len())
+    let n: size = 0
+    for c in query {
+      let i = it-index
+      data.[i] = if sensitive c else c.to-ascii-lower()
+      if i > 0 {
+        while n > 0 and data.[i] != data.[n] { n = prefixes.[n - 1] }
+        if data.[n] == data.[i] { n = n + 1 }
+      }
+      prefixes.[i] = n
+    }
+    .{ pattern = string/wrap-buffer(data), sensitive, prefixes = prefixes.as-span() }
+  }
+
+  fn step(self, matched: size, c: char): size {
+    let value = if self.sensitive c else c.to-ascii-lower()
+    let n = matched
+    while n > 0 and self.pattern.[n] != value { n = self.prefixes.[n - 1] }
+    if self.pattern.[n] == value n + 1 else 0
+  }
+}
+
+fn workspace-path(root: string, name: string): string {
+  if (root == "/") "/$name" else "$root/$name"
+}
+
+// Each new query replaces the walker and arena together. Rows and relative
+// paths are owned here until release, including after the walker reaches EOF.
+type search = {
+  walk: ptr,
+  storage: ?*arena,
+  matcher,
+  rows: list[search-row],
+  current: size,
+  truncated: bool,
+}
+
+ns for search {
+  fn pending(self: *search): bool { not self.walk.is-null() }
+
+  fn release(*self) {
+    if self.pending() { host/walk-close(self.walk) }
+    if self.storage is :some owner { owner.release() }
+    self.* = .0
+  }
+
+  fn start(*self, root: string, query: string): status {
+    self.release()
+    if query.is-empty() { return :ok }
+    self.walk = host/walk-open(root.to-c())
+    if self.walk.is-null() { return :err "Cannot search workspace" }
+    let owner = arena/init(32 * arena/kb)
+    self.storage = :some owner
+    self.matcher = matcher/new-in(owner, query)
+    :ok
+  }
+
+  fn scan(*self, relative: string, text: string) {
+    let frame = self.storage.!
+    let path = ""
+    let line: size = 0
+    let start: size = 0
+    let matched: size = 0
+    let first = true
+    for c in text {
+      let end = it-index + 1
+      if c == '\n' {
+        line = line + 1
+        start = end
+        first = true
+        matched = 0
+        continue
+      }
+      matched = self.matcher.step(matched, c)
+      if matched != self.matcher.pattern.len() { continue }
+      let byte = end - matched
+      matched = 0
+      if first {
+        if self.rows.len() >= ROW_LIMIT { self.truncated = true; break }
+        if path.is-empty() { path = relative.copied-in(frame) }
+        self.rows.append-in(frame, .0 | .{ path, line, byte })
+        first = false
+      }
+      let row = self.rows.[self.rows.len() - 1].&
+      if row.ranges.len() < SPANS_PER_LINE {
+        row.ranges.append-in(frame, .{ start = byte - start, end = end - start })
+      } else { self.truncated = true }
+    }
+  }
+
+  // Visit at most one regular file before returning to the terminal.
+  fn advance(*self, root: string): status {
+    if not self.pending() { return :ok }
+    let scratch = mem/current-arena()
+    let mark = scratch.mark()
+    defer scratch.pop-to-mark(mark)
+    let out = scratch.alloc-buffer[u8](4096)
+    let n = host/walk-next(self.walk, out.data-ptr(), out.len())
+    if n == -2 { return :ok }
+    if n < 0 { self.release(); return :err "Search failed" }
+    if n > 0 {
+      let name = string/wrap-byte-buffer(out.take(n.as-size()))
+      if _load(workspace-path(root, name)) is :ok :some bytes and not bytes.position(0).is-some() {
+        self.scan(name, string/wrap-bytes(bytes))
+      }
+      if self.rows.len() < ROW_LIMIT { return :ok }
+      self.truncated = true
+    }
+    host/walk-close(self.walk)
+    self.walk = ptr/null
+    self.rows.as-buffer().sort-with(fn(a, b) {
+      let order = a.path.compare(b.path)
+      if (order is :equal) a.line.compare(b.line) else order
+    })
+    :ok
+  }
+}

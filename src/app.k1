@@ -3,6 +3,7 @@
 type event = either {
   key(u32),
   paste(span[u8]),
+  formatted(span[u8]),
   insert-arrow(char),
   resize(dimensions),
   split-vertical,
@@ -11,11 +12,12 @@ type event = either {
 }
 
 // A request to paint, with no access to mutable editor state. The map and
-// label borrow the file until the next edit, replay or editor release.
+// syntax and label borrow the file until edit, replay, rename or release.
 // Hosts may draw it repeatedly or skip it and request the latest state.
 type display = {
   windows: window-manager,
   map: positions,
+  syntax: span[token],
   label: string,
   dirty: bool,
   config,
@@ -38,6 +40,7 @@ ns for editor {
     .{
       windows = self.windows,
       map = self.file.map,
+      syntax = self.file.as-syntax(),
       label = string/wrap-bytes(self.file.label),
       dirty = self.file.dirty(),
       config = self.config,
@@ -58,7 +61,7 @@ ns for editor {
     defer scratch.pop-to-mark(mark)
     self.file.changes.clear()
     if event is {
-      :key or :paste -> {
+      :key or :paste or :formatted -> {
         if event is :key key { self._before-key(key) }
         if self.windows.split is :single { self._dispatch-edit(event) }
         else { self._dispatch-shared(event) }

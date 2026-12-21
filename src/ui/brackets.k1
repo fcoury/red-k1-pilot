@@ -1,9 +1,14 @@
-// Plain text uses the three default bracket pairs. Syntax-aware matching
-// belongs to the later language integration phase.
+// Brackets in quoted text and comments cannot close an enclosing pair.
 type brackets = { first: size, second: size }
 
-fn _delimiter(map: positions, at: size): string {
+fn _delimiter(map: positions, syntax: span[token], at: size): string {
   if at >= map.len() { return "" }
+  if syntax.non-empty() {
+    if syntax.[map.edges.[at].byte] is {
+      :quoted or :comment or :literal -> return "",
+      _ -> {},
+    }
+  }
   let text = map.clusters.[at].text
   if text.len() > 1 { return "" }
   if text.[0] is {
@@ -15,10 +20,10 @@ fn _delimiter(map: positions, at: size): string {
 fn _brackets(state: display): ?brackets {
   let map = state.map
   let first = state.map.at-cursor(state.cursor())
-  let symbol = _delimiter(map, first)
+  let symbol = _delimiter(map, state.syntax, first)
   if symbol.len() == 0 and state.mode == :insert and first > 0 {
     first = first - 1
-    symbol = _delimiter(map, first)
+    symbol = _delimiter(map, state.syntax, first)
   }
   if symbol.len() == 0 { return :none }
   let matching = if symbol.[0] is {
@@ -37,7 +42,7 @@ fn _brackets(state: display): ?brackets {
       if second == 0 { break }
       second = second - 1
     }
-    let next = map.clusters.[second].text
+    let next = _delimiter(map, state.syntax, second)
     if next == symbol { depth = depth + 1 }
     if next == matching {
       depth = depth - 1

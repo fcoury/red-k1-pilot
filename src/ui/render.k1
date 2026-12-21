@@ -14,6 +14,13 @@ ns for display {
         if x >= cells.len() { break }
         let painted = if self.config.helix and self.config.wrap _width(cluster, x, true, self.map.tabs) else n
         if x + painted <= cells.len() and cluster.cells > 0 { cells.[x].text = cluster.text }
+        if self.syntax.non-empty() {
+          let ink = self.syntax.[self.map.edges.[at].byte]
+          if ink != :plain {
+            cells.[x].style.fg = ink.foreground()
+            cells.[x].style.bits = ink.bits()
+          }
+        }
         if pair is :some p {
           if at == p.first or at == p.second { cells.[x].style = MATCHED }
         }

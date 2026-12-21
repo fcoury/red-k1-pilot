@@ -23,6 +23,9 @@ fn _light(rgb: u32): u32 {
     0x1a1a20 -> 0xf0edec, 0x2b2b36 -> 0xe3dedf, 0x68686f -> 0x4e4d56,
     0x1d1d25 -> 0xf2efee, 0xf2a4a6 -> 0xd93a40, 0x652022 -> 0xf4c6c8,
     0xa0a0a1 -> 0x2b2a30,
+    0xe5666b -> 0xc0343b, 0x8fa8c8 -> 0x3b5f92, 0x8fbcb4 -> 0x2c7268,
+    0xd5a458 -> 0x985f0e, 0xc2a78c -> 0x86603c, 0x5a5a66 -> 0x85828c,
+    0x7a7a86 -> 0x77757f,
     _ -> rgb,
   }
 }
@@ -38,7 +41,10 @@ fn _style(out: *string-builder, style, light: bool) {
   if style.bits.bit-and(1) != 0 { out.write(";1") }
   if style.bits.bit-and(2) != 0 { out.write(";3") }
   if style.bits.bit-and(4) != 0 { out.write(";4") }
-  _rgb(out, 38, style.fg, light)
+  // The dark theme shares one swatch for delimiters and matched brackets.
+  // The light theme assigns a separate value to each role.
+  let delimiter = light and style.fg == MATCHED.fg and style.bg != MATCHED.bg
+  _rgb(out, 38, if delimiter 0x5c5b66 else style.fg, light)
   _rgb(out, 48, style.bg, light)
   out.write("m")
 }

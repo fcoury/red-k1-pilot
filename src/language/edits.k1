@@ -1,0 +1,108 @@
+use std/json
+type(alias) rpc-value = json/json
+
+// LSP positions are nonnegative 31-bit integers, never rounded JSON floats.
+fn _unsigned(value: ?rpc-value): ?size {
+  if value is :some :uint n and n <= 0x7fffffff { return :some n.i() }
+  if value is :some :int n and n >= 0 and n <= 0x7fffffff { return :some n }
+  :none
+}
+
+fn _strict-byte(index: text/document, pos: ?rpc-value): ?size {
+  require pos is :some point else { return :none }
+  require _unsigned(point.get("line")) is :some line else { return :none }
+  require _unsigned(point.get("character")) is :some units else { return :none }
+  if index.strict-byte(line, units) is :ok byte { return :some byte }
+  :none
+}
+
+type resolved-edit = { start: size, end: size, order: size, added: string }
+
+// All edits refer to the same original bytes. Validate the entire batch
+// before constructing the new image in the request arena.
+fn formatted-text(source: string, result: rpc-value): ?string {
+  if result is :null { return :some source }
+  require result is :array edits else { return :none }
+  if edits.len() == 0 { return :some source }
+  let frame = mem/current-arena()
+  let index = text/document/new-in(frame, source)
+  let resolved = frame.alloc-buffer[resolved-edit](edits.len())
+  for edit in edits {
+    require edit.get("range") is :some range else { return :none }
+    require _strict-byte(index, range.get("start")) is :some start else { return :none }
+    require _strict-byte(index, range.get("end")) is :some end else { return :none }
+    if end < start { return :none }
+    require edit.get("newText") is :some :str added else { return :none }
+    resolved.[it-index] = .{ start, end, order = it-index, added }
+  }
+  resolved.sort-with(fn(a, b) {
+    if a.start != b.start { return a.start.compare(b.start) }
+    if a.end != b.end { return a.end.compare(b.end) }
+    a.order.compare(b.order)
+  })
+  let end: size = 0
+  let total = source.len()
+  for edit in resolved {
+    if edit.start < end { return :none }
+    total = total - (edit.end - edit.start) + edit.added.len()
+    end = edit.end
+  }
+  if total > MAX_BYTES { return :none }
+  let out = string-builder/with-capacity(total)
+  end = 0
+  for edit in resolved {
+    out.write(source.slice(end, edit.start))
+    out.write(edit.added)
+    end = edit.end
+  }
+  out.write(source.drop(end))
+  :some out.build()
+}
+
+fn _position-json(before: string, byte: size): string {
+  let line: size = 0
+  let units: size = 0
+  let points = utf8/code-points(before.take(byte))
+  while points.next() is :some cp {
+    if cp == 10 { line = line + 1; units = 0 }
+    else { units = units + (if cp > 0xffff 2 else 1) }
+  }
+  `{"line":$line,"character":$units}`
+}
+
+fn _split-crlf(text: string, byte: size): bool {
+  byte > 0 and byte < text.len() and text.[byte - 1] == '\r' and text.[byte] == '\n'
+}
+
+// UTF-8 scalar boundaries are necessary but a CRLF interior also has no
+// LSP coordinate. Include its other byte if either endpoint would split it.
+fn content-change(before: string, after: string, incremental: bool): string {
+  if not incremental { return `{"text":${json/to-string(after)}}` }
+  let common = _common-bytes(before.span-bytes(), after.span-bytes())
+  let lo = common.lo
+  let hi = before.len() - common.tail
+  let end = after.len() - common.tail
+  if _split-crlf(before, lo) { lo = lo - 1 }
+  if _split-crlf(before, hi) { hi = hi + 1; end = end + 1 }
+  let start = _position-json(before, lo)
+  let finish = _position-json(before, hi)
+  let added = json/to-string(after.slice(lo, end))
+  `{"range":{"start":$start,"end":$finish},"text":$added}`
+}
+
+fn file-uri(path: string): string {
+  let digits = "0123456789ABCDEF"
+  let out = string-builder/new()
+  out.write("file://")
+  for c in path {
+    if c.is-ascii-letter() or c.is-ascii-digit() or c == '/' or c == '-' or c == '.' or
+        c == '_' or c == '~' { out.write-char(c) }
+    else {
+      let byte = c.as-u8().as-size()
+      out.write-char('%')
+      out.write-char(digits.[byte / 16])
+      out.write-char(digits.[byte % 16])
+    }
+  }
+  out.build()
+}

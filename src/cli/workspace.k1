@@ -9,11 +9,26 @@ type workspace = {
   invalid-command: bool,
   chord: bool,
   notice: string,
+  notice-bytes: list[u8],
+  // Paths borrow the startup arena until the workspace is released.
+  root: string,
+  formatter: string,
+  server,
+  search,
+  job: ?format-job,
   quit: bool,
 }
 
 ns for workspace {
   fn release(*self) {
+    self.cancel-format()
+    self.search.release()
+    if self.server.running() {
+      let _ = self.server.sync(self.current().file.&)
+      self.server.shutdown()
+    }
+    self.server.release()
+    self.notice-bytes.inner-buffer().free-in(heap)
     for i in 0.until(self.files.len()) { self.files.[i].editor.release() }
     self.files.inner-buffer().free-in(heap)
     self.command-line.inner-buffer().free-in(heap)
@@ -65,6 +80,7 @@ ns for workspace {
 
   fn select(*self, index: size) {
     if index == self.active { return }
+    self.leave-document()
     let layout = self.current().windows
     let slot = layout.active
     self.files.[self.active].remembered.[slot] = :some layout.views.[slot]
@@ -88,6 +104,7 @@ ns for workspace {
   fn focus(*self) {
     let state = self.current()
     if self.sibling() is :some index {
+      self.leave-document()
       let layout = state.windows
       layout.active = 1 - layout.active
       self.active = index
@@ -133,6 +150,7 @@ ns for workspace {
       }
     }
     next.editor.windows = layout
+    self.leave-document()
     file.editor.release()
     file.* = next
     self.resize(self.dimensions)
@@ -150,7 +168,11 @@ ns for workspace {
         return :err "Refusing to overwrite another open buffer"
       }
     }
+    let previous = file.path()
+    let renamed = previous != path
     file.write(path, force).try
+    if renamed { self.leave-document() }
+    self.server.save-pending = true
     self.notice = "Written"
     :ok
   }

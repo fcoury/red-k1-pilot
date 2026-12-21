@@ -1,0 +1,248 @@
+let SERVICE_TIMEOUT: u64 = 4000
+
+// Only one formatting result may be outstanding. A null child denotes
+// an LSP request. An absent ID means initialize is still in progress.
+type format-job = {
+  file: size,
+  revision: u64,
+  deadline: u64,
+  child: ptr,
+  id: ?size,
+}
+
+ns for workspace {
+  // A notice can remain on screen across idle frames and resize events.
+  // Retain dynamic text until replaced. Literal notices require no copy.
+  fn set-notice(*self, text: string) {
+    self.notice-bytes.clear()
+    self.notice-bytes.append-span-in(heap, text.span-bytes())
+    self.notice = string/wrap-bytes(self.notice-bytes.as-span())
+  }
+
+  fn show-diagnostics(*self) {
+    let count = self.server.diagnostics
+    if count == 0 { self.notice = "No diagnostics"; return }
+    let noun = if count == 1 "diagnostic" else "diagnostics"
+    let messages = string/wrap-bytes(self.server.messages.as-span())
+    self.set-notice("$count $noun: $messages")
+  }
+
+  fn cancel-format(*self) {
+    require self.job is :some job else { return }
+    self.job = :none
+    if not job.child.is-null() { host/child-stop(job.child) }
+    else if job.id is :some id {
+      if self.server.cancel(id) is :err { self.server.release() }
+    }
+  }
+
+  fn leave-document(*self) {
+    self.cancel-format()
+    if self.search.pending() { self.search.release() }
+    if self.server.close-document() is :err { self.server.release() }
+  }
+
+  fn cancel(*self) {
+    if self.search.pending() {
+      self.search.release()
+      self.notice = "Search cancelled"
+    } else if self.job.is-some() {
+      self.cancel-format()
+      self.notice = "Format cancelled"
+    } else { self.notice = "Nothing to cancel" }
+  }
+
+  fn start-format(*self): status {
+    self.cancel-format()
+    if self.search.pending() { self.search.release() }
+    let file = self.current().file.&
+    let job: format-job = .0 | .{
+      file = self.active,
+      revision = file.revision(),
+      deadline = host/millis() + SERVICE_TIMEOUT,
+    }
+    if self.formatter.non-empty() {
+      job.child = host/child-start(self.formatter.to-c(), self.root.to-c(), 0)
+      if job.child.is-null() { return :err "Format failed: cannot start formatter" }
+      let bytes = file.map.bytes
+      if host/child-send(job.child, bytes.data-ptr(), bytes.len()) < 0 {
+        host/child-stop(job.child)
+        return :err "Format failed: cannot send input"
+      }
+    } else if (not self.server.running()) or file.label.len() == 0 {
+      return :err "Format unavailable"
+    }
+    self.job = :some job
+    self.notice = "Working..."
+    :ok
+  }
+
+  fn _stale(*self, job: format-job): bool {
+    let state = self.current()
+    self.active != job.file or state.file.revision() != job.revision or
+      state.mode != :normal or state.file.editing() or state.pending()
+  }
+
+  fn _finish-format(*self, bytes: span[u8]) {
+    let state = self.current()
+    if bytes.len() > MAX_BYTES { self.notice = "Format failed: output too large"; return }
+    if not utf8/is-valid(bytes) { self.notice = "Format failed: invalid UTF-8"; return }
+    if bytes == state.file.map.bytes { self.notice = "Format unchanged"; return }
+    let before = state.file.revision()
+    let _ = state.update(:formatted bytes)
+    self.notice = if state.file.revision() != before "Formatted" else "Format failed"
+  }
+
+  fn _poll-formatter(*self, child: ptr): bool {
+    let out = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
+    let n = host/child-read(child, out.data-ptr(), out.len())
+    if n == 0 { return false }
+    self.job = :none
+    host/child-stop(child)
+    if n == -2 { self.notice = "Format failed: output too large" }
+    else if n == -5 { self._finish-format(.0) }
+    else if n < 0 { self.notice = "Format failed" }
+    else { self._finish-format(out.take(n.as-size()).as-span()) }
+    true
+  }
+
+  fn _handle-reply(*self, message: rpc-value): result[bool, string] {
+    if message.get("method") is :some :str method {
+      if method == "textDocument/publishDiagnostics" and message.get("params") is :some params {
+        self.server.publish(params)
+      }
+      // A server request is never a response to a client request, even
+      // when both peers chose the same numeric id.
+      if message.get("id") is :some id {
+        let error = `{"code":-32601,"message":"Method not supported"}`
+        self.server._send(`{"jsonrpc":"2.0","id":${json/to-string(id)},"error":$error}`).try
+      }
+      return :ok false
+    }
+    require _unsigned(message.get("id")) is :some id else { return :ok false }
+    if id == 1 and not self.server.initialized {
+      self.server.configure(message).try
+      self.server.sync(self.current().file.&).try
+      return :ok false
+    }
+    require self.job is :some job and job.id is :some pending and pending == id else {
+      return :ok false
+    }
+    self.job = :none
+    if self._stale(job) { return :ok false }
+    if message.get("error").is-some() { self.notice = "Format failed"; return :ok true }
+    let source = string/wrap-bytes(self.current().file.map.bytes)
+    if message.get("result") is :some result and formatted-text(source, result) is :some next {
+      self._finish-format(next.span-bytes())
+      self.server.sync(self.current().file.&).try
+    } else { self.notice = "Format failed: invalid edit" }
+    :ok true
+  }
+
+  fn _poll-server(*self): result[bool, string] {
+    let client = self.server.&
+    if (not client.initialized) and host/millis() >= client.deadline {
+      return :err "Language server timed out"
+    }
+    client.sync(self.current().file.&).try
+    if client.initialized and self.job is :some job and job.child.is-null() and not job.id.is-some() {
+      if not client.can-format {
+        self.job = :none
+        self.notice = "Format unavailable"
+        return :ok true
+      }
+      let next = job
+      next.id = :some client.format(self.config).try
+      self.job = :some next
+    }
+    if client.read().try is :some message { return self._handle-reply(message) }
+    :ok false
+  }
+
+  fn _jump-to(*self, index: size): status {
+    let hit = self.search.rows.[index]
+    let file = self.open(workspace-path(self.root, hit.path)).try
+    let map = self.files.[file].editor.file.map
+    let length = self.search.matcher.pattern.len()
+    if hit.byte > map.bytes.len() or length > map.bytes.len() - hit.byte {
+      return :err "Search result changed"
+    }
+    let actual = string/wrap-bytes(map.bytes.slice(hit.byte, hit.byte + length))
+    let matcher = self.search.matcher
+    if (matcher.sensitive and actual != matcher.pattern) or
+        not actual.equals-ignore-ascii-case(matcher.pattern) {
+      return :err "Search result changed"
+    }
+    self.select(file)
+    // A byte hit inside a combining cluster points to its leading cell.
+    let lo: size = 0
+    let hi = map.len()
+    while hi - lo > 1 {
+      let mid = (lo + hi) / 2
+      if map.edges.[mid].byte <= hit.byte { lo = mid } else { hi = mid }
+    }
+    self.current().jump(lo)
+    self.current().prepare()
+    self.search.current = index
+    let more = if self.search.truncated "+" else ""
+    self.set-notice("${index + 1}/${self.search.rows.len()}$more ${_safe(hit.path)}")
+    :ok
+  }
+
+  fn navigate(*self, previous: bool): status {
+    if self.search.pending() { return :err "Searching" }
+    let count = self.search.rows.len()
+    if count == 0 { return :err "No matches" }
+    let step = if previous count - 1 else 1
+    self._jump-to((self.search.current + step) % count)
+  }
+
+  fn _poll-search(*self): bool {
+    if self.search.advance(self.root) is :err reason { self.notice = reason; return true }
+    if self.search.pending() { return false }
+    if self.search.rows.len() == 0 { self.notice = "No matches" }
+    else if self._jump-to(0) is :err reason { self.notice = reason }
+    true
+  }
+
+  // Suspend publication during a command, so a replacement query or
+  // cancellation cannot race the previous result into the document.
+  // Retain the timeout and keep unrelated server traffic flowing.
+  fn poll(*self): bool {
+    let typing = self.command-line.non-empty()
+    let repaint = false
+    if self.search.pending() and not typing {
+      if self.current().mode != :normal or self.current().pending() { self.search.release() }
+      else { repaint = self._poll-search() }
+    }
+    if self.job is :some job {
+      if self._stale(job) { self.cancel-format() }
+      else if host/millis() >= job.deadline {
+        self.cancel-format()
+        self.notice = "Format failed: timed out"
+        repaint = true
+      } else if typing and job.child.is-null() { return false }
+      else if (not typing) and not job.child.is-null() { repaint = self._poll-formatter(job.child) }
+    }
+    if self.server.running() {
+      if self._poll-server() is {
+        :ok changed -> { repaint = changed or repaint },
+        :err reason -> {
+          self.server.release()
+          if self.job is :some job and job.child.is-null() {
+            self.job = :none
+            self.notice = "Format failed: language server unavailable"
+          } else if not repaint { self.notice = reason }
+          repaint = true
+        },
+      }
+    }
+    repaint
+  }
+
+  fn timeout(*self): i32 {
+    if self.command-line.len() == 0 and self.search.pending() { return 0 }
+    if self.job.is-some() or self.server.running() { return 15 }
+    -1
+  }
+}

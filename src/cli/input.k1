@@ -1,7 +1,7 @@
 // One logical terminal event per frame. Incomplete UTF-8, escape sequences
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
-  key(u32), arrow(u32), paste(span[u8]), resize, closed, ignored, warning(string),
+  key(u32), arrow(u32), paste(span[u8]), resize, closed, ignored, idle, warning(string),
 }
 type decoder = { held: ?i32, resized: bool }
 
@@ -89,9 +89,10 @@ ns for decoder {
     }
   }
 
-  fn next(*self): result[terminal-input, string] {
+  fn next(*self, timeout: i32): result[terminal-input, string] {
     if self.resized { self.resized = false; return :ok :resize }
-    let code = if self.held.is-some() self._read(-1) else host/next(-1)
+    let code = if self.held.is-some() self._read(-1) else host/next(timeout)
+    if code == -1 { return :ok :idle }
     if code == -2 { return :ok :resize }
     if code == -3 { return :ok :closed }
     if code < 0 { return :err "Terminal input error" }

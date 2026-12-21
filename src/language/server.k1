@@ -1,0 +1,199 @@
+use std/thread
+
+let MAX_MESSAGE: size = 4 * 1024 * 1024
+
+// A single stdio session follows the active file. The child owns queued
+// messages. These heap lists retain only the last synchronized image,
+// URI and current diagnostic text. An edit invalidates the diagnostics.
+type server = {
+  child: ptr,
+  receive: buffer[u8],
+  initialized: bool,
+  incremental: bool,
+  can-format: bool,
+  deadline: u64,
+  last-id: size,
+  version: size,
+  revision: u64,
+  uri: list[u8],
+  previous: list[u8],
+  messages: list[u8],
+  diagnostics: size,
+  save-pending: bool,
+}
+
+ns for server {
+  fn running(self: *server): bool { not self.child.is-null() }
+
+  fn _send(*self, body: string): status {
+    if host/child-send(self.child, body.data-ptr(), body.len()) < 0 {
+      return :err "Language server write failed"
+    }
+    :ok
+  }
+
+  fn notify(*self, method: string, params: string): status {
+    self._send(`{"jsonrpc":"2.0","method":"$method","params":$params}`)
+  }
+
+  fn request(*self, method: string, params: string): result[size, string] {
+    self.last-id = self.last-id + 1
+    let id = self.last-id
+    self._send(`{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}`).try
+    :ok id
+  }
+
+  fn start(*self, executable: string, root: string): status {
+    self.child = host/child-start(executable.to-c(), root.to-c(), 1)
+    if not self.running() { return :err "Cannot start language server" }
+    self.receive = buffer/allocate-in(heap, MAX_MESSAGE)
+    self.deadline = host/millis() + SERVICE_TIMEOUT
+    let uri = file-uri(root)
+    let capabilities = `{"textDocument":{"publishDiagnostics":{"versionSupport":true}}}`
+    let params = `{"processId":null,"rootUri":"$uri","capabilities":$capabilities}`
+    let _ = self.request("initialize", params).try
+    :ok
+  }
+
+  fn configure(*self, reply: rpc-value): status {
+    require reply.get("result") is :some result and result.get("capabilities") is :some caps
+      else { return :err "Language server initialization failed" }
+    let sync = caps.get("textDocumentSync")
+    if sync is :some options and options is :object { sync = options.get("change") }
+    self.incremental = _unsigned(sync) is :some 2
+    let formatting = caps.get("documentFormattingProvider")
+    self.can-format = (formatting is :some :bool true) or (formatting is :some :object)
+    self.notify("initialized", "{}").try
+    self.initialized = true
+    :ok
+  }
+
+  // Valid until close-document, release or a subsequent open.
+  fn as-uri(self: *server): string { string/wrap-bytes(self.uri.as-span()) }
+
+  fn clear-diagnostics(*self) {
+    self.diagnostics = 0
+    self.messages.clear()
+  }
+
+  fn publish(*self, params: rpc-value) {
+    require params.get("uri") is :some :str uri else { return }
+    if self.uri.len() == 0 or uri != self.as-uri() { return }
+    if params.get("version") is :some value {
+      require _unsigned(:some value) is :some version and version == self.version else { return }
+    }
+    require params.get("diagnostics") is :some :array items else { return }
+    self.clear-diagnostics()
+    for item in items {
+      require item.get("message") is :some :str text else { continue }
+      self.diagnostics = self.diagnostics + 1
+      if self.messages.len() >= 4096 { continue }
+      if self.messages.non-empty() { self.messages.append-span-in(heap, " | ".span-bytes()) }
+      let line = text.split-once("\n").before.trim-ascii-space()
+      let end = line.len().min(_back(4096, self.messages.len()))
+      while end > 0 and end < line.len() and _continuation(line.span-bytes().[end]) { end = end - 1 }
+      self.messages.append-span-in(heap, _safe(line.take(end)).span-bytes())
+    }
+  }
+
+  fn close-document(*self): status {
+    self.save-pending = false
+    self.clear-diagnostics()
+    if self.uri.len() == 0 { return :ok }
+    let uri = self.as-uri()
+    defer self.uri.clear()
+    self.previous.clear()
+    self.notify("textDocument/didClose", `{"textDocument":{"uri":"$uri"}}`)
+  }
+
+  // Open only after initialize completes. Until then the editor remains
+  // authoritative, and the first open already includes any intervening edits.
+  fn sync(*self, file: *file-buffer): status {
+    if not self.initialized { return :ok }
+    if file.label.len() == 0 { return :ok }
+    let opening = self.uri.len() == 0
+    if opening or file.revision() != self.revision {
+      self.version = self.version + 1
+      let version = self.version
+      let text = string/wrap-bytes(file.map.bytes)
+      if opening {
+        let path = string/wrap-bytes(file.label)
+        let uri = file-uri(path)
+        self.uri.append-span-in(heap, uri.span-bytes())
+        let lang = language/detect(path).id()
+        let doc = `{"uri":"$uri","version":$version,"languageId":"$lang","text":${json/to-string(text)}}`
+        self.notify("textDocument/didOpen", `{"textDocument":$doc}`).try
+      } else {
+        let doc = `{"uri":"${self.as-uri()}","version":$version}`
+        let before = string/wrap-bytes(self.previous.as-span())
+        let change = content-change(before, text, self.incremental)
+        self.notify("textDocument/didChange", `{"textDocument":$doc,"contentChanges":[$change]}`).try
+      }
+      self.revision = file.revision()
+      self.previous.clear()
+      if self.incremental { self.previous.append-span-in(heap, file.map.bytes) }
+      self.clear-diagnostics()
+    }
+    if self.save-pending {
+      self.notify("textDocument/didSave", `{"textDocument":{"uri":"${self.as-uri()}"}}`).try
+      self.save-pending = false
+    }
+    :ok
+  }
+
+  fn format(*self, config): result[size, string] {
+    if self.uri.len() == 0 or not self.can-format { return :err "Format unavailable" }
+    let tab = if config.tabstop == 0 TABS.width else config.tabstop
+    let spaces = not (config.expandtab is :some false)
+    let options = `{"tabSize":$tab,"insertSpaces":$spaces}`
+    let params = `{"textDocument":{"uri":"${self.as-uri()}"},"options":$options}`
+    self.request("textDocument/formatting", params)
+  }
+
+  fn cancel(*self, id: size): status {
+    let dollar = (36: u8).as-char()
+    self.notify("${dollar}/cancelRequest", `{"id":$id}`)
+  }
+
+  // The port reassembles fragmented frames. A parsed message borrows
+  // the receive buffer and request arena until the next read or reset.
+  fn read(*self): result[?rpc-value, string] {
+    let out = self.receive
+    let n = host/child-read(self.child, out.data-ptr(), out.len())
+    if n == 0 { return :ok :none }
+    if n < 0 { return :err "Language server disconnected" }
+    let text = string/wrap-byte-buffer(out.take(n.as-size()))
+    if utf8/is-valid(text.span-bytes()) and json/parse[rpc-value](text) is :ok message and
+        message.get("jsonrpc") is :some :str "2.0" {
+      return :ok :some message
+    }
+    :err "Invalid language server message"
+  }
+
+  fn shutdown(*self) {
+    let _ = self.close-document()
+    if self.request("shutdown", "null") is :ok id {
+      let until = host/millis() + 100
+      let scratch = mem/current-arena()
+      while host/millis() < until {
+        let mark = scratch.mark()
+        defer scratch.pop-to-mark(mark)
+        require self.read() is :ok reply else { break }
+        if reply is :some message and _unsigned(message.get("id")) is :some n and n == id {
+          break
+        }
+        thread/sleep-ms(2)
+      }
+    }
+    let _ = self.notify("exit", "null")
+  }
+
+  fn release(*self) {
+    if self.running() { host/child-stop(self.child) }
+    self.receive.free-in(heap)
+    self.uri.inner-buffer().free-in(heap)
+    self.previous.inner-buffer().free-in(heap)
+    self.messages.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+}

@@ -73,7 +73,8 @@ def build(mode, archive):
         shutil.copy2(archive, library)
         if mode == "asan":
             built = module / "checked"
-            host = module / "host-asan.o"
+            host = module / "libhost-asan.a"
+            sources = sorted((module / "platform").glob("*.c"))
             command(
                 [
                     "clang",
@@ -81,11 +82,11 @@ def build(mode, archive):
                     "-O1",
                     "-fsanitize=address",
                     "-c",
-                    module / "platform/host.c",
-                    "-o",
-                    host,
-                ]
+                    *sources,
+                ],
+                cwd=module,
             )
+            command(["ar", "rcs", host, *[path.stem + ".o" for path in sources]], cwd=module)
             info = instrument(module, library, built, host=host)
         else:
             with log.open("w") as stream:

@@ -12,6 +12,7 @@ type file-buffer = {
   label: span[u8],
   session,
   revision-frame: ?*arena,
+  syntax: syntax-cache,
   map: positions,
   changes: list[applied],
   selections: list[saved-selection],
@@ -36,6 +37,7 @@ ns for file-buffer {
     let tabs = self.map.tabs
     let breakindent = self.map.breakindent
     self.revision-frame.!.reset()
+    self.syntax = .0
     self.map = positions/new-in(self.revision-frame.!, self.session.document.live)
     self.map.tabs = tabs
     self.map.breakindent = breakindent

@@ -1,0 +1,165 @@
+fn(test) recognizes-k1-comments-quotes-and-declarations() {
+  let text = "fn read-label(n: size) { let s = \"//\" } // label"
+  let colors = mem/current-arena().alloc-buffer[token](text.len())
+  language/detect("src/self.k1").highlight(text, colors)
+  assert(colors.[1] == :keyword)
+  assert(colors.[11] == :function)
+  assert(colors.[17] == :typename)
+  assert(colors.[25] == :keyword)
+  assert(colors.[34] == :quoted)
+  assert(colors.[39] == :plain)
+  assert(colors.[41] == :comment)
+  assert-equals(colors.[45].bits(), 2)
+  language/detect("self.txt").highlight(text, colors)
+  for ink in colors { assert(ink == :plain) }
+}
+
+fn(test) computes-incremental-changes-at-complete-scalar-and-crlf-boundaries() {
+  assert-equals(content-change("a👋b", "a👋漢b", true),
+    `{"range":{"start":{"line":0,"character":3},"end":{"line":0,"character":3}},"text":"漢"}`)
+  assert-equals(content-change("x\r\n👋", "x\r\n👀", true),
+    `{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":2}},"text":"👀"}`)
+  assert-equals(content-change("x\r\n", "x\n", true),
+    `{"range":{"start":{"line":0,"character":1},"end":{"line":1,"character":0}},"text":"\\n"}`)
+  assert-equals(content-change("x", "x\n", false), `{"text":"x\\n"}`)
+  assert-equals(file-uri("/src/a ?#雪.rs"), "file:///src/a%20%3F%23%E9%9B%AA.rs")
+}
+
+fn _batch(source: string, input: string): ?string {
+  formatted-text(source, json/parse[rpc-value](input).!)
+}
+
+fn(test) validates-whole-batches-and-preserves-coincident-insertion-order() {
+  let a = `{"line":0,"character":1}`
+  let b = `{"line":0,"character":2}`
+  let c = `{"line":0,"character":3}`
+  let eof = `{"line":1,"character":0}`
+  let insert = `{"range":{"start":$a,"end":$a},"newText":"A"}`
+  let insert2 = `{"range":{"start":$a,"end":$a},"newText":"B"}`
+  let replace = `{"range":{"start":$a,"end":$c},"newText":"!"}`
+  let add = `{"range":{"start":$eof,"end":$eof},"newText":"tail"}`
+  let split = `{"range":{"start":$a,"end":$b},"newText":"oops"}`
+  let backwards = `{"range":{"start":$c,"end":$a},"newText":""}`
+  let text = "a👋\r\n"
+  assert-equals(_batch(text, "[$add,$insert,$insert2,$replace]").!, "aAB!\r\ntail")
+  assert(_batch(text, "[$replace,$replace]") is :none)
+  assert(_batch(text, "[$insert,$split]") is :none)
+  assert(_batch(text, "[$backwards]") is :none)
+  assert(_batch(text, "[{}]") is :none)
+  assert(_batch("x", "[$add]") is :none)
+  assert-equals(_batch(text, "[]").!, text)
+}
+
+fn(test) locates-distinct-lines-with-utf8-byte-offsets-and-smart-case() {
+  let frame = arena/init(128 * arena/kb)
+  let scan: search = .0 | .{
+    storage = :some frame,
+    matcher = matcher/new-in(frame, "aaaab"),
+  }
+  defer scan.release()
+  scan.scan("one", "👋aaaaab aAAAb\r\nnone\naAaab")
+  assert-equals(scan.rows.len(), 2)
+  assert-equals(scan.rows.[0].byte, 5)
+  assert-equals(scan.rows.[0].ranges.len(), 2)
+  assert-equals(scan.rows.[0].ranges.[1].start, 11)
+  assert-equals(scan.rows.[1].line, 2)
+  scan.matcher = matcher/new-in(frame, "Target")
+  scan.scan("two", "target TARGET\nTarget Target")
+  assert-equals(scan.rows.len(), 3)
+  assert-equals(scan.rows.[2].line, 1)
+  assert-equals(scan.rows.[2].ranges.len(), 2)
+}
+
+fn(test-runtime) refreshes-colors-on-edits-undo-and-language-changes() {
+  let text = "fn run() {}\n"
+  let state = editor/new(.0, .{ width = 80, height = 24 }, "test.k1", text.span-bytes())
+  defer state.release()
+  let ink = state.as-display().syntax
+  assert(ink.[0] == :keyword)
+  assert(ink.[4] == :function)
+  let _ = state.update(:key 'l'.as-u8().as[u32])
+  assert(ink.data-ptr() == state.as-display().syntax.data-ptr())
+  _press(state.&, "0i//")
+  let _ = state.update(:key ESCAPE)
+  assert(state.as-display().syntax.[0] == :comment)
+  _press(state.&, "u")
+  let restored = state.as-display()
+  assert(restored.syntax.[0] == :keyword)
+  let image = restored.render(mem/current-arena())
+  assert-equals(image.row(0).[4].style.bg, BLOCK.bg)
+  assert-equals(image.row(0).[5].style.fg, 0xe5666b)
+  state.file.label.inner-buffer().free-in(heap)
+  state.file.label = "test.json".span-bytes().copied-in(heap)
+  assert(state.as-display().syntax.[0] == :plain)
+}
+
+fn(test-runtime) formats-through-one-undo-node-and-updates-both-panes() {
+  let state = _example(false, "one  \ntwo\n")
+  defer state.release()
+  _press(state.&, "j")
+  let _ = state.update(:split-vertical)
+  let next = "one\n".span-bytes()
+  let _ = state.update(:formatted next)
+  _expect(state.&, "one\n")
+  assert-equals(state.file.session.tree.current, 1)
+  assert-equals(state.windows.views.[0].cursor.line, 0)
+  let _ = state.update(:formatted next)
+  let _ = state.update(:formatted [255])
+  assert-equals(state.file.session.tree.current, 1)
+  _press(state.&, "u")
+  _expect(state.&, "one  \ntwo\n")
+  assert(not state.file.dirty())
+  let _ = state.update(:key REDO)
+  _expect(state.&, "one\n")
+}
+
+fn(test-runtime) ignores-comment-and-quoted-brackets-while-painting-rust() {
+  let source = `(r#"a")"#, '漢', /* ) */ 1)`
+  let state = editor/new(.0, .{ width = 80, height = 24 }, "test.rs", source.span-bytes())
+  defer state.release()
+  let display = state.as-display()
+  let pair = _brackets(display).!
+  assert-equals(pair.first, 0)
+  assert-equals(pair.second, state.file.map.len() - 1)
+  assert(display.syntax.[6] == :quoted)
+  assert(display.syntax.[12] == :literal)
+}
+
+fn(test-runtime) rejects-superseded-format-requests-and-edited-revisions() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let _ = session.open("").!
+  let edit = `{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"bad"}`
+  let old = json/parse[rpc-value](`{"id":2,"result":[$edit]}`).!
+  let latest = json/parse[rpc-value](`{"id":3,"result":[$edit]}`).!
+  session.job = :some (.0 | .{ id = :some 3 })
+  assert(not session._handle-reply(old).!)
+  assert(session.job.is-some())
+  _press(session.current(), "iX")
+  let _ = session.current().update(:key ESCAPE)
+  assert(not session._handle-reply(latest).!)
+  assert(not session.job.is-some())
+  _expect(session.current(), "X\n")
+  assert-equals(session.current().file.session.tree.current, 1)
+}
+
+fn(test-runtime) retains-diagnostics-only-for-the-current-document-and-version() {
+  let session: workspace = .0
+  defer session.release()
+  session.server.version = 3
+  session.server.uri.append-span-in(heap, "file:///test.rs".span-bytes())
+  let scratch = mem/current-arena()
+  let mark = scratch.mark()
+  let current = `{"uri":"file:///test.rs","version":3,"diagnostics":[{"message":"here"}]}`
+  let stale = `{"uri":"file:///test.rs","version":2,"diagnostics":[]}`
+  let other = `{"uri":"file:///other.rs","version":3,"diagnostics":[]}`
+  session.server.publish(json/parse[rpc-value](current).!)
+  session.server.publish(json/parse[rpc-value](stale).!)
+  session.server.publish(json/parse[rpc-value](other).!)
+  scratch.pop-to-mark(mark)
+  session.show-diagnostics()
+  session.server.clear-diagnostics()
+  assert-equals(session.notice, "1 diagnostic: here")
+  session.show-diagnostics()
+  assert-equals(session.notice, "No diagnostics")
+}

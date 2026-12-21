@@ -1,0 +1,22 @@
+ns(lib("redhost")) host {
+  fn(extern("red_root")) root(path: *u8, out: ptr, cap: size): i32
+  fn(extern("red_walk_open")) walk-open(root: *u8): ptr
+  fn(extern("red_walk_next")) walk-next(walk: ptr, out: ptr, cap: size): i32
+  fn(extern("red_walk_close")) walk-close(walk: ptr)
+  fn(extern("red_child_start")) child-start(exe: *u8, root: *u8, lsp: i32): ptr
+  fn(extern("red_child_send")) child-send(child: ptr, bytes: ptr, length: size): i32
+  fn(extern("red_child_read")) child-read(child: ptr, out: ptr, cap: size): i32
+  fn(extern("red_child_stop")) child-stop(child: ptr)
+  fn(extern("red_millis")) millis(): u64
+}
+
+// The startup arena holds the resolved root until the session ends.
+fn resolve-root(path: string): result[string, string] {
+  if not _valid-path(path) { return :err "Invalid workspace root" }
+  let out = mem/current-arena().alloc-buffer[u8](4096)
+  let n = host/root(path.to-c(), out.data-ptr(), out.len())
+  if n <= 0 { return :err "Cannot open workspace root" }
+  let root = string/wrap-byte-buffer(out.take(n.as-size()))
+  if not _valid-path(root) { return :err "Invalid workspace root" }
+  :ok root
+}

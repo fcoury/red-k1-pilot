@@ -1,0 +1,58 @@
+use core/platform/io/STDIN
+use std/fd
+use std/sys
+use std/utf8
+use src/language
+use src/search
+use src/token
+
+fn syntax(path: string): i32 {
+  let bytes = mem/current-arena().alloc-buffer[u8](512 * 1024 + 1)
+  let n: size = 0
+  loop {
+    let rest = bytes.drop(n)
+    require fd/read(STDIN, rest.data-ptr(), rest.len()).result() is :ok count else { return 1 }
+    if count == 0 { break }
+    n = n + count
+    if n == bytes.len() { return 1 }
+  }
+  let text = string/wrap-byte-buffer(bytes.take(n))
+  if not utf8/is-valid(text.span-bytes()) { return 1 }
+  let colors = mem/current-arena().alloc-buffer[token](n)
+  language/detect(path).highlight(text, colors)
+  let frame = mem/current-arena()
+  let i: size = 0
+  while i < n {
+    let ink = colors.[i]
+    let start = i
+    while i < n and colors.[i] == ink { i = i + 1 }
+    if ink != :plain {
+      let mark = frame.mark()
+      println("$start $i ${ink.foreground()} ${ink.bits()}")
+      frame.pop-to-mark(mark)
+    }
+  }
+  0
+}
+
+fn main(argc: u32, argv: ptr): i32 {
+  let args = sys/parse-main-args(argc, argv)
+  if args.len() != 3 { return 1 }
+  if args.[1] == "syntax" { return syntax(args.[2]) }
+  if args.[1] != "search" and args.[1] != "cancel" { return 1 }
+  require src/resolve-root(".") is :ok root else { return 1 }
+  let scan: search = .0
+  defer scan.release()
+  if scan.start(root, args.[2]) is :err { return 1 }
+  if args.[1] == "cancel" { scan.release() }
+  while scan.pending() { if scan.advance(root) is :err { return 1 } }
+  let frame = mem/current-arena()
+  for hit in scan.rows {
+    let mark = frame.mark()
+    defer frame.pop-to-mark(mark)
+    for item in hit.ranges {
+      println("${hit.path}\t${hit.line}\t${item.start}\t${item.end}")
+    }
+  }
+  0
+}

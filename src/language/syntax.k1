@@ -1,0 +1,217 @@
+// Dense byte indexing makes lookup independent of the number of tokens.
+// Plain text needs no index. Each entry is a small tag, never a text view.
+type language = either { plain, rust, json, k1 }
+type token = either { plain, keyword, function, typename, literal, quoted, comment, bracket, delimiter }
+let APOSTROPHE: char = (39: u8).as-char()
+let BACKTICK: char = (96: u8).as-char()
+
+ns for language {
+  fn detect(path: string): language {
+    if path.ends-with(".k1") { return :k1 }
+    if path.ends-with(".rs") { return :rust }
+    if path.ends-with(".json") { return :json }
+    :plain
+  }
+
+  fn id(self): string {
+    if self is {
+      :rust -> "rust", :json -> "json", :k1 -> "k1", :plain -> "plaintext",
+    }
+  }
+
+  fn _word(self, word: string, previous: string, next: char): token {
+    if word == "true" or word == "false" { return :literal }
+    if self is :json { return if word == "null" :literal else :plain }
+    if previous == "fn" { return :function }
+    if previous is { "type" or "struct" or "enum" or "trait" -> return :typename, _ -> {} }
+    if word is {
+      "fn" or "let" or "if" or "else" or "while" or "loop" or "for" or "in" or "break" or
+      "return" or "continue" or "as" or "type" or "impl" or "use" or "where" or "self" -> return :keyword,
+      "i8" or "i16" or "i32" or "i64" or "u8" or "u16" or "u32" or "u64" or "bool" or
+      "char" or "f32" or "f64" -> return :typename,
+      _ -> {},
+    }
+    if self is :k1 {
+      if word is {
+        "ns" or "is" or "require" or "either" or "ability" or "defer" or "and" or "or" or
+        "not" or "static" or "context" or "mutable" or "extern" or "test" or "test-runtime" -> return :keyword,
+        "string" or "int" or "size" or "ptr" or "span" or "list" or "buffer" or "array" or
+        "empty" or "result" -> return :typename,
+        _ -> {},
+      }
+    } else {
+      if word is {
+        "pub" or "mut" or "unsafe" or "static" or "extern" or "async" or "await" or
+        "const" or "mod" or "crate" or "match" or "ref" or "move" or "dyn" or "struct" or
+        "enum" or "trait" or "super" -> return :keyword,
+        "usize" or "isize" or "str" or "Self" -> return :typename,
+        _ -> {},
+      }
+    }
+    if next == '(' { return :function }
+    if word.[0].is-ascii-upper() {
+      for c in word { if c.is-ascii-lower() { return :typename } }
+      return :literal
+    }
+    :plain
+  }
+
+  fn _string-end(text: string, i: size, quote: char): size {
+    let end = i + 1
+    while end < text.len() {
+      let c = text.[end]
+      end = end + 1
+      if c == quote { break }
+      if c == '\\' and end < text.len() { end = end + 1 }
+    }
+    end
+  }
+
+  // A Rust lifetime has no closing apostrophe after its first scalar.
+  fn _character(text: string, start: size): bool {
+    if start + 1 >= text.len() { return false }
+    if text.[start + 1] == '\\' { return true }
+    let end = start + 2
+    while end < text.len() and _continuation(text.span-bytes().[end]) { end = end + 1 }
+    end < text.len() and text.[end] == APOSTROPHE
+  }
+
+  fn _raw-end(text: string, start: size): ?size {
+    let i = start + 1
+    while i < text.len() and text.[i] == '#' { i = i + 1 }
+    if i == text.len() or text.[i] != '"' { return :none }
+    let count = i - start - 1
+    i = i + 1
+    while i < text.len() {
+      let quote = text.[i] == '"'
+      i = i + 1
+      if not quote { continue }
+      let end = i + count
+      while i < end and i < text.len() and text.[i] == '#' { i = i + 1 }
+      if i == end { return :some end }
+    }
+    :some text.len()
+  }
+
+  fn _comment-end(text: string, i: size): size {
+    let end = i + 2
+    if text.[i + 1] == '/' {
+      while end < text.len() and text.[end] != '\n' { end = end + 1 }
+      return end
+    }
+    let depth: size = 1
+    while end + 1 < text.len() {
+      let pair = text.slice(end, end + 2)
+      if pair == "/*" { depth = depth + 1; end = end + 2 }
+      else if pair == "*/" {
+        depth = depth - 1
+        end = end + 2
+        if depth == 0 { return end }
+      } else { end = end + 1 }
+    }
+    text.len()
+  }
+
+  fn _number-end(text: string, i: size): size {
+    let end = i + 1
+    while end < text.len() {
+      let c = text.[end]
+      if c.is-ascii-letter() or c.is-ascii-digit() or c == '_' { end = end + 1 }
+      else if c == '.' and end + 1 < text.len() and text.[end + 1].is-ascii-digit() { end = end + 1 }
+      else if (c == '+' or c == '-') and (text.[end - 1] == 'e' or text.[end - 1] == 'E') {
+        end = end + 1
+      } else { break }
+    }
+    end
+  }
+
+  // The caller supplies one slot for each validated UTF-8 byte.
+  fn highlight(self, text: string, colors: buffer[token]) {
+    colors.fill(:plain)
+    if self is :plain { return }
+    let previous = ""
+    let code = self != :json
+    let i: size = 0
+    while i < text.len() {
+      let c = text.[i]
+      let next = if i + 1 < text.len() text.[i + 1] else '\0'
+      let start = i
+      let kind: token = :plain
+      if c.is-ascii-space() { i = i + 1; continue }
+      if code and c == '/' and (next == '/' or next == '*') {
+        i = _comment-end(text, i)
+        kind = :comment
+      } else if self == :rust and c == 'r' and _raw-end(text, i) is :some end {
+        i = end
+        kind = :quoted
+      } else if c == '"' or (self == :k1 and c == BACKTICK) or
+          (code and c == APOSTROPHE and (self == :k1 or _character(text, i))) {
+        i = _string-end(text, i, c)
+        kind = if c == APOSTROPHE :literal else :quoted
+      } else if c.is-ascii-digit() or ((not code) and c == '-' and next.is-ascii-digit()) {
+        i = _number-end(text, i)
+        kind = :literal
+      } else if c.is-ascii-letter() or c == '_' or not c.is-ascii() {
+        i = i + 1
+        while i < text.len() {
+          let x = text.[i]
+          if x.is-ascii() and (not x.is-ascii-letter()) and (not x.is-ascii-digit()) and x != '_' and
+              not (self == :k1 and x == '-') { break }
+          i = i + 1
+        }
+        let following = if i < text.len() text.[i] else '\0'
+        kind = self._word(text.slice(start, i), previous, following)
+      } else {
+        if code {
+          if c is {
+            '(' or ')' or '[' or ']' or '{' or '}' -> { kind = :bracket },
+            ';' or ',' or '.' or ':' -> { kind = :delimiter },
+            _ -> {},
+          }
+        }
+        i = i + 1
+      }
+      colors.slice(start, i).fill(kind)
+      if kind != :comment { previous = text.slice(start, i) }
+    }
+  }
+}
+
+ns for token {
+  fn foreground(self): u32 {
+    if self is {
+      :plain -> 0,
+      :keyword -> 0xe5666b,
+      :function -> 0x8fa8c8,
+      :typename -> 0x8fbcb4,
+      :literal -> 0xd5a458,
+      :quoted -> 0xc2a78c,
+      :comment -> 0x5a5a66,
+      :bracket -> 0x7a7a86,
+      :delimiter -> 0xb4b4c0,
+    }
+  }
+
+  fn bits(self): u32 { if (self == :comment) 2 else 0 }
+}
+
+type syntax-cache = { language, revision: u64, colors: buffer[token] }
+
+ns for file-buffer {
+  // The revision arena owns this view until reindex or release. Save As
+  // can change the language without changing the revision, reusing slots.
+  fn as-syntax(*self): span[token] {
+    let lang = language/detect(string/wrap-bytes(self.label))
+    if lang is :plain { return .0 }
+    let cache = self.syntax.&
+    if cache.language != lang or cache.revision != self.revision() {
+      if cache.colors.len() != self.map.bytes.len() {
+        cache.colors = self.revision-frame.!.alloc-buffer[token](self.map.bytes.len())
+      }
+      lang.highlight(string/wrap-bytes(self.map.bytes), cache.colors)
+      cache.language = lang
+      cache.revision = self.revision()
+    }
+    cache.colors.as-span()
+  }
+}
