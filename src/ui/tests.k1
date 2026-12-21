@@ -442,3 +442,15 @@ fn(test-runtime) reveals-the-next-word-in-a-short-split() {
   defer frame.release()
   assert-equals(state.as-display().render(frame).caret.y, 7)
 }
+
+fn(test-runtime) clears-warnings-on-window-commands-and-keeps-them-on-resize() {
+  let state = _example(false, "abc")
+  defer state.release()
+  _press(state.&, "u")
+  let resized = state.update(:resize .{ width = 78, height = 22 })
+  assert-equals(resized.error, "already at oldest change")
+  assert-equals(state.update(:split-vertical).error, "")
+  _press(state.&, "diz")
+  assert-equals(state.error, "invalid operator motion")
+  assert-equals(state.update(:focus-next).error, "")
+}

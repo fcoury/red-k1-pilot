@@ -105,3 +105,11 @@ def cases(phase):
         yield f"follow-{i}", 80, 24, 0, text, [VERTICAL, *keys, FOCUS]
     yield "follow-delete", 80, 24, 0, "ab\n", [VERTICAL, *"ddu", FOCUS, "x"]
     yield "short-word", 48, 10, 0, "a\n" * 5, [HORIZONTAL, *"2jw"]
+
+    from harness import resize
+
+    for i, layout in enumerate((VERTICAL, HORIZONTAL, resize(78, 22))):
+        for j, keys in enumerate(("diz", "u", "\x12")):
+            yield f"notice-{i}-{j}", 80, 24, 0, "a\nb\nc\n", [*keys, layout]
+    for i, keys in enumerate(("diz", "dddu", "dddu\x12")):
+        yield f"focus-notice-{i}", 80, 24, 0, "a\nb\nc\n", ["j", VERTICAL, *keys, FOCUS]

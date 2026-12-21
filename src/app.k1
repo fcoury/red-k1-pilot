@@ -64,6 +64,7 @@ ns for editor {
       :resize next -> { self.windows.dimensions = next },
       _ -> {
         if (not self.config.helix) and self.mode == :normal and not self.pending() {
+          self.error = ""
           if event is {
             :split-vertical -> self.windows.open-split(:vertical),
             :split-horizontal -> self.windows.open-split(:horizontal),
