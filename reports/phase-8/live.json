@@ -1,0 +1,54 @@
+{
+  "debug": [
+    "K1 and Rust colors, edit, undo, switch, extension change",
+    "navigation, wraparound, Unicode, cancellation and replacement",
+    "one-step format undo",
+    "one-step format redo",
+    "diagnostics, change, URI escaping, save and teardown",
+    "formatter edit",
+    "formatter switch",
+    "formatter cancel",
+    "lsp edit",
+    "lsp switch",
+    "lsp cancel"
+  ],
+  "release": [
+    "K1 and Rust colors, edit, undo, switch, extension change",
+    "navigation, wraparound, Unicode, cancellation and replacement",
+    "one-step format undo",
+    "one-step format redo",
+    "diagnostics, change, URI escaping, save and teardown",
+    "formatter edit",
+    "formatter switch",
+    "formatter cancel",
+    "lsp edit",
+    "lsp switch",
+    "lsp cancel"
+  ],
+  "sanitize": [
+    "K1 and Rust colors, edit, undo, switch, extension change",
+    "navigation, wraparound, Unicode, cancellation and replacement",
+    "one-step format undo",
+    "one-step format redo",
+    "diagnostics, change, URI escaping, save and teardown",
+    "formatter edit",
+    "formatter switch",
+    "formatter cancel",
+    "lsp edit",
+    "lsp switch",
+    "lsp cancel"
+  ],
+  "asan": [
+    "K1 and Rust colors, edit, undo, switch, extension change",
+    "navigation, wraparound, Unicode, cancellation and replacement",
+    "one-step format undo",
+    "one-step format redo",
+    "diagnostics, change, URI escaping, save and teardown",
+    "formatter edit",
+    "formatter switch",
+    "formatter cancel",
+    "lsp edit",
+    "lsp switch",
+    "lsp cancel"
+  ]
+}

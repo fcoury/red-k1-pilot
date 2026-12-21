@@ -1,0 +1,322 @@
+{
+  "debug": {
+    "sha256": "06038b937fd41ea13bfe29da0037cb70a21e813844cd33b31568aea835caf6c9",
+    "cli": [
+      [
+        "--help"
+      ],
+      [
+        "--version"
+      ],
+      [
+        "--misspelled"
+      ],
+      [
+        "--config"
+      ],
+      [
+        "--check-config",
+        "--config",
+        "valid.toml"
+      ],
+      [
+        "bad.txt"
+      ],
+      [
+        "large.txt"
+      ],
+      [
+        "."
+      ],
+      [],
+      [
+        "--config",
+        "bad-0.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-1.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-2.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-3.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-4.toml",
+        "--check-config"
+      ]
+    ],
+    "guards": [
+      "locked",
+      "read-only wq",
+      "external deletion",
+      "force after failure",
+      "reload conflict baseline",
+      "buffer-local undo",
+      "hidden dirty protection",
+      "two-buffer split, focus, close and save",
+      "relative numbers",
+      "light palette",
+      "soft tab"
+    ],
+    "pty": [
+      "source copy edited, saved and reopened",
+      "bracketed paste, CR normalization and replay",
+      "one-step paste undo",
+      "arrows, invalid bytes, Unicode, backspace and command cancel",
+      "SIGTERM restoration",
+      "SIGINT restoration",
+      "SIGHUP restoration",
+      "resize and continued editing after 4098 motions"
+    ]
+  },
+  "release": {
+    "sha256": "9def0d6a62c43b3787cb4c3d82ffaf687f7fedb5a93b388cf7f3282a665ac3ea",
+    "cli": [
+      [
+        "--help"
+      ],
+      [
+        "--version"
+      ],
+      [
+        "--misspelled"
+      ],
+      [
+        "--config"
+      ],
+      [
+        "--check-config",
+        "--config",
+        "valid.toml"
+      ],
+      [
+        "bad.txt"
+      ],
+      [
+        "large.txt"
+      ],
+      [
+        "."
+      ],
+      [],
+      [
+        "--config",
+        "bad-0.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-1.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-2.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-3.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-4.toml",
+        "--check-config"
+      ]
+    ],
+    "guards": [
+      "locked",
+      "read-only wq",
+      "external deletion",
+      "force after failure",
+      "reload conflict baseline",
+      "buffer-local undo",
+      "hidden dirty protection",
+      "two-buffer split, focus, close and save",
+      "relative numbers",
+      "light palette",
+      "soft tab"
+    ],
+    "pty": [
+      "source copy edited, saved and reopened",
+      "bracketed paste, CR normalization and replay",
+      "one-step paste undo",
+      "arrows, invalid bytes, Unicode, backspace and command cancel",
+      "SIGTERM restoration",
+      "SIGINT restoration",
+      "SIGHUP restoration",
+      "resize and continued editing after 4098 motions"
+    ]
+  },
+  "sanitize": {
+    "sha256": "31c7a1a5a48b1ca72784b87e2a2cf43c0a1bdbadca080e834dc5110ec0fb1721",
+    "cli": [
+      [
+        "--help"
+      ],
+      [
+        "--version"
+      ],
+      [
+        "--misspelled"
+      ],
+      [
+        "--config"
+      ],
+      [
+        "--check-config",
+        "--config",
+        "valid.toml"
+      ],
+      [
+        "bad.txt"
+      ],
+      [
+        "large.txt"
+      ],
+      [
+        "."
+      ],
+      [],
+      [
+        "--config",
+        "bad-0.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-1.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-2.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-3.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-4.toml",
+        "--check-config"
+      ]
+    ],
+    "guards": [
+      "locked",
+      "read-only wq",
+      "external deletion",
+      "force after failure",
+      "reload conflict baseline",
+      "buffer-local undo",
+      "hidden dirty protection",
+      "two-buffer split, focus, close and save",
+      "relative numbers",
+      "light palette",
+      "soft tab"
+    ],
+    "pty": [
+      "source copy edited, saved and reopened",
+      "bracketed paste, CR normalization and replay",
+      "one-step paste undo",
+      "arrows, invalid bytes, Unicode, backspace and command cancel",
+      "SIGTERM restoration",
+      "SIGINT restoration",
+      "SIGHUP restoration",
+      "resize and continued editing after 4098 motions"
+    ]
+  },
+  "asan": {
+    "sha256": "a221397d2a7b2753c9b3512f347c2353c98fefd075ce1e498bc32edae8226019",
+    "cli": [
+      [
+        "--help"
+      ],
+      [
+        "--version"
+      ],
+      [
+        "--misspelled"
+      ],
+      [
+        "--config"
+      ],
+      [
+        "--check-config",
+        "--config",
+        "valid.toml"
+      ],
+      [
+        "bad.txt"
+      ],
+      [
+        "large.txt"
+      ],
+      [
+        "."
+      ],
+      [],
+      [
+        "--config",
+        "bad-0.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-1.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-2.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-3.toml",
+        "--check-config"
+      ],
+      [
+        "--config",
+        "bad-4.toml",
+        "--check-config"
+      ]
+    ],
+    "guards": [
+      "locked",
+      "read-only wq",
+      "external deletion",
+      "force after failure",
+      "reload conflict baseline",
+      "buffer-local undo",
+      "hidden dirty protection",
+      "two-buffer split, focus, close and save",
+      "relative numbers",
+      "light palette",
+      "soft tab"
+    ],
+    "pty": [
+      "source copy edited, saved and reopened",
+      "bracketed paste, CR normalization and replay",
+      "one-step paste undo",
+      "arrows, invalid bytes, Unicode, backspace and command cancel",
+      "SIGTERM restoration",
+      "SIGINT restoration",
+      "SIGHUP restoration",
+      "resize and continued editing after 4098 motions"
+    ]
+  }
+}

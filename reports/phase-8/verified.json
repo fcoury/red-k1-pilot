@@ -1,0 +1,190 @@
+{
+  "source": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "sources": {
+    "migration/drivers/language/build.k1": "da339ea3a203b7047d81eadfc62cfbe199c69dec6cf00bb42e003ece9c01921a",
+    "migration/drivers/language/driver.k1": "40244c4fa7d3c380bf38d2cf75dee6adda015539ab506aebb06a4bad0a468acf",
+    "migration/phase65/validate.py": "ef2ffc5c8902c6f815d283f72cba29508df393e78ad2f9d7def4288526d258ff",
+    "native/Cargo.lock": "748e388a2e1ab8d7115692970fa082068836957f1b7a7ee2e4372dcbd3731871",
+    "native/Cargo.toml": "0242b6575fa9c34f5eaeac96f607cb36e5e58af1f0d19f529aca259e9924c67f",
+    "phase7/check.py": "d0f35938c6da0f66a005cea553c7418b2798104e87a8e02eb97218b25148f360",
+    "phase8/baseline.json": "798e0023c196c960924a88e60b21246e957487ef060161f37f18f88094783773",
+    "phase8/build.py": "2b3c20c2726d15057facca52664ed2c4674eafdd8504bab6e916b1a03f25db27",
+    "phase8/cases.py": "7c1f0a9a0eb161bd7b8002996ad2c31caf868481fc99d7a638a5925a0f4c4238",
+    "phase8/check.py": "f9b624fcdf7cd3feadbaed32b5b6fe8c285f3959ad29292b7a531b9eaba1eebe",
+    "phase8/formatter.py": "234eb618ae34946ad252c22a0b69d52e5091b6f80dca58e87430f2574358fe6e",
+    "phase8/freeze.py": "92c9d3d97bdcd81b1bb2462afdffeb64809815c8e0c3f97495ac7a1fbfb53535",
+    "phase8/harness.py": "106a791ba34e39da62d10ad2aba0f3eb729a8c0b1c7e8e73bc53d343961e8c99",
+    "phase8/host_test.c": "e936402bff89987b3a50ceedce094558ea53441224064ac9de19d0edb1506211",
+    "phase8/live.py": "2e21dc845ad886a001fe960fa48d7c5e34c98c3bdce94f5c6b51bc361c20d744",
+    "phase8/motion.py": "31f8d7844556c89a5e6a8bd73fd8a0f9a27f2e8315c4044e1b1efcb4c063aa2c",
+    "phase8/oracle.rs": "2a0223c8b8704d45c312648ee6cf12a328020536aad647f0e3337e9fa9b0f331",
+    "phase8/port.py": "fe84bc7bd6aeda3306becd39169c12e8293e7b581be0d2a20a02ec391bdd680e",
+    "phase8/regressions.py": "015df4badbbdfbe29963994780d0a55ed8abb63317b38d9933861fba20697f4d",
+    "phase8/save_server.py": "23657ff8f62d732f5f33e3b4269d0deac9223195a63360aa0ea358acacbfba5f",
+    "phase8/server.py": "6a9ee8b4cad05e32a302aa3be8169b3edc95d76f8679003e70e473bc3408433b",
+    "phase8/terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b",
+    "phase8/visible.jsonl": "e1f543db3a76ed9168eff106c4a7c5c8d8d2de6a86727eda020d5678dc6bb7e2",
+    "scripts/build.sh": "ab24a765289b6ce14fe0ff73ba2dedce12ae56299c9207bb7a06b4e527b79a9d",
+    "src/anchors.k1": "c95d4acea61d831c65c1eefaacb0e1e6a6a664a56d2b8c5735d9ed9ef689c154",
+    "src/app.k1": "739c7adcb6ac74dfe7aebb9f6366dfa9849ec4f4cd864a50b57d01fdbe90d417",
+    "src/buffer.k1": "36f4f32aa11c2fd3752c0ef9b86b8ede1b5d43597a44c4797c885effd8e88cfe",
+    "src/build.k1": "6d26f93b586973d766f5d8dfbaa00e72d66f45d407776f38f328264e2dd3ba73",
+    "src/cli/commands.k1": "e2f4a17b6be6dcd5e69818bfa64bcb7c1602ee130c14d5cb85f0a64de1c7afc0",
+    "src/cli/files.k1": "4f55e78996ddc6a6b7289b4d53381cfffce79e2b30227c4c4c29f43a8c234792",
+    "src/cli/input.k1": "90e025dff52fdef63a6267e0873e35534ad9dc53bf64ffba5971e4f941c2a401",
+    "src/cli/paint.k1": "532b0427ed49e747bf3c936195cf4676594fb76fc485ae060a16b9ec425b683b",
+    "src/cli/services.k1": "923c3b27a9d5fff51a859fe39d5d297948b9af44f4929ee81a66e8308110f878",
+    "src/cli/settings.k1": "e00a5bbadeb9e27cb76db09a494c4d09429b7b28c65279d1bc9be3823dfeb9e0",
+    "src/cli/tests.k1": "2d907a2eac87ddc25b77f222406090d33e24fc009ea3de430a4f1cebfb3bbaa4",
+    "src/cli/tools.k1": "fe16ccaa510dc4ff12b654acd4940d79a15d13114a17bf305ca72841c6a49a91",
+    "src/cli/workspace.k1": "528474ac9f81f38809ff6338d207e00ad8241b44833d0c3789505f0bb77ded87",
+    "src/editor/categories.k1": "9f36fd072d05c70cdf976870ae3d1a64cd46b4d28a486de35d2d5d4e5c0d452b",
+    "src/editor/helix.k1": "e182e4bb267a509441ea7719c9cc1bfa79aae4128d5b3756b09aff9ce1e7244e",
+    "src/editor/input.k1": "165154c185096cded4279ed8147044f6d537f81890a1ff8646e17a3b739b52e3",
+    "src/editor/motions.k1": "55d1dd9e3e3d5d432e673593be59cf8b40495b8674076e5aee117299b4be12a6",
+    "src/editor/playback.k1": "4de0a7694e3871c8bde4903525af5a8b5ab0c15509b29bf029d157f828ce3f7f",
+    "src/editor/positions.k1": "1d1acdcb7836da03eba25e490f4189874ac7f38bb9f899632425ba3b90706dbe",
+    "src/editor/tests.k1": "dbcc039537213746ceab7027feb2ff3e438f3df4613687855725bc7653ab4706",
+    "src/editor/vim.k1": "29fbdc9f08528a6dac1b6330011ec98e107e32daec0a76a7148af3a1587011ac",
+    "src/editor.k1": "2534f34effd911454e6ce0109fc2b6627d70b074251092098b1f73bb8233cc2f",
+    "src/history/build.k1": "a6c31d34b5690675e4447ceb983022493f721ccdf5a2b9b3e0bf0ebb21d39874",
+    "src/history/edits.k1": "6d3aa442de8efb4b715a3cf45e97d6e503e0cab36e0dfa77946cc6bfffec1971",
+    "src/history/session.k1": "a16a6b6ce657300c172c3a3d2433e7705bd9f59998e9e040e1ee3871f7cd3b74",
+    "src/history/tests.k1": "ab3f3447b984bf97165bce9a569ba7826de643c539116635d1039634c53a48cc",
+    "src/history/tree.k1": "5a34ce7760a6f913990ee16f100b5adaec95450d74db5fc8415ebdfcf49945a3",
+    "src/language/edits.k1": "ac4eb4e0745308b3ac27debef9c268a18391101985fc91f1e5b37666a7c39503",
+    "src/language/notifications.k1": "46276fa516e75f9912d6e4dd0b085c37e5636dfed230601a2070579325cccaa7",
+    "src/language/search.k1": "614994ea17c0c8e232b85a0aa4e10041d0b75363fb5a32201f9a8a7dc11284cd",
+    "src/language/server.k1": "bc46313bb3f6f7d6cd2fba0302088151dd2f02986b662917184a26275ea8db70",
+    "src/language/syntax.k1": "ed7a9bde9e66916b9c9da79050cfa159df2965eab9fe9d665b53e4a5d59fe8b9",
+    "src/language/tests.k1": "ff111f15963607b9d1ce78a6269538442366748973a0d601246afe872e3d366b",
+    "src/main.k1": "88261a28fbfa22de17d40323c1821d8e0c101778e9ce9f567d021aaee5efe35f",
+    "src/paste/build.k1": "c9fce4597a2ebf3b742a5d600dd894383998ca8c1ad66a457f339f2088993d70",
+    "src/paste/paste.k1": "3f724ab2197afaef9eb8e7db803729d96b2b4de96bb3d67877bd0b1e9eb65513",
+    "src/platform/host.c": "3855bae6e2879d59c0ef230cffa75535e8caa7b544e771e7f1546d6c4ed9ff74",
+    "src/platform/services.c": "bd592f6fb517705398eddafbd41ad03bcd8ed974afea7182274d661ec64184c3",
+    "src/platform/walk.c": "1d4a73300e397cdfe59a0e26f7d699fa478fca9aa6b04b4c054e82360ec5e65c",
+    "src/storage/build.k1": "c9fce4597a2ebf3b742a5d600dd894383998ca8c1ad66a457f339f2088993d70",
+    "src/storage/chunks.k1": "10bf89a55ac9048101637d14c46a5d3b6545fba68ebea043bdbcbcc6776a7316",
+    "src/storage/coordinates.k1": "59b59d38295b0cad6b64a479caae1b9864088924907a7ae535a8890d8aa44718",
+    "src/storage/document.k1": "7367ee9b2ff1c50be14acbef0709468a2deb04ffd973dc8513aa19650f834e3a",
+    "src/text/build.k1": "1405d952b086d352b3b8e746be43fde50ad8ac608041484c7df93cdee0b2dfd1",
+    "src/text/coordinates.k1": "3d04203b02694a62a63614c66846ecb885ee9c43991277195176ab02a5bd105b",
+    "src/text/document.k1": "92d81cf4b8addad4f55a281809083ba663c65cb0f95f86a5b52c067aa089f6d6",
+    "src/text/graphemes.k1": "71a5398a22119daac14f22258429ae38aef8e595474b811fcd524b4fad8ac2b0",
+    "src/text/layout.k1": "e9f692059721571cd7e279ec8cd0a3cc8e0ee5c824b1d5ae4f3edab0e952a2a4",
+    "src/text/tab-stops.k1": "107d3e9ea131eb248b4075ccaa16a02eebfd2b68c7ca16de3b332b00d6c2ab8a",
+    "src/text/wrap.k1": "8ea82f542abdff6c1b370708786961f7be540d2978af4eced1c3fd051c3ae235",
+    "src/ui/brackets.k1": "a4ddfc2f3d10f3b426e411a7b173c4dae58268d4c03aa3fb34d2513c1c55a65b",
+    "src/ui/grid.k1": "e2bb0708567b1bbf7b5a83ef2da57ebeea4d12134a1a55fca9656d7f2d29260d",
+    "src/ui/render.k1": "9adf03233bef9f5fad915fb53e9b1ab21b6fcdec3c711fedea956e87da3572d9",
+    "src/ui/status.k1": "21122abe3776be96a1e278c7d1b86ab733857e8619979313edc5888e3ab11bd3",
+    "src/ui/tests.k1": "d8e3b7f3c4288573c94a8873638abb117b46c81edb5e87ce8593b936a01aa433",
+    "src/window.k1": "466fa7c5a78aee8127f3492bddf093c4ce7ff4716cb9946c0fab4d3330982951",
+    "src/wrap.k1": "75ccf985ed680b7db6adf161ad67fb4ad4ff67566aa30e8fe1607d6de868de11"
+  },
+  "builds": {
+    "debug": {
+      "editor": {
+        "static": 17,
+        "native": 70,
+        "sha256": "06038b937fd41ea13bfe29da0037cb70a21e813844cd33b31568aea835caf6c9"
+      },
+      "adapter": "6d8d768a1dc40c1ac80bebbc9b642c37576f2ce0428e2f3516883b7ca5008c84"
+    },
+    "release": {
+      "editor": {
+        "static": 17,
+        "native": 70,
+        "sha256": "9def0d6a62c43b3787cb4c3d82ffaf687f7fedb5a93b388cf7f3282a665ac3ea"
+      },
+      "adapter": "97be1943141d161e942a73488b00ae6c3622b18673530a98f8f87a1d383b0336"
+    },
+    "sanitize": {
+      "editor": {
+        "static": 17,
+        "native": 70,
+        "sha256": "31c7a1a5a48b1ca72784b87e2a2cf43c0a1bdbadca080e834dc5110ec0fb1721"
+      },
+      "adapter": "ca98952fd1d5400133f0e3f4dd3c92bfbf844213ead86642fb5c8d171926264a"
+    },
+    "asan": {
+      "editor": {
+        "functions": 432,
+        "hooks": [
+          "__asan_report_load1",
+          "__asan_report_load2",
+          "__asan_report_load4",
+          "__asan_report_load8",
+          "__asan_report_load_n",
+          "__asan_report_store1",
+          "__asan_report_store16",
+          "__asan_report_store4",
+          "__asan_report_store8",
+          "__asan_report_store_n"
+        ],
+        "sha256": "a221397d2a7b2753c9b3512f347c2353c98fefd075ce1e498bc32edae8226019"
+      },
+      "adapter": "a1e6959695cd428237326101b5133ce4309f7fb8cba23163691d6b97c3b6faa7",
+      "adapter_instrumentation": {
+        "functions": 87,
+        "hooks": [
+          "__asan_report_load1",
+          "__asan_report_load2",
+          "__asan_report_load4",
+          "__asan_report_load8",
+          "__asan_report_load_n",
+          "__asan_report_store1",
+          "__asan_report_store16",
+          "__asan_report_store4",
+          "__asan_report_store8",
+          "__asan_report_store_n"
+        ]
+      }
+    }
+  },
+  "public": {
+    "debug": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "reserved": {
+    "debug": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}

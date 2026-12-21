@@ -7,16 +7,18 @@ This is a native K1 terminal editor for Apple Silicon macOS. The [build](scripts
 ```fish
 env -u NO_COLOR ./scripts/build.sh
 ./bin/red-k1
-./bin/red-k1 src/editor.k1 src/app.k1
+./bin/red-k1 --root src src/editor.k1 src/app.k1
 ```
 
 **This version writes real files.** Start with a scratch buffer or a disposable copy. Press `i` to type, Escape to return to Normal mode, `:w` to save and `:q` to quit. Ctrl-Q checks for unsaved buffers. `:q!` discards edits in all buffers. Use `:bn` and `:bp` to switch files, `:vsplit` to split, Ctrl-W then `w` to switch focus, and `:close` to close one pane.
 
-See the [native guide](src/cli/README.md) for settings, the 512 KiB per-file limit and save restrictions.
+**Try a workspace search.** With the last command above, type `:grep editor` and press Enter. Use `:cn` and `:cp` to move between matching lines. Search reads saved files under `src/`. K1, Rust and JSON files get syntax colors automatically.
+
+Use `--formatter` or `--lsp` with an absolute executable path to enable `:format`. With a language server, `:diagnostics` shows messages for the active document. Press Escape or enter `:cancel` to stop a search or formatting request. See the [native guide](src/cli/README.md) for settings, the 512 KiB per-file limit and save restrictions.
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L135) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L162) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -24,6 +26,7 @@ Start at [main.k1](src/main.k1#L135) for the process entry point, [workspace.k1]
 | Who changes the document? | [File buffer](src/buffer.k1), [history session](src/history/session.k1) and [storage](src/storage/document.k1) |
 | Where do split cursors and scroll positions live? | [Windows](src/window.k1) and [wrapping](src/wrap.k1) |
 | How is a screen drawn? | [Display](src/app.k1), [renderer](src/ui/render.k1) and [grid](src/ui/grid.k1) |
+| Where are the language tools? | [Workspace commands](src/cli/tools.k1), [highlighting](src/language/syntax.k1), [search](src/language/search.k1) and [LSP](src/language/server.k1) |
 | Where are the Rust comparison drivers? | [Migration guide](migration/README.md) |
 
 ## Branches
@@ -41,6 +44,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-6` | [Terminal grid, splits, scrolling and interactive preview](reports/phase-6/README.md) |
 | `phase-6.5` | [Editor architecture and keyboard corrections](reports/phase-6.5/README.md) |
 | `phase-7` | [Native terminal, buffers and file operations](reports/phase-7/README.md) |
+| `phase-8` | [Workspace search, syntax colors, formatting and language servers](reports/phase-8/README.md) |
 
 ## Earlier in-memory preview
 

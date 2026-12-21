@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L135). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L162). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a language command
+
+- [Workspace tools](cli/tools.k1) poll the active job between input events. [Directory traversal](platform/walk.c) yields saved paths. [Search](language/search.k1) owns the query and rows until the next search or cancellation. Navigation checks the matched bytes in the current buffer before moving.
+- [Syntax](language/syntax.k1) stores token tags in the file's revision arena. Changing the filename can change the language even when the document stays the same.
+- [The process adapter](platform/services.c) owns the pipes and queues bytes. [The language server client](language/server.k1) owns requests and diagnostics. [Document notifications](language/notifications.k1) copy document images until the server announces its sync and save settings.
+- [Edit validation](language/edits.k1) checks the entire UTF-16 range list against the same revision. The editor applies the resulting text through the existing buffer and history in one operation.
 
 ## Lifetimes
 

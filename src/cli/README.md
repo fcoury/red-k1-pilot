@@ -30,6 +30,11 @@ The [build script](../../scripts/build.sh) compiles three locked Unicode crates 
 | `:bn`, `:bp` | Select the next or previous open buffer. |
 | `:split`, `:vsplit other.txt` | Open a second Vim pane, optionally showing a different file. |
 | Ctrl-W then `w`, `:close` | Change focus, or close one pane while keeping the buffer. |
+| `:grep text` | Find literal text in the workspace and visit the first matching line. |
+| `:cn`, `:cp` | Visit the next or previous matching line. |
+| `:format` | Request formatting for the current document. Review and save with `:w`. |
+| `:diagnostics` | Show the current language server's diagnostic count and messages. |
+| `:cancel` | Cancel pending search or formatting. |
 
 Use a terminal at least 48 columns by 10 rows. The grid is capped at 240 × 100. The editor retains the Phase 6.5 Vim and Helix subsets. Use `--vim` or `--helix` to select a mode and `--` before filenames starting with a dash.
 
@@ -51,13 +56,37 @@ expandtab = true
 smarttab = false
 ```
 
-The two built-in palettes are `red.json` and `red-light.json`. The preview uses a fixed set of UI roles. There is no syntax highlighting or language server in this phase.
+The two built-in palettes are `red.json` and `red-light.json`. The editor recognizes K1, Rust and JSON by file extension. Other files use the plain-text style.
+
+## Workspace and language tools
+
+To search just the application sources, run the following from the repository root.
+
+```fish
+./bin/red-k1 --root src src/editor.k1
+```
+
+Type `:grep fn update` and press Enter. Search reads saved files under the chosen root, which defaults to the startup directory. File arguments still resolve against the startup directory. Lowercase queries ignore ASCII case. An uppercase letter requests an exact case match.
+
+Search skips hidden paths, links, binary files and files above 512 KiB. It reads simple patterns from `.gitignore`, `.ignore` and `.rgignore` at the root. Results stop at 500 matching lines and 256 occurrences per line. Navigation skips matches that have changed in an open buffer. Run the search again after saving to refresh the results.
+
+No language service starts by default. Pass an absolute executable path to opt in. Choose programs you trust with the workspace and its contents. The examples below assume you have selected your own local executables.
+
+```fish
+./bin/red-k1 --formatter /absolute/path/to/formatter sample.rs
+./bin/red-k1 --lsp /absolute/path/to/language-server sample.rs
+```
+
+The formatter reads UTF-8 from stdin and writes the formatted document to stdout. Use a wrapper executable if it needs arguments. With both flags set, `:format` prefers the external formatter. Otherwise the editor can request whole-document formatting from the server. The language server uses standard input and output for JSON-RPC. It follows the active document, negotiates full or incremental sync and publishes diagnostics. Changing the document or switching buffers invalidates a pending formatting request. A successful edit is one undo step. The editor never saves it automatically.
+
+Press Escape in Normal mode or use `:cancel` to stop pending work. Formatting and server startup each have a four-second timeout. Saving while the server starts queues a notification. If you quit immediately after saving, Red can wait for the rest of that startup window to deliver it. The write to disk completes independently.
 
 ## Where the work happens
 
 - [Input](input.k1) decodes the terminal byte stream. [Commands](commands.k1) handles command-line editing, save requests and view shortcuts.
 - [The workspace](workspace.k1) retains one editor and history per document. It routes the active pane and keeps edits in hidden buffers. Both shared panes still use one document.
 - [The painter](paint.k1) emits ANSI for changed rows. It copies the previous frame into its own arena before the editor can invalidate borrowed glyphs.
+- [Language tools](tools.k1) coordinate [workspace matches](../language/search.k1), [syntax colors](../language/syntax.k1), [versioned notifications](../language/server.k1) and [UTF-16 edits](../language/edits.k1).
 - [File operations](files.k1) compare against the saved baseline, then mark a successful write in the history session. The [host interface](../../phase7/abi.md) handles OS calls.
 
 Use local UTF-8 regular files up to 512 KiB. Saves stage bytes alongside the destination, check for conflicts and replace the name atomically. This changes the inode, requires a writable directory and excludes multiply linked files and symbolic link destinations. A force command still respects those limits. Conflict checks happen at save time. Keep backups when trying the pilot on important files.

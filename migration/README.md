@@ -2,6 +2,23 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 8 checks
+
+Start with the [Phase 0 reference](../README.md#reproduce-on-this-mac), the [Phase 7 toolchain](../src/cli/README.md#build-and-run), tmux and Python 3.11 or later. The [contract](../phase8/contract.md) defines the subset. The language adapter imports the application's K1 source. Red runs in separate temporary workspaces. Use the following from the repository root.
+
+```fish
+env -u NO_COLOR python3 -B phase8/build.py
+env -u NO_COLOR python3 -B phase8/port.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase7/regressions.py
+env -u NO_COLOR python3 -B phase8/check.py
+env -u NO_COLOR python3 -B phase8/regressions.py
+```
+
+The Phase 7 check builds the four native editors. The Phase 8 check verifies their hashes, builds a matching [comparison driver](drivers/language/) for each and replays the [public observations](../phase8/visible.jsonl). Local formatter and language server fixtures run over pipes. The [regressions](../phase8/regressions.py) hold the initialize reply until the terminal confirms the edit, buffer change or save.
+
+Only the original coordinator has the reserved seed. After review and a fresh Phase 7 build, run `phase8/check.py --score`, `phase8/regressions.py --scored`, `phase8/live.py` and `phase8/motion.py` with the same Python invocation. Changing the scored inputs requires a fresh cohort. The [report](../reports/phase-8/README.md) records the reviewed build and results.
+
 ## Phase 7 checks
 
 With the original Phase 0 Rust binaries, tmux and the pinned tools installed, run these from the checkout root.
@@ -25,6 +42,7 @@ The coordinator can run `phase7/check.py --score` on the reviewed source with th
 | Undo and saved state | [History](../src/history/) | [Phase 4](../phase4/README.md) |
 | Key processing | [Editor](../src/editor.k1) | [Keyboard adapter](drivers/keyboard/README.md) |
 | Frames and views | [Windows](../src/window.k1) and [UI](../src/ui/) | [Screen adapter](drivers/screen/README.md) |
+| Syntax, search, formatting and LSP | [Language tools](../src/language/) | [Adapter and process protocol](../phase8/abi.md) |
 
 The earlier phase directories, [specification](../specification/) and [verification](../verification/) keep their original entry points. [The adapter sources](drivers/) hold the pilot protocols and timing. [Layer assembly](layers.py) pairs earlier drivers with the same K1 source files compiled into the editor. The six paths in `candidate/storage/` are links because the Phase 4 reference checks the exact file names and hashes from Phase 3. The historical reports describe the source layout at the corresponding `phase-N` branch.
 
