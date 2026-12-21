@@ -1,0 +1,8 @@
+K1 matched Red at every step.
+Action           Rev  Dirty  Cursor  Mark  Node  Redo  Text
+Open               0   no      0,0     -     0     -  'end\n'
+Begin              0   no      0,0     -     0     -  'end\n'
+Paste              1   yes     0,0     -     0     -  'alpha\nbeta 👋end\n'
+Commit             1   yes     5,1     -     1     -  'alpha\nbeta 👋end\n'
+Undo               2   no      0,0     -     0   1/1  'end\n'
+Redo               3   yes     5,1     -     1     -  'alpha\nbeta 👋end\n'

@@ -1,0 +1,42 @@
+{
+  "rust-debug": {
+    "steps": 3840,
+    "cycles": 128,
+    "resets": 256,
+    "failures": 0
+  },
+  "rust-release": {
+    "steps": 3840,
+    "cycles": 128,
+    "resets": 256,
+    "failures": 0
+  },
+  "debug": {
+    "steps": 3840,
+    "cycles": 128,
+    "resets": 256,
+    "failures": 0,
+    "dynamic_history_peak_bytes": 1223
+  },
+  "release": {
+    "steps": 3840,
+    "cycles": 128,
+    "resets": 256,
+    "failures": 0,
+    "dynamic_history_peak_bytes": 1223
+  },
+  "sanitize": {
+    "steps": 3840,
+    "cycles": 128,
+    "resets": 256,
+    "failures": 0,
+    "dynamic_history_peak_bytes": 1223
+  },
+  "asan": {
+    "steps": 3840,
+    "cycles": 128,
+    "resets": 256,
+    "failures": 0,
+    "dynamic_history_peak_bytes": 1223
+  }
+}

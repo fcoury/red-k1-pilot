@@ -1,0 +1,10 @@
+running 7 tests
+test undo::tests::capacity_compacts_the_newest_active_history ... ok
+test undo::tests::capacity_is_enforced_as_transactions_are_committed ... ok
+test undo::tests::capacity_keeps_the_active_branch_undoable_and_redoable ... ok
+test undo::tests::compacted_history_round_trips_through_serde ... ok
+test undo::tests::node_accessors_find_transactions_without_projecting_the_tree ... ok
+test undo::tests::validate_rejects_disconnected_root_revisions ... ok
+test undo::tests::validate_rejects_disconnected_undo_revisions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 3399 filtered out; finished in 0.01s

@@ -10,8 +10,11 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-1` | [Detached paste](reports/phase-1/README.md) |
 | `phase-2` | [Text coordinates and layout](reports/phase-2/README.md) |
 | `phase-3` | [Document buffer and snapshots](reports/phase-3/README.md) |
+| `phase-4` | [Transactions and branching history](reports/phase-4/README.md) |
 
-**Phase 3 passed.** The [K1 buffer](candidate/storage/README.md) handles bounded edits, snapshots and incremental positions. The next proposed trial is transaction history, undo and redo. The installed editor stays untouched.
+**Phase 4 passed.** The [K1 history module](candidate/history/README.md) uses the [Phase 3 buffer](candidate/storage/README.md) for both edits and replay. The next proposed trial is a small set of modal commands driven by keyboard input. The installed editor stays untouched.
+
+Run `env -u NO_COLOR python3 -B phase4/show.py` to follow two redo branches and restore an unfinished edit from a checkpoint. Use `--paste` to compare multiline paste and undo with a recorded Red session. See the [Phase 4 instructions](phase4/README.md).
 
 Run `env -u NO_COLOR python3 -B phase3/show.py` to edit a document and read a snapshot. Run `env -u NO_COLOR python3 -B phase3/journey.py` to replay a paste across all three K1 components. See the [Phase 3 build instructions](phase3/README.md).
 

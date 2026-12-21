@@ -1,0 +1,195 @@
+{
+  "sources": {
+    "candidate/history/README.md": "be99248b6ff54d2abe720017a2f8fb1320897f78ad64d06d1163a3ba7e9b7855",
+    "candidate/history/build.k1": "e23ffe1b251690bce78ecee0dbb7dcd42b38bafe3986f4b50dabf4b9cce87431",
+    "candidate/history/driver.k1": "2bdbce94313e5624e66b291f35a84aa92967c73a3be4c76db2f3ff73186f227f",
+    "candidate/history/edits.k1": "6d3aa442de8efb4b715a3cf45e97d6e503e0cab36e0dfa77946cc6bfffec1971",
+    "candidate/history/session.k1": "a16a6b6ce657300c172c3a3d2433e7705bd9f59998e9e040e1ee3871f7cd3b74",
+    "candidate/history/tests.k1": "ab3f3447b984bf97165bce9a569ba7826de643c539116635d1039634c53a48cc",
+    "candidate/history/tree.k1": "5a34ce7760a6f913990ee16f100b5adaec95450d74db5fc8415ebdfcf49945a3",
+    "phase4/baseline.json": "a22bad46f5df5e7e6a4ab1cef44c1421e5e497bbd9044cb543f77da61e324657",
+    "phase4/build.py": "c962b4a52909f37a38e98bf42f2196392574ebf285b19dfa4e99db914a1a1f35",
+    "phase4/cases.py": "0f369d75d4f216a2e483fd6b4aecb62bda5296332d250d8941cda53fd01f496c",
+    "phase4/check.py": "d98afee5bd6e0fd09ba91f14011bf859fbb78ba4e222f667d4cbeac2fcd2d98a",
+    "phase4/contract.md": "94d28de5356a1a7970991f734c571aca929270e64d56665b7c015cd88131275e",
+    "phase4/freeze.py": "75debe539b679bbd0bd5b2eaa4fc4a085aa1421c8fd08aa49ffc07760e1a7f9d",
+    "phase4/harness.py": "0dcff90d595d2b76b2c09eb8d1f8d48fa9155a381020a3c98bfd1fa5f1d5bd95",
+    "phase4/lifetime.py": "a87d2b1423bf88e7686601e78529d204e9e26c272dcaa6d407b1c30dc5653602",
+    "phase4/measure.py": "e9919fc05ff4a56e2c74b30cfff308e0cb7b1d8f2847a85b0e4acbb68ccf47ce",
+    "phase4/model.py": "3f73a34756dfd4a41a8598a8400f07f23ab0b75baa1933358b9d5e8ceaab91c9",
+    "phase4/oracle.rs": "99e346d7df6cf114c1c24b15edc737e90821a2b440709940579398de41c9efb2",
+    "phase4/show.py": "e5fa41637bd039bead38b34fa6414877daa78d06a9f03463b9d0eaf818a28ec3"
+  },
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "builds": {
+    "debug": {
+      "static": 5,
+      "native": 8,
+      "sha256": "253431d9225e8ed5b74868a3e3b06e31c6880f6322dc4006da32e6bc251420aa"
+    },
+    "release": {
+      "static": 5,
+      "native": 8,
+      "sha256": "e8612615c6427f5d66774fb621d87eb726f12db781db6ce398aa6b3205a78976"
+    },
+    "sanitize": {
+      "static": 5,
+      "native": 8,
+      "sha256": "221bf755a7ad51fe597a791212d07bb44b10d12292afee80163b372180852a12"
+    },
+    "asan": {
+      "functions": 110,
+      "hooks": [
+        "__asan_report_load1",
+        "__asan_report_load2",
+        "__asan_report_load4",
+        "__asan_report_load8",
+        "__asan_report_load_n",
+        "__asan_report_store1",
+        "__asan_report_store16",
+        "__asan_report_store4",
+        "__asan_report_store8",
+        "__asan_report_store_n"
+      ],
+      "sha256": "634b15d45a343651d45447a85fcc0c1e0373b7d87b10eb01b7dfdfa3cb4c67cc"
+    }
+  },
+  "reference": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "oracles": {
+    "debug": "52e99b3b9936e95199c1434179d1fd0b1562352a0390035b636b19707bbf6725",
+    "release": "1bf3ae6c9f9b2b40010cab3e5dc587fdc1fe97d6b668108ecd186fc5a6653445"
+  },
+  "visible": {
+    "histories": 35,
+    "steps": 3377,
+    "failed": 0,
+    "skipped": 0
+  },
+  "malformed": {
+    "rust-debug": [
+      "empty",
+      "mode",
+      "no-reset",
+      "zero",
+      "excess-count",
+      "short",
+      "trailing",
+      "oversize",
+      "cap",
+      "slot",
+      "affinity",
+      "bad-op",
+      "resize",
+      "save-text",
+      "truncated",
+      "bad-utf8",
+      "surrogate"
+    ],
+    "rust-release": [
+      "empty",
+      "mode",
+      "no-reset",
+      "zero",
+      "excess-count",
+      "short",
+      "trailing",
+      "oversize",
+      "cap",
+      "slot",
+      "affinity",
+      "bad-op",
+      "resize",
+      "save-text",
+      "truncated",
+      "bad-utf8",
+      "surrogate"
+    ],
+    "debug": [
+      "empty",
+      "mode",
+      "no-reset",
+      "zero",
+      "excess-count",
+      "short",
+      "trailing",
+      "oversize",
+      "cap",
+      "slot",
+      "affinity",
+      "bad-op",
+      "resize",
+      "save-text",
+      "truncated",
+      "bad-utf8",
+      "surrogate"
+    ],
+    "release": [
+      "empty",
+      "mode",
+      "no-reset",
+      "zero",
+      "excess-count",
+      "short",
+      "trailing",
+      "oversize",
+      "cap",
+      "slot",
+      "affinity",
+      "bad-op",
+      "resize",
+      "save-text",
+      "truncated",
+      "bad-utf8",
+      "surrogate"
+    ],
+    "sanitize": [
+      "empty",
+      "mode",
+      "no-reset",
+      "zero",
+      "excess-count",
+      "short",
+      "trailing",
+      "oversize",
+      "cap",
+      "slot",
+      "affinity",
+      "bad-op",
+      "resize",
+      "save-text",
+      "truncated",
+      "bad-utf8",
+      "surrogate"
+    ],
+    "asan": [
+      "empty",
+      "mode",
+      "no-reset",
+      "zero",
+      "excess-count",
+      "short",
+      "trailing",
+      "oversize",
+      "cap",
+      "slot",
+      "affinity",
+      "bad-op",
+      "resize",
+      "save-text",
+      "truncated",
+      "bad-utf8",
+      "surrogate"
+    ]
+  },
+  "reserved": {
+    "histories": 18,
+    "steps": 3087,
+    "failed": 0,
+    "skipped": 0
+  }
+}
