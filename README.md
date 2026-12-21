@@ -12,8 +12,20 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-3` | [Document buffer and snapshots](reports/phase-3/README.md) |
 | `phase-4` | [Transactions and branching history](reports/phase-4/README.md) |
 | `phase-5` | [Vim and Helix keyboard editing](reports/phase-5/README.md) |
+| `phase-6` | [Terminal grid, splits, scrolling and interactive preview](reports/phase-6/README.md) |
 
-**Phase 5 passed.** The [K1 keyboard dispatcher](candidate/keyboard/README.md) now drives the existing text, buffer and history modules. It matches Red on 149 frozen Vim and Helix scenarios and 627 review cases. This is a standalone, in-memory editing trial. The next proposed phase covers rendering and scrolling. The installed editor stays untouched.
+## Try the editor
+
+**Phase 6 passed its rendering checks.** Open the [interactive preview](phase6/README.md) to edit a practice document, scroll, split the screen and try undo. The [K1 renderer](candidate/screen/README.md) draws the grid. A small Python host connects it to your terminal. **Ctrl-Q exits and discards edits.** Opening and saving real files belong to Phase 7.
+
+```fish
+env -u NO_COLOR python3 -B phase6/show.py
+env -u NO_COLOR python3 -B phase6/show.py --helix
+```
+
+Press `i` to type and Escape to return to Normal mode. In Vim mode, try Ctrl-W then `v` to split, and Ctrl-W then `w` to switch views. See the [Phase 6 report](reports/phase-6/README.md) for the two known keyboard differences and performance results.
+
+## Inspect earlier phases
 
 Run `env -u NO_COLOR python3 -B phase5/show.py` to follow a Unicode edit, counted deletion, undo and redo. Choose `macro-append-0` or `helix-selection` to see how replay or selections work. Try your own keys with `env -u NO_COLOR python3 -B phase5/show.py --text abc --keys 'iHi<Esc>0xu<C-r>'`. See the [Phase 5 instructions](phase5/README.md).
 

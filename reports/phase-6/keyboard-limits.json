@@ -1,0 +1,136 @@
+{
+  "bare-cr": {
+    "model": "Vim",
+    "initial": "a\rb\r",
+    "keys": "jl",
+    "rust": [
+      {
+        "text": "a\rb\r",
+        "cursor": [
+          0,
+          0
+        ],
+        "ranges": []
+      },
+      {
+        "text": "a\rb\r",
+        "cursor": [
+          0,
+          1
+        ],
+        "ranges": []
+      },
+      {
+        "text": "a\rb\r",
+        "cursor": [
+          1,
+          1
+        ],
+        "ranges": []
+      }
+    ],
+    "k1": [
+      {
+        "text": "a\rb\r",
+        "cursor": [
+          0,
+          0
+        ],
+        "ranges": []
+      },
+      {
+        "text": "a\rb\r",
+        "cursor": [
+          0,
+          1
+        ],
+        "ranges": []
+      },
+      {
+        "text": "a\rb\r",
+        "cursor": [
+          0,
+          1
+        ],
+        "ranges": []
+      }
+    ]
+  },
+  "helix-selection": {
+    "model": "Helix",
+    "initial": "é👋",
+    "keys": "wd",
+    "rust": [
+      {
+        "text": "é👋",
+        "cursor": [
+          0,
+          0
+        ],
+        "ranges": []
+      },
+      {
+        "text": "é👋",
+        "cursor": [
+          1,
+          0
+        ],
+        "ranges": [
+          [
+            0,
+            3
+          ]
+        ]
+      },
+      {
+        "text": "",
+        "cursor": [
+          0,
+          0
+        ],
+        "ranges": [
+          [
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "k1": [
+      {
+        "text": "é👋",
+        "cursor": [
+          0,
+          0
+        ],
+        "ranges": []
+      },
+      {
+        "text": "é👋",
+        "cursor": [
+          1,
+          0
+        ],
+        "ranges": [
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      {
+        "text": "é",
+        "cursor": [
+          1,
+          0
+        ],
+        "ranges": [
+          [
+            2,
+            2
+          ]
+        ]
+      }
+    ]
+  }
+}

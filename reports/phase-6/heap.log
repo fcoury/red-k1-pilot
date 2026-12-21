@@ -1,0 +1,4 @@
+status 0 bytes 33381514 cases 128 binary bdd8a165f95e7ba57b3b979eb5bb68d2660156425019336379b88df5d1570df5
+
+[b'Process 23956: 185 nodes malloced for 19 KB', b'Process 23956: 0 leaks for 0 total leaked bytes.']
+All 972 frames agreed, no leaks reported

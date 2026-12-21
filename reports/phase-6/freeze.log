@@ -1,0 +1,12 @@
+visible debug 1 47 cases 367 frames
+visible debug 2 47 cases 367 frames
+visible release 1 47 cases 367 frames
+visible release 2 47 cases 367 frames
+reserved debug 1 36 cases 287 frames
+reserved debug 2 36 cases 287 frames
+reserved release 1 36 cases 287 frames
+reserved release 2 36 cases 287 frames
+workload debug 1 1 cases 321 frames
+workload debug 2 1 cases 321 frames
+workload release 1 1 cases 321 frames
+workload release 2 1 cases 321 frames

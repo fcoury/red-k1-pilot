@@ -1,0 +1,22 @@
+{
+  "edit": {
+    "red": 10,
+    "k1": 10
+  },
+  "scroll": {
+    "red": 6,
+    "k1": 6
+  },
+  "horizontal": {
+    "red": 4,
+    "k1": 4
+  },
+  "helix": {
+    "red": 6,
+    "k1": 6
+  },
+  "practice": {
+    "matched_flushes": 9,
+    "terminal_restored": true
+  }
+}

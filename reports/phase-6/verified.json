@@ -1,0 +1,336 @@
+{
+  "sources": {
+    "candidate/screen/README.md": "cbe74dc968a809af5eacdc31f185dc367364be3457007358527a748c12831103",
+    "candidate/screen/anchors.k1": "27f4c07c36af66eec70596746a06aceac7b16e52458a60ab963cdcd0d42fb07a",
+    "candidate/screen/brackets.k1": "0879ba14f14b66e4480eb10423918dd755454e5141860c5228cdd5a9e9c7413c",
+    "candidate/screen/build.k1": "60686a6c1d3b1df24afac4cb9c4948bbd5418c73ceca8ded627480388bcf9252",
+    "candidate/screen/driver.k1": "8683bce7b9d988e4f8c501f6ec4494dbf57a2f47c246ac4fd282747a458293b9",
+    "candidate/screen/grid.k1": "6da96da29efcd83eaee3ea5f8a3e88188ca8d8443729b3781c6d7e4e694600b3",
+    "candidate/screen/render.k1": "778d6d973a6d8848cf1534142cae5e32b11370b6237c8664adb89b4a15be4b2f",
+    "candidate/screen/status.k1": "9c3e3d877433b7a67b2e3645966cd436e4df8e2a5597663fb1e1acb65374ed27",
+    "candidate/screen/tests.k1": "a43d8fd4863344927f4e64166a2ed0f00e7db60e5af2518621ec7d6ee9fd8de2",
+    "candidate/screen/views.k1": "aab68a93920307de13a6315b174ee1ddcb75a0865714401420a28f882e511529",
+    "candidate/screen/wrap.k1": "bfc29f578ab64ffeb04eb6454578b78a383dd9e5bde0543867bc3703ece1b189",
+    "phase6/baseline.json": "82510aedcffda65f92dc287bd9847f31aa35235d75e6f9106e2387df716d4905",
+    "phase6/build.py": "baf328e4697c8e90da44d3ff735f7de1709f1b158f36b9b3b84dcf37bd48de7c",
+    "phase6/cases.py": "1b558427693c3cad29b1e81631fa7b04257615056ce32e6af40c794ba0e3ea12",
+    "phase6/check.py": "de960669ace1ccc27a89fbf90005a52f365a389854b79f2d07fb955a655f8c31",
+    "phase6/contract.md": "0bcc96a282532605af07deb82cc47359be4b6fb67206143aa773b5293c364bb2",
+    "phase6/freeze.py": "85ae005d4a9f3a958ba1e9b3e3740d429b55ec5444baa3069dba98dc31830edd",
+    "phase6/harness.py": "7b52f2f332181d53b117ef330a9eff1d8cd89bb4cbb8229cea3532af7e9f8da1",
+    "phase6/measure.py": "1ec1dbf1e64377e6c8b933534d171e7e63b69c311b6cc2ce3dfefdbcde74708f",
+    "phase6/oracle.rs": "bddfa2ed27966c67c0976b26e72d89b3d11bb1db9346b22abc44b13b43bf5431",
+    "phase6/regressions.py": "8266f1c2f5156e84f7d9c7cec8e271f7cbd6406d6bce616600bd2bf8be3b0753",
+    "phase6/show.py": "f09ebecfce1abf6f9086733ced9e54cd50221bb586abc698ae8a982148fb74f2",
+    "phase6/terminal.py": "2b61519c5a0f639b2a5b8b2c2e99f6cdf51582ffc8e4b89a39ab42a73733cf86"
+  },
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "reference": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "oracles": {
+    "debug": "83422d65670b0ff76d95146aa574a20db2b8de0309293ee7c42da57d7058cab7",
+    "release": "1330f24008b5ffa95c3c6830ed784caf978833cf62af17b5ac541ac6c3c3ed89"
+  },
+  "builds": {
+    "debug": {
+      "static": 4,
+      "native": 15,
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "02338db46fb46ee6c370fc71abee1915181afc7247ef5be0056616909143407f"
+    },
+    "release": {
+      "static": 4,
+      "native": 15,
+      "unicode": "53544eba27bc4497453810c187869c88d35a161301c8421f58940df72c7e2770",
+      "sha256": "bdd8a165f95e7ba57b3b979eb5bb68d2660156425019336379b88df5d1570df5"
+    },
+    "sanitize": {
+      "static": 4,
+      "native": 15,
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "7f644e442c184e2317e9bf48666897e3ccbb3122cfbe6cc3a5826fddc3563f53"
+    },
+    "asan": {
+      "functions": 220,
+      "hooks": [
+        "__asan_report_load1",
+        "__asan_report_load2",
+        "__asan_report_load4",
+        "__asan_report_load8",
+        "__asan_report_load_n",
+        "__asan_report_store1",
+        "__asan_report_store16",
+        "__asan_report_store4",
+        "__asan_report_store8",
+        "__asan_report_store_n"
+      ],
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "321be535993d8f24adec48d9fe5b47a68391da0e4c1efb5a97609da33fc9620b"
+    }
+  },
+  "visible": {
+    "rust-debug": {
+      "cases": 47,
+      "frames": 367,
+      "cells": 479623,
+      "failed": 0,
+      "skipped": 0
+    },
+    "rust-release": {
+      "cases": 47,
+      "frames": 367,
+      "cells": 479623,
+      "failed": 0,
+      "skipped": 0
+    },
+    "debug": {
+      "cases": 47,
+      "frames": 367,
+      "cells": 479623,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 47,
+      "frames": 367,
+      "cells": 479623,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 47,
+      "frames": 367,
+      "cells": 479623,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 47,
+      "frames": 367,
+      "cells": 479623,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "review_sha256": "0de00a24cd8f1fadafaa9266c1509d34961bf691c880c78a4ddd360c2ab90962",
+  "review": {
+    "rust-debug": {
+      "cases": 112,
+      "frames": 827,
+      "cells": 1593485,
+      "failed": 0,
+      "skipped": 0
+    },
+    "rust-release": {
+      "cases": 112,
+      "frames": 827,
+      "cells": 1593485,
+      "failed": 0,
+      "skipped": 0
+    },
+    "debug": {
+      "cases": 112,
+      "frames": 827,
+      "cells": 1593485,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 112,
+      "frames": 827,
+      "cells": 1593485,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 112,
+      "frames": 827,
+      "cells": 1593485,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 112,
+      "frames": 827,
+      "cells": 1593485,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "malformed": {
+    "debug": [
+      "empty",
+      "zero-count",
+      "too-many",
+      "narrow",
+      "tall",
+      "wide",
+      "short",
+      "model",
+      "oversized",
+      "utf8",
+      "short-header",
+      "short-text",
+      "partial-key",
+      "surrogate",
+      "unknown-event",
+      "control",
+      "resize",
+      "trailing",
+      "late"
+    ],
+    "release": [
+      "empty",
+      "zero-count",
+      "too-many",
+      "narrow",
+      "tall",
+      "wide",
+      "short",
+      "model",
+      "oversized",
+      "utf8",
+      "short-header",
+      "short-text",
+      "partial-key",
+      "surrogate",
+      "unknown-event",
+      "control",
+      "resize",
+      "trailing",
+      "late"
+    ],
+    "sanitize": [
+      "empty",
+      "zero-count",
+      "too-many",
+      "narrow",
+      "tall",
+      "wide",
+      "short",
+      "model",
+      "oversized",
+      "utf8",
+      "short-header",
+      "short-text",
+      "partial-key",
+      "surrogate",
+      "unknown-event",
+      "control",
+      "resize",
+      "trailing",
+      "late"
+    ],
+    "asan": [
+      "empty",
+      "zero-count",
+      "too-many",
+      "narrow",
+      "tall",
+      "wide",
+      "short",
+      "model",
+      "oversized",
+      "utf8",
+      "short-header",
+      "short-text",
+      "partial-key",
+      "surrogate",
+      "unknown-event",
+      "control",
+      "resize",
+      "trailing",
+      "late"
+    ],
+    "rust-debug": [
+      "empty",
+      "zero-count",
+      "too-many",
+      "narrow",
+      "tall",
+      "wide",
+      "short",
+      "model",
+      "oversized",
+      "utf8",
+      "short-header",
+      "short-text",
+      "partial-key",
+      "surrogate",
+      "unknown-event",
+      "control",
+      "resize",
+      "trailing",
+      "late"
+    ],
+    "rust-release": [
+      "empty",
+      "zero-count",
+      "too-many",
+      "narrow",
+      "tall",
+      "wide",
+      "short",
+      "model",
+      "oversized",
+      "utf8",
+      "short-header",
+      "short-text",
+      "partial-key",
+      "surrogate",
+      "unknown-event",
+      "control",
+      "resize",
+      "trailing",
+      "late"
+    ]
+  },
+  "reserved": {
+    "rust-debug": {
+      "cases": 36,
+      "frames": 287,
+      "cells": 403844,
+      "failed": 0,
+      "skipped": 0
+    },
+    "rust-release": {
+      "cases": 36,
+      "frames": 287,
+      "cells": 403844,
+      "failed": 0,
+      "skipped": 0
+    },
+    "debug": {
+      "cases": 36,
+      "frames": 287,
+      "cells": 403844,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 36,
+      "frames": 287,
+      "cells": 403844,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 36,
+      "frames": 287,
+      "cells": 403844,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 36,
+      "frames": 287,
+      "cells": 403844,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}
