@@ -7,4 +7,6 @@
 /candidate/text/.scratch/
 /candidate/storage/.k1-out/
 /candidate/storage/.scratch/
+/candidate/history/.k1-out/
+/candidate/history/.scratch/
 __pycache__/
