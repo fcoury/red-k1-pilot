@@ -13,7 +13,9 @@ Compare behavior on immutable UTF-8 input before changing document storage. Star
 - Target a 10% or greater reduction in optimized p95 query time for a mixed-width long line. Preload one line of 256 repetitions of `aé漢👋é\t` (last accent decomposed), 256 deterministically scattered probes including non-boundaries and oversized positions. Include index construction per batch and full conversion work. Exclude encoding, IPC and fixture generation. Warm 20 batches and time 100, nearest-rank p95. Compare result vectors for every timed batch. No blanket claim for one-off conversions. Keep a generous safety bound of 30 seconds for a full correctness pass per process.
 - Rollback means continuing to use the original Red binary. This phase is a standalone component trial. Document storage, transaction ownership, full editor integration, upstream Unicode library replacement and shipping changes are out of scope.
 
-## Batch interface
+## Batch interface, revision 2
+
+Review of the first draft found that a 32-bit display result can hide overflow and an empty timed query can conceal an absent duration. Revision 2 preserves the original cases, adds explicit high words for the two potentially wide outputs and validates duration presence before comparison. It supersedes the first reference in commit `7ba8db2`. The scored pass also runs a separately instrumented AddressSanitizer executable. Reviewer cases remain separate from the original corpus.
 
 All fields are unsigned little-endian u32 unless called bytes. Standard input contains a count, followed by that many records. Each record contains an operation number, UTF-8 byte length, unpadded text bytes, count of argument words, then the argument words. Standard output contains the same count, then for each record the count of result words followed by those words. Preserve order, including duplicate queries. No diagnostic text on stdout. Cap a batch at 4096 records, a text at 65536 bytes, arguments at 4096 words and a layout viewport at 4096 cells. The adapter may reject larger inputs. Use `NONE = 4294967295` for a missing optional offset. Use `MISSING_LINE = 4294967294`, `OUTSIDE_LINE = 4294967293`, `SPLIT_SURROGATE = 4294967292`, `SPLIT_UTF8 = 4294967291` for distinct errors.
 
@@ -39,12 +41,13 @@ Ropey recognizes LF, CR, CRLF, VT, FF, NEL, U+2028 and U+2029. The buffer's cano
 
 ### 3 · Graphemes, cells and tabs
 
-Arguments start with fixed tab width, count of variable intervals and those intervals, followed by probes n. Widths may be zero and are clamped to at least one. Variable intervals supersede fixed width and repeat the final interval. Use Red's `TabStops` rules. Each probe emits eleven words.
+Arguments start with fixed tab width, count of variable intervals and those intervals, followed by probes n. Widths may be zero and are clamped to at least one. Variable intervals supersede fixed width and repeat the final interval. Use Red's `TabStops` rules. Each probe emits thirteen words.
 
 1. Grapheme count, grapheme-to-byte(n), grapheme-to-scalar(n).
 2. Byte-to-grapheme(n) using the prefix convention, or SPLIT_UTF8 within a scalar.
 3. Scalar-to-grapheme(n), next and previous grapheme boundary in bytes relative to byte n, or NONE.
 4. Grapheme-to-column with tabs(n), column-to-grapheme with tabs(n), next tab stop and tab stop at or before column n.
+5. The upper 32 bits of the grapheme-to-column result and of the next tab stop. Combine these with the low words at zero-based offsets 7 and 9. The previous stop is at most n and always fits.
 
 Preserve the ASCII shortcuts in Red, including the differing CRLF rules for count and indexing. Control graphemes occupy zero cells except explicit tab expansion.
 

@@ -67,9 +67,13 @@ def replay(binary, cases):
         raise ValueError(f"expected {len(cases)} records, received {count}")
     offset = 4
     results = []
-    for name, op, *_ in cases:
+    for name, op, _, args in cases:
+        if offset + 4 > len(data):
+            raise ValueError(f"missing result {name}")
         (length,) = struct.unpack_from("<I", data, offset)
         offset += 4
+        if op == 5 and length != 1 + 3 * len(args):
+            raise ValueError(f"incomplete timing record {name}")
         if 4 * length > len(data) - offset:
             raise ValueError(f"short result {name}")
         vals = list(struct.unpack_from(f"<{length}I", data, offset))
@@ -81,6 +85,9 @@ def replay(binary, cases):
 
 
 def canonical(rows):
+    for name, op, values in rows:
+        if op == 5 and len(values) % 3 != 1:
+            raise ValueError(f"missing elapsed word or result in {name}")
     return [(name, op, values[1:] if op == 5 else values) for name, op, values in rows]
 
 
@@ -173,7 +180,7 @@ def witnesses(cases, rows):
                 raise AssertionError(name)
         if op == 2 and len(out) != 4 * len(args):
             raise AssertionError(name)
-        if op == 3 and len(out) != 11 * (len(args) - 2 - args[1]):
+        if op == 3 and len(out) != 13 * (len(args) - 2 - args[1]):
             raise AssertionError(name)
         if op == 4:
             offset = 1

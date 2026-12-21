@@ -89,6 +89,8 @@ fn query(op: usize, text: &str, args: &[usize]) -> Vec<u32> {
                 } else {
                     SPLIT
                 };
+                let column = grapheme_to_column_with_tabs(text, n, &stops);
+                let next = stops.next(n);
                 out.extend([
                     grapheme_len(text) as u32,
                     grapheme_to_byte(text, n) as u32,
@@ -97,10 +99,12 @@ fn query(op: usize, text: &str, args: &[usize]) -> Vec<u32> {
                     char_to_grapheme(text, n) as u32,
                     next_grapheme_boundary(text, n).map_or(NONE, |x| x as u32),
                     prev_grapheme_boundary(text, n).map_or(NONE, |x| x as u32),
-                    grapheme_to_column_with_tabs(text, n, &stops) as u32,
+                    column as u32,
                     column_to_grapheme_with_tabs(text, n, &stops) as u32,
-                    stops.next(n) as u32,
+                    next as u32,
                     stops.at_or_before(n) as u32,
+                    (column >> 32) as u32,
+                    (next >> 32) as u32,
                 ]);
             }
         }

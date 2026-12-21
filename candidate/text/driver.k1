@@ -123,11 +123,12 @@ fn _send-display(frame: *arena, text: string, args: span[u32]): sent {
   let tabs = tab-stops/new-in(frame, args.[0].as-size(), args.slice(2, 2 + intervals))
   require display-index/new-in(frame, text, tabs) is :some index else { return :err :unicode }
   let probes = args.drop(2 + intervals)
-  let answer = frame.alloc-buffer[u32](probes.len() * 11)
+  let answer = frame.alloc-buffer[u32](probes.len() * 13)
   for probe in probes {
     let n = probe.as-size()
-    let base = it-index * 11
+    let base = it-index * 13
     let stops = tabs.around(n)
+    let column = index.grapheme-to-column(n)
     answer.[base] = index.count().low[u32]
     answer.[base + 1] = index.grapheme-to-byte(n).low[u32]
     answer.[base + 2] = index.grapheme-to-scalar(n).low[u32]
@@ -135,10 +136,13 @@ fn _send-display(frame: *arena, text: string, args: span[u32]): sent {
     answer.[base + 4] = index.scalar-to-grapheme(n).low[u32]
     answer.[base + 5] = _optional(index.next-byte(n))
     answer.[base + 6] = _optional(index.previous-byte(n))
-    answer.[base + 7] = index.grapheme-to-column(n).low[u32]
+    answer.[base + 7] = column.low[u32]
     answer.[base + 8] = index.column-to-grapheme(n).low[u32]
     answer.[base + 9] = stops.next.low[u32]
     answer.[base + 10] = stops.before.low[u32]
+    // A single tab can take the next stop beyond the u32 argument range.
+    answer.[base + 11] = (column >> 32).low[u32]
+    answer.[base + 12] = (stops.next >> 32).low[u32]
   }
   _write-word(answer.len()).try
   _write(answer.as-span())

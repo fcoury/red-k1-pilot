@@ -11,7 +11,7 @@ from build import HERE, MODES, WORK, PIN, verify, sha
 from cases import visible, reserved, workload
 from harness import compare, challenge, manifest, replay, witnesses, pack
 
-SNAPSHOT = HERE / "baseline.json"
+SNAPSHOT = HERE / "baseline-v2.json"
 CACHE = Path.home() / ".cache/red-k1-pilot"
 
 
@@ -51,6 +51,7 @@ def run():
     folder = Path(tempfile.mkdtemp(prefix="text-", dir=CACHE))
     (folder / "seed").write_bytes(secrets.token_bytes(32))
     receipt = {
+        "version": 2,
         "cohort": folder.name,
         "reference": PIN,
         "protected": protection(),

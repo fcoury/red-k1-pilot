@@ -45,10 +45,10 @@ def show(text, width, tab, mode):
         utf16 = len(text[:scalar].encode("utf-16-le")) // 2
         if raw[utf16 * 3 + 2] != byte:
             raise ValueError("UTF-16 inversion failed")
-        col = columns[g * 11 + 7]
+        col = columns[g * 13 + 7] | (columns[g * 13 + 11] << 32)
         row, x = layout[at + g * 2 : at + g * 2 + 2]
         print(f"{g:9} {byte:6} {scalar:8} {utf16:8} {col:6}   ({row}, {x})")
-        byte = columns[byte * 11 + 5]
+        byte = columns[byte * 13 + 5]
     for i, (start, end, br, value) in enumerate(rows):
         print(f"row {i:>2}   source {start}..{end}   {br:4}   {value!r}")
 

@@ -13,8 +13,9 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import HERE, ROOT, WORK, MODES, sha
+from asan import hooks, instrument
 from cases import visible
-from freeze import fixed, inputs
+from freeze import SNAPSHOT, fixed, inputs
 from harness import compare, challenge, invoke, manifest, replay, witnesses, words
 
 SOURCE = ROOT / "candidate/text"
@@ -28,7 +29,7 @@ def snapshot():
         *HERE.glob("*.py"),
         *HERE.glob("*.rs"),
         HERE / "contract.md",
-        HERE / "baseline.json",
+        SNAPSHOT,
     ]
     return {str(f.relative_to(ROOT)): sha(f.read_bytes()) for f in sorted(contents)}
 
@@ -116,7 +117,7 @@ def verify_group(receipt, group, cases, info):
     expected = reference(receipt, group, cases)
     counts = collections.Counter(str(op) for _, op, *_ in cases)
     result = {"operations": dict(counts), "modes": {}}
-    for mode in FLAGS:
+    for mode in info["builds"]:
         try:
             actual, elapsed = replay(WORK / mode / "text", cases)
             compare(expected, actual)
@@ -159,8 +160,10 @@ def verify_candidate(score):
     info["oracles"] = {mode: sha((WORK / mode / "oracle").read_bytes()) for mode in MODES}
     for mode in FLAGS:
         info["builds"][mode] = build_k1(mode)
+    info["builds"]["sanitize"]["hooks"] = hooks(WORK / "sanitize/text")
+    info["builds"]["asan"] = instrument()
     verify_group(receipt, "visible", list(visible()), info)
-    for mode in FLAGS:
+    for mode in info["builds"]:
         passed = []
         for name, wire in invalid_cases().items():
             try:
@@ -176,7 +179,7 @@ def verify_candidate(score):
         verify_group(receipt, "reserved", inputs(receipt), info)
     if start != snapshot() or receipt != fixed():
         raise RuntimeError("inputs changed during verification")
-    for mode in FLAGS:
+    for mode in info["builds"]:
         if sha((WORK / mode / "text").read_bytes()) != info["builds"][mode]["sha256"]:
             raise RuntimeError("binary changed during verification")
     (WORK / ("verified.json" if score else "visible.json")).write_text(
