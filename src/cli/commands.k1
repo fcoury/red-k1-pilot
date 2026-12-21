@@ -1,0 +1,125 @@
+let CTRL_W: u32 = 23
+let CTRL_Q: u32 = 17
+
+ns for workspace {
+  fn execute(*self, input: string): status {
+    let line = input.trim-ascii-space()
+    let token = line.take-while(fn c. not c.is-ascii-space())
+    let force = token.ends-with("!")
+    let name = if force token.take(token.len() - 1) else token
+    let path = line.drop(token.len()).trim-ascii-space()
+    if name is {
+      "w" or "write" or "wq" or "saveas" -> {
+        if name == "saveas" and path.is-empty() { return :err "Usage: saveas <file>" }
+        self.save(path, force).try
+        if name == "wq" { self.request-quit(false).try }
+      },
+      "q" or "quit" or "qa" or "qall" or "quitall" -> {
+        if path.non-empty() { return :err "Unexpected argument" }
+        self.request-quit(force).try
+      },
+      "e" or "edit" -> {
+        if path.is-empty() { return self.reload(force) }
+        let index = self.open(path).try
+        if index == self.active { return self.reload(force) }
+        self.select(index)
+      },
+      "bn" or "bnext" or "bp" or "bprevious" -> {
+        if path.non-empty() { return :err "Unexpected argument" }
+        let n = self.files.len()
+        let step = if name.starts-with("bp") n - 1 else 1
+        self.select((self.active + step) % n)
+      },
+      "close" or "clo" -> {
+        if path.non-empty() { return :err "Unexpected argument" }
+        self.close-pane().try
+      },
+      "sp" or "split" or "vs" or "vsplit" -> {
+        self.split-pane(name.starts-with("v"), path).try
+      },
+      "" -> {},
+      _ -> return :err "Unknown command",
+    }
+    :ok
+  }
+
+  // The leading colon also marks the command line as active. The command
+  // borrows this heap list only until execute returns.
+  fn _command-key(*self, key: u32): status {
+    let bytes = self.command-line.&
+    if key == ESCAPE { self.cancel-command(); return :ok }
+    if self.invalid-command {
+      if key == ENTER { self.cancel-command() }
+      return :err "Command cancelled. Invalid input"
+    }
+    if key == ENTER {
+      defer bytes.clear()
+      return self.execute(string/wrap-bytes(bytes.as-span().drop(1)))
+    }
+    if key == BACKSPACE {
+      let line = string/wrap-bytes(bytes.as-span())
+      let clusters = grapheme/as-clusters-in(mem/current-arena(), line).!
+      bytes.len = bytes.len() - clusters.[clusters.len() - 1].text.len()
+      return :ok
+    }
+    if key >= 32 {
+      let suffix = _input(key)
+      self._append-command(suffix).try
+    }
+    :ok
+  }
+
+  fn cancel-command(*self) {
+    self.invalid-command = false
+    self.command-line.clear()
+    self.chord = false
+  }
+
+  fn _append-command(*self, suffix: span[u8]): status {
+    if suffix.len() > 4096 - self.command-line.len() {
+      self.invalid-command = true
+      return :err "Command too long. Press Escape to cancel"
+    }
+    self.command-line.append-span-in(heap, suffix)
+    :ok
+  }
+
+  fn paste(*self, bytes: span[u8]): status {
+    self.notice = ""
+    if self.command-line.non-empty() {
+      let text = string/wrap-bytes(bytes)
+      if self.invalid-command or _safe(text) != text {
+        self.invalid-command = true
+        return :err "Invalid command paste. Press Escape to cancel"
+      }
+      return self._append-command(bytes)
+    }
+    let _ = self.current().update(:paste bytes)
+    :ok
+  }
+
+  fn key(*self, key: u32): status {
+    self.notice = ""
+    if key == CTRL_Q { return self.request-quit(false) }
+    if self.command-line.non-empty() { return self._command-key(key) }
+    if self.chord {
+      self.chord = false
+      if _command(key) is {
+        'v' -> return self.split-pane(true, ""),
+        's' -> return self.split-pane(false, ""),
+        'w' or 'h' or 'j' or 'k' or 'l' -> self.focus(),
+        'c' -> return self.close-pane(),
+        _ -> {},
+      }
+      :ok
+    } else {
+      let state = self.current()
+      if state.mode == :normal and not state.pending() {
+        if key == 58 { self.command-line.append-in(heap, 58); return :ok }
+        if key == CTRL_W { self.chord = true; return :ok }
+      }
+      if key != CTRL_W { let _ = state.update(:key key) }
+      :ok
+    }
+  }
+}

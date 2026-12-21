@@ -1,0 +1,118 @@
+use paste/normalize-in
+
+ns for editor {
+  // An entire paste is one edit in the current Insert transaction. Never
+  // send its control bytes through key handling, including during dot-repeat.
+  fn _dispatch-edit(*self, event) {
+    if event is :key key { return self._dispatch-key(key) }
+    require event is :paste bytes else { return }
+    if self.mode != :insert or bytes.len() == 0 { return }
+    self.error = ""
+    let normalized = normalize-in(mem/current-arena(), bytes)
+    let at = self.at()
+    require self.replace(at, at, normalized) is :some after else { return }
+    if self.config.helix { self._helix-after-input(after) }
+    else {
+      self.vim.generated-indent = false
+      self.vim.pasted = true
+      self.move(after)
+    }
+  }
+
+  fn _helix-after-input(*self, after: size) {
+    let range = self.hx.range
+    if self.hx.append { self._select(range.anchor.min(after), after + 1) }
+    else { self._select(after + range.end() - range.start(), after) }
+  }
+
+  fn _insert-arrow(*self, direction: char) {
+    let map = self.file.map
+    let at = self.at()
+    let line = self.cursor().line.as-size()
+    let row = map.lines.[line]
+    let next = if direction is {
+      'h' -> _back(at, 1).max(row.start),
+      'l' -> (at + 1).min(row.end),
+      'k' or 'j' -> {
+        let y = if direction == 'k' _back(line, 1) else (line + 1).min(map.lines.len() - 1)
+        map.at-cell(map.lines.[y], map.cell-at(at))
+      },
+      _ -> return,
+    }
+    if next == at { return }
+    self.vim.generated-indent = false
+    self.windows.current().goal = :none
+    if self.config.helix {
+      self.hx.append = false
+      self._select(next, next)
+    } else { self.move(next) }
+  }
+
+  // Match Red's fallback indentation. A negative softtabstop follows
+  // shiftwidth. Zero disables soft stops and uses the next hard tab.
+  fn _soft-stop(self: *editor, leading: bool): ?size {
+    let shift = if self.config.shiftwidth is :some n n else TABS.width
+    if shift == 0 { shift = self.file.map.tabs.width }
+    if leading and self.config.smarttab { return :some shift }
+    if self.config.softtabstop is :some soft {
+      if soft == 0 { return :none }
+      if soft < 0 { return :some shift }
+      return :some soft
+    }
+    :some TABS.width
+  }
+
+  // Generated indentation is measured in cells. A hard tab may replace
+  // several spaces only if it does not carry us past the requested column.
+  fn _indent(self: *editor, start: size, end: size): span[u8] {
+    let column = start
+    let bytes: list[u8] = list/new(end - start)
+    if self.config.expandtab is :some false {
+      let tabs = self.file.map.tabs
+      while tabs.around(column).next <= end {
+        bytes.append(9)
+        column = tabs.around(column).next
+      }
+    }
+    for column.until(end) { bytes.append(32) }
+    bytes.as-span()
+  }
+
+  // Coalesce preceding whitespace into hard tabs when expandtab is off.
+  // Backspace keeps the original prefix up to the target display column.
+  fn _edit-indent(*self, backward: bool): ?size {
+    let map = self.file.map
+    let at = self.at()
+    let row = map.lines.[self.cursor().line.as-size()]
+    let left = at
+    while left > row.start and map.clusters.[left - 1].separator() { left = left - 1 }
+    let leading = left == row.start
+    let soft = self._soft-stop(leading)
+    if backward {
+      if at == 0 { return :none }
+      let configured = self.config.softtabstop.is-some() or
+          (leading and self.config.expandtab.is-some())
+      if left == at or (not configured) or (not soft.is-some()) {
+        return self.replace(at - 1, at, .0)
+      }
+    }
+    let column = map.cell-at(at)
+    let step = if soft is :some n n else map.tabs.width
+    let target = column + step - column % step
+    let start = map.cell-at(left)
+    if backward {
+      target = ((column - 1) / step * step).max(start)
+      while left < at {
+        let next = start + map.clusters.[left].width(start, map.tabs)
+        if next > target { break }
+        left = left + 1
+        start = next
+      }
+    } else if (not (self.config.expandtab is :some false)) or not soft.is-some() {
+      left = at
+      start = column
+    }
+    if target - start > MAX_BYTES { self.error = "document too large"; return :none }
+    self.replace(left, at, self._indent(start, target))
+  }
+}

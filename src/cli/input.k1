@@ -1,0 +1,103 @@
+// One logical terminal event per frame. Incomplete UTF-8, escape sequences
+// and pastes are never dispatched as a series of ordinary editor commands.
+type terminal-input = either {
+  key(u32), arrow(u32), paste(span[u8]), resize, closed, ignored, warning(string),
+}
+type decoder = { held: ?i32, resized: bool }
+
+ns for decoder {
+  fn _read(*self, timeout: i32): i32 {
+    if self.held is :some byte { self.held = :none; return byte }
+    loop {
+      let code = host/next(timeout)
+      if code != -2 { return code }
+      self.resized = true
+    }
+  }
+
+  fn _utf8(*self, first: i32): terminal-input {
+    let bad: terminal-input = :warning "Invalid UTF-8 input"
+    if first < 194 or first > 244 { return bad }
+    let n: size = if first < 224 2 else if first < 240 3 else 4
+    let bytes = mem/current-arena().alloc-buffer[u8](n)
+    bytes.[0] = first.low[u8]
+    for i in 1.until(n) {
+      let next = self._read(100)
+      if next < 128 or next > 191 {
+        if next != -1 { self.held = :some next }
+        return bad
+      }
+      bytes.[i] = next.low[u8]
+    }
+    if not utf8/is-valid(bytes.as-span()) { return bad }
+    let points = utf8/code-points(string/wrap-byte-buffer(bytes))
+    let cp = points.next().!
+    if cp < 160 :ignored else :key cp
+  }
+
+  // Keep enough raw bytes for CRLF collapsing to fit the document limit.
+  // After overflow, drain the entire frame, including any apparent keys.
+  fn _paste(*self): terminal-input {
+    let end = "${CSI}201~".span-bytes()
+    let bytes: list[u8] = .0
+    let matched: size = 0
+    let overflow = false
+    loop {
+      let next = self._read(-1)
+      if next < 0 { self.held = :some next; return :ignored }
+      let byte = next.low[u8]
+      if bytes.len() < 2 * MAX_BYTES + end.len() { bytes.append(byte) }
+      else { overflow = true }
+      if byte == end.[matched] { matched = matched + 1 }
+      else { matched = if byte == end.[0] 1 else 0 }
+      if matched == end.len() { break }
+    }
+    if overflow { return :warning "Paste too large" }
+    let content = bytes.as-span().take(bytes.len() - end.len())
+    if not utf8/is-valid(content) { return :warning "Invalid UTF-8 paste" }
+    :paste content
+  }
+
+  fn _escape(*self): terminal-input {
+    let kind = self._read(20)
+    if kind != 91 and kind != 79 {
+      if kind != -1 { self.held = :some kind }
+      return :key ESCAPE
+    }
+    let sequence: list[u8] = .0
+    loop {
+      let next = self._read(60)
+      if next < 0 {
+        if next != -1 { self.held = :some next }
+        return :ignored
+      }
+      if next < 32 or next > 126 { self.held = :some next; return :ignored }
+      if sequence.len() < 32 { sequence.append(next.low[u8]) }
+      if next >= 64 { break }
+    }
+    if string/wrap-bytes(sequence.as-span()) is {
+      "A" -> :arrow 107,
+      "B" -> :arrow 106,
+      "C" -> :arrow 108,
+      "D" -> :arrow 104,
+      "200~" -> if kind == 91 self._paste() else :ignored,
+      _ -> :ignored,
+    }
+  }
+
+  fn next(*self): result[terminal-input, string] {
+    if self.resized { self.resized = false; return :ok :resize }
+    let code = if self.held.is-some() self._read(-1) else host/next(-1)
+    if code == -2 { return :ok :resize }
+    if code == -3 { return :ok :closed }
+    if code < 0 { return :err "Terminal input error" }
+    if code >= 128 { return :ok self._utf8(code) }
+    if code == 27 { return :ok self._escape() }
+    if code == 127 or code == 8 { return :ok :key BACKSPACE }
+    if code == 10 or code == 13 { return :ok :key ENTER }
+    if code < 32 and code != 9 and code != 17 and code != 18 and code != 23 {
+      return :ok :ignored
+    }
+    :ok :key code.low[u8].as[u32]
+  }
+}

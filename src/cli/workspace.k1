@@ -1,0 +1,152 @@
+// Stable ids are one-based indexes. Only the active editor owns the live
+// layout. Inactive editors retain their own last cursor and undo history.
+type workspace = {
+  config,
+  dimensions,
+  files: list[opened-file],
+  active: size,
+  command-line: list[u8],
+  invalid-command: bool,
+  chord: bool,
+  notice: string,
+  quit: bool,
+}
+
+ns for workspace {
+  fn release(*self) {
+    for i in 0.until(self.files.len()) { self.files.[i].editor.release() }
+    self.files.inner-buffer().free-in(heap)
+    self.command-line.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  // An editor reference expires on buffer selection, reload or list growth.
+  fn current(*self): *editor { self.files.[self.active].editor.& }
+
+  fn find(*self, path: string): ?size {
+    for i in 0.until(self.files.len()) {
+      if self.files.[i].path() == path { return :some i }
+    }
+    :none
+  }
+
+  fn open(*self, name: string): result[size, string] {
+    let frame = mem/current-arena()
+    let mark = frame.mark()
+    defer frame.pop-to-mark(mark)
+    let path = if name.is-empty() "" else _resolve(name).try
+    if self.find(path) is :some index { return :ok index }
+    let initial: ?span[u8] = if path.is-empty() :none else _load(path).try
+    let index = self.files.len()
+    let file = opened-file/new(self.config, self.dimensions, index, path, initial)
+    self.files.append-in(heap, file)
+    :ok index
+  }
+
+  fn sibling(*self): ?size {
+    let windows = self.current().windows.&
+    if windows.split is :single { return :none }
+    let index = windows.views.[1 - windows.active].buffer.number - 1
+    if index == self.active :none else :some index
+  }
+
+  fn resize(*self, dimensions) {
+    self.dimensions = dimensions
+    let state = self.current()
+    let _ = state.update(:resize dimensions)
+    if self.sibling() is :some index {
+      let other = self.files.[index].editor.&
+      other.windows = state.windows
+      other.windows.active = 1 - state.windows.active
+      other.prepare()
+      state.windows.views.[other.windows.active] = other.windows.current().*
+    }
+  }
+
+  fn select(*self, index: size) {
+    if index == self.active { return }
+    let layout = self.current().windows
+    self.active = index
+    let state = self.current()
+    layout.views.[layout.active] = state.windows.current().*
+    state.windows = layout
+    self.resize(self.dimensions)
+  }
+
+  fn focus(*self) {
+    let state = self.current()
+    if self.sibling() is :some index {
+      let layout = state.windows
+      layout.active = 1 - layout.active
+      self.active = index
+      self.current().windows = layout
+      self.current().prepare()
+    } else { let _ = state.update(:focus-next) }
+  }
+
+  fn close-pane(*self): status {
+    if self.current().windows.count() == 1 { return :err "Cannot close the only view" }
+    self.focus()
+    let state = self.current()
+    let remaining = state.windows.current().*
+    state.windows = window-manager/new(self.dimensions, state.file.id)
+    state.windows.views.[0] = remaining
+    state.prepare()
+    :ok
+  }
+
+  fn split-pane(*self, vertical: bool, name: string): status {
+    if self.config.helix { return :err "Splits require Vim mode" }
+    if self.current().windows.count() == 2 { return :err "Already split" }
+    let index = if name.non-empty() self.open(name).try else self.active
+    let _ = self.current().update(if vertical :split-vertical else :split-horizontal)
+    self.select(index)
+    :ok
+  }
+
+  fn reload(*self, force: bool): status {
+    let file = self.files.[self.active].&
+    if (not force) and file.editor.file.dirty() { return :err "Unwritten changes. Use :e!" }
+    let path = file.path()
+    if path.is-empty() { return :err "No file name" }
+    require _load(path).try is :some bytes else { return :err "File not found" }
+    // Replace only after the full read succeeds. Reset both shared views,
+    // since neither old cursor can be trusted against the new contents.
+    let next = opened-file/new(self.config, self.dimensions, self.active, path, :some bytes)
+    let layout = file.editor.windows
+    for i in 0.until(layout.count()) {
+      if layout.views.[i].buffer == file.editor.file.id {
+        layout.views.[i] = next.editor.windows.current().*
+      }
+    }
+    next.editor.windows = layout
+    file.editor.release()
+    file.* = next
+    self.resize(self.dimensions)
+    :ok
+  }
+
+  fn save(*self, name: string, force: bool): status {
+    let file = self.files.[self.active].&
+    let path = if name.is-empty() file.path() else _resolve(name).try
+    if path.is-empty() { return :err "No file name. Use :w <file>" }
+    if self.find(path) is :some index and index != self.active {
+      return :err "Refusing to overwrite another open buffer"
+    }
+    file.write(path, force).try
+    self.notice = "Written"
+    :ok
+  }
+
+  fn request-quit(*self, force: bool): status {
+    if not force {
+      for i in 0.until(self.files.len()) {
+        if self.files.[i].editor.file.dirty() {
+          return :err "Unwritten changes. Use :w to save or :q! to discard"
+        }
+      }
+    }
+    self.quit = true
+    :ok
+  }
+}

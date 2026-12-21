@@ -26,7 +26,19 @@ ns for register {
   }
 }
 
-type config = { helix: bool, wrap: bool }
+type config = {
+  helix: bool,
+  wrap: bool,
+  scrolloff: ?size,
+  relative: bool,
+  light: bool,
+  tabstop: size,
+  shiftwidth: ?size,
+  softtabstop: ?i64,
+  smarttab: bool,
+  expandtab: ?bool,
+  breakindent: ?bool,
+}
 
 type editor = {
   file: file-buffer,
@@ -54,6 +66,7 @@ ns for editor {
       config,
       windows = window-manager/new(dimensions, file.id),
     }
+    state.file.configure(config)
     state.prepare()
     state
   }

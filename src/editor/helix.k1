@@ -155,14 +155,11 @@ ns for editor {
     }
     let at = self.at()
     if key == REDO or (key == BACKSPACE and at == 0) { return }
-    let left = if key == BACKSPACE at - 1 else at
-    let bytes: span[u8] = if key == BACKSPACE .0 else _input(key)
-    require self.replace(left, at, bytes) is :some after else { return }
-    if self.hx.append {
-      self._select(range.anchor.min(after), after + 1)
-    } else {
-      self._select(after + range.end() - range.start(), after)
-    }
+    let result = if key == 9 self._edit-indent(false)
+    else if key == BACKSPACE self.replace(at - 1, at, .0)
+    else self.replace(at, at, _input(key))
+    require result is :some after else { return }
+    self._helix-after-input(after)
   }
 
   fn _helix-yank(*self, delete: bool) {

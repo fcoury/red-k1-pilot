@@ -17,5 +17,9 @@ __pycache__/
 /k1_lsp.log.*
 /src/**/.k1-out/
 /src/text/libs/
+/src/libs/
+/native/target/
+/bin/red-k1
+/bin/red-k1.new
 /migration/drivers/**/.k1-out/
 /migration/drivers/**/.scratch/

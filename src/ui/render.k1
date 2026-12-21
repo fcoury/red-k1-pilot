@@ -9,10 +9,10 @@ ns for display {
     let helix-caret: ?size = :none
     for at in span.start.until(span.end) {
       let cluster = self.map.clusters.[at]
-      let n = _width(cluster, column, self.config.helix)
+      let n = _width(cluster, column, self.config.helix, self.map.tabs)
       if column >= origin {
         if x >= cells.len() { break }
-        let painted = if self.config.helix and self.config.wrap _width(cluster, x, true) else n
+        let painted = if self.config.helix and self.config.wrap _width(cluster, x, true, self.map.tabs) else n
         if x + painted <= cells.len() and cluster.cells > 0 { cells.[x].text = cluster.text }
         if pair is :some p {
           if at == p.first or at == p.second { cells.[x].style = MATCHED }
@@ -70,7 +70,10 @@ ns for display {
         let final = segment.end == rows.source.end
         if skip == 0 or final {
           if segment.start == rows.source.start and line <= last {
-            image.number(area.x, y, gutter, line + 1, line == cursor-line)
+            let n = if self.config.relative and line != cursor-line {
+              line.max(cursor-line) - line.min(cursor-line)
+            } else line + 1
+            image.number(area.x, y, gutter, n, line == cursor-line)
           }
           if highlighted { image.fill(x, y, width, CURRENT) }
           let cells = image.row(y).slice(x, x + width)
@@ -98,7 +101,11 @@ ns for display {
 
   // All cells and formatted labels expire on frame reset. Cluster labels
   // expire earlier if the keyboard receives a key that edits the document.
-  fn render(self, frame: *arena): grid {
+  fn render(self, frame: *arena): grid { self.render-with(frame, :none) }
+
+  // A distinct inactive file contributes only its own pane. Use the active
+  // editor's geometry and focus for both panes, including after a resize.
+  fn render-with(self, frame: *arena, sibling: ?display): grid {
     mem/push-arena(frame)
     defer { mem/pop-arena() }
     let width = self.windows.dimensions.width
@@ -106,7 +113,13 @@ ns for display {
       width,
       cells = frame.alloc-buffer[cell](width * self.windows.dimensions.height),
     }
-    for i in 0.until(self.windows.count()) { self._window(image.&, i, self.windows.gutter) }
+    for i in 0.until(self.windows.count()) {
+      if i != self.windows.active and sibling is :some inactive {
+        let other = inactive
+        other.windows = self.windows
+        other._window(image.&, i, inactive.windows.gutter)
+      } else { self._window(image.&, i, self.windows.gutter) }
+    }
     image.divide(self.windows.split, self.windows.bounds-at(0))
     self._status(image)
     self._command-row(image)

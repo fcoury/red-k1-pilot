@@ -37,14 +37,17 @@ type view = {
   left: size,
   skip: size,
   skip-column: size,
+  scrolloff: ?size,
 }
 
 ns for view {
+  fn margin(self): size { if self.scrolloff is :some n n else SCROLLOFF }
+
   // Match Editor::check_bounds, including the order of the two checks.
   // Short horizontal splits can have overlapping top and bottom margins.
   fn reveal-line(*self, line: size, last: size, height: size, flexible: bool) {
     let limit = if flexible last else _back(last + 1, height)
-    let margin = SCROLLOFF.min(height - 1)
+    let margin = self.margin().min(height - 1)
     self.top = self.top.max(_back(line + 1, height)).min(line).min(limit)
     if line < self.top + margin.min(line) {
       self.top = _back(line, margin)
@@ -58,7 +61,7 @@ ns for view {
   // check_bounds applies the full scrolloff, even in a very short pane.
   fn reveal-destination(*self, line: size, last: size, height: size) {
     let half = (height - 1) / 2
-    let margin = SCROLLOFF.min(half)
+    let margin = self.margin().min(half)
     let start = self.top + margin.min(line)
     let end = self.top + height - 1 - margin.min(_back(last, line))
     if line >= start and line <= end { return }
@@ -70,7 +73,7 @@ ns for view {
   }
 
   fn reveal-column(*self, column: size, width: size, helix: bool) {
-    let margin = if helix SCROLLOFF else 0
+    let margin = if helix self.margin().min((width - 1) / 2) else 0
     if column < self.left + margin { self.left = _back(column, margin) }
     else if column + margin >= self.left + width { self.left = column + margin + 1 - width }
   }
@@ -147,6 +150,7 @@ ns for window-manager {
   // Vim retains a vertical cell goal inside a wide grapheme. A normal-mode
   // cursor on CR still paints on the last cell of the visible line.
   fn prepare(*self, map: positions, config, mode) {
+    for i in 0.until(self.count()) { self.views.[i].scrolloff = config.scrolloff }
     let digits = "${map.lines.len()}"
     self.gutter = digits.len() + 3
     let pane = self.current()
@@ -168,6 +172,7 @@ ns for window-manager {
       // Preserve the logical source column across a reflow, including
       // when a resize changes the width of the inactive pane.
       for i in 0.until(self.count()) {
+        if self.views.[i].buffer != pane.buffer { continue }
         let available = self.bounds-at(i).width - self.gutter
         self.views.[i].remember-column(map, available, config.helix)
       }
@@ -179,9 +184,9 @@ ns for window-manager {
 }
 
 ns for editor {
-  fn _dispatch-shared(*self, key: u32) {
+  fn _dispatch-shared(*self, event) {
     let pane = self.windows.views.[1 - self.windows.active]
-    if pane.buffer != self.file.id { return self._dispatch-key(key) }
+    if pane.buffer != self.file.id { return self._dispatch-edit(event) }
     let map = self.file.map
     let row = map.lines.[pane.cursor.line.as-size()]
     let start = map.edges.[row.start].scalar
@@ -193,7 +198,7 @@ ns for editor {
       at = map.edges.[map.at-cursor(pane.cursor)].scalar,
       top = map.edges.[map.lines.[pane.top].start].scalar,
     }
-    self._dispatch-key(key)
+    self._dispatch-edit(event)
     if self.file.changes.len() == 0 { return }
     // Match TrackedViews::shifted_line. Untouched rows move as a whole
     // and keep their exact cursor, including a CR and the display goal.
@@ -212,7 +217,7 @@ ns for editor {
   fn _before-key(*self, key: u32) {
     if self.windows.split != :horizontal or self.config.wrap { return }
     let height = self.windows.bounds-at(self.windows.active).height
-    if height > 2 * SCROLLOFF { return }
+    if height > 2 * self.windows.current().margin() { return }
     let inserting = self.mode == :insert
     let action = if _command(key) is {
       'h' or 'j' or 'k' or 'l' or '0' or '$' or 'w' or 'b' or 'i' or 'a' or 'A' or 'x' -> true,
@@ -229,7 +234,7 @@ ns for editor {
   fn _reveal-vim-destination(*self, vim-destination) {
     if self.windows.split != :horizontal or self.config.wrap { return }
     let height = self.windows.bounds-at(self.windows.active).height
-    if height > 2 * SCROLLOFF { return }
+    if height > 2 * self.windows.current().margin() { return }
     let line = self.cursor().line.as-size()
     let last = self.file.map.last-vim-line()
     let pane = self.windows.current()

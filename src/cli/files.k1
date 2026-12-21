@@ -1,0 +1,93 @@
+ns(lib("redhost")) host {
+  fn(extern("red_enter")) enter(): i32
+  fn(extern("red_leave")) leave(): i32
+  fn(extern("red_size")) dimensions(): i32
+  fn(extern("red_next")) next(timeout: i32): i32
+  fn(extern("red_path")) path(path: *u8, out: ptr, cap: size): i32
+  fn(extern("red_load")) load(path: *u8, out: ptr, cap: size): i32
+  fn(extern("red_store")) store(path: *u8, bytes: ptr, count: size,
+                               expected: ptr, length: size, policy: i32): i32
+}
+
+type(alias) status = result[empty, string]
+
+fn _file-error(code: i32): string {
+  if (0 - code) is {
+    2 -> "File not found",
+    3 -> "File too large (maximum 512 KiB)",
+    4 -> "Not a regular file",
+    5 -> "Refusing to follow a link",
+    6 -> "File is locked",
+    7 -> "Permission denied",
+    8 -> "File changed on disk. Use :e! to reload or :w! to overwrite",
+    9 -> "Refusing to overwrite existing file. Use :w! to overwrite",
+    _ -> "File I/O error",
+  }
+}
+
+fn _valid-path(path: string): bool {
+  let bytes = path.span-bytes()
+  path.non-empty() and path.len() < 4096 and (not bytes.position(0).is-some()) and utf8/is-valid(bytes)
+}
+
+// Both the resolved name and input bytes expire when the request arena resets.
+fn _resolve(path: string): result[string, string] {
+  if not _valid-path(path) { return :err "Invalid file path" }
+  let out = mem/current-arena().alloc-buffer[u8](4096)
+  let n = host/path(path.to-c(), out.data-ptr(), out.len())
+  if n == -3 { return :err "File path too long" }
+  if n < 0 { return :err _file-error(n) }
+  let name = string/wrap-byte-buffer(out.take(n.as-size()))
+  if not _valid-path(name) { return :err "Invalid resolved path" }
+  :ok name
+}
+
+fn _load(path: string): result[?span[u8], string] {
+  if not _valid-path(path) { return :err "Invalid file path" }
+  let out = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
+  let n = host/load(path.to-c(), out.data-ptr(), out.len())
+  if n == -2 { return :ok :none }
+  if n < 0 { return :err _file-error(n) }
+  let bytes = out.take(n.as-size()).as-span()
+  if not utf8/is-valid(bytes) { return :err "File is not valid UTF-8" }
+  :ok :some bytes
+}
+
+type opened-file = { editor, exists: bool }
+
+ns for opened-file {
+  fn new(config, dimensions, index: size, path: string, initial: ?span[u8]): opened-file {
+    let bytes = if initial is :some content content else "\n".span-bytes()
+    let state = editor/new(config, dimensions, path, bytes)
+    state.file.id.number = index + 1
+    state.windows.current().buffer = state.file.id
+    .{ editor = state, exists = initial.is-some() }
+  }
+
+  // The file owns the absolute name until Save As, reload or release.
+  fn path(self: *opened-file): string { string/wrap-bytes(self.editor.file.label) }
+
+  fn write(*self, path: string, force: bool): status {
+    let file = self.editor.file.&
+    let bytes = file.map.bytes
+    let same = self.path() == path
+    let policy: i32 = if force 2 else if same and self.exists 1 else 0
+    let expected: list[u8] = .0
+    if policy == 1 {
+      let saved = file.session.document.saved
+      expected.reserve(saved.total.bytes)
+      for chunk in saved.chunks { expected.append-span(chunk.bytes) }
+    }
+    let code = host/store(path.to-c(), bytes.data-ptr(), bytes.len(),
+                          expected.data-ptr(), expected.len(), policy)
+    if code < 0 { return :err _file-error(code) }
+    if not same {
+      let name = path.span-bytes().copied-in(heap)
+      file.label.inner-buffer().free-in(heap)
+      file.label = name
+    }
+    self.exists = true
+    file.session.mark-saved()
+    :ok
+  }
+}

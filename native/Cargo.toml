@@ -1,0 +1,14 @@
+[package]
+name = "redunicode"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "../phase2/unicode.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+unicode-linebreak = "=0.1.5"
+unicode-segmentation = "=1.13.3"
+unicode-width = "=0.2.1"

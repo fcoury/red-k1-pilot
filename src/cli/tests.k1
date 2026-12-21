@@ -1,0 +1,149 @@
+fn(test) applies-model-defaults-after-config-and-flags() {
+  let parsed: settings = .0
+  assert(parsed.finish().wrap)
+  assert(parsed.finish().scrolloff is :some 3)
+  parsed.parse("editing_model = 'helix' # model\ntabstop = 8\n[plugin]\nwrap = true").!
+  assert(not parsed.finish().wrap)
+  assert(parsed.finish().scrolloff is :some 5)
+  assert-equals(parsed.finish().tabstop, 8)
+  parsed.model = :some false
+  assert(parsed.finish().wrap)
+  parsed.parse("scrolloff = 0\nwrap = false\ntheme = 'red-light.json'").!
+  let options = parsed.finish()
+  assert(options.scrolloff is :some 0)
+  assert(not options.wrap)
+  assert(options.light)
+  assert-equals(_light(TEXT.bg), 0xfaf8f7)
+}
+
+fn(test) rejects-invalid-known-config-values() {
+  let bad: span[string] = [
+    "wrap = 2", "scrolloff = -1", "tabstop = 0", "tabstop = 10000",
+    "softtabstop = 10000", "shiftwidth = -3", "expandtab = 'yes'",
+    "relative_line_numbers = 1", "theme = 'missing'", "editing_model = 'other'",
+    "wrap = true\nwrap = true",
+  ]
+  for line in bad {
+    let parsed: settings = .0
+    assert(parsed.parse(line) is :err)
+  }
+}
+
+fn(test) separates-control-bytes-from-display-text-and-paths() {
+  assert-equals(CSI.span-bytes().len(), 2)
+  assert-equals(CSI.span-bytes().[0], 27)
+  assert-equals(_safe("${CSI}2J"), "�")
+  assert-equals(_safe("漢👋"), "漢👋")
+  let nul: span[u8] = [97, 0, 98]
+  assert(not _valid-path(string/wrap-bytes(nul)))
+  let bad: span[u8] = [192, 128]
+  assert(not _valid-path(string/wrap-bytes(bad)))
+}
+
+fn(test-runtime) updates-shared-paste-anchors-and-replays-as-one-change() {
+  let state = _example(false, "tail\n")
+  defer state.release()
+  let _ = state.update(:split-vertical)
+  _press(state.&, "i")
+  let literal = "a\r\n${CSI}H\rz"
+  let _ = state.update(:paste literal.span-bytes())
+  let _ = state.update(:key ESCAPE)
+  _expect(state.&, "a\n${CSI}H\nztail\n")
+  assert-equals(state.windows.views.[0].cursor.line, 2)
+  assert-equals(state.file.session.tree.current, 1)
+  _press(state.&, "u")
+  _expect(state.&, "tail\n")
+  let _ = state.update(:key REDO)
+  _expect(state.&, "a\n${CSI}H\nztail\n")
+}
+
+fn(test-runtime) respects-configured-tabs-after-reindex-and-navigation() {
+  let options: config = .0 | .{ tabstop = 8, softtabstop = :some 0, expandtab = :some false, relative = true }
+  let state = editor/new(options, .{ width = 80, height = 24 }, "tab", "A\nB\n".span-bytes())
+  defer state.release()
+  _press(state.&, "i\t")
+  let _ = state.update(:insert-arrow 'l')
+  _press(state.&, "X")
+  let _ = state.update(:key ESCAPE)
+  _expect(state.&, "\tAX\nB\n")
+  assert-equals(state.file.map.cell-at(1), 8)
+  let frame = arena/init(128 * arena/kb)
+  defer frame.release()
+  let image = state.as-display().render(frame)
+  assert-equals(image.row(0).[12].text, "A")
+  assert-equals(image.row(1).[2].text, "1")
+}
+
+fn(test-runtime) keeps-hidden-buffer-history-after-focus-and-close() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let _ = session.open("").!
+  let second = opened-file/new(.0, session.dimensions, 1, "second", :some "two".span-bytes())
+  session.files.append-in(heap, second)
+  session.execute("vsplit").!
+  session.execute("bn").!
+  _press(session.current(), "AX")
+  session.key(ESCAPE).!
+  session.key(CTRL_W).!
+  session.key(119).!
+  assert-equals(session.active, 0)
+  session.focus()
+  session.execute("close").!
+  assert-equals(session.active, 0)
+  assert-equals(session.current().windows.count(), 1)
+  assert(session.execute("q") is :err)
+  assert(session.key(CTRL_Q) is :err)
+  assert(not session.quit)
+  session.execute("bn").!
+  assert-equals(session.current().cursor().grapheme, 3)
+  _press(session.current(), "u")
+  _expect(session.current(), "two")
+  session.execute("q").!
+  assert(session.quit)
+}
+
+fn(test-runtime) edits-command-graphemes-and-rejects-truncated-commands() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let _ = session.open("").!
+  session.key(58).!
+  session.paste("q👩‍💻".span-bytes()).!
+  session.key(BACKSPACE).!
+  assert-equals(string/wrap-bytes(session.command-line.as-span()), ":q")
+  assert(session.paste("!\n".span-bytes()) is :err)
+  assert(session.key(ENTER) is :err)
+  assert(not session.quit)
+  session.key(58).!
+  session.key(113).!
+  session.key(ESCAPE).!
+  assert(session.command-line.len() == 0)
+}
+
+fn(test-runtime) keeps-prompt-tail-at-a-cluster-boundary() {
+  assert-equals(_fit-tail(":w start/漢👋", 8, ":..."), ":...漢👋")
+  assert-equals(_fit-tail("abc👩‍💻", 4, "..."), "...")
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let _ = session.open("").!
+  session.key(58).!
+  session.key(113).!
+  let huge = buffer/filled[u8](4096, 97)
+  assert(session.paste(huge.as-span()) is :err)
+  assert(session.key(ENTER) is :err)
+  assert(not session.quit)
+}
+
+fn(test-runtime) packs-and-unpacks-soft-tabs-at-configured-stops() {
+  let settings: settings = .0
+  settings.parse("tabstop = 8\nshiftwidth = 2\nsofttabstop = -1\nexpandtab = false").!
+  let options = settings.finish()
+  let state = editor/new(options, .{ width = 80, height = 24 }, "text", "a\n".span-bytes())
+  defer state.release()
+  _press(state.&, "i\t\t\t\t")
+  _expect(state.&, "\ta\n")
+  let _ = state.update(:key BACKSPACE)
+  _expect(state.&, "      a\n")
+  let _ = state.update(:key ESCAPE)
+  _press(state.&, "u")
+  _expect(state.&, "a\n")
+}

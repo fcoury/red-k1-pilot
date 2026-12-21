@@ -19,6 +19,8 @@ type positions = {
   clusters: span[grapheme],
   edges: span[edge],
   lines: span[row],
+  tabs: tab-stops,
+  breakindent: bool,
 }
 
 fn _separator(text: string): bool {
@@ -58,7 +60,10 @@ ns for positions {
     }
     edges.[clusters.len()] = here
     lines.append-in(frame, .{ start, end = clusters.len(), next = clusters.len() })
-    .{ bytes = bytes.as-span(), clusters, edges = edges.as-span(), lines = lines.as-span() }
+    .{
+      bytes = bytes.as-span(), clusters, edges = edges.as-span(), lines = lines.as-span(),
+      tabs = TABS, breakindent = true,
+    }
   }
 
   fn len(self): size { self.clusters.len() }
@@ -108,14 +113,14 @@ ns for positions {
 
   fn cell-at(self, at: size): size {
     let row = self.lines.[self.line-at(at)]
-    let tabs: tab-stops = .0 | .{ width = 4 }
+    let tabs = self.tabs
     let cell: size = 0
     for i in row.start.until(at) { cell = cell + self.clusters.[i].width(cell, tabs).max(1) }
     cell
   }
 
   fn at-cell(self, row, goal: size): size {
-    let tabs: tab-stops = .0 | .{ width = 4 }
+    let tabs = self.tabs
     let cell: size = 0
     for i in row.start.until(row.end) {
       cell = cell + self.clusters.[i].width(cell, tabs).max(1)

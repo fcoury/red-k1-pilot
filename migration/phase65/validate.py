@@ -83,6 +83,7 @@ def fresh(phase, original, variations):
 
 
 def modules():
+    yield SOURCE / "platform/host.c"
     for directory in (SOURCE, DRIVERS / "keyboard", DRIVERS / "screen", DRIVERS / "wire"):
         for file in directory.rglob("*.k1"):
             if not any(part.startswith(".") for part in file.relative_to(ROOT).parts):
@@ -108,7 +109,7 @@ def snapshot():
     return {str(p.relative_to(ROOT)): digest(p) for p in sorted(paths)}
 
 
-def instrument(module, library, target):
+def instrument(module, library, target, *, host=None):
     # The pinned compiler links ASan but doesn't instrument loads and stores.
     subprocess.run(
         ["k1", "build", ".", "--emit-llvm", "--no-cache"], cwd=module, check=True, timeout=120
@@ -122,7 +123,15 @@ def instrument(module, library, target):
     flags = ["clang", "-mmacosx-version-min=15.0", "-fsanitize=address"]
     subprocess.run([*flags, "-O1", "-c", "checked.ll", "-o", "checked.o"], cwd=module, check=True)
     subprocess.run(
-        [*flags, "checked.o", library, SDK / "modules/core/libs/libk1rt.a", "-o", target],
+        [
+            *flags,
+            "checked.o",
+            library,
+            host or library.parents[2] / "libs/libredhost.a",
+            SDK / "modules/core/libs/libk1rt.a",
+            "-o",
+            target,
+        ],
         cwd=module,
         check=True,
     )

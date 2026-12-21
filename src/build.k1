@@ -1,3 +1,19 @@
+use std/process
+
 fn module(): k1/module {
-  .0 | .{ library = true, depend = ["./text", "./history", "./storage", "./paste"] }
+  .0 | .{
+    depend = ["./text", "./history", "./storage", "./paste"],
+    link = [.{ name = "redhost", link-type = :static }],
+    setup-inputs = ["platform/host.c"],
+    setup-outputs = ["libs/libredhost.a"],
+  }
+}
+
+fn setup(_ctx: k1/setup-ctx) {
+  let _ = process/sh-verbose(`
+    set -e
+    mkdir -p libs
+    cc -mmacosx-version-min=15.0 -O2 -Wall -Wextra -Werror -c platform/host.c -o libs/host.o
+    ar rcs libs/libredhost.a libs/host.o
+  `).!
 }

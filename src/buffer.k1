@@ -33,8 +33,17 @@ ns for file-buffer {
 
   // The map and every cluster in it expire on edit, replay or release.
   fn _reindex(*self) {
+    let tabs = self.map.tabs
+    let breakindent = self.map.breakindent
     self.revision-frame.!.reset()
     self.map = positions/new-in(self.revision-frame.!, self.session.document.live)
+    self.map.tabs = tabs
+    self.map.breakindent = breakindent
+  }
+
+  fn configure(*self, config) {
+    self.map.tabs = if config.tabstop == 0 TABS else .0 | .{ width = config.tabstop }
+    self.map.breakindent = not (config.breakindent is :some false)
   }
 
   fn release(*self) {

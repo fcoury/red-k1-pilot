@@ -2,6 +2,8 @@
 // The interactive host and replay drivers use the same in-memory update.
 type event = either {
   key(u32),
+  paste(span[u8]),
+  insert-arrow(char),
   resize(dimensions),
   split-vertical,
   split-horizontal,
@@ -56,10 +58,13 @@ ns for editor {
     defer scratch.pop-to-mark(mark)
     self.file.changes.clear()
     if event is {
-      :key key -> {
-        self._before-key(key)
-        if self.windows.split is :single { self._dispatch-key(key) }
-        else { self._dispatch-shared(key) }
+      :key or :paste -> {
+        if event is :key key { self._before-key(key) }
+        if self.windows.split is :single { self._dispatch-edit(event) }
+        else { self._dispatch-shared(event) }
+      },
+      :insert-arrow direction -> {
+        if self.mode == :insert { self._insert-arrow(direction) }
       },
       :resize next -> { self.windows.dimensions = next },
       _ -> {

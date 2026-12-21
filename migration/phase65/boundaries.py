@@ -15,9 +15,17 @@ def violations():
         if not path.is_relative_to(SOURCE):
             continue
         relative = path.relative_to(SOURCE)
+        # The Phase 7 executable owns host I/O. Keep the core independent
+        # of the POSIX port and the trial framing.
+        if relative.parts[0] in ("cli", "platform", "main.k1"):
+            continue
         code = re.sub(r"//[^\n]*", "", path.read_text())
-        if re.search(
-            r"\bfn main\(|\b(?:STDIN|STDOUT|MAX_KEYS)\b|\b(?:wire|std/fd|std/process)/?", code
+        if (
+            re.search(
+                r"\bfn main\(|\b(?:STDIN|STDOUT|MAX_KEYS)\b|\b(?:redhost|wire|std/fd|std/process)/?",
+                code,
+            )
+            and path.name != "build.k1"
         ):
             yield f"{relative} depends on a host or driver"
         if relative.parts[0] in ("storage", "history", "text", "paste"):

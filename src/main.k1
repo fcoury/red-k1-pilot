@@ -1,0 +1,142 @@
+use core/platform/io/STDERR
+
+let HELP: string = `Red K1 terminal editor
+
+Usage: red-k1 [--vim | --helix] [--config PATH] [--] [FILE ...]
+       red-k1 --check-config [--config PATH]
+       red-k1 --help | --version
+
+Open local UTF-8 files up to 512 KiB. Start without a path for a scratch buffer.
+Use i to insert, Escape to return to Normal mode and :w [path] to save.
+Switch with :bn or :bp and split with :split or :vsplit. Ctrl-W w changes views.
+Use :close to close a split. Ctrl-Q quits after checking all buffers.
+Reload with :e! and quit with :q. Use :qa! to discard all unsaved edits.
+
+Reads supported root settings from red/config.toml in XDG_CONFIG_HOME or ~/.config.
+`
+
+fn _viewport(): ?dimensions {
+  let packed = host/dimensions().as-size()
+  let width = packed / 65536
+  let height = packed % 65536
+  if width < 48 or height < 10 { return :none }
+  :some .{ width = width.min(240), height = height.min(100) }
+}
+
+fn _interact(session: *workspace): status {
+  if host/enter() != 0 { return :err "Open Red K1 in a terminal" }
+  defer {
+    let _ = _send(CLOSE_SCREEN)
+    let _ = host/leave()
+  }
+  _send(OPEN_SCREEN).try
+  let frame = arena/init(2 * arena/mb)
+  defer frame.release()
+  mem/push-arena(frame)
+  defer { mem/pop-arena() }
+  let retained = arena/init(128 * arena/kb)
+  defer retained.release()
+  let screen: painter = .{ retained, previous = .0, width = 0 }
+  let input: decoder = .0
+  let resize = true
+  let small = false
+  loop {
+    frame.reset()
+    if resize {
+      resize = false
+      if _viewport() is :some next {
+        session.resize(next)
+        small = false
+      } else {
+        session.cancel-command()
+        session.notice = ""
+        small = true
+      }
+    }
+    screen.draw(session, small).try
+    let action = input.next().try
+    if small {
+      if action is :closed { break }
+      if action is :resize { resize = true }
+      if action is :key key and key == CTRL_Q {
+        if session.request-quit(false) is :ok { break }
+        session.notice = "Unwritten changes. Resize to continue"
+      }
+      continue
+    }
+    if action is {
+      :closed -> break,
+      :resize -> { resize = true },
+      :warning message -> {
+        if session.command-line.non-empty() { session.invalid-command = true }
+        session.notice = message
+      },
+      :key key -> {
+        if session.key(key) is :err message { session.notice = message }
+      },
+      :arrow key -> {
+        if session.current().mode == :insert {
+          let _ = session.current().update(:insert-arrow _command(key))
+        } else if session.command-line.len() == 0 {
+          if session.key(key) is :err message { session.notice = message }
+        }
+      },
+      :paste bytes -> {
+        if session.paste(bytes) is :err message { session.notice = message }
+      },
+      :ignored -> {},
+    }
+    if session.quit { break }
+  }
+  :ok
+}
+
+fn _run(args: span[string]): status {
+  let settings: settings = .0
+  let config-path: ?string = :none
+  let paths: list[string] = .0
+  let check = false
+  let literal = false
+  let expect-path = false
+  for arg in args {
+    if not utf8/is-valid(arg.span-bytes()) { return :err "Invalid UTF-8 argument" }
+    if expect-path { config-path = :some arg; expect-path = false; continue }
+    if literal { paths.append(arg); continue }
+    if arg is {
+      "--help" or "-h" -> return _send(HELP),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 7)\n"),
+      "--vim" -> { settings.model = :some false },
+      "--helix" -> { settings.model = :some true },
+      "--config" -> { expect-path = true },
+      "--check-config" -> { check = true },
+      "--" -> { literal = true },
+      _ -> {
+        if arg.starts-with("-") { return :err "Unknown option. See --help" }
+        paths.append(arg)
+      },
+    }
+  }
+  if expect-path { return :err "--config requires a path" }
+  settings.read(config-path).try
+  if check { return _send("Configuration OK\n") }
+  let session: workspace = .0 | .{
+    config = settings.finish(),
+    dimensions = .{ width = 80, height = 24 },
+  }
+  defer session.release()
+  if paths.len() == 0 { let _ = session.open("").try }
+  for path in paths {
+    if path.is-empty() { return :err "Empty file name" }
+    if session.open(path) is :err reason { return :err "$reason ($path)" }
+  }
+  _interact(session.&)
+}
+
+fn main(argc: u32, argv: ptr): i32 {
+  let args = sys/parse-main-args(argc, argv)
+  if _run(args.drop(1)) is :err message {
+    let _ = fd/write-all(STDERR, "Red K1: ${_safe(message)}\n".span-bytes())
+    return 1
+  }
+  0
+}

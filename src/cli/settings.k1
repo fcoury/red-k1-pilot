@@ -1,0 +1,96 @@
+use std/sys
+
+// Parse only Red's supported root scalar assignments. All tables and
+// unrelated keys (including disabled_plugins) remain outside the pilot.
+type settings = {
+  config,
+  model: ?bool,
+  wrap: ?bool,
+}
+
+ns for settings {
+  fn finish(self): config {
+    let options = self.config
+    if self.model is :some helix { options.helix = helix }
+    if not options.expandtab.is-some() { options.expandtab = :some true }
+    options.wrap = if self.wrap is :some wrap wrap else not options.helix
+    if not options.scrolloff.is-some() {
+      options.scrolloff = :some (if options.helix 5 else SCROLLOFF)
+    }
+    options
+  }
+
+  fn _boolean(value: string): result[bool, string] {
+    if value is { "true" -> :ok true, "false" -> :ok false, _ -> :err "expected true or false" }
+  }
+
+  fn _width(value: string, minimum: size): result[size, string] {
+    let n = u64/from-string(value).try
+    if n > 9999 or n.i() < minimum { return :err "invalid width" }
+    :ok n.i()
+  }
+
+  fn _option(*self, key: string, value: string): status {
+    let options = self.config.&
+    if key is {
+      "editing_model" -> {
+        if value == "\"helix\"" or value == "'helix'" { options.helix = true }
+        else if value == "\"vim\"" or value == "'vim'" { options.helix = false }
+        else { return :err "expected vim or helix" }
+      },
+      "theme" -> {
+        if value == "\"red.json\"" or value == "'red.json'" { options.light = false }
+        else if value == "\"red-light.json\"" or value == "'red-light.json'" { options.light = true }
+        else { return :err "expected red.json or red-light.json" }
+      },
+      "wrap" -> { self.wrap = :some _boolean(value).try },
+      "breakindent" -> { options.breakindent = :some _boolean(value).try },
+      "relative_line_numbers" -> { options.relative = _boolean(value).try },
+      "smarttab" -> { options.smarttab = _boolean(value).try },
+      "expandtab" -> { options.expandtab = :some _boolean(value).try },
+      "tabstop" -> { options.tabstop = _width(value, 1).try },
+      "shiftwidth" -> { options.shiftwidth = :some _width(value, 0).try },
+      "softtabstop" -> {
+        let n = i64/from-string(value).try
+        if n > 9999 { return :err "invalid width" }
+        options.softtabstop = :some n
+      },
+      "scrolloff" -> {
+        let n = u64/from-string(value).try
+        if n > 0x7fffffff { return :err "invalid scrolloff" }
+        options.scrolloff = :some n.i()
+      },
+      _ -> {},
+    }
+    :ok
+  }
+
+  fn parse(*self, source: string): status {
+    let seen: list[string] = .0
+    for line in source.split("\n") {
+      let text = line.split-once("#").before.trim-ascii-space()
+      if text.is-empty() { continue }
+      if text.starts-with("[") { break }
+      let assignment = text.split-once("=")
+      let key = assignment.before.trim-ascii-space()
+      require assignment.after is :some raw else { return :err "Expected a config assignment" }
+      if seen.as-span().position(key).is-some() { return :err "Duplicate config setting $key" }
+      seen.append(key)
+      if self._option(key, raw.trim-ascii-space()) is :err reason {
+        return :err "Invalid config setting $key ($reason)"
+      }
+    }
+    :ok
+  }
+
+  fn read(*self, path: ?string): status {
+    let name = if path is :some custom custom
+    else if sys/env("XDG_CONFIG_HOME") is :some root and root.non-empty() "$root/red/config.toml"
+    else if sys/env("HOME") is :some home and home.non-empty() "$home/.config/red/config.toml"
+    else { return :ok }
+    if _load(name).try is :some bytes {
+      self.parse(string/wrap-bytes(bytes)).try
+    } else if path.is-some() { return :err "Config file not found" }
+    :ok
+  }
+}

@@ -81,7 +81,7 @@ fn _scenario(frame: *arena): sent {
   defer input.free-in(heap)
   wire/read(input).try
   if not utf8/is-valid(input.as-span()) { return :err :invalid }
-  let state = editor/new(.{ wrap = flags >= 2, helix = flags % 2 == 1 }, dimensions,
+  let state = editor/new(.0 | .{ wrap = flags >= 2, helix = flags % 2 == 1 }, dimensions,
                          "notes.txt", input.as-span())
   defer state.release()
   _emit(state.as-display(), frame, time/read-cpu-counter()).try

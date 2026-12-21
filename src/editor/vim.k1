@@ -14,6 +14,7 @@ type vim-state = {
   playing: bool,
   played: bool,
   generated-indent: bool,
+  pasted: bool,
   recorded: list[u32],
   a: register,
 }
@@ -42,8 +43,8 @@ ns for editor {
     let at = self.at()
     if key == ENTER { return self._split-line(at) }
     self.vim.generated-indent = false
-    if key == BACKSPACE {
-      if at > 0 and self.replace(at - 1, at, .0) is :some after { self.move(after) }
+    if key == BACKSPACE or key == 9 {
+      if self._edit-indent(key == BACKSPACE) is :some after { self.move(after) }
       return
     }
     if key == REDO { return }
@@ -71,7 +72,7 @@ ns for editor {
     let indent = self.file.map.skip-indent(line)
     let cells = self.file.map.cell-at(indent)
     if cells > MAX_BYTES { self.error = "document too large"; return }
-    let prefix = buffer/filled[u8](cells, 32).as-span()
+    let prefix = self._indent(0, cells)
     self._remove-indent()
     line = self.file.map.lines.[self.cursor().line.as-size()]
     let end = line.end
@@ -90,7 +91,7 @@ ns for editor {
     replacement.append-span(tail)
     let blank = prefix.non-empty() and tail.len() == 0
     if self.replace(line.start, line.end, replacement.as-span()) is :some _ {
-      self.move(cut + 1 + cells)
+      self.move(cut + 1 + prefix.len())
       self.vim.generated-indent = blank
     }
   }
@@ -103,13 +104,13 @@ ns for editor {
     let at = self.at()
     let line = self.file.map.lines.[self.cursor().line.as-size()]
     let first = self.file.map.cursor-at(_back(at, 1).max(line.start))
-    if cmd.key != 'c' and cmd.count > 1 and vim.typed.non-empty() {
+    if cmd.key != 'c' and cmd.count > 1 and vim.typed.non-empty() and not vim.pasted {
       let extra = cmd.count - 1
       if self.reserve-steps(extra, vim.typed.len()) {
         let simple = true
         let text: list[u8] = .0
         for key in vim.typed {
-          if key == BACKSPACE or key == ENTER or key == REDO { simple = false; break }
+          if key == 9 or key == BACKSPACE or key == ENTER or key == REDO { simple = false; break }
           utf8/write-codepoint(text.&, key)
         }
         if simple {
@@ -129,7 +130,7 @@ ns for editor {
     self.mode = :normal
     self._reveal-vim-destination(:finish-edit)
     if self.file.revision() != vim.insertion-start {
-      vim.last = :some cmd
+      vim.last = if vim.pasted :none else :some cmd
       // Transfer the completed body to dot. Recycling the old list avoids
       // retaining a view into an in-progress insertion or the input stream.
       let old = vim.repeat-keys
@@ -165,6 +166,7 @@ ns for editor {
     if self.mode == :insert {
       self.vim.inserting = cmd
       self.vim.insertion-start = revision
+      self.vim.pasted = false
       self.vim.typed.clear()
     } else {
       if self.file.revision() != revision { self.vim.last = :some cmd }
