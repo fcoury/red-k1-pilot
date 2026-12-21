@@ -1,0 +1,15 @@
+running 12 tests
+test change_word_and_dot_each_have_a_file_undo_entry ... ok
+test counted_macro_playback_runs_the_register_repeatedly ... ok
+test counted_operator_survives_dot_and_macro_replay ... ok
+test dot_preserves_the_last_edit_across_counted_keyboard_undo_and_redo ... ok
+test dot_recomputes_operator_motion_at_the_new_location ... ok
+test dot_repeats_an_insert_session_as_one_semantic_change ... ok
+test escape_after_empty_insert_moves_to_previous_character ... ok
+test macro_records_and_replays_normal_insert_and_motion_events ... ok
+test operator_and_motion_counts_multiply_for_words_and_character_motions ... ok
+test operator_line_counts_delete_yank_and_change_as_one_edit ... ok
+test test_invalid_operator_motion_does_not_edit ... ok
+test test_undo_multi_character_insert_session ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 498 filtered out; finished in 0.33s

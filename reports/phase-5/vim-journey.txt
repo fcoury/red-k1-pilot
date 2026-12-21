@@ -1,0 +1,15 @@
+vim-journey matched Red after each key.
+Cursor is (grapheme, line).
+Key     Mode     Cursor  History  Rev  Dirty  Text and registers
+Start   Normal   0,0     0/0      0    no     'end\n'
+i       Insert   0,0     0/0*     0    no     'end\n'
+a       Insert   1,0     0/0*     1    yes    'aend\n'
+👋      Insert   2,0     0/0*     2    yes    'a👋end\n'
+漢      Insert   3,0     0/0*     3    yes    'a👋漢end\n'
+Esc     Normal   2,0     1/1      3    yes    'a👋漢end\n'
+0       Normal   0,0     1/1      3    yes    'a👋漢end\n'
+2       Normal…  0,0     1/1      3    yes    'a👋漢end\n'
+x       Normal   0,0     2/2      4    yes    '漢end\n'  "='a👋' (char)
+u       Normal   0,0     1/2      5    yes    'a👋漢end\n'  "='a👋' (char)
+Ctrl-R  Normal   0,0     2/2      6    yes    '漢end\n'  "='a👋' (char)
+History shows current node / total nodes. * means an open edit. … means more keys expected.

@@ -1,0 +1,10 @@
+helix-selection matched Red after each key.
+Cursor is (grapheme, line).
+Key     Mode     Cursor  History  Rev  Dirty  Text and registers
+Start   Normal   0,0     0/0      0    no     'abcde\n'
+v       Select   0,0     0/0      0    no     'abcde\n'  selection=[0, 1]
+l       Select   1,0     0/0      0    no     'abcde\n'  selection=[0, 2]
+d       Normal   0,0     1/1      1    yes    'cde\n'  "='ab' (range)  selection=[0, 1]
+u       Normal   1,0     0/1      2    no     'abcde\n'  "='ab' (range)  selection=[0, 2]
+U       Normal   0,0     1/1      3    yes    'cde\n'  "='ab' (range)  selection=[0, 1]
+History shows current node / total nodes. * means an open edit. … means more keys expected.

@@ -1,0 +1,7 @@
+running 4 tests
+test editor::felix::tests::change_two_matches_matches_reference_at_every_key ... ok
+test editor::felix::tests::macros_match_reference_at_every_key ... ok
+test editor::felix::tests::motions_match_reference_at_every_key ... ok
+test editor::felix::tests::registers_match_reference_at_every_key ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 3402 filtered out; finished in 7.82s

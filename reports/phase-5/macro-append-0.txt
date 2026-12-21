@@ -1,0 +1,16 @@
+macro-append-0 matched Red after each key.
+Cursor is (grapheme, line).
+Key     Mode     Cursor  History  Rev  Dirty  Text and registers
+Start   Normal   0,0     0/0      0    no     'abc'
+q       Normal…  0,0     0/0      0    no     'abc'
+a       Normal   0,0     0/0      0    no     'abc'
+A       Insert   3,0     0/0*     0    no     'abc'
+!       Insert   4,0     0/0*     1    yes    'abc!'
+Esc     Normal   3,0     1/1      1    yes    'abc!'
+q       Normal   3,0     1/1      1    yes    'abc!'  a='A!<Esc>' (char)
+2       Normal…  3,0     1/1      1    yes    'abc!'  a='A!<Esc>' (char)
+@       Normal…  3,0     1/1      1    yes    'abc!'  a='A!<Esc>' (char)
+a       Normal   5,0     2/2      3    yes    'abc!!!'  a='A!<Esc>' (char)
+u       Normal   3,0     1/2      5    yes    'abc!'  a='A!<Esc>' (char)
+Ctrl-R  Normal   5,0     2/2      7    yes    'abc!!!'  a='A!<Esc>' (char)
+History shows current node / total nodes. * means an open edit. … means more keys expected.

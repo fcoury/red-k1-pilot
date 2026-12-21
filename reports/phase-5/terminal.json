@@ -1,0 +1,30 @@
+{
+  "vim-journey": {
+    "keys": 10,
+    "saved_sha256": "538f92ecbd3ca97f1505dc6d8073b952d58551fd6d43a4d1dd2df1b77aa17071"
+  },
+  "vim-double-count": {
+    "keys": 6,
+    "saved_sha256": "222b0bd51fcef7e65c2e62db2ed65457013bab56be6fafeb19ee11d453153c80"
+  },
+  "vim-dot-motion": {
+    "keys": 5,
+    "saved_sha256": "d37d96b42ad43384915e4513505c30c0b1c4e7c765b5577eda25b5dbd7f26d89"
+  },
+  "vim-macro-count": {
+    "keys": 9,
+    "saved_sha256": "cb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34"
+  },
+  "helix-insert": {
+    "keys": 6,
+    "saved_sha256": "3843abccfc9fc119f664cbdb789178e2c969e49199c904472db80e24948f89c4"
+  },
+  "helix-selection": {
+    "keys": 5,
+    "saved_sha256": "d7a14743b30baa1f7efc43ed884206f5085ad37374d2e93358ee9dd26245003b"
+  },
+  "helix-word": {
+    "keys": 4,
+    "saved_sha256": "f2c82decdd7181cf98945929a62598db7e6b477e11f6e0eb0ae97020eff151ad"
+  }
+}

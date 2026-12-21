@@ -11,8 +11,11 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-2` | [Text coordinates and layout](reports/phase-2/README.md) |
 | `phase-3` | [Document buffer and snapshots](reports/phase-3/README.md) |
 | `phase-4` | [Transactions and branching history](reports/phase-4/README.md) |
+| `phase-5` | [Vim and Helix keyboard editing](reports/phase-5/README.md) |
 
-**Phase 4 passed.** The [K1 history module](candidate/history/README.md) uses the [Phase 3 buffer](candidate/storage/README.md) for both edits and replay. The next proposed trial is a small set of modal commands driven by keyboard input. The installed editor stays untouched.
+**Phase 5 passed.** The [K1 keyboard dispatcher](candidate/keyboard/README.md) now drives the existing text, buffer and history modules. It matches Red on 149 frozen Vim and Helix scenarios and 627 review cases. This is a standalone, in-memory editing trial. The next proposed phase covers rendering and scrolling. The installed editor stays untouched.
+
+Run `env -u NO_COLOR python3 -B phase5/show.py` to follow a Unicode edit, counted deletion, undo and redo. Choose `macro-append-0` or `helix-selection` to see how replay or selections work. Try your own keys with `env -u NO_COLOR python3 -B phase5/show.py --text abc --keys 'iHi<Esc>0xu<C-r>'`. See the [Phase 5 instructions](phase5/README.md).
 
 Run `env -u NO_COLOR python3 -B phase4/show.py` to follow two redo branches and restore an unfinished edit from a checkpoint. Use `--paste` to compare multiline paste and undo with a recorded Red session. See the [Phase 4 instructions](phase4/README.md).
 

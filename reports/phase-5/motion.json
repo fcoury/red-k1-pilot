@@ -1,0 +1,10 @@
+{
+  "presses": 4096,
+  "matched_states": 4097,
+  "wall_ns": 18983166,
+  "rank": 3892,
+  "tail_count": 205,
+  "p95_ceiling_ns": 92601,
+  "k1_sha256": "59457a363bb7284551f7d1ac2fab8cdfc0fe96a85e0cc32e0a7b0a6c766b5eaf",
+  "red_sha256": "9482358d5a7408d2cca10ef43a2761135b55e9d0d283c7aa83e9ba5c848bd2c3"
+}

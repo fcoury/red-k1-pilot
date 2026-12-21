@@ -1,0 +1,12 @@
+visible debug 1 95 583 keys
+visible debug 2 95 583 keys
+visible release 1 95 583 keys
+visible release 2 95 583 keys
+reserved debug 1 54 339 keys
+reserved debug 2 54 339 keys
+reserved release 1 54 339 keys
+reserved release 2 54 339 keys
+workload debug 1 1 501 keys
+workload debug 2 1 501 keys
+workload release 1 1 501 keys
+workload release 2 1 501 keys

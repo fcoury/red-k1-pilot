@@ -1,0 +1,264 @@
+{
+  "sources": {
+    "candidate/keyboard/README.md": "2e929a8a57de4982c7d361ce0e71c5fdc285630fbb5013f0b5347dd800055734",
+    "candidate/keyboard/build.k1": "f3af3c4fde69d7500c694afefabb8c5d6151dbce4e031b51a36f6730ff91bf6d",
+    "candidate/keyboard/driver.k1": "361f2b477cc0032d08bedc79f20c03dc8b6a540d62d1f46433b5982bb252722a",
+    "candidate/keyboard/editor.k1": "483fb0e7ed02c5676bdff45244179bf624ca9ddd104aa7ff40e29844212302a6",
+    "candidate/keyboard/helix.k1": "6b45320a0d1dbf0e2c785ec4b97774d5b5b9a1c5b01bc6bbb5ffc32cfe7384aa",
+    "candidate/keyboard/motions.k1": "f11e99c64af7dc1cc56015000fb22c7b1584796f5ebb7d1b071d21b98962225f",
+    "candidate/keyboard/playback.k1": "2b4a2d099b1909e1bdec81f1e1abe1ac507dc8e2b9692176563e1dc6f8f7a6ce",
+    "candidate/keyboard/positions.k1": "1e4609179a409e4cf0b795624ee9d3a108a9e29240761eb72718bd1414399ece",
+    "candidate/keyboard/tests.k1": "4b3cc1b9528fec1ddc6461df61f843f261b15a484c17207a5452a985397ccbd9",
+    "candidate/keyboard/vim.k1": "ce71ce1fb7b9061c14a8d5d3157302a5d33530fb0d5e4c0df36da71ffca17381",
+    "phase5/baseline.json": "ff28fc411ede0bd1e24c60b61cae0f32c95b9905dad1efb005a1c989aaf1b11d",
+    "phase5/build.py": "236337c83e4b547f11199261902f578edd6ef534a2991a4d635c1d8a1be4edc9",
+    "phase5/cases.py": "c8689e4b0724ae31fdaa5b62963816dc38dd986ec39e2610134194b5edd7bc78",
+    "phase5/check.py": "8c3b7b8c55605a7321155b6bcfa27767fa9b9b7696b069ef73128a988dda51d1",
+    "phase5/contract.md": "68e7088ffbb5e135e7c57b2e5ab77aa0e280b9c21aeb488db3b3b2d756b21d7c",
+    "phase5/freeze.py": "319945294abd09d65e8908353a046f4cf9c86b1021f930cf55bf18e65d9c1761",
+    "phase5/harness.py": "6929a1fc6c07663cf9bca12be966dc7f1bf8f1424a44ff7f3efa60e443f3d82e",
+    "phase5/measure.py": "7b6fa6ea9eea1c4c7b2ba7a31dc7fe0d4d010fecb4676a745744150d796a6366",
+    "phase5/observe.rs": "fe256f6212571cc5bd397c2a998f3de4a846351d825e20970b611d1766c6a08a",
+    "phase5/oracle.rs": "a6ece772254b159e15a8d9624c85425cd6e3de84b136226bd996bf769cb86cb8",
+    "phase5/regressions.py": "d791cc9e0c35d017033dd7b085a61684dc0ef37940656f3c4441d1dacbd7ef32",
+    "phase5/review.json": "878058a0f6b4bea342aae127edf7f36c2f6fe709fc917b2d9d0a5851a624e277",
+    "phase5/show.py": "392a1798ccb2d38001ca09042ff20223f5c82813e021c84cd74520d8d4c78171",
+    "phase5/terminal.py": "1305632e3107f7f6ac383106869706744ed941ee180c8ad25ec8f843cdfe3975"
+  },
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "reference": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "oracles": {
+    "debug": "fa491fee9ccaf04a9b4c90f8ec3c5d59bc73712fa6dcaeca0d26387804cb9ba8",
+    "release": "9482358d5a7408d2cca10ef43a2761135b55e9d0d283c7aa83e9ba5c848bd2c3"
+  },
+  "builds": {
+    "debug": {
+      "static": 3,
+      "native": 16,
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "3b259e375012b4536d021e37c1c8f9a606e7080f76c91eb1ce1677308b3e72b8"
+    },
+    "release": {
+      "static": 3,
+      "native": 16,
+      "unicode": "53544eba27bc4497453810c187869c88d35a161301c8421f58940df72c7e2770",
+      "sha256": "59457a363bb7284551f7d1ac2fab8cdfc0fe96a85e0cc32e0a7b0a6c766b5eaf"
+    },
+    "sanitize": {
+      "static": 3,
+      "native": 16,
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "187bb8f973251a4574707c3de7424e64a4a235890e543fca23a825b1e7f76884"
+    },
+    "asan": {
+      "functions": 182,
+      "hooks": [
+        "__asan_report_load1",
+        "__asan_report_load2",
+        "__asan_report_load4",
+        "__asan_report_load8",
+        "__asan_report_load_n",
+        "__asan_report_store1",
+        "__asan_report_store16",
+        "__asan_report_store4",
+        "__asan_report_store8",
+        "__asan_report_store_n"
+      ],
+      "unicode": "c8a864d66ab510d8452da8bf185922c281e7c82216eee4d6afb0b5dd07ffbe10",
+      "sha256": "e07d5d7646afe55283ba7e35af367130ade831fd344f927846f0f22b5b153db0"
+    }
+  },
+  "visible": {
+    "debug": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "review": {
+    "debug": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "malformed": {
+    "debug": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "release": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "sanitize": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "asan": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "rust-debug": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ],
+    "rust-release": [
+      "empty",
+      "bad-count",
+      "too-many",
+      "bad-model",
+      "big-doc",
+      "big-keys",
+      "short-word",
+      "short-body",
+      "trailing",
+      "bad-utf8",
+      "surrogate",
+      "out-of-range",
+      "control",
+      "late-failure"
+    ]
+  },
+  "reserved": {
+    "debug": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 54,
+      "keys": 339,
+      "states": 393,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}

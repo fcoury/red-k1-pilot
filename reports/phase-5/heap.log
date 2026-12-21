@@ -1,0 +1,4 @@
+status 0 bytes 484915 cases 722 binary 59457a363bb7284551f7d1ac2fab8cdfc0fe96a85e0cc32e0a7b0a6c766b5eaf
+
+[b'Process 73233: 185 nodes malloced for 19 KB', b'Process 73233: 0 leaks for 0 total leaked bytes.']
+Confirmed every state from child process
