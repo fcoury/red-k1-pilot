@@ -1,5 +1,14 @@
 # Red K1 migration pilot
 
+## Branches
+
+Keep completed work in `main`. At the end of every phase, commit the final report and preserve that exact commit as `phase-N`. Leave earlier milestones fixed and continue on `main`. Run `env -u NO_COLOR python3 scripts/complete_phase.py N` from the clean pilot checkout. This command works locally and checks that every completed milestone is an ancestor of `main`.
+
+| Snapshot | Contents |
+| --- | --- |
+| `phase-0` | [Rust baseline](reports/phase-0.md) |
+| `phase-1` | [Detached paste](reports/phase-1/README.md) |
+
 **Phase 1 passed.** See the [detached paste report](reports/phase-1/README.md), [K1 source](candidate/paste.k1) and [reproduction instructions](phase1/README.md). The next proposed trial is Unicode coordinate conversion. The installed editor stays untouched.
 
 The [Phase 0 report](reports/phase-0.md), [migration plan and K1 conventions](MIGRATION.md) and [comparison contract](specification/contract.md) remain the original reference. Their status text describes the baseline milestone. The [visible manifest](specification/visible.json) and [Rust trace](specification/rust.jsonl) let a reviewer inspect expected behavior without building an editor.
