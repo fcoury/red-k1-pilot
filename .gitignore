@@ -9,4 +9,6 @@
 /candidate/storage/.scratch/
 /candidate/history/.k1-out/
 /candidate/history/.scratch/
+/candidate/keyboard/.k1-out/
+/candidate/keyboard/.scratch/
 __pycache__/
