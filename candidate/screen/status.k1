@@ -1,0 +1,46 @@
+let BAR: style = .{ fg = 0x9a9aa4, bg = 0x1a1a20, bits = 0 }
+let BADGE: style = .{ fg = 0x9a9aa4, bg = 0x2b2b36, bits = 1 }
+let NAME: style = .{ fg = 0x68686f, bg = 0x1d1d25, bits = 1 }
+
+fn _mode-label(state: *editor): string {
+  if state.helix {
+    return if state.mode is {
+      :normal -> " NOR 1/1 ",
+      :select -> " SEL 1/1 ",
+      :insert -> " INS 1/1 ",
+    }
+  }
+  if (state.mode == :insert) " INSERT " else " NORMAL "
+}
+
+ns for display {
+  fn _status(self: *display, image: grid) {
+    let y = self.dimensions.height - 2
+    image.fill(0, y, image.width, BAR)
+    let mode = _mode-label(self.editor.&)
+    let file = if self.editor.host.document.state.dirty " notes.txt [+] " else " notes.txt "
+    let pos = self.editor.host.cursor
+    let extra = if self.count() == 2 " [${self.active + 1}/2]" else ""
+    let location = " ${pos.line + 1}:${pos.grapheme + 1}$extra "
+    image.ascii(0, y, mode, BADGE)
+    image.put(mode.len(), y, "", .0 | .{ fg = BADGE.bg, bg = NAME.bg })
+    image.ascii(mode.len() + 1, y, file, NAME)
+    image.put(mode.len() + 1 + file.len(), y, "", .0 | .{ fg = NAME.bg, bg = BAR.bg })
+    let x = image.width - location.len()
+    image.put(x - 1, y, "", .0 | .{ fg = BADGE.bg, bg = BAR.bg })
+    image.ascii(x, y, location, BADGE)
+  }
+
+  fn _command-row(self: *display, image: grid) {
+    let y = self.dimensions.height - 1
+    let state = self.editor.&
+    image.fill(0, y, image.width, TEXT)
+    let warning = state.error == "already at oldest change" or state.error == "already at newest change"
+    image.ascii(0, y, if warning "! ${state.error}" else state.error, TEXT)
+    if state.helix or not state.pending() { return }
+    let prefix = if (state.vim.prefix is :none) "" else "${state.vim.operator}"
+    let count = if state.count == 0 "" else "${state.count}"
+    let suffix = if (state.vim.prefix is :object) "${self.object-key}" else ""
+    image.ascii(image.width - 10, y, "$prefix$count$suffix", TEXT)
+  }
+}

@@ -1,0 +1,207 @@
+use keyboard/editor
+use keyboard/positions
+use history/cursor
+
+let VERTICAL: u32 = 0x110000
+let HORIZONTAL: u32 = 0x110001
+let FOCUS: u32 = 0x110002
+let RESIZE: u32 = 0x200000
+let SCROLLOFF: size = 3
+let INACTIVE_TOP: size = 2
+
+type dimensions = { width: size, height: size }
+type point = { x: size, y: size }
+type bounds = { x: size, y: size, width: size, height: size }
+type split = either { single, vertical, horizontal }
+
+ns for dimensions {
+  fn valid(self): bool {
+    self.width >= 48 and self.width <= 240 and self.height >= 10 and self.height <= 100
+  }
+
+  // The separator takes one cell. The second view gets the odd remainder.
+  fn window(self, split, index: size): bounds {
+    let width = self.width
+    let height = self.height - 2
+    let area: bounds = .0 | .{ width, height }
+    if split is {
+      :single -> {},
+      :vertical -> {
+        let first = (width - 1) / 2
+        if index == 0 { area.width = first }
+        else { area.x = first + 1; area.width = width - area.x }
+      },
+      :horizontal -> {
+        let first = (height - 1) / 2
+        if index == 0 { area.height = first }
+        else { area.y = first + 1; area.height = height - area.y }
+      },
+    }
+    area
+  }
+}
+
+fn _back(value: size, n: size): size { value - value.min(n) }
+
+type view = { top: size, left: size, skip: size, previous-line: size, goal: ?size }
+
+ns for view {
+  // A focus command runs Red's bounds check on both sides of the
+  // switch. Its upper and lower margins can overlap in a short split.
+  fn focus(*self, line: size, last: size, height: size) {
+    let margin = SCROLLOFF.min(height - 1)
+    self.top = self.top.max(_back(line + 1, height)).min(line)
+    if line < self.top + margin.min(line) {
+      self.top = _back(line, margin)
+    } else {
+      self.top = self.top.max(_back((line + margin).min(last) + 1, height))
+    }
+    self.top = self.top.min(_back(last + 1, height))
+  }
+
+  fn reveal-line(*self, line: size, last: size, height: size, flexible: bool) {
+    let limit = if flexible last else _back(last, height - 1)
+    let margin = SCROLLOFF.min(height - 1)
+    self.top = self.top.min(limit)
+    // On a short split the two margins overlap. Keep room on the
+    // side toward which the cursor is moving.
+    if line == self.previous-line and height <= 2 * margin and
+        line >= self.top and line < self.top + height { return }
+    let downward = line > self.previous-line
+    self.previous-line = line
+    if line < self.top + margin and ((not downward) or height > 2 * margin) {
+      self.top = _back(line, margin)
+    } else {
+      let bottom = (line + margin).min(last)
+      self.top = self.top.max(_back(bottom + 1, height)).min(limit)
+    }
+  }
+
+  fn reveal-column(*self, column: size, width: size, helix: bool) {
+    let margin = if helix SCROLLOFF else 0
+    if column < self.left + margin { self.left = _back(column, margin) }
+    else if column + margin >= self.left + width { self.left = column + margin + 1 - width }
+  }
+}
+
+type display = {
+  editor,
+  dimensions,
+  wrap: bool,
+  split,
+  active: size,
+  views: array[view, 2],
+  object-key: char,
+}
+
+ns for display {
+  fn count(self: *display): size { if (self.split is :single) 1 else 2 }
+
+  fn bounds-at(self: *display, index: size): bounds {
+    self.dimensions.window(self.split, index)
+  }
+
+  // A right-biased history mark follows the inactive view's cursor through
+  // edits and undo. The keyboard host always owns the active cursor.
+  fn cursor-at(self: *display, index: size): cursor {
+    if index == self.active { return self.editor.host.cursor }
+    let map = self.editor.map
+    let scalar = self.editor.host.marks.[index].!.scalar
+    map.cursor-at(map.from-scalar(scalar))
+  }
+
+  fn _layout(*self, key: u32) {
+    let state = self.editor.&
+    if state.helix or state.mode != :normal or state.pending() { return }
+    if key == FOCUS {
+      if self.split is :single { return }
+      let height = self.bounds-at(self.active).height
+      self.views.[self.active].focus(state.host.cursor.line.as-size(),
+          state.map.last-vim-line(), height)
+    } else {
+      if self.split != :single { return }
+      self.split = if key == VERTICAL :vertical else :horizontal
+      state.host.set-mark(1, 0, true).!
+    }
+    state.host.set-mark(self.active, state.map.edges.[state.at()].scalar, true).!
+    self.views.[self.active].goal = state.goal
+    let next = 1 - self.active
+    let pos = self.cursor-at(next)
+    let line = state.map.lines.[pos.line.as-size().min(state.map.last-vim-line())]
+    state.move((line.start + pos.grapheme.as-size()).min(state.map.horizontal-last(line)))
+    state.goal = self.views.[next].goal
+    self.active = next
+    self.views.[next].focus(state.host.cursor.line.as-size(), state.map.last-vim-line(),
+        self.bounds-at(next).height)
+    self._track-sibling()
+  }
+
+  fn _track-sibling(*self) {
+    let state = self.editor.&
+    let top = self.views.[1 - self.active].top.min(state.map.lines.len() - 1)
+    let start = state.map.lines.[top].start
+    state.host.set-mark(INACTIVE_TOP, state.map.edges.[start].scalar, true).!
+  }
+
+  fn _follow-edit(*self, old: cursor, split-at: ?size, old-offset: size, old-top: size) {
+    let index = 1 - self.active
+    let pane = self.views.[index].&
+    let state = self.editor.&
+    let map = state.map
+    let at = state.host.marks.[index].!.scalar
+    let top = state.host.marks.[INACTIVE_TOP].!.scalar
+    // Enter replaces the entire logical line in Phase 5. A cursor or
+    // first visible line before the insertion still points into its prefix.
+    if split-at is :some cut {
+      if old-offset < cut { at = old-offset }
+      if old-top < cut { top = old-top }
+    }
+    let edge = map.from-scalar(at)
+    let line = map.line-at(edge).min(map.last-vim-line())
+    let row = map.lines.[line]
+    let clamped = edge.min(row.last())
+    if pane.goal is :some goal and goal == u32/max-value.as-size() {
+      clamped = row.last()
+    } else if old.grapheme.as-size() != clamped - row.start {
+      pane.goal = :none
+    }
+    state.host.set-mark(index, map.edges.[clamped].scalar, true).!
+    let height = self.bounds-at(index).height
+    pane.top = map.line-at(map.from-scalar(top)).min(line).max(_back(line + 1, height))
+    self._track-sibling()
+  }
+
+  fn _dispatch-shared(*self, key: u32) {
+    let state = self.editor.&
+    let index = 1 - self.active
+    let original = self.cursor-at(index)
+    let at = state.host.marks.[index].!.scalar
+    let top = state.host.marks.[INACTIVE_TOP].!.scalar
+    let revision = state.host.document.state.revision
+    let split-at: ?size = if key == keyboard/ENTER and state.mode == :insert {
+      :some state.map.edges.[state.at()].scalar
+    } else :none
+    state.dispatch(key)
+    if state.host.document.state.revision != revision {
+      self._follow-edit(original, split-at, at, top)
+    }
+  }
+
+  fn dispatch(*self, key: u32): bool {
+    if key >= VERTICAL and key <= FOCUS { self._layout(key); return true }
+    if key >= RESIZE and key <= 0x20ffff {
+      let next: dimensions = .{
+        width = (key >> 8).bit-and(255).as-size(),
+        height = key.bit-and(255).as-size(),
+      }
+      if not next.valid() { return false }
+      self.dimensions = next
+      return true
+    }
+    if not keyboard/_valid(key) { return false }
+    if self.split is :single { self.editor.dispatch(key) } else { self._dispatch-shared(key) }
+    // Phase 5 stores the object prefix but omits its echoed 'i' or 'a'.
+    if self.editor.vim.prefix is :object { self.object-key = key.low[u8].as-char() }
+    true
+  }
+}
