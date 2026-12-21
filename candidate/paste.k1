@@ -1,0 +1,83 @@
+let CHUNK_BYTES: size = 128 * 1024
+let MAX_PENDING_PASTE_BYTES: size = 16 * 1024 * 1024
+
+type paste-kind = either { plain, more, final }
+type paste-part = { kind: paste-kind, bytes: span[u8] }
+
+// The input owns each view. Pass a validated UTF-8 span and advance start-byte
+// by the emitted byte count only when the part is :more.
+fn split-next(bytes: span[u8], start-byte: size): paste-part {
+  if bytes.len() <= CHUNK_BYTES { return .{ kind = :plain, bytes } }
+  let end-byte = start-byte + CHUNK_BYTES.min(bytes.len() - start-byte)
+  while end-byte < bytes.len() and bytes.[end-byte].bit-and(0xC0) == 0x80 {
+    end-byte = end-byte - 1
+  }
+  .{
+    kind = if end-byte == bytes.len() :final else :more,
+    bytes = bytes.slice(start-byte, end-byte),
+  }
+}
+
+type paste-error = either { too-large }
+type pending-paste = { bytes: list[u8] }
+type completed-paste = either { plain(span[u8]), joined(list[u8]) }
+
+ns for completed-paste {
+  // A plain paste borrows the input. A joined paste owns the transferred list.
+  fn as-bytes(self): span[u8] {
+    if self is {
+      :plain bytes -> bytes,
+      :joined bytes -> bytes.as-span(),
+    }
+  }
+
+  fn release(self) {
+    if self is :joined bytes { bytes.inner-buffer().free-in(heap) }
+  }
+}
+
+ns for pending-paste {
+  fn len(self): size { self.bytes.len() }
+  fn cap(self): size { self.bytes.cap() }
+
+  fn cancel(*self) {
+    self.bytes.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  fn receive(*self, part: paste-part): result[?completed-paste, paste-error] {
+    if part.kind is :plain {
+      self.cancel()
+      return :ok :some :plain part.bytes
+    }
+    if self.len() > MAX_PENDING_PASTE_BYTES or part.bytes.len() > MAX_PENDING_PASTE_BYTES - self.len() {
+      self.cancel()
+      return :err :too-large
+    }
+    if part.bytes.non-empty() { self.bytes.append-span-in(heap, part.bytes) }
+    if part.kind is :more { return :ok :none }
+
+    let joined = self.bytes
+    self.* = .0
+    :ok :some :joined joined
+  }
+}
+
+// Copy runs between CR bytes. CR and CRLF each yield one LF, including
+// at the end of the paste. The caller owns the result in alloc.
+fn normalize-in(alloc: *arena, bytes: span[u8]): span[u8] {
+  let out: buffer[u8] = buffer/allocate-in(alloc, bytes.len())
+  let written: size = 0
+  let rest = bytes
+  while rest.position(13) is :some offset {
+    if offset > 0 {
+      buffer/copy(rest.take(offset).inner-buffer(), out.drop(written))
+    }
+    out.[written + offset] = 10
+    written = written + offset + 1
+    rest = rest.drop(offset + 1)
+    if rest.non-empty() and rest.[0] == 10 { rest = rest.drop(1) }
+  }
+  if rest.non-empty() { buffer/copy(rest.inner-buffer(), out.drop(written)) }
+  out.take(written + rest.len()).as-span()
+}

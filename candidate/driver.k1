@@ -1,0 +1,166 @@
+use core/platform/io/file-handle
+use std/fd
+use std/utf8
+
+let MAX_REQUEST_BYTES: size = MAX_PENDING_PASTE_BYTES + 1
+let OVERFLOW_MESSAGE: string = "detach paste exceeds 16777216 bytes before completion"
+
+type driver-error = either { io, truncated, invalid, overflow }
+type(alias) sent = result[empty, driver-error]
+type peer = {
+  input: file-handle,
+  output: file-handle,
+  pending: pending-paste,
+  loaded: ?benchmark,
+}
+
+fn _read(input: file-handle, dst: buffer[u8]): result[size, driver-error] {
+  let count: size = 0
+  while count < dst.len() {
+    let rest = dst.drop(count)
+    if fd/read(input, rest.data-ptr(), rest.len()).result() is {
+      :ok 0 -> break,
+      :ok n -> { count = count + n },
+      :err _ -> return :err :io,
+    }
+  }
+  :ok count
+}
+
+fn _write(output: file-handle, bytes: span[u8]): sent {
+  if fd/write-all(output, bytes) is :err _ { return :err :io }
+  :ok
+}
+
+fn _read-length(header: span[u8]): size {
+  let len: size = 0
+  for i in 0.until(4) {
+    len = len + (header.[i + 1].as-size() << (i * 8))
+  }
+  len
+}
+
+fn _write-u32(out: buffer[u8], start: size, value: size) {
+  for i in 0.until(4) {
+    out.[start + i] = (value >> (i * 8)).low[u8]
+  }
+}
+
+fn _split-records(bytes: span[u8], frame: *arena): span[u8] {
+  let records: list[u8] = .0
+  let start-byte: size = 0
+  loop {
+    let part = split-next(bytes, start-byte)
+    let kind: char = if part.kind is {
+      :plain -> 'P',
+      :more -> 'C',
+      :final -> 'F',
+    }
+    let record: array[u8, 5] = .0
+    record.[0] = kind.as-u8()
+    _write-u32(record.&.as-buffer(), 1, part.bytes.len())
+    records.append-span-in(frame, record.&.as-span())
+    if not (part.kind is :more) { return records.as-span() }
+    start-byte = start-byte + part.bytes.len()
+  }
+}
+
+ns for peer {
+  fn _reply(self, tag: char, bytes: span[u8], elapsed-ns: ?u64): sent {
+    let header: array[u8, 21] = .0
+    let buf = header.&.as-buffer()
+    buf.[0] = tag.as-u8()
+    _write-u32(buf, 1, self.pending.len())
+    _write-u32(buf, 5, self.pending.cap())
+    let header-len: size = 13
+    if elapsed-ns is :some ns-count {
+      for i in 0.until(8) { buf.[13 + i] = (ns-count >> (i * 8)).low[u8] }
+      header-len = 21
+    }
+    _write-u32(buf, 9, bytes.len() + header-len - 13)
+    _write(self.output, buf.take(header-len).as-span()).try
+    _write(self.output, bytes)
+  }
+
+  fn _wait(self): sent { self._reply('W', .0, :none) }
+
+  fn _receive(*self, kind: paste-kind, bytes: span[u8]): sent {
+    if self.pending.receive(.{ kind, bytes }) is {
+      :err :too-large -> self._reply('E', OVERFLOW_MESSAGE.span-bytes(), :none),
+      :ok :none -> self._wait(),
+      :ok :some complete -> {
+        defer complete.release()
+        self._reply('P', complete.as-bytes(), :none)
+      },
+    }
+  }
+
+  fn _unload(*self) {
+    if self.loaded is :some bench { bench.storage.release() }
+    self.loaded = :none
+  }
+
+  fn _run-loaded(self): sent {
+    require self.loaded is :some bench else { return :err :invalid }
+    let mark = bench.storage.mark()
+    defer bench.storage.pop-to-mark(mark)
+    require bench.measure() is :ok sample else { return :err :overflow }
+    self._reply('B', sample.bytes, :some sample.elapsed-ns)
+  }
+
+  fn _handle(*self, op: char, bytes: span[u8], frame: *arena): sent {
+    if op is {
+      'S' -> self._reply('S', _split-records(bytes, frame), :none),
+      'C' -> self._receive(:more, bytes),
+      'F' -> self._receive(:final, bytes),
+      'P' -> self._receive(:plain, bytes),
+      'A' -> self._wait(),
+      'R' -> {
+        self.pending.cancel()
+        self._wait()
+      },
+      'N' -> self._reply('N', normalize-in(frame, bytes), :none),
+      'L' -> {
+        self._unload()
+        self.loaded = :some benchmark/from-bytes(bytes)
+        self._wait()
+      },
+      'B' -> self._run-loaded(),
+      _ -> :err :invalid,
+    }
+  }
+
+  fn run(*self): sent {
+    defer self.pending.cancel()
+    defer self._unload()
+    let frame = arena/init(2 * CHUNK_BYTES + 4096)
+    defer frame.release()
+    loop {
+      let header: array[u8, 5] = .0
+      let count = _read(self.input, header.&.as-buffer()).try
+      if count == 0 { return :ok }
+      if count != 5 { return :err :truncated }
+      let op = header.[0].as-char()
+      let len = _read-length(header.&.as-span())
+      if len > MAX_REQUEST_BYTES { return :err :invalid }
+      if op is {
+        'A' or 'R' or 'B' -> { if len != 0 { return :err :invalid } },
+        'S' or 'C' or 'F' or 'P' or 'N' or 'L' -> {},
+        _ -> return :err :invalid,
+      }
+      let bytes = frame.alloc-buffer[u8](len)
+      if _read(self.input, bytes).try != len { return :err :truncated }
+      if not utf8/is-valid(bytes.as-span()) { return :err :invalid }
+      self._handle(op, bytes.as-span(), frame).try
+      frame.reset()
+    }
+  }
+}
+
+fn main(): i32 {
+  let client: peer = .0 | .{
+    input = core/platform/io/STDIN,
+    output = core/platform/io/STDOUT,
+  }
+  if (client.run() is :ok) 0 else 1
+}

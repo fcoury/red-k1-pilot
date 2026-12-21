@@ -1,0 +1,183 @@
+use std/fd
+use std/utf8
+
+fn(test) sends-one-plain-paste-through-the-threshold() {
+  let input = buffer/filled[u8](CHUNK_BYTES + 1, 120).as-span()
+  for n in [0, CHUNK_BYTES - 1, CHUNK_BYTES] {
+    let part = split-next(input.take(n), 0)
+    assert(part.kind is :plain)
+    assert-equals(part.bytes.len(), n)
+  }
+  let first = split-next(input, 0)
+  let last = split-next(input, first.bytes.len())
+  assert(first.kind is :more)
+  assert-equals(first.bytes.len(), CHUNK_BYTES)
+  assert(last.kind is :final)
+  assert-equals(last.bytes.len(), 1)
+}
+
+fn(test) splits-only-at-scalar-boundaries() {
+  let bytes = buffer/allocate[u8](CHUNK_BYTES + 4)
+  for text in ["é", "漢", "👋", "́"] {
+    for back in 1.until(text.len()) {
+      let start = CHUNK_BYTES - back
+      let tail = bytes.drop(start)
+      bytes.fill(120)
+      buffer/copy(text.span-bytes().inner-buffer(), tail)
+      let input = bytes.as-span()
+      let first = split-next(input, 0)
+      assert(first.kind is :more)
+      assert-equals(first.bytes.len(), start)
+      assert(utf8/is-valid(first.bytes))
+      let rest = split-next(input, start)
+      assert(rest.kind is :final)
+      assert-equals(rest.bytes, tail.as-span())
+      assert(utf8/is-valid(rest.bytes))
+    }
+  }
+}
+
+fn(test) normalizes-only-after-joining-across-frame-resets() {
+  let frame = arena/init(4096)
+  defer frame.release()
+  let pending: pending-paste = .0
+  defer pending.cancel()
+  for text in ["a", "👋\r"] {
+    let bytes = text.span-bytes().copied-in(frame)
+    assert(pending.receive(.{ kind = :more, bytes }) is :ok :none)
+    frame.reset()
+  }
+  assert-equals(pending.len(), 6)
+  let raw = pending.receive(.{ kind = :final, bytes = "\nb\r".span-bytes() }).!.!
+  defer raw.release()
+  assert-equals(pending.cap(), 0)
+  assert-equals(raw.as-bytes(), "a👋\r\nb\r".span-bytes())
+  assert-equals(normalize-in(frame, raw.as-bytes()), "a👋\nb\n".span-bytes())
+  assert(pending.receive(.{ kind = :more, bytes = "again".span-bytes() }) is :ok :none)
+  pending.cancel()
+  assert-equals(raw.as-bytes(), "a👋\r\nb\r".span-bytes())
+}
+
+fn(test) normalizes-runs-and-copies-unchanged-text() {
+  let output = arena/init(4096)
+  defer output.release()
+  let input = arena/init(4096)
+  defer input.release()
+  let bytes = "abc\n".span-bytes().copied-in(input)
+  let copy = normalize-in(output, bytes)
+  input.reset()
+  assert-equals(copy, "abc\n".span-bytes())
+  assert-equals(normalize-in(output, "\r\r\n\r\n\n\r".span-bytes()), "\n\n\n\n\n".span-bytes())
+  assert-equals(normalize-in(output, "x\0\t\ry".span-bytes()), "x\0\t\ny".span-bytes())
+  assert(normalize-in(output, .0).is-empty())
+}
+
+fn(test) plain-and-cancel-discard-incomplete-chunks() {
+  let pending: pending-paste = .0
+  defer pending.cancel()
+  assert(pending.receive(.{ kind = :more, bytes = "old".span-bytes() }) is :ok :none)
+  let plain = pending.receive(.{ kind = :plain, bytes = "other".span-bytes() }).!.!
+  defer plain.release()
+  assert-equals(plain.as-bytes(), "other".span-bytes())
+  assert-equals(pending.len(), 0)
+  assert-equals(pending.cap(), 0)
+  assert(pending.receive(.{ kind = :more, bytes = "discard".span-bytes() }) is :ok :none)
+  pending.cancel()
+  assert-equals(pending.cap(), 0)
+  let empty-paste = pending.receive(.{ kind = :final, bytes = .0 }).!.!
+  defer empty-paste.release()
+  assert(empty-paste.as-bytes().is-empty())
+}
+
+fn(test) releases-full-capacity-on-cancel-and-overflow() {
+  let block = buffer/filled[u8](CHUNK_BYTES, 120).as-span()
+  let pending: pending-paste = .0
+  defer pending.cancel()
+  for 0.until(2) {
+    for 0.until(MAX_PENDING_PASTE_BYTES / CHUNK_BYTES) {
+      assert(pending.receive(.{ kind = :more, bytes = block }) is :ok :none)
+    }
+    assert-equals(pending.len(), MAX_PENDING_PASTE_BYTES)
+    assert(pending.cap() >= pending.len())
+    if it-index == 0 {
+      pending.cancel()
+    } else {
+      assert(pending.receive(.{ kind = :final, bytes = block.take(1) }) is :err :too-large)
+    }
+    assert-equals(pending.len(), 0)
+    assert-equals(pending.cap(), 0)
+  }
+  let fresh = pending.receive(.{ kind = :final, bytes = "fresh".span-bytes() }).!.!
+  defer fresh.release()
+  assert-equals(fresh.as-bytes(), "fresh".span-bytes())
+}
+
+// A short exchange fits in each pipe before draining. Always inspect the
+// final owner, including on protocol errors and EOF between incomplete chunks.
+fn _exchange(request: span[u8], response: buffer[u8]): sent {
+  let input = fd/pipe().!
+  defer fd/close(input.read)
+  let output = fd/pipe().!
+  defer fd/close(output.read)
+  fd/write-all(input.write, request).!
+  fd/close(input.write)
+  let client: peer = .0 | .{ input = input.read, output = output.write }
+  let outcome = client.run()
+  fd/close(output.write)
+  assert-equals(client.pending.len(), 0)
+  assert-equals(client.pending.cap(), 0)
+  assert(client.loaded.is-none())
+  assert-equals(_read(output.read, response).!, response.len())
+  let extra: array[u8, 1] = .0
+  assert-equals(_read(output.read, extra.&.as-buffer()).!, 0)
+  outcome
+}
+
+fn(test-runtime) rejects-malformed-frames-and-short-reads() {
+  assert(_exchange(.0, .0) is :ok)
+  assert(_exchange([67], .0) is :err :truncated)
+  assert(_exchange([67, 2, 0, 0, 0, 97], .0) is :err :truncated)
+  assert(_exchange([67, 2, 0, 0, 1], .0) is :err :invalid)
+  assert(_exchange([88, 0, 0, 0, 0], .0) is :err :invalid)
+  assert(_exchange([66, 0, 0, 0, 0], .0) is :err :invalid)
+  assert(_exchange([82, 1, 0, 0, 0, 97], .0) is :err :invalid)
+  assert(_exchange([80, 2, 0, 0, 0, 0xC0, 0x80], .0) is :err :invalid)
+  assert(_exchange([78, 1, 0, 0, 0, 0xE2], .0) is :err :invalid)
+}
+
+fn(test-runtime) preserves-appearance-and-cleans-up-on-eof-or-error() {
+  let prefix: span[u8] = [
+    67, 1, 0, 0, 0, 120,
+    65, 0, 0, 0, 0,
+    76, 1, 0, 0, 0, 121,
+  ]
+  let response = buffer/allocate[u8](3 * 13)
+  assert(_exchange(prefix, response) is :ok)
+  for i in 0.until(3) {
+    let record = response.drop(i * 13).take(13)
+    assert-equals(record.[0], 'W'.as-u8())
+    assert-equals(_read-length(record.as-span()), 1)
+    assert-equals(_read-length(record.drop(4).as-span()), 1)
+  }
+  assert(_exchange(prefix.concat([70, 2, 0, 0, 0]), response) is :err :truncated)
+}
+
+fn(test-runtime) repeats-owned-benchmark-and-replaces-the-input() {
+  let request: span[u8] = [
+    76, 3, 0, 0, 0, 97, 13, 10,
+    66, 0, 0, 0, 0,
+    66, 0, 0, 0, 0,
+    76, 0, 0, 0, 0,
+    66, 0, 0, 0, 0,
+  ]
+  let response = buffer/allocate[u8](13 + 23 + 23 + 13 + 21)
+  assert(_exchange(request, response) is :ok)
+  for start in [13, 36] {
+    let record = response.drop(start)
+    assert-equals(record.[0], 'B'.as-u8())
+    assert-equals(_read-length(record.drop(8).as-span()), 10)
+    assert-equals(record.drop(21).take(2).as-span(), "a\n".span-bytes())
+  }
+  assert-equals(response.[72], 'B'.as-u8())
+  assert-equals(_read-length(response.drop(80).as-span()), 8)
+}

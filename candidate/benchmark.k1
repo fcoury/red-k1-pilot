@@ -1,0 +1,34 @@
+use std/time
+
+type benchmark = { storage: *arena, input: span[u8] }
+
+ns for benchmark {
+  fn from-bytes(bytes: span[u8]): benchmark {
+    // The load survives each run. Allow space for the sender's chunk copies
+    // and a separate normalized result between the per-run mark and reset.
+    let storage = arena/init(3 * bytes.len() + 4096)
+    .{ storage, input = bytes.copied-in(storage) }
+  }
+
+  fn measure(self): result[{ elapsed-ns: u64, bytes: span[u8] }, paste-error] {
+    let pending: pending-paste = .0
+    defer pending.cancel()
+    let start-byte: size = 0
+    let start = time/read-cpu-counter()
+    loop {
+      let part = split-next(self.input, start-byte)
+      // The preload already owns the complete plain input. The Rust sender
+      // makes an owned copy for every chunk of a larger paste.
+      if not (part.kind is :plain) {
+        part.bytes = part.bytes.copied-in(self.storage)
+      }
+      if pending.receive(part).try is :some complete {
+        defer complete.release()
+        let bytes = normalize-in(self.storage, complete.as-bytes())
+        let elapsed-ns = time/elapsed-nanos(start)
+        return :ok .{ elapsed-ns, bytes }
+      }
+      start-byte = start-byte + part.bytes.len()
+    }
+  }
+}
