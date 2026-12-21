@@ -163,3 +163,80 @@ fn(test-runtime) retains-diagnostics-only-for-the-current-document-and-version()
   session.show-diagnostics()
   assert-equals(session.notice, "No diagnostics")
 }
+
+fn(test) leaves-json-numbers-plain-and-styles-two-byte-escapes() {
+  let source = `["\\u0043\\n",1,-3.5e2,true]`
+  let colors = mem/current-arena().alloc-buffer[token](source.len())
+  language/detect("test.json").highlight(source, colors)
+  for i in 2.until(4) { assert(colors.[i] == :literal) }
+  for i in 4.until(8) { assert(colors.[i] == :quoted) }
+  for i in 8.until(10) { assert(colors.[i] == :literal) }
+  assert(colors.[10] == :quoted)
+  for i in 11.until(21) { assert(colors.[i] == :plain) }
+  assert(colors.[21] == :literal)
+}
+
+fn(test) excludes-only-the-leading-bom-from-search-ranges() {
+  let frame = arena/init(16 * arena/kb)
+  let scan: search = .0 | .{
+    storage = :some frame,
+    matcher = matcher/new-in(frame, "x"),
+  }
+  defer scan.release()
+  let bytes: span[u8] = [0xef, 0xbb, 0xbf, 120, 10, 0xef, 0xbb, 0xbf, 120]
+  scan.scan("first", string/wrap-bytes(bytes))
+  assert-equals(scan.rows.len(), 2)
+  assert-equals(scan.rows.[0].byte, 3)
+  assert-equals(scan.rows.[0].ranges.[0].start, 0)
+  assert-equals(scan.rows.[0].ranges.[0].end, 1)
+  assert-equals(scan.rows.[1].byte, 8)
+  assert-equals(scan.rows.[1].ranges.[0].start, 3)
+}
+
+fn _save-mode(input: string): save-mode {
+  save-mode/negotiate(:some json/parse[rpc-value](input).!)
+}
+
+fn(test) negotiates-numeric-and-structured-save-capabilities() {
+  assert(_save-mode("0") == :disabled)
+  assert(_save-mode("1") == :uri-only)
+  assert(_save-mode("2") == :uri-only)
+  assert(_save-mode(`{"change":2}`) == :disabled)
+  assert(_save-mode(`{"save":false}`) == :disabled)
+  assert(_save-mode(`{"save":true}`) == :uri-only)
+  assert(_save-mode(`{"save":{}}`) == :uri-only)
+  assert(_save-mode(`{"save":{"includeText":false}}`) == :uri-only)
+  assert(_save-mode(`{"save":{"includeText":true}}`) == :with-text)
+}
+
+fn(test) retains-ordered-document-events-until-initialization() {
+  let queue: opening-queue = .0
+  defer queue.release()
+  let source = arena/init(16 * arena/kb)
+  defer source.release()
+  queue.append(:opened .{ path = "a.rs".copied-in(source), text = "a\n".copied-in(source) }).!
+  assert-equals(queue.exit-deadline(250, 4000), 350)
+  queue.append(:saved).!
+  assert-equals(queue.exit-deadline(250, 4000), 4000)
+  assert-equals(queue.exit-deadline(4300, 4000), 4000)
+  source.reset()
+  queue.append(:changed "Za\n".copied-in(source)).!
+  queue.append(:saved).!
+  queue.append(:saved).!
+  queue.append(:closed).!
+  source.reset()
+  queue.append(:opened .{ path = "b.rs".copied-in(source), text = "b\n".copied-in(source) }).!
+  assert(queue.items.[0] is :opened a and a.path == "a.rs" and a.text == "a\n")
+  assert(queue.items.[1] is :saved)
+  assert(queue.items.[2] is :changed "Za\n")
+  assert(queue.items.[3] is :saved)
+  assert(queue.items.[4] is :saved)
+  assert(queue.items.[5] is :closed)
+  assert(queue.items.[6] is :opened b and b.path == "b.rs")
+  queue.bytes = MAX_QUEUED_BYTES
+  assert(queue.append(:changed "no") is :err)
+  assert-equals(queue.items.len(), 7)
+  queue.release()
+  assert-equals(queue.bytes, 0)
+  assert-equals(queue.items.len(), 0)
+}

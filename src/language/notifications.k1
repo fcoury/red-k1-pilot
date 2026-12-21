@@ -1,0 +1,168 @@
+// Match TextDocumentSyncCapability::save_include_text. A missing save
+// option on an object is different from the legacy numeric sync kinds.
+type save-mode = either { disabled, uri-only, with-text }
+
+ns for save-mode {
+  fn negotiate(sync: ?rpc-value): save-mode {
+    if _unsigned(sync) is :some kind {
+      if kind == 1 or kind == 2 { return :uri-only }
+    }
+    require sync is :some options and options.get("save") is :some save else { return :disabled }
+    if save is :bool true { return :uri-only }
+    if save is :object {
+      if save.get("includeText") is :some :bool true { return :with-text }
+      return :uri-only
+    }
+    :disabled
+  }
+}
+
+type document-event = either {
+  opened({ path: string, text: string }),
+  changed(string),
+  saved,
+  closed,
+}
+
+let MAX_QUEUED_BYTES: size = 8 * 1024 * 1024
+let MAX_QUEUED_EVENTS: size = 4096
+let QUEUE_FULL: string = "Language server disconnected: queue full"
+
+// Only initialization needs a queue. The arena owns copied names and
+// images until the negotiated capabilities arrive or the server stops.
+// Save and close refer to the preceding image in this ordered stream.
+type opening-queue = {
+  owner: ?*arena,
+  items: list[document-event],
+  bytes: size,
+}
+
+ns for opening-queue {
+  // A fast :wq still owes the server its queued saves. Honor the
+  // original deadline for these without restarting the startup timer.
+  fn exit-deadline(self: *opening-queue, now: u64, deadline: u64): u64 {
+    for event in self.items { if event is :saved { return deadline } }
+    (now + 100).min(deadline)
+  }
+
+  fn release(*self) {
+    if self.owner is :some frame { frame.release() }
+    self.* = .0
+  }
+
+  fn append(*self, event: document-event): status {
+    let payload = if event is {
+      :opened file -> file.path.len() + file.text.len(),
+      :changed text -> text.len(),
+      :saved or :closed -> 0,
+    }
+    let size-bytes = payload + types/size[document-event]
+    if self.items.len() >= MAX_QUEUED_EVENTS or size-bytes > MAX_QUEUED_BYTES - self.bytes {
+      return :err QUEUE_FULL
+    }
+    if not self.owner.is-some() { self.owner = :some arena/init(32 * arena/kb) }
+    let frame = self.owner.!
+    let owned: document-event = if event is {
+      :opened file -> :opened .{ path = file.path.copied-in(frame), text = file.text.copied-in(frame) },
+      :changed text -> :changed text.copied-in(frame),
+      :saved or :closed -> event,
+    }
+    self.items.append-in(frame, owned)
+    self.bytes = self.bytes + size-bytes
+    :ok
+  }
+}
+
+ns for server {
+  fn _flush(*self): status {
+    defer self.queue.release()
+    let scratch = mem/current-arena()
+    for event in self.queue.items {
+      let mark = scratch.mark()
+      defer scratch.pop-to-mark(mark)
+      self._emit(event).try
+    }
+    :ok
+  }
+
+  fn _deliver(*self, event: document-event): status {
+    if self.initialized self._emit(event) else self.queue.append(event)
+  }
+
+  // The tracked revision belongs to the editor. The wire version and URI
+  // advance separately, as the server receives each queued notification.
+  fn sync(*self, file: *file-buffer): status {
+    if (not self.running()) or file.label.len() == 0 { return :ok }
+    let text = string/wrap-bytes(file.map.bytes)
+    if not self.tracking {
+      self._deliver(:opened .{ path = string/wrap-bytes(file.label), text }).try
+      self.tracking = true
+    } else if file.revision() != self.revision {
+      self._deliver(:changed text).try
+    } else { return :ok }
+    self.revision = file.revision()
+    self.clear-diagnostics()
+    :ok
+  }
+
+  fn save-document(*self, file: *file-buffer): status {
+    self.sync(file).try
+    if self.tracking { self._deliver(:saved).try }
+    :ok
+  }
+
+  fn close-document(*self): status {
+    self.clear-diagnostics()
+    if self.tracking {
+      self.tracking = false
+      self._deliver(:closed).try
+    }
+    :ok
+  }
+
+  fn _remember(*self, text: string) {
+    self.previous.clear()
+    if self.incremental or self.save-mode == :with-text {
+      self.previous.append-span-in(heap, text.span-bytes())
+    }
+  }
+
+  fn _emit(*self, event: document-event): status {
+    if event is {
+      :opened file -> {
+        self.version = self.version + 1
+        let uri = file-uri(file.path)
+        self.uri.append-span-in(heap, uri.span-bytes())
+        let lang = language/detect(file.path).id()
+        let body = json/to-string(file.text)
+        let doc = `{"uri":"$uri","version":${self.version},"languageId":"$lang","text":$body}`
+        self.notify("textDocument/didOpen", `{"textDocument":$doc}`).try
+        self._remember(file.text)
+      },
+      :changed text -> {
+        self.version = self.version + 1
+        let doc = `{"uri":"${self.as-uri()}","version":${self.version}}`
+        let before = string/wrap-bytes(self.previous.as-span())
+        let change = content-change(before, text, self.incremental)
+        self.notify("textDocument/didChange", `{"textDocument":$doc,"contentChanges":[$change]}`).try
+        self._remember(text)
+      },
+      :saved -> {
+        if self.save-mode == :disabled { return :ok }
+        let doc = `{"uri":"${self.as-uri()}"}`
+        let params = if self.save-mode == :with-text {
+          let body = json/to-string(string/wrap-bytes(self.previous.as-span()))
+          `{"textDocument":$doc,"text":$body}`
+        } else `{"textDocument":$doc}`
+        self.notify("textDocument/didSave", params).try
+      },
+      :closed -> {
+        let uri = self.as-uri()
+        self.notify("textDocument/didClose", `{"textDocument":{"uri":"$uri"}}`).try
+        self.uri.clear()
+        self.previous.clear()
+      },
+    }
+    :ok
+  }
+}

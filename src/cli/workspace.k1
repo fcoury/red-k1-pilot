@@ -14,6 +14,7 @@ type workspace = {
   root: string,
   formatter: string,
   server,
+  server-error: string,
   search,
   job: ?format-job,
   quit: bool,
@@ -172,7 +173,9 @@ ns for workspace {
     let renamed = previous != path
     file.write(path, force).try
     if renamed { self.leave-document() }
-    self.server.save-pending = true
+    if self.server.save-document(file.editor.file.&) is :err reason {
+      self.disconnect-server(reason)
+    }
     self.notice = "Written"
     :ok
   }

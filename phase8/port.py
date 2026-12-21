@@ -15,9 +15,11 @@ def check():
         "sub/other.txt": "also ok",
         "sub/x.log": "ignored",
         ".env": "hidden",
-        ".gitignore": "*.log\n",
+        ".gitignore": "*.log   \r\n",
         "node.tmp": "ignored",
         ".ignore": "*.tmp\n",
+        ".rgignore": "trailing\\  \nkeep.txt\\ \n",
+        "trailing ": "ignored",
         ".git/file": "hidden",
     }
     with project(files) as (root, work):

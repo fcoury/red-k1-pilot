@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases import FILES, edit
-from check import native, command, verify_builds, opened
+from check import MODES, native, command, verify_builds, opened
 from freeze import fixed
 from harness import WORK, encode, project, tool, until, events, wait_quit
 from terminal import launch, start, rows, wait, send
@@ -267,7 +267,7 @@ if __name__ == "__main__":
     data = json.loads((WORK / "verified.json").read_bytes())
     verify_builds(data)
     reports = {}
-    for mode in ("debug", "release", "asan"):
+    for mode in MODES:
         reports[mode] = checks(native(mode))
         print(mode, len(reports[mode]), "terminal checks passed", flush=True)
     verify_builds(data)

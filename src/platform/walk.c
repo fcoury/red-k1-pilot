@@ -57,9 +57,18 @@ static int read_rules(struct walk *walk, int dir, const char *name) {
     int result = 0;
     while (fgets(line, sizeof line, file)) {
         size_t n = strcspn(line, "\r\n");
+        if (n > MAX_PATTERN) { result = -1; break; }
+        // Unescaped trailing spaces are padding. Leave an escaped space
+        // and its backslash intact for fnmatch.
+        while (n && line[n - 1] == ' ') {
+            size_t i = n - 1;
+            while (i && line[i - 1] == '\\') i--;
+            if ((n - 1 - i) % 2) break;
+            n--;
+        }
         line[n] = '\0';
         if (!n || *line == '#') continue;
-        if (n > MAX_PATTERN || walk->count == MAX_RULES) { result = -1; break; }
+        if (walk->count == MAX_RULES) { result = -1; break; }
         char *copy = strdup(line);
         if (!copy) { result = -1; break; }
         walk->rules[walk->count++] = copy;

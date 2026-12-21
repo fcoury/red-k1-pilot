@@ -150,7 +150,7 @@ ns for language {
         kind = if c == APOSTROPHE :literal else :quoted
       } else if c.is-ascii-digit() or ((not code) and c == '-' and next.is-ascii-digit()) {
         i = _number-end(text, i)
-        kind = :literal
+        if code { kind = :literal }
       } else if c.is-ascii-letter() or c == '_' or not c.is-ascii() {
         i = i + 1
         while i < text.len() {
@@ -172,6 +172,17 @@ ns for language {
         i = i + 1
       }
       colors.slice(start, i).fill(kind)
+      // Red's JSON query captures exactly the two-byte escape introducer,
+      // including the backslash and 'u' of a Unicode escape.
+      if self == :json and kind == :quoted {
+        let at = start + 1
+        while at + 1 < i {
+          if text.[at] == '\\' {
+            colors.slice(at, at + 2).fill(:literal)
+            at = at + 2
+          } else { at = at + 1 }
+        }
+      }
       if kind != :comment { previous = text.slice(start, i) }
     }
   }

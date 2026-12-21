@@ -19,14 +19,18 @@ type server = {
   previous: list[u8],
   messages: list[u8],
   diagnostics: size,
-  save-pending: bool,
+  tracking: bool,
+  save-mode,
+  queue: opening-queue,
 }
 
 ns for server {
   fn running(self: *server): bool { not self.child.is-null() }
 
   fn _send(*self, body: string): status {
-    if host/child-send(self.child, body.data-ptr(), body.len()) < 0 {
+    let rc = host/child-send(self.child, body.data-ptr(), body.len())
+    if rc == -2 { return :err QUEUE_FULL }
+    if rc < 0 {
       return :err "Language server write failed"
     }
     :ok
@@ -59,13 +63,14 @@ ns for server {
     require reply.get("result") is :some result and result.get("capabilities") is :some caps
       else { return :err "Language server initialization failed" }
     let sync = caps.get("textDocumentSync")
+    self.save-mode = save-mode/negotiate(sync)
     if sync is :some options and options is :object { sync = options.get("change") }
     self.incremental = _unsigned(sync) is :some 2
     let formatting = caps.get("documentFormattingProvider")
     self.can-format = (formatting is :some :bool true) or (formatting is :some :object)
     self.notify("initialized", "{}").try
     self.initialized = true
-    :ok
+    self._flush()
   }
 
   // Valid until close-document, release or a subsequent open.
@@ -94,51 +99,6 @@ ns for server {
       while end > 0 and end < line.len() and _continuation(line.span-bytes().[end]) { end = end - 1 }
       self.messages.append-span-in(heap, _safe(line.take(end)).span-bytes())
     }
-  }
-
-  fn close-document(*self): status {
-    self.save-pending = false
-    self.clear-diagnostics()
-    if self.uri.len() == 0 { return :ok }
-    let uri = self.as-uri()
-    defer self.uri.clear()
-    self.previous.clear()
-    self.notify("textDocument/didClose", `{"textDocument":{"uri":"$uri"}}`)
-  }
-
-  // Open only after initialize completes. Until then the editor remains
-  // authoritative, and the first open already includes any intervening edits.
-  fn sync(*self, file: *file-buffer): status {
-    if not self.initialized { return :ok }
-    if file.label.len() == 0 { return :ok }
-    let opening = self.uri.len() == 0
-    if opening or file.revision() != self.revision {
-      self.version = self.version + 1
-      let version = self.version
-      let text = string/wrap-bytes(file.map.bytes)
-      if opening {
-        let path = string/wrap-bytes(file.label)
-        let uri = file-uri(path)
-        self.uri.append-span-in(heap, uri.span-bytes())
-        let lang = language/detect(path).id()
-        let doc = `{"uri":"$uri","version":$version,"languageId":"$lang","text":${json/to-string(text)}}`
-        self.notify("textDocument/didOpen", `{"textDocument":$doc}`).try
-      } else {
-        let doc = `{"uri":"${self.as-uri()}","version":$version}`
-        let before = string/wrap-bytes(self.previous.as-span())
-        let change = content-change(before, text, self.incremental)
-        self.notify("textDocument/didChange", `{"textDocument":$doc,"contentChanges":[$change]}`).try
-      }
-      self.revision = file.revision()
-      self.previous.clear()
-      if self.incremental { self.previous.append-span-in(heap, file.map.bytes) }
-      self.clear-diagnostics()
-    }
-    if self.save-pending {
-      self.notify("textDocument/didSave", `{"textDocument":{"uri":"${self.as-uri()}"}}`).try
-      self.save-pending = false
-    }
-    :ok
   }
 
   fn format(*self, config): result[size, string] {
@@ -170,26 +130,36 @@ ns for server {
     :err "Invalid language server message"
   }
 
-  fn shutdown(*self) {
-    let _ = self.close-document()
-    if self.request("shutdown", "null") is :ok id {
-      let until = host/millis() + 100
-      let scratch = mem/current-arena()
-      while host/millis() < until {
-        let mark = scratch.mark()
-        defer scratch.pop-to-mark(mark)
-        require self.read() is :ok reply else { break }
-        if reply is :some message and _unsigned(message.get("id")) is :some n and n == id {
-          break
-        }
-        thread/sleep-ms(2)
+  // Terminal input has stopped. Wait only until the caller's deadline.
+  fn _finish-request(*self, id: size, until: u64) {
+    let scratch = mem/current-arena()
+    while host/millis() < until {
+      let mark = scratch.mark()
+      defer scratch.pop-to-mark(mark)
+      require self.read() is :ok reply else { break }
+      if reply is :some message and _unsigned(message.get("id")) is :some n and n == id {
+        if message.get("method").is-some() { continue }
+        if id == 1 { let _ = self.configure(message) }
+        break
       }
+      thread/sleep-ms(2)
+    }
+  }
+
+  fn shutdown(*self) {
+    if not self.initialized {
+      self._finish-request(1, self.queue.exit-deadline(host/millis(), self.deadline))
+    }
+    if self.initialized {
+      let _ = self.close-document()
+      if self.request("shutdown", "null") is :ok id { self._finish-request(id, host/millis() + 100) }
     }
     let _ = self.notify("exit", "null")
   }
 
   fn release(*self) {
     if self.running() { host/child-stop(self.child) }
+    self.queue.release()
     self.receive.free-in(heap)
     self.uri.inner-buffer().free-in(heap)
     self.previous.inner-buffer().free-in(heap)

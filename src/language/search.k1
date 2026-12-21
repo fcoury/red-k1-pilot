@@ -74,11 +74,15 @@ ns for search {
     let frame = self.storage.!
     let path = ""
     let line: size = 0
-    let start: size = 0
+    // The matcher sees the decoded first line. The editor still owns the
+    // BOM, so only the reported line-relative ranges exclude its bytes.
+    let bom: span[u8] = [0xef, 0xbb, 0xbf]
+    let prefix: size = if text.span-bytes().take(3) == bom 3 else 0
+    let start = prefix
     let matched: size = 0
     let first = true
-    for c in text {
-      let end = it-index + 1
+    for c in text.drop(prefix) {
+      let end = prefix + it-index + 1
       if c == '\n' {
         line = line + 1
         start = end

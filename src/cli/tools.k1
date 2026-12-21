@@ -32,14 +32,21 @@ ns for workspace {
     self.job = :none
     if not job.child.is-null() { host/child-stop(job.child) }
     else if job.id is :some id {
-      if self.server.cancel(id) is :err { self.server.release() }
+      if self.server.cancel(id) is :err reason { self.disconnect-server(reason) }
     }
   }
 
   fn leave-document(*self) {
     self.cancel-format()
     if self.search.pending() { self.search.release() }
-    if self.server.close-document() is :err { self.server.release() }
+    if self.server.close-document() is :err reason { self.disconnect-server(reason) }
+  }
+
+  // The file operation succeeded even if its observer disconnected.
+  // Surface the service error after the command finishes setting notices.
+  fn disconnect-server(*self, reason: string) {
+    self.server.release()
+    self.server-error = reason
   }
 
   fn cancel(*self) {
@@ -189,19 +196,33 @@ ns for workspace {
     :ok
   }
 
+  // Until a hit validates, leave both the active file and the current
+  // result alone. An edit can invalidate a whole run of adjacent rows.
+  fn _seek-hit(*self, first: size, step: size, attempts: size): status {
+    let index = first
+    let frame = mem/current-arena()
+    for 0.until(attempts) {
+      let mark = frame.mark()
+      defer frame.pop-to-mark(mark)
+      if self._jump-to(index) is :ok { return :ok }
+      index = (index + step) % self.search.rows.len()
+    }
+    :err "Search result changed"
+  }
+
   fn navigate(*self, previous: bool): status {
     if self.search.pending() { return :err "Searching" }
     let count = self.search.rows.len()
     if count == 0 { return :err "No matches" }
     let step = if previous count - 1 else 1
-    self._jump-to((self.search.current + step) % count)
+    self._seek-hit((self.search.current + step) % count, step, (count - 1).max(1))
   }
 
   fn _poll-search(*self): bool {
     if self.search.advance(self.root) is :err reason { self.notice = reason; return true }
     if self.search.pending() { return false }
     if self.search.rows.len() == 0 { self.notice = "No matches" }
-    else if self._jump-to(0) is :err reason { self.notice = reason }
+    else if self._seek-hit(0, 1, self.search.rows.len()) is :err reason { self.notice = reason }
     true
   }
 
@@ -232,10 +253,15 @@ ns for workspace {
           if self.job is :some job and job.child.is-null() {
             self.job = :none
             self.notice = "Format failed: language server unavailable"
-          } else if not repaint { self.notice = reason }
+          } else if reason == QUEUE_FULL or not repaint { self.notice = reason }
           repaint = true
         },
       }
+    }
+    if self.server-error.non-empty() {
+      self.notice = self.server-error
+      self.server-error = ""
+      return true
     }
     repaint
   }
