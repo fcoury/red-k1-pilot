@@ -1,0 +1,127 @@
+{
+  "rust_sha256": "0f27a8375bc5768401103ff9653fedb59f773cbf3848297aff9798774d0c8846",
+  "k1_sha256": "da3899f85e07bc80c75182533e3d0b94912ff366a24fec04f2928b044b2ead14",
+  "storage": {
+    "rust": {
+      "cancel": {
+        "full": 16777216,
+        "after": 16777216
+      },
+      "overflow": {
+        "full": 16777216,
+        "after": 16777216
+      },
+      "peak_rss_bytes": 35520512
+    },
+    "rust_drop": {
+      "cancel": {
+        "full": 16777216,
+        "after": 0
+      },
+      "overflow": {
+        "full": 16777216,
+        "after": 0
+      },
+      "peak_rss_bytes": 35520512
+    },
+    "k1": {
+      "cancel": {
+        "full": 16777216,
+        "after": 0
+      },
+      "overflow": {
+        "full": 16777216,
+        "after": 0
+      },
+      "peak_rss_bytes": 35291136
+    }
+  },
+  "retention_passed": true,
+  "timing": {
+    "small": {
+      "rust": {
+        "component": {
+          "median_ns": 375.0,
+          "p95_ns": 1250
+        },
+        "roundtrip": {
+          "median_ns": 6062.5,
+          "p95_ns": 9792
+        },
+        "peak_rss_bytes": 2015232
+      },
+      "k1": {
+        "component": {
+          "median_ns": 41.0,
+          "p95_ns": 83
+        },
+        "roundtrip": {
+          "median_ns": 5229.5,
+          "p95_ns": 14292
+        },
+        "peak_rss_bytes": 1720320
+      },
+      "ratio": 0.0664,
+      "passed": true,
+      "input_bytes": 52,
+      "sha256": "e1e0cde011457b4cb635395cd9936cc353d17dc3417349eb195b5f6d05ac2019"
+    },
+    "boundary": {
+      "rust": {
+        "component": {
+          "median_ns": 31458.5,
+          "p95_ns": 34167
+        },
+        "roundtrip": {
+          "median_ns": 1108333.0,
+          "p95_ns": 1281208
+        },
+        "peak_rss_bytes": 3522560
+      },
+      "k1": {
+        "component": {
+          "median_ns": 7500.0,
+          "p95_ns": 8250
+        },
+        "roundtrip": {
+          "median_ns": 1086750.5,
+          "p95_ns": 1241209
+        },
+        "peak_rss_bytes": 2588672
+      },
+      "ratio": 0.24146105891649838,
+      "passed": true,
+      "input_bytes": 131080,
+      "sha256": "528cc23392a7818219e7e55f45e77f1143e5fed10c362ba00882a89fe11b604b"
+    },
+    "multiline": {
+      "rust": {
+        "component": {
+          "median_ns": 458729.0,
+          "p95_ns": 482083
+        },
+        "roundtrip": {
+          "median_ns": 12904125.0,
+          "p95_ns": 14477791
+        },
+        "peak_rss_bytes": 13139968
+      },
+      "k1": {
+        "component": {
+          "median_ns": 246062.0,
+          "p95_ns": 269083
+        },
+        "roundtrip": {
+          "median_ns": 12663250.0,
+          "p95_ns": 14044125
+        },
+        "peak_rss_bytes": 9633792
+      },
+      "ratio": 0.5581673695193566,
+      "passed": true,
+      "input_bytes": 1572864,
+      "sha256": "80544a8fb07edeaaa5c4c56abb64b3ef1e7863f22ffd45b2ec107151f131045e"
+    }
+  },
+  "passed": true
+}

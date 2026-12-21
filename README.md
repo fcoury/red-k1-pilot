@@ -1,10 +1,12 @@
 # Red K1 migration pilot
 
-Start with the [Phase 0 report](reports/phase-0.md), [migration plan and K1 conventions](MIGRATION.md) and [comparison contract](specification/contract.md).
+**Phase 1 passed.** See the [detached paste report](reports/phase-1/README.md), [K1 source](candidate/paste.k1) and [reproduction instructions](phase1/README.md). The next proposed trial is Unicode coordinate conversion. The installed editor stays untouched.
 
-This repository owns the checks. Red remains an independent Rust checkout. The checked-in [visible manifest](specification/visible.json) and [Rust trace](specification/rust.jsonl) let a reviewer inspect expected behavior without building an editor. There is no production K1 implementation in Phase 0.
+The [Phase 0 report](reports/phase-0.md), [migration plan and K1 conventions](MIGRATION.md) and [comparison contract](specification/contract.md) remain the original reference. Their status text describes the baseline milestone. The [visible manifest](specification/visible.json) and [Rust trace](specification/rust.jsonl) let a reviewer inspect expected behavior without building an editor.
 
 ## Reproduce on this Mac
+
+These commands reproduce the Rust reference. Continue with [Phase 1](phase1/README.md) to run the K1 component and the mixed editor.
 
 Run from this repository in fish. The existing checkout lives under `reference/`. The build requires the pinned Red source, Rust and Cargo 1.99.1, the macOS SDK and Python 3.11 or later. The scripts use Python's standard library.
 
@@ -45,4 +47,4 @@ env -u NO_COLOR python3 -c 'import json,sys; print(json.dumps(next(r for r in ma
 - `verification/run.py --smoke` runs an unscored debug pass. The default command checks the full matrix against the saved baseline.
 - `verification/run.py --freeze` is for the first baseline only. It refuses to replace an existing one. Version a new contract if observations must change.
 - `verification/holdout.py --reserve` generates one private cohort, verifies it twice per Rust mode and publishes only commitments. Rerun `env -u NO_COLOR python3 -B verification/holdout.py` on the original coordinator machine. Keep the local cohort outside translator and reviewer workspaces. Loss of the local cohort requires a fresh cohort before blind scoring.
-- A future candidate must emit the same observations through an independently controlled adapter. No candidate results are present yet. Keep private data out of Git and give translators only the visible materials.
+- Phase 1 used the original reserved cohort. Give later candidates fresh private inputs and an independent adapter. Keep private data out of Git and give translators only the visible materials.

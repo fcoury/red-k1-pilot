@@ -1,0 +1,328 @@
+{
+  "sources": {
+    "candidate/README.md": "62ad2389f553d176eb0360a68e53eecc9d870aaf168ad6b39ed08b85ba99371d",
+    "candidate/benchmark.k1": "075f58f80f17bd4b2fc381acf0d0bdc98b8b66fce3102f554332e37d11524e09",
+    "candidate/build.k1": "5bc31fc1c643682868e5ba3910155f4d520d4ce225dec250fd76e22b03a6581f",
+    "candidate/driver.k1": "073ecd7bff1be60ecd7235db958e81001600fe7fa16a35745c0afa16d8062a46",
+    "candidate/paste.k1": "3f724ab2197afaef9eb8e7db803729d96b2b4de96bb3d67877bd0b1e9eb65513",
+    "candidate/tests.k1": "f2d5ebcc68ab1b7e6de1157cd169ba21e6854aca376557f3b660d3c8ae82209b",
+    "phase1/bench.rs": "5e68399ecd66314d1311041cff017eba1692459978dfc1fc09ce67e5e7686fe7",
+    "phase1/benchmark.py": "3b122cd24f7a7dba06ab83bcc0a301d8e1ef4f51089e7601655ef3968f57cd64",
+    "phase1/check.py": "433aef28985a4c01f931cffc1883de12a183259dbd98f215205291692264a1f3",
+    "phase1/contract.md": "60aa4934fd47dc9497f44bfc3c16f8c0e454ac91eab87ff9ae33708ba05c2ed9",
+    "phase1/peer.rs": "241b3879ffdfa16f5516c2d422405f1fcae1adbc4708ce1d3629ad67f8f3718d",
+    "phase1/regressions.py": "9c34e7b501679be6a479dae646e661e97637d6f448b1d909e8b27ecbf284f8e2",
+    "phase1/stage.py": "0534bef03d00477019a2591a4f591659cfce750a853a3f1bfae8c22e927c590e",
+    "phase1/transport.py": "be7e72d87022f766fd680bd74cb011b772dc9c7bcc4661e2de850e1f28b52c2a"
+  },
+  "binaries": {
+    "debug/red": "81523b2739b6eec982598864f234f4e18b0ffbe309eb0796f9a92a05bcc416fa",
+    "debug/pilot-probe": "7cd1216aa5260f286ed41c75474ae056fa607b4f60ef6956cef4f43e7119f2e9",
+    "debug/paste-k1": "427783f648d626198197a389345db372820abc001c34a950084440b72bd76f25",
+    "release/red": "f81b1f01c2c87677c4f2621c5a15c69f73243f23b46497d0f7f1293ccc4e505f",
+    "release/pilot-probe": "5fb6e641792a62369e46f538118938b4e3b3bae8867f732d6c8d56271e917cea",
+    "release/paste-k1": "da3899f85e07bc80c75182533e3d0b94912ff366a24fec04f2928b044b2ead14",
+    "sanitize/paste-k1": "0d5c04c35e9ecc37e72b3250855dab42d1dd5d955df009128e0b0c5aa7037353"
+  },
+  "results": {
+    "debug-direct": {
+      "visible": [
+        "P01-empty",
+        "P01-ascii",
+        "P01-lf",
+        "P01-cr",
+        "P01-crlf",
+        "P01-trailing",
+        "P02-below",
+        "P02-exact",
+        "P02-above",
+        "P03-two",
+        "P03-three",
+        "P03-four",
+        "P03-combining",
+        "P03-zwj",
+        "P03-crlf",
+        "P04-final",
+        "P05-appearance",
+        "P05-key",
+        "P05-mouse",
+        "P05-paste",
+        "P06-overflow",
+        "P06-cancel",
+        "P08-undo-redo",
+        "P09-controls"
+      ],
+      "reserved": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06"
+      ]
+    },
+    "release-direct": {
+      "visible": [
+        "P01-empty",
+        "P01-ascii",
+        "P01-lf",
+        "P01-cr",
+        "P01-crlf",
+        "P01-trailing",
+        "P02-below",
+        "P02-exact",
+        "P02-above",
+        "P03-two",
+        "P03-three",
+        "P03-four",
+        "P03-combining",
+        "P03-zwj",
+        "P03-crlf",
+        "P04-final",
+        "P05-appearance",
+        "P05-key",
+        "P05-mouse",
+        "P05-paste",
+        "P06-overflow",
+        "P06-cancel",
+        "P08-undo-redo",
+        "P09-controls"
+      ],
+      "reserved": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06"
+      ]
+    },
+    "sanitize-direct": {
+      "visible": [
+        "P01-empty",
+        "P01-ascii",
+        "P01-lf",
+        "P01-cr",
+        "P01-crlf",
+        "P01-trailing",
+        "P02-below",
+        "P02-exact",
+        "P02-above",
+        "P03-two",
+        "P03-three",
+        "P03-four",
+        "P03-combining",
+        "P03-zwj",
+        "P03-crlf",
+        "P04-final",
+        "P05-appearance",
+        "P05-key",
+        "P05-mouse",
+        "P05-paste",
+        "P06-overflow",
+        "P06-cancel",
+        "P08-undo-redo",
+        "P09-controls"
+      ],
+      "reserved": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06"
+      ]
+    },
+    "debug-integrated": {
+      "visible": [
+        "P01-empty",
+        "P01-ascii",
+        "P01-lf",
+        "P01-cr",
+        "P01-crlf",
+        "P01-trailing",
+        "P02-below",
+        "P02-exact",
+        "P02-above",
+        "P03-two",
+        "P03-three",
+        "P03-four",
+        "P03-combining",
+        "P03-zwj",
+        "P03-crlf",
+        "P04-final",
+        "P05-appearance",
+        "P05-key",
+        "P05-mouse",
+        "P05-paste",
+        "P06-overflow",
+        "P06-cancel",
+        "P06-wire-overflow",
+        "P07-reconnect",
+        "P08-undo-redo",
+        "P09-controls",
+        "P09-malformed",
+        "P09-truncated",
+        "P09-oversize",
+        "P09-clipboard"
+      ],
+      "reserved": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06"
+      ]
+    },
+    "release-integrated": {
+      "visible": [
+        "P01-empty",
+        "P01-ascii",
+        "P01-lf",
+        "P01-cr",
+        "P01-crlf",
+        "P01-trailing",
+        "P02-below",
+        "P02-exact",
+        "P02-above",
+        "P03-two",
+        "P03-three",
+        "P03-four",
+        "P03-combining",
+        "P03-zwj",
+        "P03-crlf",
+        "P04-final",
+        "P05-appearance",
+        "P05-key",
+        "P05-mouse",
+        "P05-paste",
+        "P06-overflow",
+        "P06-cancel",
+        "P06-wire-overflow",
+        "P07-reconnect",
+        "P08-undo-redo",
+        "P09-controls",
+        "P09-malformed",
+        "P09-truncated",
+        "P09-oversize",
+        "P09-clipboard"
+      ],
+      "reserved": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06"
+      ]
+    }
+  },
+  "terminal": {
+    "debug-full": {
+      "chars": 128,
+      "lines": 2000,
+      "unicode": true,
+      "crlf": true,
+      "lsp": "full",
+      "lsp_full": 1,
+      "lsp_incremental": 0,
+      "lsp_notifications": 1
+    },
+    "debug-incremental": {
+      "chars": 128,
+      "lines": 2000,
+      "unicode": true,
+      "crlf": true,
+      "lsp": "incremental",
+      "lsp_full": 0,
+      "lsp_incremental": 1,
+      "lsp_notifications": 1
+    },
+    "release-full": {
+      "chars": 128,
+      "lines": 2000,
+      "unicode": true,
+      "crlf": true,
+      "lsp": "full",
+      "lsp_full": 1,
+      "lsp_incremental": 0,
+      "lsp_notifications": 1
+    },
+    "release-incremental": {
+      "chars": 128,
+      "lines": 2000,
+      "unicode": true,
+      "crlf": true,
+      "lsp": "incremental",
+      "lsp_full": 0,
+      "lsp_incremental": 1,
+      "lsp_notifications": 1
+    }
+  },
+  "unit_tests": {
+    "debug": {
+      "static": [
+        "sends-one-plain-paste-through-the-threshold",
+        "splits-only-at-scalar-boundaries",
+        "normalizes-only-after-joining-across-frame-resets",
+        "normalizes-runs-and-copies-unchanged-text",
+        "plain-and-cancel-discard-incomplete-chunks",
+        "releases-full-capacity-on-cancel-and-overflow"
+      ],
+      "native": [
+        "sends-one-plain-paste-through-the-threshold",
+        "splits-only-at-scalar-boundaries",
+        "normalizes-only-after-joining-across-frame-resets",
+        "normalizes-runs-and-copies-unchanged-text",
+        "plain-and-cancel-discard-incomplete-chunks",
+        "releases-full-capacity-on-cancel-and-overflow",
+        "rejects-malformed-frames-and-short-reads",
+        "preserves-appearance-and-cleans-up-on-eof-or-error",
+        "repeats-owned-benchmark-and-replaces-the-input"
+      ]
+    },
+    "release": {
+      "static": [
+        "sends-one-plain-paste-through-the-threshold",
+        "splits-only-at-scalar-boundaries",
+        "normalizes-only-after-joining-across-frame-resets",
+        "normalizes-runs-and-copies-unchanged-text",
+        "plain-and-cancel-discard-incomplete-chunks",
+        "releases-full-capacity-on-cancel-and-overflow"
+      ],
+      "native": [
+        "sends-one-plain-paste-through-the-threshold",
+        "splits-only-at-scalar-boundaries",
+        "normalizes-only-after-joining-across-frame-resets",
+        "normalizes-runs-and-copies-unchanged-text",
+        "plain-and-cancel-discard-incomplete-chunks",
+        "releases-full-capacity-on-cancel-and-overflow",
+        "rejects-malformed-frames-and-short-reads",
+        "preserves-appearance-and-cleans-up-on-eof-or-error",
+        "repeats-owned-benchmark-and-replaces-the-input"
+      ]
+    },
+    "sanitize": {
+      "static": [
+        "sends-one-plain-paste-through-the-threshold",
+        "splits-only-at-scalar-boundaries",
+        "normalizes-only-after-joining-across-frame-resets",
+        "normalizes-runs-and-copies-unchanged-text",
+        "plain-and-cancel-discard-incomplete-chunks",
+        "releases-full-capacity-on-cancel-and-overflow"
+      ],
+      "native": [
+        "sends-one-plain-paste-through-the-threshold",
+        "splits-only-at-scalar-boundaries",
+        "normalizes-only-after-joining-across-frame-resets",
+        "normalizes-runs-and-copies-unchanged-text",
+        "plain-and-cancel-discard-incomplete-chunks",
+        "releases-full-capacity-on-cancel-and-overflow",
+        "rejects-malformed-frames-and-short-reads",
+        "preserves-appearance-and-cleans-up-on-eof-or-error",
+        "repeats-owned-benchmark-and-replaces-the-input"
+      ]
+    }
+  }
+}
