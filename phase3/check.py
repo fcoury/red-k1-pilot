@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import HERE, ROOT, WORK, PROFILES
 from cases import visible, op, reset, edit, LIMIT
 from freeze import fixed, hidden, oracle
-from harness import sha, commitment, compare, challenge, pack, invoke, parse, replay
+from harness import REPLY, WORD, sha, commitment, compare, challenge, pack, invoke, parse, replay
 from model import model
 
 SOURCE = ROOT / "candidate/storage"
@@ -143,9 +143,16 @@ def invalid(binary):
             response = invoke(binary, data, False)
             # The initial count and any earlier successes can be buffered or
             # written. No malformed record may be reported as successful.
-            valid_prefix = 2 if len(data) >= 8 and data[4:8] == b"\x03\0\0\0" else 0
-            if len(response) > (4 + valid_prefix * 76 + (6 if valid_prefix else 0)):
-                raise ValueError("unexpected output after failure")
+            if response and (len(data) < 8 or response[:4] != data[4:8]):
+                raise ValueError("incorrect count before failure")
+            if len(response) > 4:
+                if data[4:8] != WORD.pack(3):
+                    raise ValueError("unexpected reply for bad first command")
+                prefix = [reset("x"), edit(1, 1, "🦉")]
+                count = 1 if len(response) == 4 + REPLY.size + 1 else 2
+                prior = prefix[:count]
+                rows, _ = parse(prior, WORD.pack(count) + response[4:])
+                compare(model(prior), rows)
         except Exception as error:
             raise RuntimeError(f"invalid request {name}: {error}") from error
     return list(cases)

@@ -1,0 +1,166 @@
+let MAX_BYTES: size = 2 * 1024 * 1024
+
+type origin = either { file, recovered, scratch }
+type edit-error = either { unchanged, invalid-range, too-large }
+type state = { revision: u64, dirty: bool, saves: u32 }
+type snapshot = { version, state }
+type document = {
+  live: version,
+  saved: version,
+  trusted: bool,
+  state,
+  slots: array[?snapshot, 8],
+  retained,
+}
+
+ns for document {
+  fn release(*self) {
+    self.live.release(self.retained.&)
+    self.saved.release(self.retained.&)
+    for i in 0.until(self.slots.len()) { self.release-slot(i) }
+    assert(self.retained.chunks == 0 and self.retained.text-bytes == 0)
+    self.* = .0
+  }
+
+  // The driver has already bounded and validated the incoming UTF-8.
+  fn reset(*self, origin, revision: u64, bytes: span[u8]): size {
+    self.release()
+    let initial = if origin is :scratch and bytes.len() == 0 "\n".span-bytes() else bytes
+    let indexed = self.live._append-text(initial, self.retained.&)
+    self.trusted = not (origin is :recovered)
+    if self.trusted { self.saved = self.live.shared() }
+    self.state = .{ revision, dirty = not self.trusted, saves = 0 }
+    indexed
+  }
+
+  fn mark-saved(*self) {
+    self.saved.release(self.retained.&)
+    self.saved = self.live.shared()
+    self.trusted = true
+    self.state.dirty = false
+    self.state.saves = self.state.saves + 1
+  }
+
+  fn capture(*self, slot: size) {
+    self.release-slot(slot)
+    self.slots.[slot] = :some .{ version = self.live.shared(), state = self.state }
+  }
+
+  fn release-slot(*self, slot: size): bool {
+    require self.slots.[slot] is :some old else { return false }
+    self.slots.[slot] = :none
+    let detached = old.version
+    detached.release(self.retained.&)
+    true
+  }
+
+  // Both wire edit forms reach this single scalar-level mutation. Addressing
+  // scalars directly preserves the portions of a split CRLF that Red has to
+  // add back when expanding the range to canonical line positions.
+  fn replace(*self, start: size, end: size, bytes: span[u8]): result[size, edit-error] {
+    if start > end or end > self.live.total.scalars { return :err :invalid-range }
+    let lo = self.live.scalar-to-byte(start)
+    let hi = self.live.scalar-to-byte(end)
+    let removed = hi - lo
+    let remaining = self.live.total.bytes - removed
+    if bytes.len() > MAX_BYTES - remaining { return :err :too-large }
+    if removed == bytes.len() and self.live.matches(lo, bytes) { return :err :unchanged }
+
+    let indexed = self.live.splice(lo, hi, bytes, self.retained.&)
+    self.state.revision = self.state.revision.add-overflow(1).value
+    self.state.dirty = not (self.trusted and self.live.same-text(self.saved))
+    :ok indexed
+  }
+
+  // Fixed owner includes all eight slot headers. Count pointer capacity even
+  // when unused, and charge each live chunk allocation only once.
+  fn index-bytes(*self): size {
+    let total = types/size[document] + self.retained.chunks * types/size[chunk]
+    total = total + self.live.chunks.inner-buffer().size-bytes()
+    total = total + self.saved.chunks.inner-buffer().size-bytes()
+    for slot in self.slots.& {
+      if slot is :some old {
+        total = total + old.version.chunks.inner-buffer().size-bytes()
+      }
+    }
+    total
+  }
+}
+
+fn(test) restores-saved-bytes-and-wraps-revisions() {
+  let doc: document = .0
+  defer doc.release()
+  doc.reset(:file, u64/max-value, "h👋".span-bytes())
+  assert(doc.replace(1, 2, "i".span-bytes()) is :ok 2)
+  assert(doc.state.dirty)
+  assert-equals(doc.state.revision, 0)
+  assert(doc.replace(1, 2, "👋".span-bytes()) is :ok 5)
+  assert(not doc.state.dirty)
+  assert-equals(doc.state.revision, 1)
+  doc.reset(:recovered, 10, "".span-bytes())
+  assert(doc.state.dirty)
+  doc.mark-saved()
+  doc.mark-saved()
+  assert-equals(doc.state.saves, 2)
+  assert(not doc.state.dirty)
+  doc.reset(:scratch, 0, .0)
+  assert-equals(doc.live.total.breaks, 1)
+  assert-equals(doc.state.saves, 0)
+}
+
+fn(test) keeps-snapshot-bytes-and-state-until-overwrite() {
+  let doc: document = .0
+  defer doc.release()
+  let input = "abc".span-bytes().inner-buffer().copied-in(heap)
+  defer input.free-in(heap)
+  doc.reset(:recovered, 7, input.as-span())
+  input.fill(0)
+  doc.capture(0)
+  assert-equals(doc.retained.chunks, 1)
+  assert-equals(doc.retained.text-bytes, 3)
+  assert-equals(doc.live.chunks.[0].refs, 2)
+  doc.mark-saved()
+  assert(doc.replace(0, 3, "👋".span-bytes()) is :ok 4)
+  doc.mark-saved()
+  assert-equals(doc.retained.text-bytes, 7)
+  let old = doc.slots.[0].!
+  assert(old.version.matches(0, "abc".span-bytes()))
+  assert-equals(old.state.revision, 7)
+  assert(old.state.dirty)
+  assert-equals(old.state.saves, 0)
+  doc.capture(0)
+  assert-equals(doc.retained.text-bytes, 4)
+  assert-equals(doc.slots.[0].!.state.saves, 2)
+  assert(doc.release-slot(0))
+  assert(not doc.release-slot(0))
+  assert-equals(doc.live.chunks.[0].refs, 2)
+  doc.capture(7)
+  doc.reset(:file, 0, .0)
+  assert(doc.slots.[7] is :none)
+  assert-equals(doc.retained.chunks, 0)
+  assert-equals(doc.index-bytes(), types/size[document])
+  doc.capture(0)
+  assert(doc.slots.[0] is :some _)
+  assert(doc.release-slot(0))
+}
+
+fn(test-runtime) rejects-bad-ranges-before-size-and-keeps-the-last-revision() {
+  let doc: document = .0
+  defer doc.release()
+  doc.reset(:file, 90, "a".span-bytes())
+  doc.capture(1)
+  let retained-index = doc.index-bytes()
+  let full: buffer[u8] = buffer/filled-in(heap, MAX_BYTES, 97)
+  defer full.free-in(heap)
+  assert(doc.replace(1, 0, full.as-span()) is :err :invalid-range)
+  assert(doc.replace(0, 2, full.as-span()) is :err :invalid-range)
+  assert(doc.replace(1, 1, full.as-span()) is :err :too-large)
+  assert(doc.replace(0, 1, "a".span-bytes()) is :err :unchanged)
+  assert-equals(doc.index-bytes(), retained-index)
+  assert-equals(doc.retained.text-bytes, 1)
+  assert-equals(doc.state.revision, 90)
+  assert(not doc.state.dirty)
+  assert(doc.replace(1, 1, "b".span-bytes()) is :ok 2)
+  assert(doc.live.matches(0, "ab".span-bytes()))
+  assert(doc.slots.[1].!.version.matches(0, "a".span-bytes()))
+}

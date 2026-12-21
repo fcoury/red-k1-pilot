@@ -9,6 +9,7 @@ Start in the pilot repository root on Apple Silicon macOS. Follow the [reference
 ```fish
 env -u NO_COLOR python3 -B phase3/build.py
 env -u NO_COLOR python3 -B phase3/check.py
+env -u NO_COLOR python3 -B phase3/lifetime.py
 env -u NO_COLOR python3 -B phase3/show.py
 env -u NO_COLOR python3 -B phase3/show.py --text "abc" --start 1 --end 2 --insert "👋"
 ```
@@ -18,6 +19,11 @@ env -u NO_COLOR python3 -B phase3/show.py --text "abc" --start 1 --end 2 --inser
 - [model.py](model.py) independently computes expected text, revisions, coordinates, saved content and snapshots using Python strings. [harness.py](harness.py) compares metadata and exact bytes after each step. The first mismatch names the step and field or differing byte.
 - [check.py](check.py) builds clean copies and runs the public cases against the real Rust buffer and K1. It checks the ordinary debug, optimized and K1 sanitizer configurations, plus a separate AddressSanitizer build with verified load and store hooks. The latter instruments K1-generated code only.
 - [show.py](show.py) prints an example only after the K1 and Rust histories agree. The offsets in its arguments are Unicode scalars. Use equal start and end offsets to insert and an empty replacement to delete.
+- [lifetime.py](lifetime.py) holds eight snapshots, releases them in sequence, verifies the last copy and repeats 300 edits and restorations across a CRLF seam. Its 1,225 steps are separate from the original visible and reserved histories.
+
+## Replay one paste across the three modules
+
+After building the [paste](../phase1/README.md) and [layout](../phase2/README.md) trials, run `env -u NO_COLOR python3 -B phase3/journey.py`. The script replays Red's recorded multiline paste as one event and as two chunks split between CR and LF. It asks the K1 buffer to hold the old document, insert the normalized text and locate the endpoint. It sends the result to the K1 layout module and checks all three stages against Rust. This is a test driver. The installed editor stays unchanged.
 
 ## Coordinator only
 
@@ -25,6 +31,7 @@ The initial freeze ran both Rust profiles twice against the independent model be
 
 ```fish
 env -u NO_COLOR python3 -B phase3/check.py --score
+env -u NO_COLOR python3 -B phase3/lifetime.py
 env -u NO_COLOR python3 -B phase3/measure.py
 ```
 

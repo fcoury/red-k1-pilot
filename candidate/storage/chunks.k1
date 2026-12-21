@@ -1,0 +1,202 @@
+let CHUNK_BYTES: size = 2048
+
+// Each version owns its pointer list. Each entry owns one reference to a
+// chunk. Only the count changes after publication, on this editor thread.
+type chunk = { refs: size, bytes: span[u8], counts }
+type version = { chunks: list[*chunk], total: counts }
+type retained = { chunks: size, text-bytes: size }
+
+ns for chunk {
+  fn from-bytes(bytes: span[u8], *retained): *chunk {
+    let summary = _scan(bytes, .0, :byte bytes.len())
+    retained.chunks = retained.chunks + 1
+    retained.text-bytes = retained.text-bytes + bytes.len()
+    heap.new[chunk](.{ refs = 1, bytes = bytes.copied-in(heap), counts = summary.counts })
+  }
+
+  fn retain(*self): *chunk {
+    self.refs = self.refs + 1
+    self
+  }
+
+  fn release(*self, *retained) {
+    self.refs = self.refs - 1
+    if self.refs == 0 {
+      retained.chunks = retained.chunks - 1
+      retained.text-bytes = retained.text-bytes - self.bytes.len()
+      self.bytes.inner-buffer().free-in(heap)
+      heap.free-t(self)
+    }
+  }
+}
+
+ns for version {
+  fn release(*self, *retained) {
+    for part in self.chunks { part.release(retained) }
+    self.chunks.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+}
+
+// Split only at validated scalar boundaries. Balance the last two chunks so
+// repeated single-byte insertions do not strand tiny tails after each split.
+fn _chunk-length(bytes: span[u8]): size {
+  if bytes.len() <= CHUNK_BYTES { return bytes.len() }
+  let n = CHUNK_BYTES.min(bytes.len() / 2)
+  while bytes.[n].bit-and(0xC0) == 0x80 { n = n - 1 }
+  if bytes.[n - 1] == 13 and bytes.[n] == 10 { n = n - 1 }
+  n
+}
+
+// Borrow a version's directory only during an equality check. A match may
+// cross chunk boundaries in either version, including after manual restoration.
+type reader = { remaining: span[*chunk], offset: size }
+
+ns for reader {
+  fn consume(*self, expected: span[u8]): bool {
+    let rest = expected
+    while rest.non-empty() {
+      require self.remaining.non-empty() else { return false }
+      let bytes = self.remaining.[0].bytes
+      if self.offset >= bytes.len() {
+        self.offset = self.offset - bytes.len()
+        self.remaining = self.remaining.drop(1)
+        continue
+      }
+      let part = bytes.drop(self.offset).take(rest.len())
+      if part.data-ptr() != rest.data-ptr() and
+          not mem/equals(part.data-ptr(), rest.data-ptr(), part.len()) {
+        return false
+      }
+      self.offset = self.offset + part.len()
+      rest = rest.drop(part.len())
+    }
+    true
+  }
+}
+
+ns for version {
+  fn matches(self, byte: size, bytes: span[u8]): bool {
+    let cursor: reader = .{ remaining = self.chunks.as-span(), offset = byte }
+    cursor.consume(bytes)
+  }
+
+  fn same-text(self, other: version): bool {
+    if self.total.bytes != other.total.bytes { return false }
+    let cursor: reader = .{ remaining = self.chunks.as-span(), offset = 0 }
+    for part in other.chunks {
+      if not cursor.consume(part.bytes) { return false }
+    }
+    true
+  }
+
+  fn shared(self): version {
+    let copy: version = .0
+    copy._append-shared(self.chunks.as-span())
+    copy
+  }
+
+  fn _append(*self, part: *chunk) {
+    self.chunks.append-in(heap, part)
+    self.total = self.total.plus(part.counts)
+  }
+
+  fn _append-shared(*self, parts: span[*chunk]) {
+    for part in parts { self._append(part.retain()) }
+  }
+
+  // Return the exact byte count passed through summary construction.
+  fn _append-text(*self, bytes: span[u8], *retained): size {
+    let rest = bytes
+    while rest.non-empty() {
+      let n = _chunk-length(rest)
+      self._append(chunk/from-bytes(rest.take(n), retained))
+      rest = rest.drop(n)
+    }
+    bytes.len()
+  }
+
+  // The left flank includes the byte immediately before the edit, even
+  // when the start is exactly on a seam. The right flank similarly includes
+  // the first surviving byte. Any newly formed CRLF is inside the splice.
+  fn splice(*self, from-byte: size, to-byte: size, text: span[u8], *retained): size {
+    let parts = self.chunks.as-span()
+    let left: size = 0
+    let head: span[u8] = .0
+    let prefix = from-byte
+    while prefix > 0 {
+      let bytes = parts.[left].bytes
+      if prefix <= bytes.len() {
+        head = bytes.take(prefix)
+        break
+      }
+      prefix = prefix - bytes.len()
+      left = left + 1
+    }
+    let right = parts.len()
+    let tail: span[u8] = .0
+    let suffix = self.total.bytes - to-byte
+    while suffix > 0 {
+      let bytes = parts.[right - 1].bytes
+      if suffix <= bytes.len() {
+        tail = bytes.drop(bytes.len() - suffix)
+        break
+      }
+      suffix = suffix - bytes.len()
+      right = right - 1
+    }
+
+    let middle: buffer[u8] = buffer/allocate-in(heap, head.len() + text.len() + tail.len())
+    defer middle.free-in(heap)
+    if head.non-empty() { buffer/copy(head.inner-buffer(), middle) }
+    if text.non-empty() { buffer/copy(text.inner-buffer(), middle.drop(head.len())) }
+    if tail.non-empty() { buffer/copy(tail.inner-buffer(), middle.drop(head.len() + text.len())) }
+
+    let next: version = .0
+    next._append-shared(parts.take(left))
+    let indexed = next._append-text(middle.as-span(), retained)
+    next._append-shared(parts.drop(right))
+    self.release(retained)
+    self.* = next
+    indexed
+  }
+}
+
+fn(test) avoids-dividing-a-four-byte-scalar() {
+  let input: buffer[u8] = buffer/filled-in(heap, 2 * CHUNK_BYTES, 97)
+  defer input.free-in(heap)
+  let begin = CHUNK_BYTES - 1
+  buffer/copy("👋".span-bytes().inner-buffer(), input.drop(begin))
+  assert-equals(_chunk-length(input.as-span()), begin)
+}
+
+fn(test-runtime) joins-and-splits-crlf-at-a-seam-while-sharing-the-suffix() {
+  let doc: document = .0
+  defer doc.release()
+  let n = CHUNK_BYTES
+  let input: buffer[u8] = buffer/filled-in(heap, 3 * n, 120)
+  defer input.free-in(heap)
+  input.[n - 1] = 13
+  input.[n + 1] = 10
+  doc.reset(:file, 0, input.as-span())
+  doc.capture(3)
+  assert-equals(doc.retained.chunks, 3)
+  let last = doc.live.chunks.[2]
+  assert-equals(last.refs, 3)
+  let indexed = doc.replace(n, n + 1, .0).!
+  assert-equals(indexed, 2 * n - 1)
+  assert-equals(doc.retained.text-bytes, 3 * n + indexed)
+  assert-equals(last.refs, 3)
+  assert-equals(doc.live.total.breaks, 1)
+  assert-equals(doc.live.resolve(0, n).scalar, n - 1)
+  assert-equals(doc.live.byte-to-position(n).!.line, 0)
+  assert-equals(doc.slots.[3].!.version.byte-to-position(n).!.line, 1)
+  assert(doc.replace(n, n, "x".span-bytes()) is :ok _)
+  assert-equals(doc.live.total.breaks, 2)
+  assert-equals(doc.live.byte-to-position(n).!.line, 1)
+  assert(not doc.state.dirty)
+  assert(doc.live.matches(0, input.as-span()))
+  doc.release()
+  assert-equals(doc.index-bytes(), types/size[document])
+  assert-equals(doc.retained.text-bytes, 0)
+}
