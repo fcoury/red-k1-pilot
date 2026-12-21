@@ -1,0 +1,53 @@
+{
+  "reference": "3bd1dd612656c98ee54d620348462df3be8423a9c8e4a5c3dfef17addd4578e0",
+  "builds": {
+    "debug": {
+      "matched": 13,
+      "paths": {
+        "alias": "A.txt",
+        "open_buffer": "B.txt",
+        "redirected_parent": "refused"
+      },
+      "interruptions": [
+        "fragmented paste",
+        "failed write, clean exit and terminal restoration"
+      ]
+    },
+    "release": {
+      "matched": 13,
+      "paths": {
+        "alias": "A.txt",
+        "open_buffer": "B.txt",
+        "redirected_parent": "refused"
+      },
+      "interruptions": [
+        "fragmented paste",
+        "failed write, clean exit and terminal restoration"
+      ]
+    },
+    "sanitize": {
+      "matched": 13,
+      "paths": {
+        "alias": "A.txt",
+        "open_buffer": "B.txt",
+        "redirected_parent": "refused"
+      },
+      "interruptions": [
+        "fragmented paste",
+        "failed write, clean exit and terminal restoration"
+      ]
+    },
+    "asan": {
+      "matched": 13,
+      "paths": {
+        "alias": "A.txt",
+        "open_buffer": "B.txt",
+        "redirected_parent": "refused"
+      },
+      "interruptions": [
+        "fragmented paste",
+        "failed write, clean exit and terminal restoration"
+      ]
+    }
+  }
+}

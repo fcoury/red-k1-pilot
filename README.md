@@ -1,8 +1,22 @@
 # Red K1 migration pilot
 
+## Run Red K1
+
+This is a native K1 terminal editor for Apple Silicon macOS. The [build](scripts/build.sh) uses K1 v2026.12.02, Apple Clang and Cargo for the three pinned Unicode crates. It builds a local binary without installing anything. Python and the Rust Red checkout are unnecessary for interactive use.
+
+```fish
+env -u NO_COLOR ./scripts/build.sh
+./bin/red-k1
+./bin/red-k1 src/editor.k1 src/app.k1
+```
+
+**This version writes real files.** Start with a scratch buffer or a disposable copy. Press `i` to type, Escape to return to Normal mode, `:w` to save and `:q` to quit. Ctrl-Q checks for unsaved buffers. `:q!` discards edits in all buffers. Use `:bn` and `:bp` to switch files, `:vsplit` to split, Ctrl-W then `w` to switch focus, and `:close` to close one pane.
+
+See the [native guide](src/cli/README.md) for settings, the 512 KiB per-file limit and save restrictions.
+
 ## Read the editor
 
-The K1 implementation lives in [src/](src/README.md). Begin with [editor.k1](src/editor.k1) for ownership and [app.k1](src/app.k1) for a single event. The same editor powers the keyboard tests and the live preview.
+Start at [main.k1](src/main.k1#L135) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -26,17 +40,11 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-5` | [Vim and Helix keyboard editing](reports/phase-5/README.md) |
 | `phase-6` | [Terminal grid, splits, scrolling and interactive preview](reports/phase-6/README.md) |
 | `phase-6.5` | [Editor architecture and keyboard corrections](reports/phase-6.5/README.md) |
+| `phase-7` | [Native terminal, buffers and file operations](reports/phase-7/README.md) |
 
-## Try the editor
+## Earlier in-memory preview
 
-Open the [interactive preview](phase6/README.md) to edit a practice document, scroll, split the screen and try undo. The [K1 renderer](src/ui/render.k1) draws the grid. A small Python host connects it to your terminal. **Ctrl-Q exits and discards edits.** Opening and saving real files belong to Phase 7.
-
-```fish
-env -u NO_COLOR python3 -B phase6/show.py
-env -u NO_COLOR python3 -B phase6/show.py --helix
-```
-
-Press `i` to type and Escape to return to Normal mode. In Vim mode, try Ctrl-W then `v` to split, and Ctrl-W then `w` to switch views. The [Phase 6.5 report](reports/phase-6.5/README.md) covers both keyboard fixes, review findings and timing.
+The [Phase 6 preview](phase6/README.md) remains available for comparison. Run `env -u NO_COLOR python3 -B phase6/show.py` after building its test driver. Only this earlier preview uses a Python host and discards edits on Ctrl-Q.
 
 ## Inspect earlier phases
 

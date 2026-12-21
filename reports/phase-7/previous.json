@@ -1,0 +1,69 @@
+{
+  "phase-5": {
+    "visible": {
+      "cases": 95,
+      "keys": 583,
+      "states": 678,
+      "failed": 0,
+      "skipped": 0
+    },
+    "review": {
+      "cases": 627,
+      "keys": 3888,
+      "states": 4515,
+      "failed": 0,
+      "skipped": 0
+    },
+    "corrections": {
+      "cases": 12,
+      "keys": 41,
+      "states": 53,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": {
+      "cases": 81,
+      "keys": 375,
+      "states": 456,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "phase-6": {
+    "visible": {
+      "cases": 47,
+      "frames": 367,
+      "cells": 479623,
+      "failed": 0,
+      "skipped": 0
+    },
+    "review": {
+      "cases": 112,
+      "frames": 827,
+      "cells": 1593485,
+      "failed": 0,
+      "skipped": 0
+    },
+    "corrections": {
+      "cases": 12,
+      "frames": 53,
+      "cells": 101760,
+      "failed": 0,
+      "skipped": 0
+    },
+    "architecture": {
+      "cases": 119,
+      "frames": 662,
+      "cells": 1184028,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "phase-0": [
+    "debug-1 {'passed': 30, 'failed': 0, 'skipped': 0, 'seconds': 4.52}",
+    "debug-2 {'passed': 30, 'failed': 0, 'skipped': 0, 'seconds': 5.92}",
+    "release-1 {'passed': 30, 'failed': 0, 'skipped': 0, 'seconds': 2.3}",
+    "release-2 {'passed': 30, 'failed': 0, 'skipped': 0, 'seconds': 2.12}",
+    "PASS: all profiles match and comparator rejected the injected faults"
+  ]
+}

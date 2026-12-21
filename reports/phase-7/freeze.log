@@ -1,0 +1,8 @@
+public release 1 24 95
+public release 2 24 95
+public debug 1 24 95
+public debug 2 24 95
+reserved release 1 12 45
+reserved release 2 12 45
+reserved debug 1 12 45
+reserved debug 2 12 45

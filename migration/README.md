@@ -1,6 +1,19 @@
 # Migration tooling
 
-[The application source](../src/README.md) is separate from the pilot. The editor can run with a host that never renders. The existing interactive host still runs with `env -u NO_COLOR python3 -B phase6/show.py` from the repository root.
+[The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
+
+## Phase 7 checks
+
+With the original Phase 0 Rust binaries, tmux and the pinned tools installed, run these from the checkout root.
+
+```fish
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase7/regressions.py
+```
+
+The [terminal harness](../phase7/harness.py) compares real terminal rows, the active file, dirty state, cursor, explicit errors and saved bytes. The [review probes](../phase7/regressions.py) also test aliases, incomplete paste delimiters, parent replacement and short writes. All files and homes are disposable. Frozen observations and comparison scope are in [the contract](../phase7/contract.md).
+
+The coordinator can run `phase7/check.py --score` on the reviewed source with the original private seed. Follow it with `phase7/regressions.py --scored`, `phase7/smoke.py` and `phase7/pty_checks.py` using the same Python invocation. Those checks use the exact scored executables. See the [Phase 7 report](../reports/phase-7/README.md) for results.
 
 ## Source and test map
 
@@ -17,7 +30,7 @@ The earlier phase directories, [specification](../specification/) and [verificat
 
 ## Phase 6.5 checks
 
-Once the Rust hosts and Unicode libraries for all phases are staged, use `env -u NO_COLOR python3 -B migration/verify.py` for the full public regression run. The command runs the component suites sequentially and ends with an interactive terminal check. The coordinator can append `--score` on a reviewed snapshot to include private cases, terminal comparisons and measurements.
+Once the Rust hosts and Unicode libraries for all phases are staged, use `env -u NO_COLOR python3 -B migration/verify.py` for the Phase 0–6.5 public regression run. The command runs the component suites sequentially and ends with an interactive terminal check. Keep the Phase 6.5 score tied to the original reviewed snapshot. Later sources use the public checks and their own fresh cohort.
 
 The [architecture contract](phase65/contract.md) keeps the original comparisons and introduces two new sets of expected results. Each [keyboard](phase65/phase5.json) and [screen](phase65/phase6.json) receipt was frozen before implementation. The [additional review cases](phase65/review.py) have a [separate digest](phase65/review.json). The current code reconstructs the earlier hash map for unchanged sources. Phase 6 previously depended on the exact Phase 5 keyboard. That keyboard is now part of the implementation being evaluated, so its archived hash is checked against the Phase 5 report and its replacement runs both original protocols.
 

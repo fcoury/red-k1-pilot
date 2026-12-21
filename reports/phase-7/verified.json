@@ -1,0 +1,168 @@
+{
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "sources": {
+    "migration/phase65/validate.py": "827d05ae33365585fa3d2fb263f86e0cd9b7ac0727ac135b25ebfbfa1213e5d5",
+    "native/Cargo.lock": "748e388a2e1ab8d7115692970fa082068836957f1b7a7ee2e4372dcbd3731871",
+    "native/Cargo.toml": "0242b6575fa9c34f5eaeac96f607cb36e5e58af1f0d19f529aca259e9924c67f",
+    "phase2/unicode.rs": "72defdd308602f5c7271b8a53e4a34fb469f822f3d4dcc1fd5638e499ec40c99",
+    "phase7/abi.md": "75ea0a670d0cf29bf325ddc477625188740494ebfd1fd15c9062d05dcc6701e8",
+    "phase7/baseline.json": "a2ab5f7e5145ac907df07ddfbb6620f7861795b802637a8fa40e18fe5300f51b",
+    "phase7/cases.py": "e57f35f2b2965ec8707e7fa932a2c165e12fe1e63b7abf1d16ff53d16800059a",
+    "phase7/check.py": "bb258bb03d8955397936e826811cf9f4c7c806972f8192e67d6217408624e213",
+    "phase7/contract.md": "78d533dd5b4ef4ba87cb0b669733f0986457907ebb2da4e7375834bb620e3497",
+    "phase7/freeze.py": "00cf48464cf0d1deea9c1a6a3581e8e99758c9516ef4b380f6af925b133b86b4",
+    "phase7/harness.py": "a76bc304ad90e54dbe7faf2eb5919008cbbc520cf4a3cac45f045d35727e86ef",
+    "phase7/host_test.c": "6122c79cfae85f5230d1a4e872fa33143c6609a140cc0e178237582b25086026",
+    "phase7/pty_checks.py": "9b53384fa83a958928046e68ff734ccbfc4c64af8d34d52effd78b5b75fd95f2",
+    "phase7/regressions.py": "692d152aff01b4611ff8aa4ea7ef9ce39a9ea5aa0ad6756a77b3f518d3f1fdd0",
+    "phase7/review.json": "39eb1daa0c44e5a089b4031fa6b1cf978f6dff2eeff809558026d693431a05cd",
+    "phase7/smoke.py": "641ad6db8734fcb9a436e54d0b3c551e4d71d9dc11df2be20623a1d0383aa18e",
+    "phase7/terminal.py": "0621c0c958e43e0f271f9baf5e6c54df46d70dbf3d8174cb61ad5c2f97b59a86",
+    "phase7/visible.jsonl": "5939b5846ebab0a7f28dfb55aba40e7f8604fd6696a1071deadfaac24205a4c6",
+    "scripts/build.sh": "ab24a765289b6ce14fe0ff73ba2dedce12ae56299c9207bb7a06b4e527b79a9d",
+    "src/anchors.k1": "d84878d719e18be4a31b1c41b3a989fdcb0e74f3e136ffdb34405b92028df5ba",
+    "src/app.k1": "46b61e7635891fb7d579e767a452c8346e0cd432c3bd4b2019d424a9c9a0ac80",
+    "src/buffer.k1": "83c83b13111a1e364c18029b77045bcf21a45a38e1d7ad4fe7b4d328b16da89d",
+    "src/build.k1": "de432009d72e684451855d44d495fcf4496ff45ee418521f2f7b0b4dda5f13ac",
+    "src/cli/commands.k1": "b64c926698d709060acfc4c12b3ceaffc55de5bf84d4d1c05be93df19ce9aa73",
+    "src/cli/files.k1": "4f55e78996ddc6a6b7289b4d53381cfffce79e2b30227c4c4c29f43a8c234792",
+    "src/cli/input.k1": "cf1aa1cb59e876adc199def9e80010ba60698cde026eb238f30ebe63381d5771",
+    "src/cli/paint.k1": "f86631b4384f5515d16b25ebb097cf6f39fd944fc1daa4c6524608febdbcfce2",
+    "src/cli/settings.k1": "e00a5bbadeb9e27cb76db09a494c4d09429b7b28c65279d1bc9be3823dfeb9e0",
+    "src/cli/tests.k1": "2d907a2eac87ddc25b77f222406090d33e24fc009ea3de430a4f1cebfb3bbaa4",
+    "src/cli/workspace.k1": "26191709923ac70f26c341b29035e26717931984f231241a8fc2abee7d93498e",
+    "src/editor/categories.k1": "9f36fd072d05c70cdf976870ae3d1a64cd46b4d28a486de35d2d5d4e5c0d452b",
+    "src/editor/helix.k1": "e182e4bb267a509441ea7719c9cc1bfa79aae4128d5b3756b09aff9ce1e7244e",
+    "src/editor/input.k1": "79543501370ae8a3a786648d64f2ec4a94c27c576def3af7b3c2265e5a45f321",
+    "src/editor/motions.k1": "55d1dd9e3e3d5d432e673593be59cf8b40495b8674076e5aee117299b4be12a6",
+    "src/editor/playback.k1": "4de0a7694e3871c8bde4903525af5a8b5ab0c15509b29bf029d157f828ce3f7f",
+    "src/editor/positions.k1": "1d1acdcb7836da03eba25e490f4189874ac7f38bb9f899632425ba3b90706dbe",
+    "src/editor/tests.k1": "dbcc039537213746ceab7027feb2ff3e438f3df4613687855725bc7653ab4706",
+    "src/editor/vim.k1": "29fbdc9f08528a6dac1b6330011ec98e107e32daec0a76a7148af3a1587011ac",
+    "src/editor.k1": "2534f34effd911454e6ce0109fc2b6627d70b074251092098b1f73bb8233cc2f",
+    "src/history/build.k1": "a6c31d34b5690675e4447ceb983022493f721ccdf5a2b9b3e0bf0ebb21d39874",
+    "src/history/edits.k1": "6d3aa442de8efb4b715a3cf45e97d6e503e0cab36e0dfa77946cc6bfffec1971",
+    "src/history/session.k1": "a16a6b6ce657300c172c3a3d2433e7705bd9f59998e9e040e1ee3871f7cd3b74",
+    "src/history/tests.k1": "ab3f3447b984bf97165bce9a569ba7826de643c539116635d1039634c53a48cc",
+    "src/history/tree.k1": "5a34ce7760a6f913990ee16f100b5adaec95450d74db5fc8415ebdfcf49945a3",
+    "src/main.k1": "f3541fa2cde97a0e1c6420a4d430190b85c268adf08b212137e7781460e75ac1",
+    "src/paste/build.k1": "c9fce4597a2ebf3b742a5d600dd894383998ca8c1ad66a457f339f2088993d70",
+    "src/paste/paste.k1": "3f724ab2197afaef9eb8e7db803729d96b2b4de96bb3d67877bd0b1e9eb65513",
+    "src/platform/host.c": "3855bae6e2879d59c0ef230cffa75535e8caa7b544e771e7f1546d6c4ed9ff74",
+    "src/storage/build.k1": "c9fce4597a2ebf3b742a5d600dd894383998ca8c1ad66a457f339f2088993d70",
+    "src/storage/chunks.k1": "10bf89a55ac9048101637d14c46a5d3b6545fba68ebea043bdbcbcc6776a7316",
+    "src/storage/coordinates.k1": "59b59d38295b0cad6b64a479caae1b9864088924907a7ae535a8890d8aa44718",
+    "src/storage/document.k1": "7367ee9b2ff1c50be14acbef0709468a2deb04ffd973dc8513aa19650f834e3a",
+    "src/text/build.k1": "1405d952b086d352b3b8e746be43fde50ad8ac608041484c7df93cdee0b2dfd1",
+    "src/text/coordinates.k1": "3d04203b02694a62a63614c66846ecb885ee9c43991277195176ab02a5bd105b",
+    "src/text/document.k1": "92d81cf4b8addad4f55a281809083ba663c65cb0f95f86a5b52c067aa089f6d6",
+    "src/text/graphemes.k1": "71a5398a22119daac14f22258429ae38aef8e595474b811fcd524b4fad8ac2b0",
+    "src/text/layout.k1": "e9f692059721571cd7e279ec8cd0a3cc8e0ee5c824b1d5ae4f3edab0e952a2a4",
+    "src/text/tab-stops.k1": "107d3e9ea131eb248b4075ccaa16a02eebfd2b68c7ca16de3b332b00d6c2ab8a",
+    "src/text/wrap.k1": "8ea82f542abdff6c1b370708786961f7be540d2978af4eced1c3fd051c3ae235",
+    "src/ui/brackets.k1": "9287f5290e5f1766de523b5f7f9256d871be6f80c609e60edb1f2274eaf7bf55",
+    "src/ui/grid.k1": "e2bb0708567b1bbf7b5a83ef2da57ebeea4d12134a1a55fca9656d7f2d29260d",
+    "src/ui/render.k1": "c4259f2986b37d3d0abaafc0172e3db26cbf7a86ed15b123c39a398adcb3c299",
+    "src/ui/status.k1": "21122abe3776be96a1e278c7d1b86ab733857e8619979313edc5888e3ab11bd3",
+    "src/ui/tests.k1": "d8e3b7f3c4288573c94a8873638abb117b46c81edb5e87ce8593b936a01aa433",
+    "src/window.k1": "466fa7c5a78aee8127f3492bddf093c4ce7ff4716cb9946c0fab4d3330982951",
+    "src/wrap.k1": "75ccf985ed680b7db6adf161ad67fb4ad4ff67566aa30e8fe1607d6de868de11"
+  },
+  "reference": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "unicode": "1f40aca008a2dc371f13c667867cf38f398fd0322217263631a920539e12c366",
+  "port": [
+    "Creation, byte comparison, size, permissions, links, special files and locks passed",
+    "Injected short write preserved the old bytes",
+    "Replacement, metadata, empty content and deleted-file conflict passed"
+  ],
+  "builds": {
+    "debug": {
+      "static": 9,
+      "native": 57,
+      "sha256": "3ca7998559796615bb681a087cc3312b8e7f6e40341b47d03068920571f28d48"
+    },
+    "release": {
+      "static": 9,
+      "native": 57,
+      "sha256": "43e0c1bf461176e5a927774b6c93073f9fa0a5c5bf5f2b0bc17bf4e037e4e7bd"
+    },
+    "sanitize": {
+      "static": 9,
+      "native": 57,
+      "sha256": "8932820e6ce05a9819c3b3731f3152cf3e1ccb2e647bc4fe948d97b2c06fc70f"
+    },
+    "asan": {
+      "functions": 299,
+      "hooks": [
+        "__asan_report_load1",
+        "__asan_report_load2",
+        "__asan_report_load4",
+        "__asan_report_load8",
+        "__asan_report_load_n",
+        "__asan_report_store1",
+        "__asan_report_store16",
+        "__asan_report_store4",
+        "__asan_report_store8",
+        "__asan_report_store_n"
+      ],
+      "sha256": "3e6cda3949eefa4def85844496892c7b4232ff91c11648394c36df930e68cb4c"
+    }
+  },
+  "public": {
+    "debug": {
+      "cases": 24,
+      "states": 95,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 24,
+      "states": 95,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 24,
+      "states": 95,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 24,
+      "states": 95,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "reserved": {
+    "debug": {
+      "cases": 12,
+      "states": 45,
+      "failed": 0,
+      "skipped": 0
+    },
+    "release": {
+      "cases": 12,
+      "states": 45,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sanitize": {
+      "cases": 12,
+      "states": 45,
+      "failed": 0,
+      "skipped": 0
+    },
+    "asan": {
+      "cases": 12,
+      "states": 45,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}
