@@ -431,3 +431,14 @@ fn(test-runtime) reveals-edit-destinations-with-overlapping-margins() {
     assert-equals(state.windows.current().top, if (entry == "x") 1 else 0)
   }
 }
+
+fn(test-runtime) reveals-the-next-word-in-a-short-split() {
+  let state = _example(false, "a\na\na\na\na\n")
+  defer state.release()
+  let _ = state.update(:split-horizontal)
+  _press(state.&, "2jw")
+  assert-equals(state.windows.current().top, 0)
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  assert-equals(state.as-display().render(frame).caret.y, 7)
+}

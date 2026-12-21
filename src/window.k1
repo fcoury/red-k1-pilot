@@ -4,6 +4,7 @@ type dimensions = { width: size, height: size }
 type point = { x: size, y: size }
 type bounds = { x: size, y: size, width: size, height: size }
 type split = either { single, vertical, horizontal }
+type vim-destination = either { motion, insert, finish-edit }
 
 ns for dimensions {
   // The separator takes one cell. The second view gets the odd remainder.
@@ -222,10 +223,10 @@ ns for editor {
     self.windows.current().reveal-line(self.cursor().line.as-size(), last, height, false)
   }
 
-  // In a short split Red reveals the resolved edit destination before
+  // In a short split Red reveals the resolved Vimlet destination before
   // the next bounds check. Atomic edits and exiting insert also finish
   // a Normal-mode update before the final viewport preparation.
-  fn _reveal-vim-edit(*self, entering-insert: bool) {
+  fn _reveal-vim-destination(*self, vim-destination) {
     if self.windows.split != :horizontal or self.config.wrap { return }
     let height = self.windows.bounds-at(self.windows.active).height
     if height > 2 * SCROLLOFF { return }
@@ -233,7 +234,7 @@ ns for editor {
     let last = self.file.map.last-vim-line()
     let pane = self.windows.current()
     pane.reveal-destination(line, last, height)
-    if not entering-insert { pane.reveal-line(line, last, height, false) }
+    if vim-destination is :finish-edit { pane.reveal-line(line, last, height, false) }
   }
 
   fn prepare(*self) {

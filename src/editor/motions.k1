@@ -12,9 +12,10 @@ ns for positions {
     line.last()
   }
 
-  // Vimlet's x consumes characters through interior bare CRs. It stops at
-  // an LF or CRLF boundary and leaves the file's final terminator intact.
-  fn _delete-end(self, line: row, limit: size): size {
+  // Character deletion, end-of-line and word operators use Vimlet's
+  // LF-delimited text. Interior bare CRs are part of the range, while
+  // CRLF and the final terminator are excluded.
+  fn _operator-end(self, line: row, limit: size): size {
     let current = line
     while current.end < limit and current.next < self.len() and
           self.clusters.[current.end].text == "\r" {
@@ -66,7 +67,7 @@ ns for positions {
     let line = self.lines.[self.line-at(at)]
     if line.start == line.end { return line.next }
     let next = self._next-word(at)
-    if start < line.end and at < line.end next.min(line.end) else next
+    if start < line.end and at < line.end self._operator-end(line, next) else next
   }
 
   fn _line-target(self, first: size, last: size): target {
@@ -91,10 +92,13 @@ ns for positions {
     if motion == 'j' { return :some self._line-target(y, y + count) }
     if motion == 'k' { return :some self._line-target(_back(y, count), y) }
     let other = if motion is {
-      'l' -> if (cmd.key == 'x') self._delete-end(line, at + count) else (at + count).min(line.end),
+      'l' -> if (cmd.key == 'x') self._operator-end(line, at + count) else (at + count).min(line.end),
       'h' -> _back(at, count).max(line.start),
       '0' -> line.start,
-      '$' -> self.lines.[(y + count - 1).min(self.last-vim-line())].end,
+      '$' -> {
+        let target = self.lines.[(y + count - 1).min(self.last-vim-line())]
+        self._operator-end(target, self.len())
+      },
       'w' -> self._word-target(at, count, cmd.key == 'c'),
       'b' -> self._word-motion(at, count, false),
       _ -> return :none,
@@ -102,10 +106,11 @@ ns for positions {
     if motion == 'w' and (cmd.key != 'c' or self.word-kind(at) == :space) {
       let last = self.line-at(other)
       let end = self.lines.[last]
-      if last > y and other == end.start and at == line.start {
+      let crossed-line = last > y and self._operator-end(line, other) < other
+      if crossed-line and other == end.start and at == line.start {
         return :some self._line-target(y, last - 1)
       }
-      if last > y and other == end.end {
+      if crossed-line and other == end.end {
         if at == line.start { return :some self._line-target(y, last) }
         if last > self.last-vim-line() { other = self.lines.[self.last-vim-line()].end }
       }
@@ -148,6 +153,7 @@ ns for editor {
       _ -> return,
     }
     self.move(dst)
+    if c == 'w' or c == 'b' { self._reveal-vim-destination(:motion) }
   }
 
   fn _operate(*self, cmd: command, from-dot: bool) {
@@ -184,7 +190,7 @@ ns for editor {
         let to = if linewise self.file.map.skip-indent(line) else left
         self.move(to.min(self.file.map.horizontal-last(line)))
       }
-      self._reveal-vim-edit(cmd.key == 'c')
+      self._reveal-vim-destination(if (cmd.key == 'c') :insert else :finish-edit)
     }
     if cmd.key == 'c' { self.mode = :insert }
   }

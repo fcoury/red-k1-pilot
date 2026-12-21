@@ -34,7 +34,7 @@ ns for editor {
     let line = self.file.map.lines.[self.cursor().line.as-size()]
     if cmd.key == 'A' { self.move(line.end) }
     if cmd.key == 'a' { self.move((self.at() + 1).min(line.end)) }
-    self._reveal-vim-edit(true)
+    self._reveal-vim-destination(:insert)
     self.mode = :insert
   }
 
@@ -127,7 +127,7 @@ ns for editor {
     let past-end = self.cursor().line.as-size() > self.file.map.last-vim-line()
     if past-end { self.move(self.file.map.lines.[self.file.map.last-vim-line()].start) }
     self.mode = :normal
-    self._reveal-vim-edit(false)
+    self._reveal-vim-destination(:finish-edit)
     if self.file.revision() != vim.insertion-start {
       vim.last = :some cmd
       // Transfer the completed body to dot. Recycling the old list avoids

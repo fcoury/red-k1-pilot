@@ -279,3 +279,21 @@ fn(test-runtime) deletes-interior-cr-and-restores-it-on-undo() {
   _press(counted.&, "9x")
   _expect(counted.&, "\r\nc")
 }
+
+fn(test-runtime) spans-interior-cr-in-word-and-line-end-operators() {
+  for keys in ["lld$", "lldw"] {
+    let state = _keyboard(false, "ab\rcd".span-bytes())
+    defer state.release()
+    let rest = if (keys == "lld$") "a" else "acd"
+    let removed = if (keys == "lld$") "b\rcd" else "b\r"
+    _press(state.&, keys)
+    _expect(state.&, rest)
+    assert-equals(state.unnamed.bytes.as-span(), removed.span-bytes())
+    assert(state.unnamed.shape == :character)
+    _press(state.&, "u")
+    _expect(state.&, "ab\rcd")
+    assert-equals(state.cursor().grapheme, 2)
+    let _ = state.update(:key REDO)
+    _expect(state.&, rest)
+  }
+}

@@ -78,6 +78,10 @@ def editing():
 def cases(phase):
     for name, model, text, keys in editing():
         yield (name, model, text, keys) if phase == 5 else (name, 80, 24, model, text, keys)
+    for motion in ("$", "w"):
+        case = (0, "ab\rcd", "lld" + motion + "u\x12")
+        size = () if phase == 5 else (80, 24)
+        yield f"cr-motion-{motion}", *size, *case
     if phase == 5:
         return
     from harness import VERTICAL, HORIZONTAL, FOCUS
@@ -100,3 +104,4 @@ def cases(phase):
     ):
         yield f"follow-{i}", 80, 24, 0, text, [VERTICAL, *keys, FOCUS]
     yield "follow-delete", 80, 24, 0, "ab\n", [VERTICAL, *"ddu", FOCUS, "x"]
+    yield "short-word", 48, 10, 0, "a\n" * 5, [HORIZONTAL, *"2jw"]
