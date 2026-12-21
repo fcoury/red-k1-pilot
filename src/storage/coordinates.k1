@@ -1,0 +1,150 @@
+use std/utf8
+
+// Complete chunks never divide a scalar or CRLF, so their counts add directly.
+// A partial prefix can stop between CR and LF, before either counts as a break.
+type counts = { bytes: size, scalars: size, breaks: size, utf16: size }
+type target = either { scalar(size), byte(size), line(size) }
+type boundary = { counts, trim: size }
+type canonical = { scalar: size, byte: size, line: size, utf16: size }
+type raw-position = { line: size, column: size, scalar: size, byte: size }
+
+ns for counts {
+  fn plus(self, tail: counts): counts {
+    .{
+      bytes = self.bytes + tail.bytes,
+      scalars = self.scalars + tail.scalars,
+      breaks = self.breaks + tail.breaks,
+      utf16 = self.utf16 + tail.utf16,
+    }
+  }
+
+  fn reaches(self, goal: target): bool {
+    if goal is {
+      :scalar n -> self.scalars >= n,
+      :byte n -> self.bytes >= n,
+      :line n -> self.breaks >= n,
+    }
+  }
+}
+
+// Scan a validated chunk to one boundary. Only a line search needs trim,
+// the number of scalars Red strips from the preceding canonical line.
+fn _scan(bytes: span[u8], base: counts, goal: target): boundary {
+  let at = base
+  let trim: size = 0
+  let points = utf8/code-points(string/wrap-bytes(bytes))
+  while not at.reaches(goal) {
+    require points.next() is :some cp else { break }
+    let end = base.bytes + points.pos
+    if goal is :byte n and end > n { break }
+    at.bytes = end
+    at.scalars = at.scalars + 1
+    at.utf16 = at.utf16 + (if cp > 0xFFFF 2 else 1)
+    trim = 0
+    if cp == 10 {
+      trim = if points.pos >= 2 and bytes.[points.pos - 2] == 13 2 else 1
+    } else if cp == 13 {
+      if points.pos < bytes.len() and bytes.[points.pos] == 10 { continue }
+      trim = 1
+    } else if cp != 11 and cp != 12 and cp != 0x85 and cp != 0x2028 and cp != 0x2029 {
+      continue
+    }
+    at.breaks = at.breaks + 1
+  }
+  .{ counts = at, trim }
+}
+
+ns for version {
+  // Skip whole chunks using immutable summaries. Equality matters for lines:
+  // the last break in a chunk may have more text after it.
+  fn _seek(self, goal: target): boundary {
+    let base: counts = .0
+    for part in self.chunks {
+      let end = base.plus(part.counts)
+      if end.reaches(goal) { return _scan(part.bytes, base, goal) }
+      base = end
+    }
+    .{ counts = base, trim = 0 }
+  }
+
+  fn scalar-to-byte(self, scalar: size): size {
+    self._seek(:scalar scalar).counts.bytes
+  }
+
+  fn resolve(self, line: size, column: size): canonical {
+    let row = line.min(self.total.breaks)
+    let start = self._seek(:line row).counts
+    let at = self.total
+    if line <= self.total.breaks {
+      let next = self._seek(:line (row + 1))
+      let width = next.counts.scalars - next.trim - start.scalars
+      at = self._seek(:scalar (start.scalars + column.min(width))).counts
+    }
+    .{
+      scalar = at.scalars,
+      byte = at.bytes,
+      line = row,
+      utf16 = at.utf16 - start.utf16,
+    }
+  }
+
+  fn byte-to-position(self, byte: size): ?raw-position {
+    if byte > self.total.bytes { return :none }
+    let at = self._seek(:byte byte).counts
+    let start = self._seek(:line at.breaks).counts
+    :some .{
+      line = at.breaks,
+      column = at.scalars - start.scalars,
+      scalar = at.scalars,
+      byte = at.bytes,
+    }
+  }
+}
+
+fn(test) counts-scalar-byte-and-utf16-boundaries-inside-crlf() {
+  let bytes = "👋\r\n漢".span-bytes()
+  let inside = _scan(bytes, .0, :byte 3)
+  assert-equals(inside.counts.bytes, 0)
+  let after-cr = _scan(bytes, .0, :scalar 2)
+  assert-equals(after-cr.counts.breaks, 0)
+  assert-equals(after-cr.counts.utf16, 3)
+  let next = _scan(bytes, .0, :line 1)
+  assert-equals(next.counts.bytes, 6)
+  assert-equals(next.counts.scalars, 3)
+  assert-equals(next.trim, 2)
+}
+
+fn(test) updates-live-lookups-without-changing-captured-coordinates() {
+  let doc: document = .0
+  defer doc.release()
+  doc.reset(:file, 0, "a👋\r\nz".span-bytes())
+  doc.capture(6)
+  assert(doc.replace(1, 3, "漢\n".span-bytes()) is :ok 7)
+  let before = doc.slots.[6].!.version
+  assert-equals(before.resolve(0, 50).utf16, 3)
+  assert-equals(before.byte-to-position(6).!.line, 0)
+  assert-equals(before.byte-to-position(6).!.column, 3)
+  assert-equals(doc.live.resolve(0, 50).utf16, 2)
+  assert-equals(doc.live.resolve(50, 0).utf16, 1)
+  assert-equals(doc.live.byte-to-position(2).!.byte, 1)
+  assert-equals(doc.live.byte-to-position(6).!.line, 2)
+  assert-equals(doc.live.byte-to-position(6).!.column, 0)
+  assert-equals(doc.live.byte-to-position(7).!.scalar, 5)
+  assert(doc.live.byte-to-position(8) is :none)
+}
+
+fn(test) preserves-unicode-separators-in-canonical-lengths() {
+  let doc: document = .0
+  defer doc.release()
+  let bytes: span[u8] = [11, 12, 0xC2, 0x85, 0xE2, 0x80, 0xA8, 0xE2, 0x80, 0xA9]
+  doc.reset(:file, 0, bytes)
+  assert-equals(doc.live.total.breaks, 5)
+  for line in 0.until(5) {
+    let end = doc.live.resolve(line, 20)
+    assert-equals(end.line, line)
+    assert-equals(end.scalar, line + 1)
+    assert-equals(end.utf16, 1)
+    assert-equals(doc.live.byte-to-position(end.byte).!.line, line + 1)
+  }
+  assert-equals(doc.live.resolve(5, 1).utf16, 0)
+}

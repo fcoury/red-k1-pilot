@@ -1,0 +1,116 @@
+ns for display {
+  fn _paint-run(self, cells: buffer[cell], span: run, left: size,
+                pair: ?brackets, highlighted: bool): ?size {
+    let range: selection = if self.selected is :some value value else .0
+    let selected = if highlighted SELECTED else OTHER_SELECTED
+    let column = span.column
+    let origin = span.column + left
+    let x = span.indent
+    let helix-caret: ?size = :none
+    for at in span.start.until(span.end) {
+      let cluster = self.map.clusters.[at]
+      let n = _width(cluster, column, self.config.helix)
+      if column >= origin {
+        if x >= cells.len() { break }
+        let painted = if self.config.helix and self.config.wrap _width(cluster, x, true) else n
+        if x + painted <= cells.len() and cluster.cells > 0 { cells.[x].text = cluster.text }
+        if pair is :some p {
+          if at == p.first or at == p.second { cells.[x].style = MATCHED }
+        }
+        if self.selected.is-some() and at >= range.start() and at < range.end() {
+          let style = if at == range.caret() HEAD else selected
+          if at == range.caret() { helix-caret = :some x }
+          for i in x.until((x + painted).min(cells.len())) { cells.[i].style = style }
+        }
+        x = x + painted
+      } else {
+        x = span.indent + _back(column + n, origin)
+      }
+      column = column + n
+    }
+    // Helix may select a line ending as a single space.
+    if self.selected.is-some() and span.end >= range.start() and span.end < range.end() and
+        column >= origin and span.end < self.map.len() and self.map.clusters.[span.end].newline() {
+      if x < cells.len() {
+        cells.[x].style = if span.end == range.caret() HEAD else selected
+        if span.end == range.caret() { helix-caret = :some x }
+      }
+    }
+    helix-caret
+  }
+
+  fn _window(self, image: *grid, index: size, gutter: size) {
+    let current = index == self.windows.active
+    let area = self.windows.bounds-at(index)
+    let width = area.width - gutter
+    let pos = self.windows.views.[index].cursor
+    let cursor-line = pos.line.as-size()
+    let column = if current self.windows.cursor-column else 0
+    let pair: ?brackets = if current _brackets(self) else :none
+    let pane = self.windows.views.[index]
+    let map = self.map
+    let y = area.y
+    let bottom = area.y + area.height
+    let x = area.x + gutter
+    let last = map.last-vim-line()
+    if current and self.mode == :insert { last = last.max(cursor-line) }
+    for row in area.y.until(bottom) {
+      image.fill(area.x, row, gutter, GUTTER)
+      image.fill(x, row, width, TEXT)
+    }
+    for line in pane.top.until(map.lines.len()) {
+      if y >= bottom { break }
+      let rows = segments/new(map, line, width, self.config.helix)
+      let skip = if line == pane.top pane.skip else 0
+      let highlighted = current and line == cursor-line
+      loop {
+        let segment = if self.config.wrap rows.next(map) else {
+          run.{ start = rows.source.start, end = rows.source.end, column = 0, limit = 0, indent = 0 }
+        }
+        let final = segment.end == rows.source.end
+        if skip == 0 or final {
+          if segment.start == rows.source.start and line <= last {
+            image.number(area.x, y, gutter, line + 1, line == cursor-line)
+          }
+          if highlighted { image.fill(x, y, width, CURRENT) }
+          let cells = image.row(y).slice(x, x + width)
+          let head = self._paint-run(cells, segment, pane.left, pair, highlighted)
+          if highlighted and column >= segment.column and
+              (final or column < segment.limit or y + 1 == bottom) {
+            let local = segment.indent + _back(column, segment.column + pane.left)
+            if head is :some actual { local = actual }
+            image.caret = .{ x = x + local.min(width - 1), y }
+          }
+          y = y + 1
+        } else { skip = skip - 1 }
+        if final or y >= bottom { break }
+      }
+    }
+  }
+
+  fn _block(self, image: grid) {
+    let c = image.cells.[image.caret.y * image.width + image.caret.x].&
+    let empty-range = self.selected.is-some() and self.selected.!.anchor == self.selected.!.head
+    if empty-range { c.style = BLOCK }
+    if self.mode == :insert or ((not self.config.helix) and self.pending) { return }
+    c.style = if empty-range EMPTY_BLOCK else if c.style.bg == HEAD.bg SELECTED_BLOCK else BLOCK
+  }
+
+  // All cells and formatted labels expire on frame reset. Cluster labels
+  // expire earlier if the keyboard receives a key that edits the document.
+  fn render(self, frame: *arena): grid {
+    mem/push-arena(frame)
+    defer { mem/pop-arena() }
+    let width = self.windows.dimensions.width
+    let image: grid = .0 | .{
+      width,
+      cells = frame.alloc-buffer[cell](width * self.windows.dimensions.height),
+    }
+    for i in 0.until(self.windows.count()) { self._window(image.&, i, self.windows.gutter) }
+    image.divide(self.windows.split, self.windows.bounds-at(0))
+    self._status(image)
+    self._command-row(image)
+    self._block(image)
+    image
+  }
+}

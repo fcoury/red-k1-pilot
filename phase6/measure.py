@@ -19,8 +19,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import HERE, WORK, oracle
 from cases import workload
-from check import executable, snapshot
-from freeze import fixed
+from check import executable, fixed, snapshot
 from harness import HEADER, replay, commitments, compare, sha
 from show import OPEN, CLOSE, END, paint
 
@@ -115,7 +114,7 @@ def time_terminal(case, frames):
 
 def main():
     baseline = fixed()
-    verified = json.loads((WORK / "verified.json").read_bytes())
+    verified = json.loads((WORK / "verified-65.json").read_bytes())
     if verified["sources"] != snapshot():
         raise ValueError("unscored source")
     programs = {"rust": oracle("release"), "k1": executable("release")}

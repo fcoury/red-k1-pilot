@@ -1,0 +1,35 @@
+// A replacement can include a whole unchanged prefix and suffix. Narrow
+// both images at UTF-8 boundaries before moving the sibling's scalar marks.
+fn _continuation(byte: u8): bool { byte.bit-and(0xc0) == 0x80 }
+
+fn _changed-span(change: replacement, undo: bool): applied {
+  let before = change.before
+  let after = change.after.as-span()
+  let limit = before.len().min(after.len())
+  let lo: size = 0
+  while lo < limit and before.[lo] == after.[lo] { lo = lo + 1 }
+  while lo > 0 and lo < before.len() and _continuation(before.[lo]) { lo = lo - 1 }
+  let tail: size = 0
+  while tail < limit - lo and before.[before.len() - tail - 1] == after.[after.len() - tail - 1] {
+    tail = tail + 1
+  }
+  while tail > 0 and _continuation(before.[before.len() - tail]) { tail = tail - 1 }
+  let prefix = utf8/count-code-points(string/wrap-bytes(before.take(lo)))
+  let suffix = utf8/count-code-points(string/wrap-bytes(before.drop(before.len() - tail)))
+  let removed = if undo change.inserted-scalars else change.removed-scalars
+  let inserted = if undo change.removed-scalars else change.inserted-scalars
+  .{
+    start = change.start-scalar + prefix,
+    end = change.start-scalar + removed - suffix,
+    inserted = inserted - prefix - suffix,
+  }
+}
+
+type anchors = { at: size, top: size }
+
+ns for anchors {
+  fn adjust(*self, edit: applied) {
+    self.at = edit.transform(.{ scalar = self.at, right = true })
+    self.top = edit.transform(.{ scalar = self.top, right = true })
+  }
+}

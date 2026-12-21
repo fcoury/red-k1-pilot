@@ -19,9 +19,9 @@ env -u NO_COLOR python3 -B phase6/show.py --wrap --text 'Try editing this line'
 | Select, delete, undo and redo in Helix | `vlduU` |
 | Exit without saving | Ctrl-Q or Ctrl-C |
 
-[The K1 screen](../candidate/screen/README.md) owns the grid, layout, styles and scrolling. The [terminal adapter](show.py) reads keys and terminal size, forwards events to one persistent K1 process and writes changed rows as ANSI. It keeps the cursor on the coordinates K1 reports. Wide graphemes paint over reserved cells. The terminal uses its own caret in Vim Insert mode.
+[The K1 screen](../migration/drivers/screen/README.md) owns the grid, layout, styles and scrolling. The [terminal adapter](show.py) reads keys and terminal size, forwards events to one persistent K1 process and writes changed rows as ANSI. It keeps the cursor on the coordinates K1 reports. Wide graphemes paint over reserved cells. The terminal uses its own caret in Vim Insert mode.
 
-This trial supports one plain-text buffer, one optional Vim split, a fixed Red theme and [the Phase 5 command subset](../candidate/keyboard/README.md). It accepts literal text with `--text`. No file is opened or saved. The trial protocol caps a session at 4,096 events, displays up to 240 × 100 cells and pauses below the minimum size. See [the contract](contract.md) for exact limits.
+This trial supports one plain-text buffer, one optional Vim split, a fixed Red theme and [the Phase 5 command subset](../migration/drivers/keyboard/README.md). It accepts literal text with `--text`. No file is opened or saved. The trial protocol caps a session at 4,096 events, displays up to 240 × 100 cells and pauses below the minimum size. See [the contract](contract.md) for exact limits.
 
 ## Build and verify
 

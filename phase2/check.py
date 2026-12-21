@@ -18,13 +18,16 @@ from cases import visible
 from freeze import SNAPSHOT, fixed, inputs
 from harness import compare, challenge, invoke, manifest, replay, witnesses, words
 
-SOURCE = ROOT / "candidate/text"
+sys.path.insert(0, str(ROOT / "migration"))
+from layers import DRIVERS, layer_sources
+
+SOURCE = DRIVERS / "text"
 FLAGS = {"debug": ["--debug"], "release": ["--optimize"], "sanitize": ["--debug", "--sanitize"]}
 
 
 def snapshot():
     contents = [
-        *SOURCE.glob("*.k1"),
+        *layer_sources(SOURCE.name),
         SOURCE / "README.md",
         *HERE.glob("*.py"),
         *HERE.glob("*.rs"),
@@ -41,7 +44,7 @@ def build_k1(mode):
     with tempfile.TemporaryDirectory(dir=WORK) as d:
         module = Path(d) / "text"
         (module / "libs").mkdir(parents=True)
-        for file in SOURCE.glob("*.k1"):
+        for file in layer_sources(SOURCE.name):
             shutil.copy2(file, module)
         shutil.copy2(library, module / "libs")
         log = dest / "k1.log"

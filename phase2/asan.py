@@ -11,8 +11,12 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 
 from build import ROOT, WORK, sha
+
+sys.path.insert(0, str(ROOT / "migration"))
+from layers import layer_sources
 
 
 def hooks(path):
@@ -29,7 +33,7 @@ def instrument():
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         path = Path(tmp) / "text"
         (path / "libs").mkdir(parents=True)
-        for f in (ROOT / "candidate/text").glob("*.k1"):
+        for f in layer_sources("text"):
             shutil.copy2(f, path)
         shutil.copy2(library, path / "libs")
         subprocess.run(

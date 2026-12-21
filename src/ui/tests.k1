@@ -1,0 +1,404 @@
+fn(test) divides-usable-area-around-one-cell() {
+  let size: dimensions = .{ width = 80, height = 25 }
+  let left = size.window(:vertical, 0)
+  let right = size.window(:vertical, 1)
+  assert-equals(left.width, 39)
+  assert-equals(right.x, left.width + 1)
+  assert-equals(right.x + right.width, size.width)
+  let top = size.window(:horizontal, 0)
+  let bottom = size.window(:horizontal, 1)
+  assert-equals(top.height, 11)
+  assert-equals(bottom.y, top.height + 1)
+  assert-equals(bottom.y + bottom.height, size.height - 2)
+}
+
+fn(test) backfills-at-eof-and-keeps-scroll-margins() {
+  let pane: view = .0
+  pane.reveal-line(8, 19, 10, false)
+  assert-equals(pane.top, 2)
+  pane.reveal-line(19, 19, 10, false)
+  assert-equals(pane.top, 10)
+  pane.reveal-line(11, 19, 10, false)
+  assert-equals(pane.top, 8)
+  pane.reveal-column(100, 44, false)
+  assert-equals(pane.left, 57)
+  pane.reveal-column(99, 44, false)
+  assert-equals(pane.left, 57)
+  pane.reveal-column(0, 44, false)
+  assert-equals(pane.left, 0)
+}
+
+fn _example(helix: bool, source: string): editor {
+  editor/new(.0 | .{ helix }, .{ width = 48, height = 10 }, "notes.txt", source.span-bytes())
+}
+
+fn(test-runtime) renders-shared-text-with-separate-cursors-after-edit-and-undo() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let state = _example(false, "book\npage\n")
+  defer state.release()
+  let _ = state.update(:split-vertical)
+  let _ = state.update(:key 'i'.as-u8().as[u32])
+  let _ = state.update(:key 0x1f44b)
+  let inserted = state.as-display().render(frame)
+  assert-equals(inserted.row(0).[4].text, "👋")
+  assert-equals(inserted.row(0).[28].text, "👋")
+  assert-equals(inserted.row(0).[29].text, " ")
+  assert-equals(inserted.row(0).[23].text, "│")
+  assert-equals(inserted.caret.x, 30)
+  frame.reset()
+  let _ = state.update(:key ESCAPE)
+  let _ = state.update(:focus-next)
+  let focused = state.as-display().render(frame)
+  assert-equals(focused.caret.x, 6)
+  assert-equals(focused.row(0).[6].style.bg, BLOCK.bg)
+  assert-equals(focused.row(0).[28].style.bg, TEXT.bg)
+  frame.reset()
+  let _ = state.update(:key 'u'.as-u8().as[u32])
+  let restored = state.as-display().render(frame)
+  assert-equals(restored.row(0).[4].text, "b")
+  assert-equals(restored.row(0).[28].text, "b")
+  assert(not state.file.session.document.state.dirty)
+}
+
+fn(test-runtime) scrolls-both-sides-of-a-short-horizontal-split() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let state = _example(false, "a\nb\nc\nd\ne\nf\ng\nh\ni\n")
+  defer state.release()
+  let _ = state.update(:split-horizontal)
+  for 0.until(2) {
+    let _ = state.update(:key 'j'.as-u8().as[u32])
+    let _ = state.as-display().render(frame)
+    frame.reset()
+  }
+  assert-equals(state.windows.views.[1].top, 2)
+  let _ = state.update(:focus-next)
+  let inactive = state.as-display().render(frame)
+  assert-equals(inactive.row(4).[3].text, "1")
+  assert-equals(inactive.row(6).[3].style.fg, NUMBER.fg)
+  frame.reset()
+  let _ = state.update(:focus-next)
+  let active = state.as-display().render(frame)
+  assert-equals(active.row(4).[3].text, "3")
+  assert-equals(active.caret.y, 4)
+}
+
+fn(test-runtime) highlights-the-full-selected-grapheme-under-a-block() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let state = _example(true, "é漢\ttext\n")
+  defer state.release()
+  let _ = state.update(:key 'v'.as-u8().as[u32])
+  let _ = state.update(:key 'l'.as-u8().as[u32])
+  let image = state.as-display().render(frame)
+  let row = image.row(0)
+  assert-equals(row.[4].text, "é")
+  assert-equals(row.[4].style.bg, SELECTED.bg)
+  assert-equals(row.[5].style.bg, SELECTED_BLOCK.bg)
+  assert-equals(row.[6].style.bg, HEAD.bg)
+  assert-equals(row.[7].style.bg, CURRENT.bg)
+  assert-equals(row.[8].text, "t")
+}
+
+fn(test-runtime) reveals-a-line-below-the-tallest-visible-segment() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let long = buffer/filled[u8](700, 97)
+  let source = string/wrap-byte-buffer(long).concat("\nend\n")
+  let state = _example(false, source)
+  defer state.release()
+  state.config.wrap = true
+  let _ = state.update(:key 36)
+  let end = state.as-display().render(frame)
+  assert-equals(end.caret.y, 7)
+  assert-equals(end.caret.x, 43)
+  frame.reset()
+  let _ = state.update(:key 48)
+  let start = state.as-display().render(frame)
+  assert-equals(start.caret.y, 0)
+  frame.reset()
+  let _ = state.update(:key 'j'.as-u8().as[u32])
+  let next = state.as-display().render(frame)
+  assert-equals(next.caret.x, 4)
+  assert-equals(next.caret.y, 0)
+  assert-equals(next.row(0).[4].text, "e")
+}
+
+fn(test-runtime) clips-wide-glyphs-and-omits-terminal-controls() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let control: span[u8] = [97, 27]
+  let text = string/wrap-bytes(control).concat("[31m\n1234567890123456789012345678901234567890123漢\n")
+  let state = _example(false, text)
+  defer state.release()
+  let image = state.as-display().render(frame)
+  assert-equals(image.row(0).[5].text, "[")
+  assert-equals(image.row(1).[47].text, " ")
+}
+
+fn(test) narrows-history-images-at-scalar-boundaries() {
+  let change: replacement = .0 | .{
+    start-scalar = 7,
+    before = "é漢y".span-bytes(),
+    removed-scalars = 4,
+    inserted-scalars = 5,
+  }
+  change.after.append-span("é\n漢y".span-bytes())
+  let pair: anchors = .{ at = 10, top = 7 }
+  pair.adjust(_changed-span(change, false))
+  assert-equals(pair.at, 11)
+  assert-equals(pair.top, 7)
+  pair.adjust(_changed-span(change, true))
+  assert-equals(pair.at, 10)
+  assert-equals(pair.top, 7)
+}
+
+fn(test-runtime) tracks-sibling-offsets-through-line-split-and-replay() {
+  let state = _example(false, "a漢b")
+  defer state.release()
+  _press(state.&, "ll")
+  let _ = state.update(:split-vertical)
+  _press(state.&, "li\r")
+  let _ = state.update(:key ESCAPE)
+  assert-equals(state.windows.views.[0].cursor.line, 1)
+  assert-equals(state.windows.views.[0].cursor.grapheme, 1)
+  _press(state.&, "u")
+  assert-equals(state.windows.views.[0].cursor.line, 0)
+  assert-equals(state.windows.views.[0].cursor.grapheme, 2)
+  let _ = state.update(:key REDO)
+  let _ = state.update(:focus-next)
+  assert-equals(state.cursor().line, 1)
+  assert-equals(state.cursor().grapheme, 1)
+}
+
+fn(test-runtime) refreshes-goal-only-when-the-sibling-line-changes() {
+  for same-line in [false, true] {
+    let state = _example(false, "ab\nx\nab")
+    defer state.release()
+    _press(state.&, "lj")
+    let _ = state.update(:split-vertical)
+    if same-line { _press(state.&, "j") }
+    _press(state.&, "aX")
+    let _ = state.update(:key ESCAPE)
+    let _ = state.update(:focus-next)
+    _press(state.&, "j")
+    assert-equals(state.cursor().grapheme, if same-line 0 else 1)
+  }
+}
+
+fn(test-runtime) measures-helix-joined-emoji-without-splitting-the-cell-text() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let state = _example(true, "a👩‍💻z")
+  defer state.release()
+  _press(state.&, "vl")
+  let image = state.as-display().render(frame)
+  assert-equals(image.row(0).[5].text, "👩‍💻")
+  for x in 6.until(9) {
+    assert-equals(image.row(0).[x].text, " ")
+    assert-equals(image.row(0).[x].style.bg, HEAD.bg)
+  }
+  assert-equals(image.row(0).[9].text, "z")
+}
+
+fn(test-runtime) preserves-skipped-source-column-while-reflowing() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let source = buffer/filled[u8](353, 97)
+  let state = _example(false, string/wrap-byte-buffer(source))
+  defer state.release()
+  state.config.wrap = true
+  let _ = state.update(:key 36)
+  let before = state.as-display().render(frame)
+  assert-equals(before.caret.y, 7)
+  assert-equals(state.windows.views.[0].skip-column, 44)
+  frame.reset()
+  let _ = state.update(:resize .{ width = 49, height = 10 })
+  let after = state.as-display().render(frame)
+  assert-equals(state.windows.views.[0].skip-column, 0)
+  assert-equals(after.caret.x, 41)
+  assert-equals(after.caret.y, 7)
+}
+
+fn(test-runtime) clips-a-line-end-goal-to-the-last-visible-segment() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let tail = buffer/filled[u8](309, 97)
+  let state = _example(false, "z\n".concat(string/wrap-byte-buffer(tail)))
+  defer state.release()
+  state.config.wrap = true
+  let _ = state.update(:key 36)
+  let _ = state.as-display().render(frame)
+  frame.reset()
+  _press(state.&, "j")
+  let image = state.as-display().render(frame)
+  assert-equals(state.windows.views.[0].top, 0)
+  assert-equals(image.caret.x, 47)
+  assert-equals(image.caret.y, 7)
+}
+
+fn(test-runtime) rechecks-overlapping-scroll-margins-after-an-edit() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let state = _example(false, "a\nb\nc\nd\ne\n")
+  defer state.release()
+  let _ = state.update(:split-horizontal)
+  let _ = state.as-display().render(frame)
+  frame.reset()
+  _press(state.&, "j")
+  let moved = state.as-display().render(frame)
+  assert-equals(moved.caret.y, 4)
+  assert-equals(state.windows.views.[1].top, 1)
+  frame.reset()
+  _press(state.&, "x")
+  let edited = state.as-display().render(frame)
+  assert-equals(edited.caret.y, 5)
+  assert-equals(state.windows.views.[1].top, 0)
+}
+
+fn _same-frame(a: grid, b: grid) {
+  assert-equals(a.caret, b.caret)
+  assert-equals(a.width, b.width)
+  assert-equals(a.cells.as-span(), b.cells.as-span())
+}
+
+fn(test-runtime) repeated-and-skipped-frames-preserve-short-split-scrolling() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let source = "a\nb\nc\nd\ne\nf\ng\nh\ni\n"
+  let live = _example(false, source)
+  defer live.release()
+  let skipped = _example(false, source)
+  defer skipped.release()
+  let actions: span[event] = [
+    :split-horizontal, :key 106, :key 106, :key 120, :key 117, :focus-next, :focus-next,
+  ]
+  for action in actions {
+    let paint = live.update(action)
+    let _ = skipped.update(action)
+    let first = paint.render(frame)
+    let again = live.as-display().render(frame)
+    _same-frame(first, again)
+    assert-equals(live.windows.active, skipped.windows.active)
+    for i in 0.until(live.windows.count()) {
+      assert-equals(live.windows.views.[i], skipped.windows.views.[i])
+    }
+    frame.reset()
+  }
+  _same-frame(live.as-display().render(frame), skipped.as-display().render(frame))
+}
+
+fn(test-runtime) reflows-skipped-frames-before-resize() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let source = buffer/filled[u8](353, 97)
+  let state = editor/new(.0 | .{ wrap = true }, .{ width = 48, height = 10 },
+                         "long.txt", source.as-span())
+  defer state.release()
+  let _ = state.update(:key 36)
+  assert-equals(state.windows.current().skip-column, 44)
+  let paint = state.update(:resize .{ width = 49, height = 10 })
+  assert-equals(state.windows.current().skip-column, 0)
+  let image = paint.render(frame)
+  assert-equals(image.caret.x, 41)
+  assert-equals(image.caret.y, 7)
+  _same-frame(image, paint.render(frame))
+}
+
+fn(test-runtime) shares-one-file-without-reserving-user-marks() {
+  let state = _example(false, "abc\ndef")
+  defer state.release()
+  let host = state.file.session.&
+  for i in 0.until(host.marks.len()) { host.set-mark(i, 0, false).! }
+  _press(state.&, "l")
+  let _ = state.update(:split-vertical)
+  assert-equals(state.windows.views.[0].buffer, state.file.id)
+  assert-equals(state.windows.views.[1].buffer, state.file.id)
+  assert-equals(state.cursor().grapheme, 0)
+  _press(state.&, "iX")
+  let _ = state.update(:key ESCAPE)
+  assert-equals(state.windows.views.[0].cursor.grapheme, 2)
+  assert-equals(state.windows.views.[1].cursor.grapheme, 0)
+  let _ = state.update(:focus-next)
+  assert-equals(state.cursor().grapheme, 2)
+  _press(state.&, "u")
+  _expect(state.&, "abc\ndef")
+  let _ = state.update(:focus-next)
+  let _ = state.update(:key REDO)
+  _expect(state.&, "Xabc\ndef")
+  assert-equals(host.tree.nodes.len(), 1)
+  for mark in host.marks {
+    assert-equals(mark.!.scalar, 0)
+    assert(not mark.!.right)
+  }
+}
+
+fn(test-runtime) visits-cr-without-painting-past-the-line() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  for ending in ["\r", "\r\n", "\n"] {
+    let state = _example(false, "top${ending}abc${ending}tail")
+    defer state.release()
+    _press(state.&, "j4l")
+    let image = state.as-display().render(frame)
+    assert-equals(state.cursor().grapheme, if (ending == "\n") 2 else 3)
+    assert-equals(image.caret.x, 6)
+    assert-equals(image.caret.y, 1)
+    assert-equals(image.row(1).[6].text, "c")
+    assert-equals(image.row(8).[46].text, if (ending == "\n") "3" else "4")
+    frame.reset()
+  }
+}
+
+fn(test-runtime) selects-a-combining-mark-and-symbol-together-through-history() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  for source in ["é👋", "ä☀"] {
+    let state = _example(true, source)
+    defer state.release()
+    _press(state.&, "w")
+    let paint = state.as-display()
+    assert-equals(paint.selected.!.anchor, 0)
+    assert-equals(paint.map.edges.[paint.selected.!.head].scalar, 3)
+    assert-equals(paint.cursor().grapheme, 1)
+    let image = paint.render(frame)
+    assert-equals(image.row(0).[4].style.bg, SELECTED.bg)
+    assert-equals(image.row(0).[5].style.bg, SELECTED_BLOCK.bg)
+    frame.reset()
+    _press(state.&, "d")
+    _expect(state.&, "")
+    assert-equals(state.unnamed.bytes.as-span(), source.span-bytes())
+    _press(state.&, "u")
+    _expect(state.&, source)
+    assert-equals(state.hx.range.anchor, 0)
+    assert-equals(state.hx.range.head, 2)
+    _press(state.&, "U")
+    _expect(state.&, "")
+    assert-equals(state.hx.range.head, 0)
+  }
+  let punctuation = _example(true, "á!")
+  defer punctuation.release()
+  _press(punctuation.&, "wd")
+  _expect(punctuation.&, "á")
+}
+
+fn(test-runtime) owns-input-text-and-label-beyond-the-host-frame() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let text = frame.alloc-buffer[u8](80)
+  text.fill(97)
+  let label = frame.alloc-buffer[u8](80)
+  label.fill(97)
+  buffer/copy("漢".span-bytes().inner-buffer(), label)
+  let state = editor/new(.0, .{ width = 48, height = 10 }, string/wrap-byte-buffer(label),
+                         text.as-span())
+  defer state.release()
+  text.fill(98)
+  label.fill(98)
+  frame.reset()
+  let image = state.as-display().render(frame)
+  assert-equals(image.row(0).[4].text, "a")
+  assert-equals(image.row(8).[10].text, "漢")
+  assert-equals(image.row(8).[12].text, "a")
+}

@@ -1,0 +1,45 @@
+let BAR: style = .{ fg = 0x9a9aa4, bg = 0x1a1a20, bits = 0 }
+let BADGE: style = .{ fg = 0x9a9aa4, bg = 0x2b2b36, bits = 1 }
+let NAME: style = .{ fg = 0x68686f, bg = 0x1d1d25, bits = 1 }
+
+fn _mode-label(state: display): string {
+  if state.config.helix {
+    return if state.mode is {
+      :normal -> " NOR 1/1 ",
+      :select -> " SEL 1/1 ",
+      :insert -> " INS 1/1 ",
+    }
+  }
+  if (state.mode == :insert) " INSERT " else " NORMAL "
+}
+
+ns for display {
+  fn _status(self, image: grid) {
+    let y = self.windows.dimensions.height - 2
+    image.fill(0, y, image.width, BAR)
+    let mode = _mode-label(self)
+    let file = if self.dirty " ${self.label} [+] " else " ${self.label} "
+    let pos = self.cursor()
+    let extra = if self.windows.count() == 2 " [${self.windows.active + 1}/2]" else ""
+    let location = " ${pos.line + 1}:${pos.grapheme + 1}$extra "
+    image.ascii(0, y, mode, BADGE)
+    image.put(mode.len(), y, "", .0 | .{ fg = BADGE.bg, bg = NAME.bg })
+    let end = image.label(mode.len() + 1, y, file, NAME)
+    if end < image.width { image.put(end, y, "", .0 | .{ fg = NAME.bg, bg = BAR.bg }) }
+    let x = image.width - location.len()
+    image.put(x - 1, y, "", .0 | .{ fg = BADGE.bg, bg = BAR.bg })
+    image.ascii(x, y, location, BADGE)
+  }
+
+  fn _command-row(self, image: grid) {
+    let y = self.windows.dimensions.height - 1
+    image.fill(0, y, image.width, TEXT)
+    let warning = self.error == "already at oldest change" or self.error == "already at newest change"
+    image.ascii(0, y, if warning "! ${self.error}" else self.error, TEXT)
+    if self.config.helix or not self.pending { return }
+    let prefix = if (self.prefix is :none) "" else "${self.operator}"
+    let count = if self.count == 0 "" else "${self.count}"
+    let suffix = if (self.prefix is :object) "${self.object-key}" else ""
+    image.ascii(image.width - 10, y, "$prefix$count$suffix", TEXT)
+  }
+}

@@ -27,7 +27,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=WORK) as d:
         folder = Path(d) / "storage"
         folder.mkdir()
-        source = ROOT / "candidate/text/coordinates.k1"
+        source = ROOT / "src/text/coordinates.k1"
         shutil.copy2(source, folder)
         (folder / "build.k1").write_text("")
         (folder / "main.k1").write_text(MEASURE)

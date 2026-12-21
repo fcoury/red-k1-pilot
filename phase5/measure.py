@@ -9,8 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import WORK
 from cases import workload
 from harness import replay, commitments, compare, sha
-from check import executable, snapshot
-from freeze import oracle, fixed
+from check import executable, fixed, snapshot
+from freeze import oracle
 
 
 def summarize(times):
@@ -29,7 +29,7 @@ def summarize(times):
 
 def main():
     receipt = fixed()
-    verified = json.loads((WORK / "verified.json").read_bytes())
+    verified = json.loads((WORK / "verified-65.json").read_bytes())
     if snapshot() != verified["sources"]:
         raise RuntimeError("source drift")
     cases = workload()

@@ -1,0 +1,56 @@
+use core/platform/io/STDIN
+use core/platform/io/STDOUT
+use std/fd
+
+let MAX_KEYS: size = 4096
+
+type wire-error = either { invalid, io }
+type(alias) sent = result[empty, wire-error]
+
+fn read(dst: buffer[u8]): sent {
+  let rest = dst
+  while rest.non-empty() {
+    if fd/read(STDIN, rest.data-ptr(), rest.len()).result() is {
+      :ok 0 -> return :err :invalid,
+      :ok n -> { rest = rest.drop(n) },
+      :err _ -> return :err :io,
+    }
+  }
+  :ok
+}
+
+// Never borrow a u32 pointer into unaligned UTF-8. The trial host is little-endian.
+fn read-words(dst: buffer[u32]): sent {
+  read(buffer/wrap-raw[u8](dst.data-ptr(), dst.size-bytes()))
+}
+
+fn word(maximum: size): result[size, wire-error] {
+  let n: array[u32, 1] = .0
+  read-words(n.&.as-buffer()).try
+  let value = n.[0].as-size()
+  if value > maximum :err :invalid else :ok value
+}
+
+fn write(bytes: span[u8]): sent {
+  if bytes.non-empty() and fd/write-all(STDOUT, bytes) is :err _ { return :err :io }
+  :ok
+}
+
+fn words(words: span[u32]): sent {
+  write(span/wrap-raw[u8](words.data-ptr(), words.len() * 4))
+}
+
+fn valid-key(key: u32): bool {
+  if key == 27 or key == 13 or key == 8 or key == 18 { return true }
+  key >= 32 and (key < 127 or key > 159) and
+    (key < 0xd800 or key > 0xdfff) and key <= 0x10ffff
+}
+
+fn finish(): sent {
+  let extra: u8 = 0
+  if fd/read(STDIN, extra.&.as[ptr], 1).result() is {
+    :ok 0 -> :ok,
+    :ok _ -> :err :invalid,
+    :err _ -> :err :io,
+  }
+}

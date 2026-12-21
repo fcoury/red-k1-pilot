@@ -1,6 +1,6 @@
 # Phase 4 · Branching history
 
-This local trial exercises the [K1 history module](../candidate/history/README.md) with the existing [Phase 3 document](../candidate/storage/document.k1). It covers logical edit groups, cursor snapshots, scalar anchors, alternate redo branches, capacity limits, saves and recovery of unfinished work. It does not install an editor or write a session file.
+This local trial exercises the [K1 history module](../migration/drivers/history/README.md) with the existing [Phase 3 document](../src/storage/document.k1). It covers logical edit groups, cursor snapshots, scalar anchors, alternate redo branches, capacity limits, saves and recovery of unfinished work. It does not install an editor or write a session file.
 
 ## Run from the pilot root
 

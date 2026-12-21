@@ -1,0 +1,79 @@
+// Hosts decode and validate keys and viewport dimensions before dispatch.
+// The interactive host and replay drivers use the same in-memory update.
+type event = either {
+  key(u32),
+  resize(dimensions),
+  split-vertical,
+  split-horizontal,
+  focus-next,
+}
+
+// A request to paint, with no access to mutable editor state. The map and
+// label borrow the file until the next edit, replay or editor release.
+// Hosts may draw it repeatedly or skip it and request the latest state.
+type display = {
+  windows: window-manager,
+  map: positions,
+  label: string,
+  dirty: bool,
+  config,
+  mode,
+  selected: ?selection,
+  pending: bool,
+  count: size,
+  prefix,
+  operator: char,
+  object-key: char,
+  error: string,
+}
+
+ns for display {
+  fn cursor(self): cursor { self.windows.views.[self.windows.active].cursor }
+}
+
+ns for editor {
+  fn as-display(self: *editor): display {
+    .{
+      windows = self.windows,
+      map = self.file.map,
+      label = string/wrap-bytes(self.file.label),
+      dirty = self.file.dirty(),
+      config = self.config,
+      mode = self.mode,
+      selected = if self.hx.present :some self.hx.range else :none,
+      pending = self.pending(),
+      count = self.count,
+      prefix = self.vim.prefix,
+      operator = self.vim.operator,
+      object-key = self.vim.object-key,
+      error = self.error,
+    }
+  }
+
+  fn update(*self, event): display {
+    let scratch = mem/current-arena()
+    let mark = scratch.mark()
+    defer scratch.pop-to-mark(mark)
+    self.file.changes.clear()
+    if event is {
+      :key key -> {
+        self._before-key(key)
+        if self.windows.split is :single { self._dispatch-key(key) }
+        else { self._dispatch-shared(key) }
+      },
+      :resize next -> { self.windows.dimensions = next },
+      _ -> {
+        if (not self.config.helix) and self.mode == :normal and not self.pending() {
+          if event is {
+            :split-vertical -> self.windows.open-split(:vertical),
+            :split-horizontal -> self.windows.open-split(:horizontal),
+            :focus-next -> self.windows.focus-next(self.file.map),
+            _ -> {},
+          }
+        }
+      },
+    }
+    self.prepare()
+    self.as-display()
+  }
+}

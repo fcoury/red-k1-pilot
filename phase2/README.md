@@ -1,6 +1,6 @@
 # Text coordinates and layout
 
-This trial measures the [Phase 2 contract](contract.md) independently from the [paste component](../candidate/paste.k1). It does not modify the installed editor.
+This trial measures the [Phase 2 contract](contract.md) independently from the [paste component](../src/paste/paste.k1). It does not modify the installed editor.
 
 ## Reproduce
 

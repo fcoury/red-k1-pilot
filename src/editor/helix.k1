@@ -1,0 +1,227 @@
+type selection = { anchor: size, head: size }
+
+ns for selection {
+  fn start(self): size { self.anchor.min(self.head) }
+  fn end(self): size { self.anchor.max(self.head) }
+  fn caret(self): size { if self.head > self.anchor self.head - 1 else self.head }
+}
+
+type saved-selection = { before: selection, after: selection }
+type helix-state = {
+  present: bool,
+  range: selection,
+  before: selection,
+  append: bool,
+}
+
+// Felix scans scalars. A combining mark belongs to the same class as a
+// pictograph, distinct from punctuation and arithmetic or currency signs.
+// Keep Vim's cluster-based word classes separate.
+type helix-class = either { space, word, punctuation, other }
+
+fn _helix-other(c: u32): bool {
+  if (c >= 0x300 and c <= 0x36f) or (c >= 0x1ab0 and c <= 0x1aff) or
+     (c >= 0x1dc0 and c <= 0x1dff) or (c >= 0x20d0 and c <= 0x20ff) or
+     (c >= 0xfe00 and c <= 0xfe0f) or (c >= 0xfe20 and c <= 0xfe2f) {
+    return true
+  }
+  c == 0xa9 or c == 0xae or c == 0x200d or c == 0x2122 or
+    (c >= 0x2600 and c <= 0x26ff) or (c >= 0x2700 and c <= 0x27bf) or
+    (c >= 0x1f000 and c <= 0x1faff and (c < 0x1f3fb or c > 0x1f3ff))
+}
+
+ns for positions {
+  fn _helix-class(self, at: size, trailing: bool): helix-class {
+    let points = utf8/code-points(self.clusters.[at].text)
+    let c = points.next().!
+    if trailing {
+      while points.next() is :some scalar { c = scalar }
+    }
+    if _helix-other(c) { return :other }
+    if self.word-kind(at) is {
+      :space -> :space,
+      :word -> :word,
+      :punctuation -> :punctuation,
+    }
+  }
+
+  // Compare the previous cluster's final scalar to the next cluster's
+  // first scalar. The selection itself stays on grapheme boundaries.
+  fn next-helix-word(self, at: size, on-caret: bool): ?selection {
+    if at >= self.len() or (on-caret and at + 1 == self.len()) { return :none }
+    if (not on-caret) and at == 0 { return :none }
+    let start = at
+    let end = if on-caret at + 1 else at
+    let previous = self._helix-class(end - 1, true)
+    let first = true
+    while end < self.len() {
+      if self.clusters.[end].text == "\n" {
+        if not first { break }
+        end = end + 1
+        start = end
+        previous = :space
+        continue
+      }
+      let next = self._helix-class(end, false)
+      if next != previous and next != :space {
+        if not first { break }
+        start = end
+      }
+      previous = self._helix-class(end, true)
+      end = end + 1
+      if previous != next and previous != :space { break }
+      first = false
+    }
+    :some .{ anchor = start, head = end }
+  }
+}
+
+ns for editor {
+  fn _select(*self, anchor: size, head: size) {
+    let n = self.file.map.len()
+    self.hx.range = .{ anchor = anchor.min(n), head = head.min(n) }
+    self.move(self.hx.range.caret())
+  }
+
+  fn _point(*self, at: size) { self._select(at, at + 1) }
+
+  fn _extend(*self, at: size) {
+    if self.mode != :select { return self._point(at) }
+    let old = self.hx.range
+    let reverse = old.anchor > old.head
+    let fixed = if reverse old.anchor - 1 else old.anchor
+    if at < fixed or (reverse and at == fixed) {
+      self._select(fixed + 1, at)
+    } else self._select(fixed, at + 1)
+  }
+
+  fn _helix-lines(*self, count: size) {
+    let range = self.hx.range
+    let first = self.file.map.lines.[self.file.map.line-at(range.start())]
+    let last = self.file.map.line-at(_back(range.end(), 1))
+    let reached = self.file.map.lines.[last].next
+    let already = first.start == range.start() and range.end() == reached
+    let n = if already count else count - 1
+    let target = (last + n).min(self.file.map.lines.len() - 1)
+    self._select(first.start, self.file.map.lines.[target].next)
+  }
+
+  fn _helix-word(*self, count: size, forward: bool) {
+    let range = self.hx.range
+    let edge = range.caret()
+    for 0.until(count) {
+      if forward {
+        require self.file.map.next-helix-word(edge, it-index == 0) is :some next else { break }
+        range = next
+      } else {
+        if edge == 0 { break }
+        while edge > 0 and self.file.map.clusters.[edge - 1].newline() { edge = edge - 1 }
+        let start = edge
+        if edge < self.file.map.len() and self.file.map.word-kind(edge) != :space and
+            edge > 0 and self.file.map.word-kind(edge - 1) == self.file.map.word-kind(edge) {
+          start = edge + 1
+        }
+        range = .{ anchor = start, head = self.file.map.previous-word(edge) }
+      }
+      edge = range.head
+    }
+    if self.mode == :select { range.anchor = self.hx.range.anchor }
+    self._select(range.anchor, range.head)
+  }
+
+  fn _helix-insert(*self, append: bool) {
+    let range = self.hx.range
+    self.hx.append = append and range.start() != range.end()
+    self.mode = :insert
+    if self.hx.append and range.end() == self.file.map.len() {
+      // At a missing final line break, Helix creates one as part of this edit.
+      self.begin()
+      let _ = self.replace(range.end(), range.end(), "\n".span-bytes())
+    }
+    if append { self._select(range.start(), range.end() + 1) }
+    else { self._select(range.end(), range.start()) }
+    self.begin()
+  }
+
+  fn _helix-type(*self, key: u32) {
+    let range = self.hx.range
+    if key == ESCAPE {
+      if self.hx.append { self._select(range.anchor, _back(range.head, 1)) }
+      self.mode = :normal
+      self.commit()
+      return
+    }
+    let at = self.at()
+    if key == REDO or (key == BACKSPACE and at == 0) { return }
+    let left = if key == BACKSPACE at - 1 else at
+    let bytes: span[u8] = if key == BACKSPACE .0 else _input(key)
+    require self.replace(left, at, bytes) is :some after else { return }
+    if self.hx.append {
+      self._select(range.anchor.min(after), after + 1)
+    } else {
+      self._select(after + range.end() - range.start(), after)
+    }
+  }
+
+  fn _helix-yank(*self, delete: bool) {
+    let range = self.hx.range
+    let start = range.start()
+    self.unnamed.store(:fragment, self.file.map.as-bytes(start, range.end()))
+    self.mode = :normal
+    if delete {
+      self.begin()
+      if self.replace(start, range.end(), .0) is :some at { self._point(at) }
+      self.commit()
+    }
+  }
+
+  fn _helix-put(*self, before: bool, count: size) {
+    let range = self.hx.range
+    require self.repeated(self.unnamed.bytes.as-span(), count) is :some bytes else { return }
+    let at = if before range.start() else range.end()
+    if bytes.[bytes.len() - 1] == 10 {
+      let line = self.file.map.lines.[self.file.map.line-at(if before at else _back(at, 1))]
+      at = if before line.start else line.next
+    }
+    self.begin()
+    if self.replace(at, at, bytes) is :some end {
+      if range.anchor > range.head { self._select(end, at) } else { self._select(at, end) }
+    }
+    self.mode = :normal
+    self.commit()
+  }
+
+  fn handle-helix(*self, key: u32) {
+    if not self.hx.present {
+      self.hx.present = true
+      self._point(self.at())
+    }
+    self.error = ""
+    if self.mode == :insert { return self._helix-type(key) }
+    if self.read-digit(key) { return }
+    let count = self.take-count()
+    let c = _command(key)
+    if c != 'j' and c != 'k' { self.windows.current().goal = :none }
+    if key == ESCAPE { self.mode = :normal; return }
+    if c is {
+      'v' -> { self.mode = if (self.mode == :select) :normal else :select },
+      'h' -> self._extend(_back(self.at(), count)),
+      'l' -> self._extend((self.at() + count).min(self.file.map.len())),
+      'j' or 'k' -> {
+        let row = self.cursor().line.as-size()
+        let column = if self.windows.current().goal is :some x x else self.file.map.cell-at(self.at())
+        self.windows.current().goal = :some column
+        let target = if c == 'j' (row + count).min(self.file.map.lines.len() - 1) else _back(row, count)
+        let line = self.file.map.lines.[target]
+        self._extend(self.file.map.at-cell(line, column))
+      },
+      'x' -> self._helix-lines(count),
+      'w' or 'b' -> self._helix-word(count, c == 'w'),
+      'i' or 'a' -> self._helix-insert(c == 'a'),
+      'd' or 'y' -> self._helix-yank(c == 'd'),
+      'p' or 'P' -> self._helix-put(c == 'P', count),
+      'u' or 'U' -> self.replay(if c == 'u' :undo else :redo, count),
+      _ -> {},
+    }
+  }
+}

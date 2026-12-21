@@ -1,0 +1,111 @@
+use history/session
+use history/direction
+use history/applied
+use history/cursor
+use history/replacement
+
+// A view keeps an editor-local identity, never a pointer into the owner.
+type buffer-id = { number: size }
+
+type file-buffer = {
+  id: buffer-id,
+  label: span[u8],
+  session,
+  revision-frame: ?*arena,
+  map: positions,
+  changes: list[applied],
+  selections: list[saved-selection],
+  completed: history/transaction,
+}
+
+ns for file-buffer {
+  fn new(id: buffer-id, label: string, initial: span[u8]): file-buffer {
+    let file: file-buffer = .0 | .{
+      id,
+      label = label.span-bytes().copied-in(heap),
+      revision-frame = :some arena/init(128 * arena/kb),
+    }
+    // Selection snapshots use the same append-only node ids as history.
+    file.session.reset(u32/max-value.as-size(), 0, initial)
+    file._reindex()
+    file
+  }
+
+  // The map and every cluster in it expire on edit, replay or release.
+  fn _reindex(*self) {
+    self.revision-frame.!.reset()
+    self.map = positions/new-in(self.revision-frame.!, self.session.document.live)
+  }
+
+  fn release(*self) {
+    self.completed.release()
+    self.session.release()
+    if self.revision-frame is :some frame { frame.release() }
+    self.label.inner-buffer().free-in(heap)
+    self.changes.inner-buffer().free-in(heap)
+    self.selections.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  fn revision(self: *file-buffer): u64 { self.session.document.state.revision }
+  fn dirty(self: *file-buffer): bool { self.session.document.state.dirty }
+  fn editing(self: *file-buffer): bool { self.session.tree.active }
+
+  fn begin(*self, before: cursor) { self.session.begin(before, 0).! }
+
+  fn commit(*self, after: cursor, range: ?saved-selection) {
+    if self.session.commit(after) is :ok and range is :some selected {
+      self.selections.append-in(heap, selected)
+    }
+  }
+
+  // Session owns document mutation. Keep its scalar transforms in order
+  // until all views have caught up, even across multiple edits in a macro.
+  fn replace(*self, start: size, end: size, bytes: span[u8]): result[size, history/issue] {
+    let lo = self.map.edges.[start].scalar
+    let hi = self.map.edges.[end].scalar
+    let after = lo + utf8/count-code-points(string/wrap-bytes(bytes))
+    self.session.replace(lo, hi, bytes, self.changes.&).try
+    if hi > lo and bytes.non-empty() {
+      let edits = self.session.tree.pending.edits.as-span()
+      self.changes.[self.changes.len() - 1] = _changed-span(edits.[edits.len() - 1], false)
+    }
+    self._reindex()
+    :ok self.map.from-scalar(after)
+  }
+
+  // Rebuild the index once after a counted replay, even at the end
+  // of a branch where only a prefix of the requested count succeeded.
+  fn replay(*self, direction, count: size): replay-result {
+    let result: replay-result = .0
+    for 0.until(count) {
+      require self._replay-node(direction) is :ok id else { break }
+      result.steps = result.steps + 1
+      if self.selections.non-empty() {
+        let saved = self.selections.[id - 1]
+        result.selected = :some (if (direction is :undo) saved.before else saved.after)
+      }
+    }
+    if result.steps > 0 {
+      self._reindex()
+      result.cursor = self.session.cursor
+    }
+    result
+  }
+
+  fn _replay-node(*self, direction): result[size, history/issue] {
+    let first = self.changes.len()
+    let from = self.session.tree.current
+    self.session.replay(direction, self.changes.&).try
+    let undo = direction is :undo
+    let id = if undo from else self.session.tree.current
+    let edits = self.session.tree.nodes.[id - 1].transaction.edits.as-span()
+    for i in 0.until(edits.len()) {
+      let edit = edits.[if undo edits.len() - 1 - i else i]
+      self.changes.[first + i] = _changed-span(edit, undo)
+    }
+    :ok id
+  }
+}
+
+type replay-result = { steps: size, cursor, selected: ?selection }

@@ -1,0 +1,48 @@
+// Plain text uses the three default bracket pairs. Syntax-aware matching
+// belongs to the later language integration phase.
+type brackets = { first: size, second: size }
+
+fn _delimiter(map: positions, at: size): string {
+  if at >= map.len() { return "" }
+  let text = map.clusters.[at].text
+  if text.len() > 1 { return "" }
+  if text.[0] is {
+    '(' or ')' or '[' or ']' or '{' or '}' -> text,
+    _ -> "",
+  }
+}
+
+fn _brackets(state: display): ?brackets {
+  let map = state.map
+  let first = state.map.at-cursor(state.cursor())
+  let symbol = _delimiter(map, first)
+  if symbol.len() == 0 and state.mode == :insert and first > 0 {
+    first = first - 1
+    symbol = _delimiter(map, first)
+  }
+  if symbol.len() == 0 { return :none }
+  let matching = if symbol.[0] is {
+    '(' -> ")", ')' -> "(",
+    '[' -> "]", ']' -> "[",
+    '{' -> "}", _ -> "{",
+  }
+  let forward = symbol == "(" or symbol == "[" or symbol == "{"
+  let second = first
+  let depth: size = 1
+  loop {
+    if forward {
+      if second + 1 == map.len() { break }
+      second = second + 1
+    } else {
+      if second == 0 { break }
+      second = second - 1
+    }
+    let next = map.clusters.[second].text
+    if next == symbol { depth = depth + 1 }
+    if next == matching {
+      depth = depth - 1
+      if depth == 0 { return :some .{ first, second } }
+    }
+  }
+  :none
+}

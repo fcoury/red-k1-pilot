@@ -18,14 +18,17 @@ from freeze import fixed, hidden
 from harness import REPLY, WORD, sha, commitment, compare, challenge, pack, invoke, parse, replay
 from model import model
 
-SOURCE = ROOT / "candidate/history"
+sys.path.insert(0, str(ROOT / "migration"))
+from layers import DRIVERS, layer_sources
+
+SOURCE = DRIVERS / "history"
 K1_HOME = Path(os.environ.get("K1_HOME", "/opt/homebrew/share/k1/v2026.12.02"))
 FLAGS = {"debug": ["--debug"], "release": ["--optimize"], "sanitize": ["--debug", "--sanitize"]}
 
 
 def snapshot():
     paths = [
-        *SOURCE.glob("*.k1"),
+        *layer_sources(SOURCE.name),
         SOURCE / "README.md",
         *HERE.glob("*.py"),
         *HERE.glob("*.rs"),
@@ -71,12 +74,11 @@ def build(mode):
     with tempfile.TemporaryDirectory(dir=WORK) as tmp:
         module = Path(tmp) / "history"
         module.mkdir()
-        shutil.copytree(
-            ROOT / "candidate/storage",
-            module.parent / "storage",
-            ignore=shutil.ignore_patterns(".*"),
-        )
-        for path in SOURCE.glob("*.k1"):
+        storage = module.parent / "storage"
+        storage.mkdir()
+        for path in layer_sources("storage"):
+            shutil.copy2(path, storage)
+        for path in layer_sources(SOURCE.name):
             shutil.copy2(path, module)
         if mode == "asan":
             info = instrument(module, target)

@@ -1,0 +1,114 @@
+use std/time
+use std/utf8
+use src/editor
+use src/dimensions
+use src/display
+use src/event
+use wire/sent
+
+let MAX_FRAME_BYTES: size = 4 * 1024 * 1024
+
+// Output words can straddle an odd number of bytes of cell text. Copy
+// aligned native words as bytes on the little-endian trial host.
+type packet = { bytes: buffer[u8], used: size }
+
+ns for packet {
+  fn append(*self, data: span[u8]) {
+    buffer/copy(data.inner-buffer(), self.bytes.drop(self.used))
+    self.used = self.used + data.len()
+  }
+
+  fn words(*self, values: span[u32]) {
+    self.append(span/wrap-raw[u8](values.data-ptr(), values.len() * 4))
+  }
+}
+
+fn _emit(state: display, frame: *arena, start: u64): sent {
+  let image = state.render(frame)
+  let elapsed = time/elapsed-nanos(start)
+  let windows = state.windows
+  let area = windows.bounds-at(windows.active)
+  let view = windows.views.[windows.active]
+  let length = 56 + 16 * image.cells.len()
+  for c in image.cells { length = length + c.text.len() }
+  if length > MAX_FRAME_BYTES { return :err :invalid }
+  let out: packet = .0 | .{ bytes = frame.alloc-buffer[u8](length + 4) }
+  out.words([
+    length.low[u32], windows.dimensions.width.low[u32], windows.dimensions.height.low[u32],
+    windows.count().low[u32], windows.active.low[u32],
+    area.x.low[u32], area.y.low[u32], area.width.low[u32], area.height.low[u32],
+    view.top.low[u32], view.left.low[u32],
+    image.caret.x.low[u32], image.caret.y.low[u32],
+    elapsed.low[u32], (elapsed >> 32).low[u32],
+  ])
+  for c in image.cells {
+    out.words([c.style.fg, c.style.bg, c.style.bits, c.text.len().low[u32]])
+    out.append(c.text.span-bytes())
+  }
+  // No userspace buffering. Complete the entire frame before the next read.
+  wire/write(out.bytes.as-span())
+}
+
+fn _valid-size(d: dimensions): bool {
+  d.width >= 48 and d.width <= 240 and d.height >= 10 and d.height <= 100
+}
+
+fn _decode(key: u32): ?event {
+  if key is {
+    0x110000 -> return :some :split-vertical,
+    0x110001 -> return :some :split-horizontal,
+    0x110002 -> return :some :focus-next,
+    _ -> {},
+  }
+  if key >= 0x200000 and key <= 0x20ffff {
+    let next: dimensions = .{
+      width = (key >> 8).bit-and(255).as-size(),
+      height = key.bit-and(255).as-size(),
+    }
+    if _valid-size(next) { return :some :resize next }
+  }
+  if wire/valid-key(key) :some :key key else :none
+}
+
+fn _scenario(frame: *arena): sent {
+  let width = wire/word(240).try
+  let height = wire/word(100).try
+  let dimensions: dimensions = .{ width, height }
+  if not _valid-size(dimensions) { return :err :invalid }
+  let flags = wire/word(3).try
+  let n = wire/word(65536).try
+  let input: buffer[u8] = buffer/allocate-in(heap, n)
+  defer input.free-in(heap)
+  wire/read(input).try
+  if not utf8/is-valid(input.as-span()) { return :err :invalid }
+  let state = editor/new(.{ wrap = flags >= 2, helix = flags % 2 == 1 }, dimensions,
+                         "notes.txt", input.as-span())
+  defer state.release()
+  _emit(state.as-display(), frame, time/read-cpu-counter()).try
+  let count: size = 0
+  loop {
+    frame.reset()
+    let key = wire/word(0x20ffff).try.low[u32]
+    if key == 0 { break }
+    if count == wire/MAX_KEYS { return :err :invalid }
+    require _decode(key) is :some input-event else { return :err :invalid }
+    let start = time/read-cpu-counter()
+    let paint = state.update(input-event)
+    count = count + 1
+    _emit(paint, frame, start).try
+  }
+  :ok
+}
+
+fn _run(): sent {
+  let count = wire/word(128).try
+  if count == 0 { return :err :invalid }
+  let frame = arena/init(256 * arena/kb)
+  defer frame.release()
+  mem/push-arena(frame)
+  defer { mem/pop-arena() }
+  for 0.until(count) { _scenario(frame).try }
+  wire/finish()
+}
+
+fn main(): i32 { if (_run() is :ok) 0 else 1 }

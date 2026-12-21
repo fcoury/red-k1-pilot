@@ -22,7 +22,10 @@ from build import MODES, ROOT, check_source, digest
 from cases import encode, scenarios
 from compare import compare, equal, index, read
 
-SOURCE = ROOT / "candidate"
+sys.path.insert(0, str(ROOT / "migration"))
+from layers import DRIVERS, layer_sources
+
+SOURCE = DRIVERS / "paste"
 PUBLIC = list(scenarios())
 MODES_K1 = {"debug": ["--debug"], "release": ["--optimize"], "sanitize": ["--debug", "--sanitize"]}
 
@@ -40,7 +43,7 @@ def verify_protected():
 
 def frozen_hashes():
     paths = [
-        *SOURCE.glob("*.k1"),
+        *layer_sources(SOURCE.name),
         SOURCE / "README.md",
         *HERE.glob("*.py"),
         *HERE.glob("*.rs"),
@@ -71,7 +74,7 @@ def build_candidate():
         with tempfile.TemporaryDirectory(dir=TRIAL) as d:
             path = Path(d) / "candidate"
             path.mkdir()
-            for f in SOURCE.glob("*.k1"):
+            for f in layer_sources(SOURCE.name):
                 shutil.copy(f, path)
             with (TRIAL / "logs" / f"k1-{mode}.log").open("w") as log:
                 for cmd in ("test", "build"):

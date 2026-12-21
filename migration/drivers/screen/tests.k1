@@ -1,0 +1,11 @@
+fn(test) rejects-invalid-geometry-and-keys-before-changing-state() {
+  for n in [0x202f18, 0x205009, 0x20f118, 0x205065, 0x210000, 0x110003, 9, 0xd800] {
+    assert(_decode(n.low[u32]) is :none)
+  }
+  require _decode(0x20300a) is :some :resize small else { crash("invalid resize") }
+  assert-equals(small.width, 48)
+  assert-equals(small.height, 10)
+  require _decode(0x20f064) is :some :resize large else { crash("invalid resize") }
+  assert-equals(large.width, 240)
+  assert-equals(large.height, 100)
+}

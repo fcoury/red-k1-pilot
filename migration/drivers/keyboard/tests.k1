@@ -1,0 +1,9 @@
+fn(test) validates-normalized-keys() {
+  for k in [8, 13, 18, 27, 32, 126, 160, 0x1f44b, 0x10ffff] {
+    assert(wire/valid-key(k.low[u32]))
+  }
+  for k in [0, 9, 10, 31, 127, 159, 0xd800, 0xdfff, 0x110000] {
+    assert(not wire/valid-key(k.low[u32]))
+  }
+  assert(src/_command(0x0178) != 'x')
+}

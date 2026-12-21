@@ -1,0 +1,91 @@
+use std/time
+use std/utf8
+use src/editor
+use src/shape
+use src/display
+use wire/sent
+
+fn _kind(tag: shape): u32 {
+  if tag is { :absent -> 0, :character -> 1, :line -> 2, :fragment -> 3 }
+}
+
+fn _emit(state: *editor, paint: display, elapsed: u64): sent {
+  let host = state.file.session.&
+  let doc = host.document.&
+  let log = host.tree.&
+  let body = state.unnamed.bytes.as-span()
+  let recorded = state.vim.a.bytes.as-span()
+  let fields: array[u32, 20] = [
+    if paint.mode is { :normal -> 0, :insert -> 1, :select -> 2 },
+    paint.cursor().grapheme,
+    paint.cursor().line,
+    if paint.dirty 1 else 0,
+    doc.state.revision.low[u32],
+    (doc.state.revision >> 32).low[u32],
+    log.nodes.len().low[u32],
+    log.current.low[u32],
+    if log.active 1 else 0,
+    if paint.pending 1 else 0,
+    doc.live.total.bytes.low[u32],
+    _kind(state.unnamed.shape),
+    body.len().low[u32],
+    _kind(state.vim.a.shape),
+    recorded.len().low[u32],
+    paint.error.len().low[u32],
+    u32/max-value,
+    u32/max-value,
+    elapsed.low[u32],
+    (elapsed >> 32).low[u32],
+  ]
+  if paint.selected is :some range {
+    fields.[16] = paint.map.edges.[range.anchor].scalar.low[u32]
+    fields.[17] = paint.map.edges.[range.head].scalar.low[u32]
+  }
+  wire/words(fields.&.as-span()).try
+  for part in doc.live.chunks { wire/write(part.bytes).try }
+  wire/write(body).try
+  wire/write(recorded).try
+  wire/write(paint.error.span-bytes())
+}
+
+fn _scenario(last: bool): sent {
+  let model = wire/word(1).try
+  let n = wire/word(65536).try
+  let initial: buffer[u8] = buffer/allocate-in(heap, n)
+  defer initial.free-in(heap)
+  wire/read(initial).try
+  if not utf8/is-valid(initial.as-span()) { return :err :invalid }
+  let count = wire/word(wire/MAX_KEYS).try
+  let keys: buffer[u32] = buffer/allocate-in(heap, count)
+  defer keys.free-in(heap)
+  wire/read-words(keys).try
+  for key in keys { if not wire/valid-key(key) { return :err :invalid } }
+  if last { wire/finish().try }
+
+  let state = editor/new(.0 | .{ helix = model == 1 }, .{ width = 80, height = 24 },
+                         "notes.txt", initial.as-span())
+  defer state.release()
+  wire/words([(count + 1).low[u32]]).try
+  _emit(state.&, state.as-display(), 0).try
+  for key in keys {
+    let start = time/read-cpu-counter()
+    let paint = state.update(:key key)
+    let elapsed = time/elapsed-nanos(start)
+    _emit(state.&, paint, elapsed).try
+  }
+  :ok
+}
+
+fn _run(): sent {
+  let n = wire/word(1024).try
+  if n == 0 { return :err :invalid }
+  wire/words([n.low[u32]]).try
+  let scratch = arena/init(64 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  defer { mem/pop-arena() }
+  for i in 0.until(n) { _scenario(i + 1 == n).try }
+  :ok
+}
+
+fn main(): i32 { if (_run() is :ok) 0 else 1 }

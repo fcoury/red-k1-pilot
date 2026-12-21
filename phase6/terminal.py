@@ -178,11 +178,10 @@ def check_preview():
 
 
 def main():
-    from check import executable, snapshot
-    from freeze import fixed
+    from check import executable, fixed, snapshot
 
     fixed()
-    verified = json.loads((WORK / "verified.json").read_bytes())
+    verified = json.loads((WORK / "verified-65.json").read_bytes())
     if (
         snapshot() != verified["sources"]
         or sha(executable("release").read_bytes()) != verified["builds"]["release"]["sha256"]
