@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.1.** Carry the identity of an active picker through action handling. The command and generation identify the owner. The original call number identifies the handle that can resume keystrokes, even across intermediate requests. Keep copied typeahead and paste in the dialog arena and discard it when the picker retires. A replacement confirmation must start empty. The [action revision](../../phase95g/review.md) covers absent selections and callback copies.
+
+Use an open buffer's path for identity only. The granted renderer borrows one live line for a frame. Opening a split converts the UTF-8 byte column through the target buffer's existing position map. Preview a palette without changing settings. Commit a session theme only on a correlated user choice.
+
 **Batch F.** Tie the session to either the user or the exact initiating plugin generation. Reject stale session, turn and call IDs before decoding tools. An approval retains its own copy of the offered bytes. Check the provider process, active file, revision, path policy and on-disk preimage again before accepting. The typed command epoch and the active file lifetime serve different purposes. Completing a command can leave a read valid, while leaving the file invalidates it even after returning.
 
 Read pages use one-based lines and preserve terminators. Tool positions use zero-based UTF-16. Resolve edits against one immutable source. Reject coincident insertions for agent edits and keep LSP's separate rule. Record changed line runs in one editor transaction and remap the cursor and viewport through those runs. A failed final save may leave an undoable dirty edit. Keep that outcome visible.

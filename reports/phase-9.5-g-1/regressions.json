@@ -1,0 +1,122 @@
+{
+  "debug": {
+    "delete": {
+      "active": "one.md",
+      "query": "x",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "insert": {
+      "active": "one.md",
+      "query": "ix",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "empty-query": {
+      "active": "one.md",
+      "query": null,
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "no-match": {
+      "active": "one.md",
+      "query": "",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "only": "used",
+    "copy": "true original",
+    "empty": "original",
+    "map": "rejected"
+  },
+  "release": {
+    "delete": {
+      "active": "one.md",
+      "query": "x",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "insert": {
+      "active": "one.md",
+      "query": "ix",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "empty-query": {
+      "active": "one.md",
+      "query": null,
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "no-match": {
+      "active": "one.md",
+      "query": "",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "only": "used",
+    "copy": "true original",
+    "empty": "original",
+    "map": "rejected"
+  },
+  "sanitize": {
+    "delete": {
+      "active": "one.md",
+      "query": "x",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "insert": {
+      "active": "one.md",
+      "query": "ix",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "empty-query": {
+      "active": "one.md",
+      "query": null,
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "no-match": {
+      "active": "one.md",
+      "query": "",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "only": "used",
+    "copy": "true original",
+    "empty": "original",
+    "map": "rejected"
+  },
+  "asan": {
+    "delete": {
+      "active": "one.md",
+      "query": "x",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "insert": {
+      "active": "one.md",
+      "query": "ix",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "empty-query": {
+      "active": "one.md",
+      "query": null,
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "no-match": {
+      "active": "one.md",
+      "query": "",
+      "first_line": "first sample",
+      "dirty": false
+    },
+    "only": "used",
+    "copy": "true original",
+    "empty": "original",
+    "map": "rejected"
+  }
+}

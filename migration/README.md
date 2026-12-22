@@ -2,6 +2,26 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.1 checks
+
+Read [the comparison agreement](../phase95g/contract.md), [the initial protocol](../phase95g/abi.md) and [the action revision](../phase95g/review.md). Run these from the repository root with the pinned Red checkout and both original CLI profiles. Use one local Cargo build at a time.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g/diagnostics.py
+env -u NO_COLOR python3 -B phase95g/channel_g.py
+env -u NO_COLOR python3 -B phase95g/verify_g.py
+env -u NO_COLOR python3 -B phase95g/regressions_g.py
+env -u NO_COLOR python3 -B phase95g/live_g.py
+env -u NO_COLOR python3 -B phase95g/inventory_g.py
+```
+
+The diagnostic test compiles a disposable worker with a separate Cargo target and records the first unrecognized event. The editor keeps generic load errors. The inventory runs the original plugin tests and workflows in isolated homes. Its expected blockers are recorded gaps. See [the results](../reports/phase-9.5-g-1/README.md).
+
+Only the coordinator runs `phase95g/verify_g.py --score` on the frozen candidate. Follow with `--scored` on the regression, live and inventory scripts. Run `phase95g/latency.py` on an idle host. The optional `inventory_g.py --previous` uses the Phase F release pair saved under `.work/phase95g/phase-9.5-f-{editor,worker}` before installation.
+
 ## Phase 9.5F checks
 
 Read the [controlled agent contract](../phase95f/contract.md) and [provider interface](../phase95f/abi.md). The [observer builder](../phase95f/build_f.py) exports the pinned Rust tree to temporary storage and adds a small binary that calls the public editor test entry point. The original checkout stays pristine. Use the recorded observer binaries for the frozen comparison. Rebuilding in a new directory may change debug hashes and requires a new reference receipt if they differ.

@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L313). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L343). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -54,6 +54,12 @@ flowchart TD
 2. [K1 dispatch](plugins/dispatch.k1) checks the owning generation and request. [Dialog state](plugins/dialogs.k1) owns copies of the display data. [The host](plugins/dialog-host.k1) saves the remaining execution budget while the user decides.
 3. [Input handling](plugins/dialog-input.k1) consumes keys and paste while the prompt has focus. [The renderer](ui/dialog.k1) paints over the grid and uses the same [wrapped lines](plugins/dialog-layout.k1) as vertical movement. The document remains unchanged.
 4. On dismissal the host checks the owner, call number and current file again. A selected row returns its original index. The command resumes with its existing permissions. For example, [InsertNote](../examples/dialogs/notes.lua) submits a revision-checked edit through the existing document API.
+
+### Follow a picker action
+
+- [Open locations](plugins/picker-locations.k1) resolve a path against the granted list of open buffers. The renderer borrows the selected line for one frame. Splits reuse the normal workspace layout and convert byte offsets to cursor positions.
+- [The input queue](plugins/picker-input.k1) holds keys and copies pasted text while Lua responds. Only a matching continuation of the same picker can consume those events. A replacement prompt starts empty.
+- [The painter](cli/paint.k1) uses the highlighted theme for the current frame. The workspace updates its session theme only after the user accepts. Later Lua invocations read the committed setting.
 
 ## Follow a package reload
 

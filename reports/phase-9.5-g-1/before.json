@@ -1,0 +1,15 @@
+{
+  "agent": "Plugin load failed",
+  "barbecue": "Plugin load failed",
+  "buffer_picker": "Plugin command failed",
+  "cool_search": "Plugin load failed",
+  "fidget": "Plugin load failed",
+  "git": "Plugin load failed",
+  "indent_guides": "Plugin load failed",
+  "inlay_hints": "Plugin load failed",
+  "lsp_symbols": "Plugin load failed",
+  "neotree": "Plugin load failed",
+  "project_search": "Plugin load failed",
+  "session_restore": "Failed: session_restore",
+  "theme_browser": "Plugin command failed"
+}

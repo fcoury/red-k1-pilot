@@ -169,7 +169,9 @@ Try [the dialog examples](../../README.md#try-plugin-dialogs). Only ordinary Lua
 
 Ctrl-C cancels the current dialog. Ctrl-Q still checks for unsaved changes. Pasting into a picker or input takes the first line. A composer accepts multiline paste. Keep prompts under 128 KiB. Pickers accept up to 4,096 rows. Labels and row IDs can use up to 4,096 bytes each. The existing 512 KiB incoming frame limit also applies.
 
-The [supported worker interface](../../migration/phase95/PARITY.md#batch-d-dialogs) includes callback forms and picker updates staged before display. Live providers, file previews, mouse selection, all Vim commands inside the composer and exact fuzzy ranking on ambiguous paths remain open.
+[Try the bundled pickers](../../README.md#try-reds-bundled-pickers) with explicit plugin paths. In BufferPicker, arrow keys move the preview, F4 or Alt-P toggles it, Ctrl-S opens a horizontal split and Ctrl-V opens a vertical split. Splits require Vim mode and a free pane. After switching files, the previous buffer is selected by default. The preview shows one line from the live document. The theme browser exposes the two built-in themes. It never writes a setting.
+
+[The picker protocol](../../migration/phase95/PARITY.md#batch-g1-bundled-pickers) supports one modal per command. While an action runs, K1 holds up to 256 input events and 128 KiB of paste. Overflow discards the burst. Each update counts toward the 32-request limit. A failing command can be invoked again. Arbitrary disk previews, persistent theme changes, other action keys, mouse selection and exact fuzzy ranking on ambiguous paths remain open.
 
 ## Local packages
 
@@ -198,6 +200,8 @@ Each command may issue up to 32 requests within three seconds. Each apply has a 
 The [workspace example](../../README.md#inspect-open-buffers) uses one grant per command. A workspace grant allows a Lua command to read and edit every open buffer, switch files, move the cursor and inspect editor state. It applies to the owner and command names, including after reload. Only load scripts you trust. Neither this grant nor a document grant enables these methods during an agent call. Existing document-only grants stay confined to the active file.
 
 - `ctx.buffers.list()` returns buffers in recent-use order. `ctx.buffers.open(id)` selects by stable, one-based ID. Use the separate zero-based index for document and window fields.
+- `ctx.editor.open_location(location, direction)` opens an existing buffer in a horizontal or vertical split. Use its exact path, zero-based line and UTF-8 byte column with `column_encoding = "utf8-byte"`. Both preview and split reject unopened paths.
+
 - `ctx.documents.snapshot(path)` reads the current contents even when the file is hidden. A targeted apply or undo selects the open file. Missing paths do not open files. Saving still requires an explicit write.
 - `ctx.buffers.text(start_line, end_line)` reads active text with an exclusive end line. `ctx.editor.cursor()` uses grapheme positions. `ctx.editor.display_column()` counts cells. Use the [coordinate functions](../plugins/queries.k1) for Unicode scalar conversion.
 - `ctx.snapshot.info()`, `ctx.snapshot.windows()` and `ctx.snapshot.viewport()` describe the start of the command. The corresponding `ctx.editor` methods query the live editor. `ctx.editor.selection()` supports Helix selection state.

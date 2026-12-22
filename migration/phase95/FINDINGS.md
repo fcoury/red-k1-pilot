@@ -1,5 +1,16 @@
 # Findings
 
+## Batch G.1
+
+Two readers independently probed `709c4dc` and cross-checked each other's cases. Both used the original and candidate debug and optimized terminals. The coordinator reproduced the request limit failure separately. The first repair round produced `365b706`.
+
+- **Input reaching the wrong owner.** `F4 x` deleted the first document character in K1. `F4 i x` inserted text. Both sequences stayed in Red's picker. Keep the originating dialog alive during callbacks. Replay pending events only on a confirmed continuation. A different prompt drops the old input. Added [real terminal comparisons](../../phase95g/regressions_g.py) and [paste and confirmation checks](../../phase95g/live_g.py).
+- **Empty queries and selections.** After Down, Backspace and Enter with an empty query, Rust opened the first file and K1 opened the second. Refilter on Backspace even when the field is empty. Red also toggled previews for `z F4 Backspace` with zero matching rows. The callback now receives a null item. Rechecked earlier dialog behavior.
+- **Action declarations.** The draft rejected an action as the sole callback and an explicitly empty actions list. It accepted an object in place of a sequence. Check the decoded Lua array representation and accept any supported handler independently.
+- **Changed callback data.** Mutating a nested field of the action event changed the item delivered on Enter in K1. The pinned picker clones the row. Copy the payload before invoking the action handler.
+- **Expired handles.** A 31st preview toggle hit the 32-request limit and later calls failed during cleanup. Keep the limit. Closing a retired handle now leaves any new picker alone. The [framed test](../../phase95g/channel_g.py) checks recovery on the same worker.
+- **Test isolation.** A disposable diagnostic initially shared Cargo's target with the real worker. The normal test invocation picked up the diagnostic entry. Isolated the diagnostic target and rebuilt both standard workers. Supplying a long precomputed request stream through a pipe also filled both directions on macOS. The stress test now supplies input from a temporary file while draining output. No production transport change was needed.
+
 ## Batch F
 
 Two independent readers challenged `41e9b5c` using disposable local workspaces. They repeated the cursor, paging and provider lifetime findings across profiles. The [regression suite](../../phase95f/regressions_f.py) and [terminal probes](../../phase95f/live_f.py) preserve the controls and reproductions.

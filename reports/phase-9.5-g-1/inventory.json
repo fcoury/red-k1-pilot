@@ -1,0 +1,3585 @@
+{
+  "register": 258,
+  "direct_references": 210,
+  "plugins": {
+    "agent": {
+      "files": {
+        "agent.lua": "553bf8732e14ce81e3b2a2d5ab4e6f0108c3a270c9a4d6c3c81ae83202dcb261",
+        "agent/activity.lua": "c9076a0dc2f0a63cd8dd862b9b27e1a1c2fba1a0174ccb7136cf1454258c4ba8",
+        "agent/changes.lua": "2e94d07cb84a66323fae7d5a615637a76ad30eeb4e483d5e84aa5b3432d8ae76",
+        "agent/controller.lua": "40a50634f3c56593c40e5e1b07abf7c6f2030f1838f36f13b38f547a323e22dd",
+        "agent/history.lua": "25fbd33597794e2aefadbe63e663744364696bd179c128d28c954d9d600fd219",
+        "agent/models.lua": "0feaad65f702af9e1bea0fb3fcc0770e98ca055088cadef4f2f4655adccd1f73",
+        "agent/pane.lua": "0f227ea44b33a3964a41a4b6a36b624e645bbd5f6f190cedd7d72222375f1d03",
+        "agent/permissions.lua": "b54f0a9a76c1a5d2459e618aa56ce4c3dd7e609dffe30f12ac1a98f3657befc4",
+        "agent/recovery.lua": "1f6063e2fa7fc423964573b986e94cee9f7cdc6c6b34175cf53b563c8c06163c",
+        "agent/sessions.lua": "3f3e62c12f70bff00e541ffdbb7f7037a6280b336555cdd0242eaae6b25769df",
+        "agent/transcript.lua": "9d6aaadba013ecff385ab0027514ad0d39565fff0124cdfb6fd7b0a9ed285259",
+        "agent/turns.lua": "a01f38976f775f2009793a0fdb79a612117d0d72ccef339d9029dd76a62ff20f"
+      },
+      "references": {
+        "call/AgentArchiveSession": [
+          "agent/turns.lua:287"
+        ],
+        "call/AgentCloseSession": [
+          "agent/permissions.lua:74"
+        ],
+        "call/AgentDiscardQueued": [
+          "agent/turns.lua:193"
+        ],
+        "call/AgentListModels": [
+          "agent/models.lua:194"
+        ],
+        "call/AgentListSessions": [
+          "agent/sessions.lua:122"
+        ],
+        "call/AgentPermissionResponse": [
+          "agent/permissions.lua:31",
+          "agent/permissions.lua:43"
+        ],
+        "call/AgentPrepare": [
+          "agent/recovery.lua:144"
+        ],
+        "call/AgentReadDefaultModel": [
+          "agent/models.lua:24"
+        ],
+        "call/AgentReadSessionPreview": [
+          "agent/sessions.lua:406"
+        ],
+        "call/AgentReset": [
+          "agent/activity.lua:753",
+          "agent/turns.lua:305"
+        ],
+        "call/AgentResolveInterruption": [
+          "agent/recovery.lua:271"
+        ],
+        "call/AgentSendQueued": [
+          "agent/turns.lua:177",
+          "agent/turns.lua:303",
+          "agent/turns.lua:322"
+        ],
+        "call/AgentSetModel": [
+          "agent/models.lua:322"
+        ],
+        "call/AgentStop": [
+          "agent/turns.lua:6"
+        ],
+        "call/AgentSubmit": [
+          "agent/pane.lua:446"
+        ],
+        "call/AgentSwitchSession": [
+          "agent/sessions.lua:559"
+        ],
+        "call/AppendTextPanel": [
+          "agent/turns.lua:415"
+        ],
+        "call/CancelTimeout": [
+          "agent/activity.lua:695",
+          "agent/permissions.lua:81",
+          "agent/sessions.lua:294",
+          "agent/sessions.lua:345",
+          "agent/sessions.lua:391",
+          "agent/sessions.lua:479",
+          "agent/sessions.lua:495",
+          "agent/turns.lua:349",
+          "agent/turns.lua:370"
+        ],
+        "call/ClearTextPanelComposer": [
+          "agent/activity.lua:747"
+        ],
+        "call/ClosePicker": [
+          "agent/models.lua:244"
+        ],
+        "call/CloseWorkspace": [
+          "agent/activity.lua:651",
+          "agent/history.lua:234"
+        ],
+        "call/CreateTextPanel": [
+          "agent/pane.lua:293"
+        ],
+        "call/EditHistory": [
+          "agent/history.lua:27"
+        ],
+        "call/EnterTextPanelContext": [
+          "agent/sessions.lua:68"
+        ],
+        "call/ExitTextPanelContext": [
+          "agent/sessions.lua:508"
+        ],
+        "call/FocusEditor": [
+          "agent/activity.lua:712",
+          "agent/changes.lua:148"
+        ],
+        "call/FocusTextPanelComposer": [
+          "agent/activity.lua:513",
+          "agent/pane.lua:69",
+          "agent/pane.lua:188",
+          "agent/pane.lua:213",
+          "agent/pane.lua:247",
+          "agent/pane.lua:278"
+        ],
+        "call/GetConfig": [
+          "agent/sessions.lua:25"
+        ],
+        "call/GetStorage": [
+          "agent/pane.lua:216",
+          "agent/pane.lua:346"
+        ],
+        "call/OpenComposer": [
+          "agent/pane.lua:389"
+        ],
+        "call/OpenLocation": [
+          "agent/changes.lua:149"
+        ],
+        "call/OpenPicker": [
+          "agent/changes.lua:168",
+          "agent/models.lua:168",
+          "agent/models.lua:303",
+          "agent/permissions.lua:20",
+          "agent/recovery.lua:237",
+          "agent/turns.lua:255"
+        ],
+        "call/OpenWorkspace": [
+          "agent/activity.lua:620",
+          "agent/history.lua:8"
+        ],
+        "call/Print": [
+          "agent/activity.lua:730",
+          "agent/changes.lua:212",
+          "agent/models.lua:156",
+          "agent/models.lua:219",
+          "agent/models.lua:333",
+          "agent/models.lua:343",
+          "agent/pane.lua:148",
+          "agent/pane.lua:171",
+          "agent/recovery.lua:129",
+          "agent/recovery.lua:234",
+          "agent/recovery.lua:263",
+          "agent/recovery.lua:280",
+          "agent/recovery.lua:293",
+          "agent/recovery.lua:314",
+          "agent/sessions.lua:7",
+          "agent/sessions.lua:11",
+          "agent/sessions.lua:532",
+          "agent/turns.lua:157",
+          "agent/turns.lua:163",
+          "agent/turns.lua:167",
+          "agent/turns.lua:174",
+          "agent/turns.lua:195",
+          "agent/turns.lua:197",
+          "agent/turns.lua:215",
+          "agent/turns.lua:236",
+          "agent/turns.lua:292"
+        ],
+        "call/PublishIssue": [
+          "agent/permissions.lua:89"
+        ],
+        "call/Refresh": [
+          "agent/pane.lua:138",
+          "agent/pane.lua:142"
+        ],
+        "call/ResolveIssue": [
+          "agent/permissions.lua:97",
+          "agent/permissions.lua:98"
+        ],
+        "call/RestorePanelFocus": [
+          "agent/pane.lua:249"
+        ],
+        "call/RevertTransaction": [
+          "agent/history.lua:251"
+        ],
+        "call/SetPanelVisible": [
+          "agent/activity.lua:709",
+          "agent/pane.lua:276",
+          "agent/pane.lua:361"
+        ],
+        "call/SetStorage": [
+          "agent/activity.lua:428",
+          "agent/activity.lua:746",
+          "agent/pane.lua:74",
+          "agent/pane.lua:440",
+          "agent/recovery.lua:226",
+          "agent/transcript.lua:34",
+          "agent/turns.lua:352",
+          "agent/turns.lua:358",
+          "agent/turns.lua:401"
+        ],
+        "call/SetTextPanelComposerHistory": [
+          "agent/pane.lua:424"
+        ],
+        "call/SetTextPanelComposerState": [
+          "agent/activity.lua:675",
+          "agent/activity.lua:750",
+          "agent/pane.lua:64",
+          "agent/pane.lua:110",
+          "agent/pane.lua:117",
+          "agent/pane.lua:207",
+          "agent/pane.lua:351",
+          "agent/recovery.lua:71",
+          "agent/recovery.lua:92",
+          "agent/recovery.lua:126",
+          "agent/recovery.lua:147",
+          "agent/recovery.lua:291",
+          "agent/recovery.lua:309",
+          "agent/sessions.lua:558"
+        ],
+        "call/SetTextPanelHeaderDetail": [
+          "agent/models.lua:128",
+          "agent/sessions.lua:107"
+        ],
+        "call/SetTextPanelPreview": [
+          "agent/sessions.lua:84",
+          "agent/sessions.lua:351",
+          "agent/sessions.lua:363",
+          "agent/sessions.lua:381",
+          "agent/sessions.lua:393",
+          "agent/sessions.lua:424",
+          "agent/sessions.lua:445"
+        ],
+        "call/SetTextPanelStatus": [
+          "agent/pane.lua:93",
+          "agent/pane.lua:484",
+          "agent/pane.lua:491",
+          "agent/pane.lua:510",
+          "agent/permissions.lua:76",
+          "agent/sessions.lua:118",
+          "agent/sessions.lua:144",
+          "agent/sessions.lua:507"
+        ],
+        "call/SetTimeout": [
+          "agent/sessions.lua:296",
+          "agent/sessions.lua:394",
+          "agent/turns.lua:60"
+        ],
+        "call/UpdatePickerBusy": [
+          "agent/models.lua:247"
+        ],
+        "call/UpdatePickerItems": [
+          "agent/models.lua:252"
+        ],
+        "call/UpdatePickerSelection": [
+          "agent/models.lua:253"
+        ],
+        "call/UpdatePickerStatus": [
+          "agent/models.lua:249",
+          "agent/models.lua:254"
+        ],
+        "call/UpdateTextPanel": [
+          "agent/activity.lua:674",
+          "agent/sessions.lua:150",
+          "agent/sessions.lua:282",
+          "agent/transcript.lua:88"
+        ],
+        "call/UpdateWorkspace": [
+          "agent/activity.lua:643",
+          "agent/history.lua:211"
+        ],
+        "call/ViewLogs": [
+          "agent/turns.lua:308"
+        ],
+        "event/agent:activity": [
+          "agent/activity.lua:29"
+        ],
+        "event/agent:backend_ready": [
+          "agent/turns.lua:327"
+        ],
+        "event/agent:cancel_failed": [
+          "agent/turns.lua:229"
+        ],
+        "event/agent:cancelled": [
+          "agent/turns.lua:218"
+        ],
+        "event/agent:completed": [
+          "agent/turns.lua:170"
+        ],
+        "event/agent:conversation_restore_pending": [
+          "agent/recovery.lua:78"
+        ],
+        "event/agent:conversation_resumable": [
+          "agent/recovery.lua:97"
+        ],
+        "event/agent:credential_ready": [
+          "agent/turns.lua:326"
+        ],
+        "event/agent:error": [
+          "agent/turns.lua:268"
+        ],
+        "event/agent:message_completed": [
+          "agent/turns.lua:97"
+        ],
+        "event/agent:model_changed": [
+          "agent/models.lua:149"
+        ],
+        "event/agent:model_rerouted": [
+          "agent/models.lua:13"
+        ],
+        "event/agent:pane_state": [
+          "agent/pane.lua:153"
+        ],
+        "event/agent:permission_requested": [
+          "agent/permissions.lua:28"
+        ],
+        "event/agent:session_created": [
+          "agent/pane.lua:174"
+        ],
+        "event/agent:session_lost": [
+          "agent/turns.lua:298"
+        ],
+        "event/agent:session_restore_failed": [
+          "agent/recovery.lua:317"
+        ],
+        "event/agent:session_restored": [
+          "agent/recovery.lua:133"
+        ],
+        "event/agent:transcript_restored": [
+          "agent/recovery.lua:20"
+        ],
+        "event/agent:turn_started": [
+          "agent/pane.lua:461"
+        ],
+        "event/agent:update": [
+          "agent/turns.lua:64"
+        ],
+        "event/editor:panes_restore": [
+          "agent/pane.lua:383"
+        ],
+        "event/panel:event:<id>": [
+          "agent/activity.lua:560"
+        ],
+        "event/timeout:callback": [
+          "agent/sessions.lua:313",
+          "agent/turns.lua:405"
+        ],
+        "event/workspace:event:<id>": [
+          "agent/activity.lua:661",
+          "agent/history.lua:263"
+        ],
+        "helper/array": [
+          "agent/activity.lua:78",
+          "agent/activity.lua:315",
+          "agent/activity.lua:325",
+          "agent/activity.lua:350",
+          "agent/activity.lua:367",
+          "agent/activity.lua:375",
+          "agent/activity.lua:383",
+          "agent/activity.lua:454",
+          "agent/activity.lua:586",
+          "agent/activity.lua:628",
+          "agent/activity.lua:668",
+          "agent/activity.lua:670",
+          "agent/activity.lua:671",
+          "agent/activity.lua:674",
+          "agent/changes.lua:38",
+          "agent/changes.lua:153",
+          "agent/controller.lua:18",
+          "agent/controller.lua:32",
+          "agent/controller.lua:53",
+          "agent/controller.lua:55",
+          "agent/controller.lua:63",
+          "agent/controller.lua:70",
+          "agent/controller.lua:71",
+          "agent/controller.lua:73",
+          "agent/history.lua:123",
+          "agent/history.lua:126",
+          "agent/history.lua:228",
+          "agent/models.lua:199",
+          "agent/models.lua:259",
+          "agent/models.lua:285",
+          "agent/pane.lua:8",
+          "agent/pane.lua:404",
+          "agent/permissions.lua:10",
+          "agent/recovery.lua:6",
+          "agent/recovery.lua:67",
+          "agent/recovery.lua:165",
+          "agent/sessions.lua:23",
+          "agent/sessions.lua:82",
+          "agent/sessions.lua:150",
+          "agent/sessions.lua:154",
+          "agent/sessions.lua:157",
+          "agent/sessions.lua:213",
+          "agent/sessions.lua:465",
+          "agent/sessions.lua:469",
+          "agent/sessions.lua:502",
+          "agent/transcript.lua:6",
+          "agent/transcript.lua:8",
+          "agent/transcript.lua:43",
+          "agent/transcript.lua:120",
+          "agent/transcript.lua:138",
+          "agent/turns.lua:48",
+          "agent/turns.lua:79"
+        ],
+        "helper/command": [
+          "agent/activity.lua:576",
+          "agent/activity.lua:682",
+          "agent/activity.lua:715",
+          "agent/activity.lua:756",
+          "agent/activity.lua:765",
+          "agent/changes.lua:198",
+          "agent/history.lua:15",
+          "agent/models.lua:180",
+          "agent/pane.lua:219",
+          "agent/pane.lua:228",
+          "agent/pane.lua:254",
+          "agent/pane.lua:281",
+          "agent/recovery.lua:248",
+          "agent/sessions.lua:28",
+          "agent/turns.lua:9",
+          "agent/turns.lua:180",
+          "agent/turns.lua:201"
+        ],
+        "helper/lifecycle": [
+          "agent/permissions.lua:86"
+        ],
+        "helper/on": [
+          "agent/activity.lua:29",
+          "agent/activity.lua:560",
+          "agent/activity.lua:661",
+          "agent/changes.lua:69",
+          "agent/history.lua:263",
+          "agent/models.lua:13",
+          "agent/models.lua:149",
+          "agent/pane.lua:153",
+          "agent/pane.lua:174",
+          "agent/pane.lua:383",
+          "agent/pane.lua:461",
+          "agent/permissions.lua:28",
+          "agent/recovery.lua:20",
+          "agent/recovery.lua:78",
+          "agent/recovery.lua:97",
+          "agent/recovery.lua:133",
+          "agent/recovery.lua:317",
+          "agent/sessions.lua:313",
+          "agent/turns.lua:64",
+          "agent/turns.lua:97",
+          "agent/turns.lua:170",
+          "agent/turns.lua:218",
+          "agent/turns.lua:229",
+          "agent/turns.lua:268",
+          "agent/turns.lua:298",
+          "agent/turns.lua:326",
+          "agent/turns.lua:327",
+          "agent/turns.lua:405"
+        ],
+        "helper/text.lower": [
+          "agent/activity.lua:246"
+        ],
+        "helper/text.trim": [
+          "agent/activity.lua:509",
+          "agent/pane.lua:193",
+          "agent/pane.lua:407",
+          "agent/pane.lua:414",
+          "agent/pane.lua:429",
+          "agent/sessions.lua:168",
+          "agent/sessions.lua:262",
+          "agent/sessions.lua:274"
+        ],
+        "helper/util.boolean": [
+          "agent/models.lua:210",
+          "agent/pane.lua:370",
+          "agent/sessions.lua:54",
+          "agent/sessions.lua:170",
+          "agent/sessions.lua:242",
+          "agent/sessions.lua:244",
+          "agent/sessions.lua:549"
+        ],
+        "helper/util.contains": [
+          "agent/history.lua:137",
+          "agent/pane.lua:407",
+          "agent/pane.lua:414"
+        ],
+        "helper/util.copy": [
+          "agent/activity.lua:82",
+          "agent/activity.lua:352",
+          "agent/activity.lua:369",
+          "agent/activity.lua:588",
+          "agent/transcript.lua:49",
+          "agent/turns.lua:50",
+          "agent/turns.lua:81"
+        ],
+        "helper/util.ends_with": [
+          "agent/turns.lua:30",
+          "agent/turns.lua:101",
+          "agent/turns.lua:107",
+          "agent/turns.lua:340",
+          "agent/turns.lua:364"
+        ],
+        "helper/util.get": [
+          "agent/history.lua:149",
+          "agent/history.lua:150",
+          "agent/history.lua:168",
+          "agent/history.lua:169",
+          "agent/permissions.lua:33"
+        ],
+        "helper/util.integer": [
+          "agent/activity.lua:137",
+          "agent/activity.lua:392",
+          "agent/activity.lua:414",
+          "agent/activity.lua:472",
+          "agent/pane.lua:53",
+          "agent/pane.lua:71",
+          "agent/sessions.lua:53",
+          "agent/sessions.lua:181",
+          "agent/turns.lua:34",
+          "agent/turns.lua:386"
+        ],
+        "helper/util.kind": [
+          "agent/activity.lua:16"
+        ],
+        "helper/util.length": [
+          "agent/activity.lua:45",
+          "agent/activity.lua:46",
+          "agent/activity.lua:533",
+          "agent/turns.lua:108",
+          "agent/turns.lua:108"
+        ],
+        "helper/util.present": [
+          "agent/activity.lua:32",
+          "agent/activity.lua:40",
+          "agent/activity.lua:655",
+          "agent/activity.lua:655",
+          "agent/history.lua:35",
+          "agent/history.lua:39",
+          "agent/history.lua:61",
+          "agent/history.lua:142",
+          "agent/history.lua:157",
+          "agent/history.lua:174",
+          "agent/history.lua:244",
+          "agent/history.lua:245",
+          "agent/history.lua:246",
+          "agent/models.lua:50",
+          "agent/models.lua:57",
+          "agent/models.lua:239",
+          "agent/pane.lua:35",
+          "agent/pane.lua:80",
+          "agent/pane.lua:103",
+          "agent/pane.lua:127",
+          "agent/pane.lua:411",
+          "agent/pane.lua:465",
+          "agent/recovery.lua:155",
+          "agent/sessions.lua:49",
+          "agent/sessions.lua:375",
+          "agent/sessions.lua:379",
+          "agent/sessions.lua:437"
+        ],
+        "helper/util.slice": [
+          "agent/activity.lua:46",
+          "agent/activity.lua:211",
+          "agent/activity.lua:213",
+          "agent/activity.lua:215",
+          "agent/activity.lua:217",
+          "agent/activity.lua:219",
+          "agent/activity.lua:221",
+          "agent/activity.lua:223",
+          "agent/activity.lua:225",
+          "agent/activity.lua:232",
+          "agent/activity.lua:533",
+          "agent/changes.lua:27",
+          "agent/transcript.lua:55",
+          "agent/transcript.lua:208",
+          "agent/turns.lua:108"
+        ],
+        "helper/util.split": [
+          "agent/activity.lua:247",
+          "agent/activity.lua:250",
+          "agent/activity.lua:254",
+          "agent/activity.lua:255",
+          "agent/activity.lua:256",
+          "agent/activity.lua:257",
+          "agent/activity.lua:258",
+          "agent/activity.lua:259",
+          "agent/activity.lua:260",
+          "agent/activity.lua:265",
+          "agent/activity.lua:266",
+          "agent/activity.lua:267",
+          "agent/activity.lua:272",
+          "agent/activity.lua:273",
+          "agent/activity.lua:274",
+          "agent/activity.lua:279",
+          "agent/activity.lua:280",
+          "agent/activity.lua:281",
+          "agent/activity.lua:282",
+          "agent/activity.lua:283",
+          "agent/activity.lua:288",
+          "agent/activity.lua:289",
+          "agent/activity.lua:290",
+          "agent/activity.lua:291",
+          "agent/transcript.lua:143"
+        ],
+        "helper/util.starts_with": [
+          "agent/activity.lua:210",
+          "agent/activity.lua:212",
+          "agent/activity.lua:214",
+          "agent/activity.lua:216",
+          "agent/activity.lua:218",
+          "agent/activity.lua:220",
+          "agent/activity.lua:222",
+          "agent/activity.lua:224",
+          "agent/activity.lua:226",
+          "agent/activity.lua:230",
+          "agent/activity.lua:231",
+          "agent/activity.lua:531",
+          "agent/activity.lua:540",
+          "agent/changes.lua:16",
+          "agent/changes.lua:26",
+          "agent/changes.lua:26",
+          "agent/changes.lua:87",
+          "agent/changes.lua:88",
+          "agent/changes.lua:89",
+          "agent/changes.lua:95",
+          "agent/recovery.lua:167",
+          "agent/transcript.lua:154",
+          "agent/transcript.lua:157",
+          "agent/transcript.lua:163",
+          "agent/transcript.lua:164",
+          "agent/transcript.lua:165",
+          "agent/transcript.lua:181",
+          "agent/transcript.lua:184",
+          "agent/transcript.lua:188",
+          "agent/transcript.lua:191",
+          "agent/transcript.lua:194",
+          "agent/turns.lua:121"
+        ],
+        "helper/util.text": [
+          "agent/activity.lua:14",
+          "agent/activity.lua:133",
+          "agent/activity.lua:363",
+          "agent/activity.lua:379",
+          "agent/activity.lua:495",
+          "agent/activity.lua:497",
+          "agent/activity.lua:508",
+          "agent/activity.lua:519",
+          "agent/activity.lua:522",
+          "agent/activity.lua:556",
+          "agent/activity.lua:693",
+          "agent/history.lua:46",
+          "agent/history.lua:66",
+          "agent/models.lua:29",
+          "agent/models.lua:53",
+          "agent/models.lua:60",
+          "agent/models.lua:211",
+          "agent/models.lua:230",
+          "agent/models.lua:261",
+          "agent/models.lua:269",
+          "agent/models.lua:270",
+          "agent/models.lua:284",
+          "agent/models.lua:287",
+          "agent/models.lua:294",
+          "agent/models.lua:306",
+          "agent/models.lua:330",
+          "agent/pane.lua:17",
+          "agent/pane.lua:57",
+          "agent/pane.lua:84",
+          "agent/pane.lua:90",
+          "agent/pane.lua:160",
+          "agent/pane.lua:162",
+          "agent/pane.lua:191",
+          "agent/pane.lua:193",
+          "agent/pane.lua:406",
+          "agent/pane.lua:413",
+          "agent/pane.lua:446",
+          "agent/pane.lua:503",
+          "agent/permissions.lua:16",
+          "agent/permissions.lua:39",
+          "agent/permissions.lua:72",
+          "agent/permissions.lua:79",
+          "agent/permissions.lua:90",
+          "agent/permissions.lua:97",
+          "agent/recovery.lua:7",
+          "agent/recovery.lua:23",
+          "agent/recovery.lua:25",
+          "agent/recovery.lua:33",
+          "agent/recovery.lua:87",
+          "agent/recovery.lua:136",
+          "agent/recovery.lua:271",
+          "agent/recovery.lua:298",
+          "agent/recovery.lua:299",
+          "agent/sessions.lua:42",
+          "agent/sessions.lua:50",
+          "agent/sessions.lua:51",
+          "agent/sessions.lua:52",
+          "agent/sessions.lua:152",
+          "agent/sessions.lua:180",
+          "agent/sessions.lua:185",
+          "agent/sessions.lua:199",
+          "agent/sessions.lua:230",
+          "agent/sessions.lua:240",
+          "agent/sessions.lua:241",
+          "agent/sessions.lua:254",
+          "agent/sessions.lua:257",
+          "agent/sessions.lua:292",
+          "agent/sessions.lua:321",
+          "agent/sessions.lua:343",
+          "agent/sessions.lua:361",
+          "agent/sessions.lua:371",
+          "agent/sessions.lua:383",
+          "agent/sessions.lua:384",
+          "agent/sessions.lua:389",
+          "agent/sessions.lua:402",
+          "agent/sessions.lua:422",
+          "agent/sessions.lua:427",
+          "agent/sessions.lua:433",
+          "agent/sessions.lua:440",
+          "agent/sessions.lua:441",
+          "agent/sessions.lua:477",
+          "agent/sessions.lua:481",
+          "agent/sessions.lua:493",
+          "agent/sessions.lua:520",
+          "agent/sessions.lua:535",
+          "agent/sessions.lua:542",
+          "agent/transcript.lua:11",
+          "agent/transcript.lua:20",
+          "agent/transcript.lua:23",
+          "agent/transcript.lua:26",
+          "agent/transcript.lua:122",
+          "agent/transcript.lua:128",
+          "agent/transcript.lua:131",
+          "agent/turns.lua:23",
+          "agent/turns.lua:28",
+          "agent/turns.lua:52",
+          "agent/turns.lua:57",
+          "agent/turns.lua:58",
+          "agent/turns.lua:72",
+          "agent/turns.lua:76",
+          "agent/turns.lua:124",
+          "agent/turns.lua:149",
+          "agent/turns.lua:177",
+          "agent/turns.lua:221",
+          "agent/turns.lua:232",
+          "agent/turns.lua:235",
+          "agent/turns.lua:243",
+          "agent/turns.lua:273",
+          "agent/turns.lua:274",
+          "agent/turns.lua:275",
+          "agent/turns.lua:277",
+          "agent/turns.lua:303",
+          "agent/turns.lua:321",
+          "agent/turns.lua:322",
+          "agent/turns.lua:345",
+          "agent/turns.lua:347",
+          "agent/turns.lua:368",
+          "agent/turns.lua:402",
+          "agent/turns.lua:408"
+        ]
+      },
+      "unmatched": {
+        "agent:changes": [
+          "agent/changes.lua:69"
+        ]
+      },
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "history displays attributed edits in a workspace"
+        ],
+        "commands": [
+          "AgentModel",
+          "AgentSessions",
+          "Agent",
+          "AgentPrompt",
+          "AgentToggle",
+          "AgentOpen",
+          "AgentChanges",
+          "AgentActivity",
+          "AgentClear",
+          "AgentClose",
+          "AgentStart",
+          "AgentNew",
+          "AgentCancel",
+          "AgentSendQueued",
+          "AgentDiscardQueued",
+          "AgentRecover",
+          "AgentHistory"
+        ],
+        "primary": "AgentModel",
+        "events": [],
+        "needs_service": "AgentListModels"
+      },
+      "load_diagnostic": "unknown event agent:model_rerouted",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "barbecue": {
+      "files": {
+        "barbecue.lua": "b61210fc1c6638f7d9706a41e011e209eadc4b20230b4ba54f7ee006c9074b3d"
+      },
+      "references": {
+        "call/CancelTimeout": [
+          "barbecue.lua:96",
+          "barbecue.lua:775"
+        ],
+        "call/CloseWindowBar": [
+          "barbecue.lua:130",
+          "barbecue.lua:778"
+        ],
+        "call/CreateWindowBar": [
+          "barbecue.lua:41"
+        ],
+        "call/DocumentSymbols": [
+          "barbecue.lua:156"
+        ],
+        "call/GetConfig": [
+          "barbecue.lua:55"
+        ],
+        "call/GetWindows": [
+          "barbecue.lua:57"
+        ],
+        "call/OpenLocation": [
+          "barbecue.lua:757"
+        ],
+        "call/SetTimeout": [
+          "barbecue.lua:98"
+        ],
+        "call/UpdateWindowBar": [
+          "barbecue.lua:267"
+        ],
+        "event/buffer:changed": [
+          "barbecue.lua:101"
+        ],
+        "event/cursor:moved": [
+          "barbecue.lua:246"
+        ],
+        "event/editor:ready": [
+          "barbecue.lua:64"
+        ],
+        "event/editor:state_restored": [
+          "barbecue.lua:67"
+        ],
+        "event/file:opened": [
+          "barbecue.lua:82"
+        ],
+        "event/file:saved": [
+          "barbecue.lua:224"
+        ],
+        "event/theme:changed": [
+          "barbecue.lua:91"
+        ],
+        "event/timeout:callback": [
+          "barbecue.lua:110"
+        ],
+        "event/window:buffer_changed": [
+          "barbecue.lua:76"
+        ],
+        "event/window:closed": [
+          "barbecue.lua:79"
+        ],
+        "event/window:focused": [
+          "barbecue.lua:70"
+        ],
+        "event/window:layout_changed": [
+          "barbecue.lua:73"
+        ],
+        "event/window_bar:action:<id>": [
+          "barbecue.lua:770"
+        ],
+        "helper/array": [
+          "barbecue.lua:13",
+          "barbecue.lua:14",
+          "barbecue.lua:15",
+          "barbecue.lua:17",
+          "barbecue.lua:144",
+          "barbecue.lua:180",
+          "barbecue.lua:207",
+          "barbecue.lua:214",
+          "barbecue.lua:227",
+          "barbecue.lua:295",
+          "barbecue.lua:309",
+          "barbecue.lua:321",
+          "barbecue.lua:391",
+          "barbecue.lua:415",
+          "barbecue.lua:424",
+          "barbecue.lua:428"
+        ],
+        "helper/color.is_light": [
+          "barbecue.lua:483"
+        ],
+        "helper/lifecycle": [
+          "barbecue.lua:38",
+          "barbecue.lua:781"
+        ],
+        "helper/lsp.symbol_chain": [
+          "barbecue.lua:401"
+        ],
+        "helper/on": [
+          "barbecue.lua:64",
+          "barbecue.lua:67",
+          "barbecue.lua:70",
+          "barbecue.lua:73",
+          "barbecue.lua:76",
+          "barbecue.lua:79",
+          "barbecue.lua:82",
+          "barbecue.lua:91",
+          "barbecue.lua:101",
+          "barbecue.lua:110",
+          "barbecue.lua:224",
+          "barbecue.lua:246",
+          "barbecue.lua:770"
+        ],
+        "helper/snapshot.info": [
+          "barbecue.lua:59"
+        ],
+        "helper/text.lower": [
+          "barbecue.lua:496",
+          "barbecue.lua:575"
+        ],
+        "helper/util.boolean": [
+          "barbecue.lua:117",
+          "barbecue.lua:120",
+          "barbecue.lua:121",
+          "barbecue.lua:122",
+          "barbecue.lua:123",
+          "barbecue.lua:124",
+          "barbecue.lua:168"
+        ],
+        "helper/util.contains": [
+          "barbecue.lua:151"
+        ],
+        "helper/util.copy": [
+          "barbecue.lua:230"
+        ],
+        "helper/util.ends_with": [
+          "barbecue.lua:452",
+          "barbecue.lua:455",
+          "barbecue.lua:458",
+          "barbecue.lua:461",
+          "barbecue.lua:461",
+          "barbecue.lua:464",
+          "barbecue.lua:467",
+          "barbecue.lua:470",
+          "barbecue.lua:473"
+        ],
+        "helper/util.equal": [
+          "barbecue.lua:261"
+        ],
+        "helper/util.integer": [
+          "barbecue.lua:146",
+          "barbecue.lua:185",
+          "barbecue.lua:185",
+          "barbecue.lua:231",
+          "barbecue.lua:231",
+          "barbecue.lua:233",
+          "barbecue.lua:234",
+          "barbecue.lua:234",
+          "barbecue.lua:260",
+          "barbecue.lua:276",
+          "barbecue.lua:276",
+          "barbecue.lua:297",
+          "barbecue.lua:297",
+          "barbecue.lua:312",
+          "barbecue.lua:312",
+          "barbecue.lua:448",
+          "barbecue.lua:448",
+          "barbecue.lua:747"
+        ],
+        "helper/util.length": [
+          "barbecue.lua:750"
+        ],
+        "helper/util.present": [
+          "barbecue.lua:116",
+          "barbecue.lua:125",
+          "barbecue.lua:125",
+          "barbecue.lua:241",
+          "barbecue.lua:445",
+          "barbecue.lua:481",
+          "barbecue.lua:486"
+        ],
+        "helper/util.slice": [
+          "barbecue.lua:750"
+        ],
+        "helper/util.split": [
+          "barbecue.lua:496",
+          "barbecue.lua:746"
+        ],
+        "helper/util.starts_with": [
+          "barbecue.lua:743"
+        ],
+        "helper/util.text": [
+          "barbecue.lua:45",
+          "barbecue.lua:94",
+          "barbecue.lua:118",
+          "barbecue.lua:119",
+          "barbecue.lua:149",
+          "barbecue.lua:325",
+          "barbecue.lua:377",
+          "barbecue.lua:497",
+          "barbecue.lua:575",
+          "barbecue.lua:742",
+          "barbecue.lua:773"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "the breadcrumb includes the active file"
+        ],
+        "commands": [],
+        "primary": "",
+        "events": [],
+        "needs_service": "DocumentSymbols"
+      },
+      "load_diagnostic": "unknown event editor:state_restored",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "buffer_picker": {
+      "files": {
+        "buffer_picker.lua": "8e57e5b3f88a03c7c6ff674358fed545d08a7bca7b656bac617913cbc4d986ef"
+      },
+      "references": {
+        "call/OpenBufferById": [
+          "buffer_picker.lua:127"
+        ],
+        "call/OpenLocation": [
+          "buffer_picker.lua:103"
+        ],
+        "call/Print": [
+          "buffer_picker.lua:98"
+        ],
+        "helper/array": [
+          "buffer_picker.lua:56"
+        ],
+        "helper/buffers.list": [
+          "buffer_picker.lua:51"
+        ],
+        "helper/command": [
+          "buffer_picker.lua:135"
+        ],
+        "helper/tasks.latest": [
+          "buffer_picker.lua:143"
+        ],
+        "helper/ui.picker": [
+          "buffer_picker.lua:111"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "filtering selects a live buffer"
+        ],
+        "commands": [
+          "BufferPicker"
+        ],
+        "primary": "BufferPicker",
+        "events": [],
+        "calls": [
+          "buffers",
+          "GetEditorInfo",
+          "OpenPicker"
+        ],
+        "dialog": true
+      },
+      "load_diagnostic": "registered",
+      "terminal": {
+        "debug": "opened and dismissed Buffers",
+        "release": "opened and dismissed Buffers",
+        "sanitize": "opened and dismissed Buffers",
+        "asan": "opened and dismissed Buffers"
+      }
+    },
+    "cool_search": {
+      "files": {
+        "cool_search.lua": "a9abbdc7aed821626f7287b63072fb8a16fefefc394c9a05688706c19d0d837a"
+      },
+      "references": {
+        "call/ClearSearchHighlight": [
+          "cool_search.lua:17"
+        ],
+        "event/cursor:moved": [
+          "cool_search.lua:32"
+        ],
+        "event/mode:changed": [
+          "cool_search.lua:27"
+        ],
+        "event/search:cleared": [
+          "cool_search.lua:24"
+        ],
+        "event/search:highlighted": [
+          "cool_search.lua:21"
+        ],
+        "helper/on": [
+          "cool_search.lua:21",
+          "cool_search.lua:24",
+          "cool_search.lua:27",
+          "cool_search.lua:32"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "only ordinary motion clears a search"
+        ],
+        "commands": [],
+        "primary": "",
+        "events": [
+          {
+            "event": "search:highlighted",
+            "payload": {}
+          },
+          {
+            "event": "mode:changed",
+            "payload": {
+              "to": "Insert"
+            }
+          }
+        ],
+        "calls": [
+          "ClearSearchHighlight"
+        ],
+        "dialog": false
+      },
+      "load_diagnostic": "unknown event search:highlighted",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "fidget": {
+      "files": {
+        "fidget.lua": "d379c93c17a93438f73c7c75d82e692176e71b9a825849e29b355c66c3093f8a"
+      },
+      "references": {
+        "call/CancelTimeout": [
+          "fidget.lua:165",
+          "fidget.lua:175",
+          "fidget.lua:317"
+        ],
+        "call/CreateOverlay": [
+          "fidget.lua:22"
+        ],
+        "call/GetEditorInfo": [
+          "fidget.lua:15"
+        ],
+        "call/RemoveOverlay": [
+          "fidget.lua:323"
+        ],
+        "call/SetTimeout": [
+          "fidget.lua:152",
+          "fidget.lua:184"
+        ],
+        "call/UpdateOverlay": [
+          "fidget.lua:266"
+        ],
+        "event/editor:resize": [
+          "fidget.lua:44"
+        ],
+        "event/lsp:progress": [
+          "fidget.lua:148"
+        ],
+        "event/timeout:callback": [
+          "fidget.lua:207"
+        ],
+        "helper/array": [
+          "fidget.lua:11",
+          "fidget.lua:11",
+          "fidget.lua:105",
+          "fidget.lua:158",
+          "fidget.lua:195",
+          "fidget.lua:210",
+          "fidget.lua:234",
+          "fidget.lua:240",
+          "fidget.lua:262",
+          "fidget.lua:320",
+          "fidget.lua:322"
+        ],
+        "helper/lifecycle": [
+          "fidget.lua:18",
+          "fidget.lua:326"
+        ],
+        "helper/on": [
+          "fidget.lua:44",
+          "fidget.lua:148",
+          "fidget.lua:207"
+        ],
+        "helper/util.append": [
+          "fidget.lua:153"
+        ],
+        "helper/util.boolean": [
+          "fidget.lua:221",
+          "fidget.lua:271"
+        ],
+        "helper/util.contains": [
+          "fidget.lua:236"
+        ],
+        "helper/util.copy": [
+          "fidget.lua:108"
+        ],
+        "helper/util.integer": [
+          "fidget.lua:73",
+          "fidget.lua:101",
+          "fidget.lua:190",
+          "fidget.lua:230"
+        ],
+        "helper/util.kind": [
+          "fidget.lua:49",
+          "fidget.lua:53",
+          "fidget.lua:57"
+        ],
+        "helper/util.present": [
+          "fidget.lua:36",
+          "fidget.lua:64",
+          "fidget.lua:68",
+          "fidget.lua:76",
+          "fidget.lua:94",
+          "fidget.lua:99",
+          "fidget.lua:279",
+          "fidget.lua:288",
+          "fidget.lua:292",
+          "fidget.lua:301",
+          "fidget.lua:305"
+        ],
+        "helper/util.reversed": [
+          "fidget.lua:263"
+        ],
+        "helper/util.text": [
+          "fidget.lua:71",
+          "fidget.lua:163",
+          "fidget.lua:173",
+          "fidget.lua:181",
+          "fidget.lua:230",
+          "fidget.lua:254",
+          "fidget.lua:264",
+          "fidget.lua:315"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "an active progress token renders its title",
+          "reports still render after scalar progress values"
+        ],
+        "commands": [],
+        "primary": "",
+        "events": [],
+        "calls": [
+          "GetEditorInfo",
+          "CreateOverlay",
+          "UpdateOverlay"
+        ],
+        "dialog": false
+      },
+      "load_diagnostic": "unknown event lsp:progress",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "git": {
+      "files": {
+        "git.lua": "1f17bcae3f2863fc4ec0fcf3a4a0c140b8045dcddc3ef1d0a49b637fe448e8ce",
+        "git/commands.lua": "43252a499f45c8f4d14e2bdf41164805e10f9abbc01a14563ade20e72657651e",
+        "git/commit.lua": "1998ea43b23782e20c5137774b95c84e1bd5df52d52cdac5d9771cbfcc7dc91c",
+        "git/commit_view.lua": "aaae6b2e7327bdf0dd379f9f1c71067180ad20d58d63931e9c6d2c93b54fe2b9",
+        "git/controller.lua": "389ab31adc4df65629bef09a728585f989c38e47db368377b0d0b36083045ace",
+        "git/dashboard.lua": "db1c3ca8799672da88e57ade11a32fb5fc5922e37aa45f86926d71a8c712a398",
+        "git/detail.lua": "5de5f01c2dcc2bcf3f8402c671980be4ab912e13d11c5892ec6a019ffe23a960",
+        "git/hunks.lua": "6141b3f4c5ab96cd372415e8eefdc2d2ba01293fdb5bfe0b61ed335e126f3653",
+        "git/menus.lua": "166b3d362c39d5461da26c78a03ef14d0512988d6190faa9e3a82241d64267f9",
+        "git/operations.lua": "ec8e0f2653db1fa26f866f9d236726fef086ec0f749cc99a009345aec290e4b7",
+        "git/patch.lua": "b5d075ce350d85adf850041c7219ab35c3ac204747a93849a08bd2dcea15bf56",
+        "git/push.lua": "c84ee36cdb1d1f5bd23196982e9bcff29729e943ed234e240178834aa6fb40f5",
+        "git/range.lua": "c9dfac69bcf809053a13be99e92998fa6aebba829582ec2baa2fa4ef24f16d7c",
+        "git/range_diff.lua": "6d2354156fd6fee2e7554b20d496121916f49dafd6065c1385fe818af78dc168",
+        "git/refresh.lua": "7fd490999f5430418cf9a03618572d6aae39a5294aa5595e9ec7e83578631d7b",
+        "git/repository.lua": "46d067c3a2ce1351c8896ceb866c9c6c6f62831701266833981d33a4ea4c3d55",
+        "git/signs.lua": "e38233f48f0495b687b1c08ecea5628c1f86df125c8f614ea55fe269c56ff0ab",
+        "git/status.lua": "cc29bb63d7fee85ed0ff3b0cd01fa3467e28cea2bba50f7153ddc0cd46b92871"
+      },
+      "references": {
+        "call/CancelTimeout": [
+          "git/dashboard.lua:580",
+          "git/hunks.lua:263",
+          "git/hunks.lua:267",
+          "git/hunks.lua:271",
+          "git/operations.lua:182",
+          "git/operations.lua:186",
+          "git/push.lua:239",
+          "git/refresh.lua:84",
+          "git/refresh.lua:98",
+          "git/refresh.lua:171",
+          "git/refresh.lua:198",
+          "git/refresh.lua:423",
+          "git/refresh.lua:424"
+        ],
+        "call/ClearGutterSigns": [
+          "git/hunks.lua:299"
+        ],
+        "call/CloseScratchBuffer": [
+          "git/commit.lua:293"
+        ],
+        "call/CloseWorkspace": [
+          "git/hunks.lua:300",
+          "git/refresh.lua:80"
+        ],
+        "call/CreateOverlay": [
+          "git/operations.lua:193",
+          "git/push.lua:253"
+        ],
+        "call/GenerateCommitMessage": [
+          "git/commit.lua:235"
+        ],
+        "call/GetBufferText": [
+          "git/commit.lua:7",
+          "git/hunks.lua:34"
+        ],
+        "call/GetCursorPosition": [
+          "git/hunks.lua:104"
+        ],
+        "call/GetEditorInfo": [
+          "git/refresh.lua:7",
+          "git/refresh.lua:315"
+        ],
+        "call/GetEditorState": [
+          "git/commit.lua:61",
+          "git/commit.lua:465"
+        ],
+        "call/GetSelection": [
+          "git/hunks.lua:92"
+        ],
+        "call/GetWindows": [
+          "git/hunks.lua:9",
+          "git/refresh.lua:322",
+          "git/refresh.lua:467"
+        ],
+        "call/KillProcess": [
+          "git/commit_view.lua:10",
+          "git/commit_view.lua:14",
+          "git/commit_view.lua:95",
+          "git/commit_view.lua:99",
+          "git/dashboard.lua:220",
+          "git/detail.lua:12",
+          "git/detail.lua:50",
+          "git/hunks.lua:198",
+          "git/hunks.lua:258",
+          "git/hunks.lua:282",
+          "git/hunks.lua:287",
+          "git/hunks.lua:291",
+          "git/range.lua:68",
+          "git/refresh.lua:61",
+          "git/refresh.lua:64",
+          "git/refresh.lua:69",
+          "git/refresh.lua:212",
+          "git/refresh.lua:433",
+          "git/repository.lua:7",
+          "git/signs.lua:12",
+          "git/signs.lua:41"
+        ],
+        "call/MonotonicTime": [
+          "git/refresh.lua:175",
+          "git/refresh.lua:371"
+        ],
+        "call/OpenConfirm": [
+          "git/push.lua:224"
+        ],
+        "call/OpenDynamicPicker": [
+          "git/detail.lua:355"
+        ],
+        "call/OpenLocation": [
+          "git/dashboard.lua:483",
+          "git/dashboard.lua:497"
+        ],
+        "call/OpenPicker": [
+          "git/commit.lua:33",
+          "git/hunks.lua:137",
+          "git/menus.lua:6",
+          "git/menus.lua:105",
+          "git/menus.lua:114",
+          "git/menus.lua:128",
+          "git/operations.lua:20"
+        ],
+        "call/OpenReadonlySplit": [
+          "git/range.lua:130"
+        ],
+        "call/OpenScratchBuffer": [
+          "git/commit.lua:262",
+          "git/dashboard.lua:468"
+        ],
+        "call/OpenWorkspace": [
+          "git/refresh.lua:36"
+        ],
+        "call/Print": [
+          "git/commit.lua:138",
+          "git/commit.lua:150",
+          "git/commit.lua:160",
+          "git/commit.lua:218",
+          "git/commit.lua:250",
+          "git/commit.lua:387",
+          "git/commit.lua:463",
+          "git/detail.lua:261",
+          "git/detail.lua:279",
+          "git/detail.lua:281",
+          "git/detail.lua:292",
+          "git/detail.lua:304",
+          "git/detail.lua:308",
+          "git/detail.lua:312",
+          "git/detail.lua:328",
+          "git/detail.lua:350",
+          "git/hunks.lua:237",
+          "git/operations.lua:75",
+          "git/operations.lua:173",
+          "git/operations.lua:227",
+          "git/push.lua:38",
+          "git/push.lua:42",
+          "git/push.lua:48",
+          "git/push.lua:61",
+          "git/push.lua:145",
+          "git/push.lua:169",
+          "git/push.lua:322",
+          "git/push.lua:332",
+          "git/range.lua:113"
+        ],
+        "call/PrintWarning": [
+          "git/hunks.lua:132",
+          "git/hunks.lua:180",
+          "git/range.lua:118",
+          "git/range.lua:126",
+          "git/range.lua:132",
+          "git/range.lua:154",
+          "git/range.lua:161"
+        ],
+        "call/RemoveOverlay": [
+          "git/hunks.lua:301",
+          "git/hunks.lua:302",
+          "git/operations.lua:232",
+          "git/refresh.lua:122",
+          "git/refresh.lua:127"
+        ],
+        "call/RestoreEditorState": [
+          "git/commit.lua:296"
+        ],
+        "call/SetCursorPosition": [
+          "git/hunks.lua:176"
+        ],
+        "call/SetGutterSigns": [
+          "git/signs.lua:150"
+        ],
+        "call/SetTimeout": [
+          "git/dashboard.lua:603",
+          "git/operations.lua:97",
+          "git/operations.lua:222",
+          "git/operations.lua:225",
+          "git/push.lua:323",
+          "git/push.lua:333",
+          "git/refresh.lua:85",
+          "git/refresh.lua:100"
+        ],
+        "call/SpawnProcess": [
+          "git/commit.lua:77",
+          "git/commit.lua:161",
+          "git/commit.lua:396",
+          "git/commit_view.lua:29",
+          "git/dashboard.lua:242",
+          "git/dashboard.lua:271",
+          "git/detail.lua:90",
+          "git/detail.lua:240",
+          "git/hunks.lua:45",
+          "git/hunks.lua:60",
+          "git/hunks.lua:204",
+          "git/hunks.lua:242",
+          "git/operations.lua:80",
+          "git/push.lua:94",
+          "git/push.lua:265",
+          "git/refresh.lua:186",
+          "git/repository.lua:12",
+          "git/signs.lua:53",
+          "git/signs.lua:119"
+        ],
+        "call/UnwatchDirectory": [
+          "git/hunks.lua:297",
+          "git/refresh.lua:215",
+          "git/refresh.lua:332"
+        ],
+        "call/UpdateOverlay": [
+          "git/operations.lua:201",
+          "git/operations.lua:212",
+          "git/operations.lua:221",
+          "git/operations.lua:224",
+          "git/push.lua:257",
+          "git/push.lua:321",
+          "git/push.lua:331"
+        ],
+        "call/UpdateOverlayBusy": [
+          "git/operations.lua:202",
+          "git/operations.lua:213",
+          "git/operations.lua:219",
+          "git/push.lua:263",
+          "git/push.lua:309"
+        ],
+        "call/UpdatePickerItems": [
+          "git/menus.lua:145"
+        ],
+        "call/UpdateWorkspace": [
+          "git/commit_view.lua:132",
+          "git/dashboard.lua:89"
+        ],
+        "call/WatchDirectory": [
+          "git/refresh.lua:336"
+        ],
+        "event/file:external_change": [
+          "git/refresh.lua:105"
+        ],
+        "event/file:opened": [
+          "git/refresh.lua:107"
+        ],
+        "event/file:reloaded": [
+          "git/refresh.lua:106"
+        ],
+        "event/file:saved": [
+          "git/refresh.lua:108"
+        ],
+        "event/filesystem:changed:<id>": [
+          "git/refresh.lua:92"
+        ],
+        "event/process:<id>": [
+          "git/commit.lua:85",
+          "git/commit.lua:169",
+          "git/commit.lua:405",
+          "git/commit_view.lua:36",
+          "git/dashboard.lua:259",
+          "git/dashboard.lua:280",
+          "git/detail.lua:97",
+          "git/detail.lua:243",
+          "git/hunks.lua:52",
+          "git/hunks.lua:66",
+          "git/hunks.lua:211",
+          "git/hunks.lua:248",
+          "git/operations.lua:98",
+          "git/push.lua:102",
+          "git/push.lua:272",
+          "git/refresh.lua:202",
+          "git/repository.lua:19",
+          "git/signs.lua:56",
+          "git/signs.lua:127"
+        ],
+        "event/theme:changed": [
+          "git/refresh.lua:318"
+        ],
+        "event/timeout:callback": [
+          "git/refresh.lua:150"
+        ],
+        "event/window:buffer_changed": [
+          "git/refresh.lua:109"
+        ],
+        "event/window:focus_changed": [
+          "git/refresh.lua:110"
+        ],
+        "event/workspace:event:<id>": [
+          "git/dashboard.lua:571"
+        ],
+        "helper/array": [
+          "git/commands.lua:105",
+          "git/commit.lua:317",
+          "git/commit.lua:372",
+          "git/commit_view.lua:19",
+          "git/commit_view.lua:104",
+          "git/commit_view.lua:140",
+          "git/controller.lua:21",
+          "git/controller.lua:41",
+          "git/controller.lua:67",
+          "git/controller.lua:68",
+          "git/controller.lua:74",
+          "git/controller.lua:115",
+          "git/controller.lua:121",
+          "git/controller.lua:133",
+          "git/controller.lua:135",
+          "git/dashboard.lua:13",
+          "git/dashboard.lua:119",
+          "git/dashboard.lua:120",
+          "git/dashboard.lua:121",
+          "git/dashboard.lua:122",
+          "git/dashboard.lua:123",
+          "git/dashboard.lua:128",
+          "git/dashboard.lua:129",
+          "git/dashboard.lua:130",
+          "git/dashboard.lua:131",
+          "git/dashboard.lua:132",
+          "git/dashboard.lua:147",
+          "git/dashboard.lua:148",
+          "git/dashboard.lua:151",
+          "git/dashboard.lua:152",
+          "git/dashboard.lua:153",
+          "git/dashboard.lua:154",
+          "git/dashboard.lua:155",
+          "git/dashboard.lua:156",
+          "git/dashboard.lua:157",
+          "git/dashboard.lua:158",
+          "git/dashboard.lua:159",
+          "git/dashboard.lua:160",
+          "git/dashboard.lua:161",
+          "git/dashboard.lua:162",
+          "git/dashboard.lua:163",
+          "git/dashboard.lua:164",
+          "git/dashboard.lua:165",
+          "git/dashboard.lua:166",
+          "git/detail.lua:187",
+          "git/detail.lua:200",
+          "git/detail.lua:229",
+          "git/hunks.lua:260",
+          "git/menus.lua:30",
+          "git/menus.lua:88",
+          "git/patch.lua:9",
+          "git/patch.lua:10",
+          "git/patch.lua:11",
+          "git/patch.lua:12",
+          "git/patch.lua:14",
+          "git/patch.lua:34",
+          "git/patch.lua:38",
+          "git/patch.lua:39",
+          "git/patch.lua:52",
+          "git/patch.lua:57",
+          "git/patch.lua:141",
+          "git/patch.lua:191",
+          "git/patch.lua:350",
+          "git/patch.lua:374",
+          "git/patch.lua:406",
+          "git/patch.lua:448",
+          "git/patch.lua:472",
+          "git/patch.lua:495",
+          "git/patch.lua:501",
+          "git/push.lua:176",
+          "git/refresh.lua:21",
+          "git/refresh.lua:22",
+          "git/refresh.lua:23",
+          "git/refresh.lua:24",
+          "git/refresh.lua:75",
+          "git/refresh.lua:569",
+          "git/repository.lua:86",
+          "git/repository.lua:106",
+          "git/repository.lua:202",
+          "git/repository.lua:212",
+          "git/repository.lua:233",
+          "git/repository.lua:255",
+          "git/repository.lua:271",
+          "git/signs.lua:15",
+          "git/signs.lua:16",
+          "git/signs.lua:17",
+          "git/signs.lua:18",
+          "git/signs.lua:43",
+          "git/signs.lua:68",
+          "git/signs.lua:115",
+          "git/signs.lua:183",
+          "git/status.lua:8",
+          "git/status.lua:37",
+          "git/status.lua:82",
+          "git/status.lua:199",
+          "git/status.lua:200",
+          "git/status.lua:201",
+          "git/status.lua:202"
+        ],
+        "helper/color.blend": [
+          "git/signs.lua:389"
+        ],
+        "helper/command": [
+          "git/commit.lua:10",
+          "git/commit.lua:23",
+          "git/commit_view.lua:261",
+          "git/commit_view.lua:274",
+          "git/commit_view.lua:287",
+          "git/commit_view.lua:300",
+          "git/commit_view.lua:313",
+          "git/range.lua:144",
+          "git/refresh.lua:46",
+          "git/refresh.lua:157"
+        ],
+        "helper/configure": [
+          "git/refresh.lua:228",
+          "git/refresh.lua:255"
+        ],
+        "helper/diff.preview": [
+          "git/patch.lua:594"
+        ],
+        "helper/lifecycle": [
+          "git/hunks.lua:305",
+          "git/refresh.lua:11"
+        ],
+        "helper/log": [
+          "git/commit.lua:277",
+          "git/refresh.lua:391"
+        ],
+        "helper/on": [
+          "git/commit.lua:85",
+          "git/commit.lua:169",
+          "git/commit.lua:405",
+          "git/commit_view.lua:36",
+          "git/dashboard.lua:259",
+          "git/dashboard.lua:280",
+          "git/dashboard.lua:571",
+          "git/detail.lua:97",
+          "git/detail.lua:243",
+          "git/hunks.lua:52",
+          "git/hunks.lua:66",
+          "git/hunks.lua:211",
+          "git/hunks.lua:248",
+          "git/operations.lua:98",
+          "git/push.lua:102",
+          "git/push.lua:272",
+          "git/refresh.lua:92",
+          "git/refresh.lua:105",
+          "git/refresh.lua:106",
+          "git/refresh.lua:107",
+          "git/refresh.lua:108",
+          "git/refresh.lua:109",
+          "git/refresh.lua:110",
+          "git/refresh.lua:150",
+          "git/refresh.lua:202",
+          "git/refresh.lua:318",
+          "git/repository.lua:19",
+          "git/signs.lua:56",
+          "git/signs.lua:127"
+        ],
+        "helper/process.stream": [
+          "git/range.lua:21"
+        ],
+        "helper/text.lower": [
+          "git/detail.lua:301",
+          "git/repository.lua:400",
+          "git/repository.lua:422",
+          "git/repository.lua:449",
+          "git/repository.lua:469",
+          "git/repository.lua:479"
+        ],
+        "helper/text.trim": [
+          "git/commit.lua:128",
+          "git/commit.lua:148",
+          "git/commit.lua:214",
+          "git/commit.lua:243",
+          "git/commit.lua:244",
+          "git/commit.lua:324",
+          "git/commit.lua:345",
+          "git/commit.lua:454",
+          "git/detail.lua:143",
+          "git/detail.lua:269",
+          "git/menus.lua:156",
+          "git/operations.lua:139",
+          "git/push.lua:143",
+          "git/push.lua:165",
+          "git/push.lua:205",
+          "git/push.lua:206",
+          "git/push.lua:326",
+          "git/push.lua:338",
+          "git/range.lua:41",
+          "git/repository.lua:48",
+          "git/repository.lua:54",
+          "git/repository.lua:91",
+          "git/repository.lua:111",
+          "git/repository.lua:235",
+          "git/repository.lua:236",
+          "git/repository.lua:239",
+          "git/repository.lua:260"
+        ],
+        "helper/util.append": [
+          "git/commit_view.lua:124",
+          "git/signs.lua:55",
+          "git/signs.lua:126"
+        ],
+        "helper/util.boolean": [
+          "git/commit.lua:132",
+          "git/commit.lua:147",
+          "git/commit.lua:276",
+          "git/dashboard.lua:68",
+          "git/hunks.lua:16",
+          "git/signs.lua:141"
+        ],
+        "helper/util.char_at": [
+          "git/status.lua:50",
+          "git/status.lua:135",
+          "git/status.lua:136",
+          "git/status.lua:156",
+          "git/status.lua:157"
+        ],
+        "helper/util.contains": [
+          "git/signs.lua:26"
+        ],
+        "helper/util.copy": [
+          "git/refresh.lua:370"
+        ],
+        "helper/util.ends_with": [
+          "git/commit.lua:331",
+          "git/patch.lua:182",
+          "git/patch.lua:182",
+          "git/patch.lua:291",
+          "git/signs.lua:169"
+        ],
+        "helper/util.get": [
+          "git/menus.lua:155",
+          "git/menus.lua:156",
+          "git/repository.lua:306",
+          "git/repository.lua:489"
+        ],
+        "helper/util.integer": [
+          "git/commit.lua:154",
+          "git/commit.lua:271",
+          "git/commit.lua:282",
+          "git/commit.lua:289",
+          "git/commit_view.lua:121",
+          "git/detail.lua:332",
+          "git/detail.lua:340",
+          "git/detail.lua:341",
+          "git/detail.lua:343",
+          "git/detail.lua:344",
+          "git/hunks.lua:18",
+          "git/hunks.lua:111",
+          "git/hunks.lua:117",
+          "git/hunks.lua:117",
+          "git/hunks.lua:118",
+          "git/hunks.lua:119",
+          "git/hunks.lua:129",
+          "git/push.lua:22",
+          "git/push.lua:22",
+          "git/push.lua:25",
+          "git/push.lua:27",
+          "git/push.lua:47",
+          "git/push.lua:51",
+          "git/push.lua:143",
+          "git/push.lua:175",
+          "git/push.lua:194",
+          "git/push.lua:244",
+          "git/push.lua:312",
+          "git/range_diff.lua:205",
+          "git/refresh.lua:244",
+          "git/refresh.lua:449",
+          "git/repository.lua:277",
+          "git/signs.lua:24"
+        ],
+        "helper/util.kind": [
+          "git/commit.lua:91",
+          "git/commit.lua:97",
+          "git/commit.lua:103",
+          "git/commit.lua:116",
+          "git/commit.lua:178",
+          "git/commit.lua:184",
+          "git/commit.lua:190",
+          "git/commit.lua:203",
+          "git/commit.lua:411",
+          "git/commit.lua:417",
+          "git/commit.lua:421",
+          "git/commit.lua:446",
+          "git/commit_view.lua:43",
+          "git/commit_view.lua:49",
+          "git/commit_view.lua:55",
+          "git/commit_view.lua:80",
+          "git/dashboard.lua:286",
+          "git/dashboard.lua:292",
+          "git/dashboard.lua:332",
+          "git/dashboard.lua:337",
+          "git/detail.lua:106",
+          "git/detail.lua:112",
+          "git/detail.lua:127",
+          "git/detail.lua:133",
+          "git/detail.lua:249",
+          "git/detail.lua:255",
+          "git/detail.lua:263",
+          "git/detail.lua:286",
+          "git/hunks.lua:80",
+          "git/hunks.lua:87",
+          "git/hunks.lua:93",
+          "git/hunks.lua:94",
+          "git/hunks.lua:221",
+          "git/operations.lua:46",
+          "git/operations.lua:104",
+          "git/operations.lua:110",
+          "git/operations.lua:114",
+          "git/operations.lua:126",
+          "git/push.lua:108",
+          "git/push.lua:114",
+          "git/push.lua:120",
+          "git/push.lua:124",
+          "git/push.lua:278",
+          "git/push.lua:284",
+          "git/push.lua:288",
+          "git/push.lua:300",
+          "git/range.lua:31",
+          "git/refresh.lua:341",
+          "git/refresh.lua:347",
+          "git/refresh.lua:353",
+          "git/refresh.lua:365",
+          "git/repository.lua:25",
+          "git/repository.lua:32",
+          "git/repository.lua:39",
+          "git/repository.lua:40",
+          "git/signs.lua:62",
+          "git/signs.lua:133"
+        ],
+        "helper/util.length": [
+          "git/hunks.lua:74",
+          "git/patch.lua:90",
+          "git/patch.lua:143",
+          "git/patch.lua:154",
+          "git/patch.lua:194",
+          "git/patch.lua:197",
+          "git/patch.lua:201",
+          "git/patch.lua:204",
+          "git/patch.lua:207",
+          "git/patch.lua:228",
+          "git/patch.lua:290",
+          "git/patch.lua:300",
+          "git/patch.lua:476",
+          "git/patch.lua:496",
+          "git/patch.lua:502",
+          "git/patch.lua:514",
+          "git/push.lua:339",
+          "git/signs.lua:170",
+          "git/signs.lua:170",
+          "git/status.lua:40",
+          "git/status.lua:46",
+          "git/status.lua:51",
+          "git/status.lua:59",
+          "git/status.lua:87",
+          "git/status.lua:130",
+          "git/status.lua:149",
+          "git/status.lua:152",
+          "git/status.lua:328"
+        ],
+        "helper/util.present": [
+          "git/commit.lua:107",
+          "git/commit.lua:194",
+          "git/commit.lua:295",
+          "git/commit.lua:362",
+          "git/commit.lua:428",
+          "git/commit_view.lua:63",
+          "git/commit_view.lua:148",
+          "git/commit_view.lua:152",
+          "git/commit_view.lua:160",
+          "git/commit_view.lua:164",
+          "git/commit_view.lua:168",
+          "git/commit_view.lua:177",
+          "git/commit_view.lua:183",
+          "git/commit_view.lua:189",
+          "git/commit_view.lua:204",
+          "git/commit_view.lua:208",
+          "git/commit_view.lua:212",
+          "git/commit_view.lua:215",
+          "git/commit_view.lua:218",
+          "git/commit_view.lua:227",
+          "git/commit_view.lua:231",
+          "git/commit_view.lua:235",
+          "git/commit_view.lua:238",
+          "git/commit_view.lua:241",
+          "git/dashboard.lua:202",
+          "git/dashboard.lua:347",
+          "git/dashboard.lua:472",
+          "git/dashboard.lua:475",
+          "git/dashboard.lua:479",
+          "git/dashboard.lua:493",
+          "git/dashboard.lua:495",
+          "git/dashboard.lua:589",
+          "git/dashboard.lua:594",
+          "git/detail.lua:31",
+          "git/detail.lua:40",
+          "git/detail.lua:81",
+          "git/detail.lua:83",
+          "git/detail.lua:117",
+          "git/detail.lua:222",
+          "git/detail.lua:226",
+          "git/detail.lua:273",
+          "git/detail.lua:296",
+          "git/detail.lua:319",
+          "git/detail.lua:326",
+          "git/detail.lua:334",
+          "git/detail.lua:337",
+          "git/hunks.lua:115",
+          "git/hunks.lua:232",
+          "git/menus.lua:142",
+          "git/operations.lua:121",
+          "git/patch.lua:100",
+          "git/patch.lua:110",
+          "git/push.lua:131",
+          "git/push.lua:295",
+          "git/refresh.lua:236",
+          "git/refresh.lua:243",
+          "git/refresh.lua:258",
+          "git/refresh.lua:360",
+          "git/signs.lua:82",
+          "git/signs.lua:208",
+          "git/signs.lua:214",
+          "git/signs.lua:358",
+          "git/signs.lua:362",
+          "git/signs.lua:366",
+          "git/signs.lua:371",
+          "git/signs.lua:376",
+          "git/signs.lua:380",
+          "git/signs.lua:383",
+          "git/signs.lua:385",
+          "git/signs.lua:388",
+          "git/status.lua:90",
+          "git/status.lua:94",
+          "git/status.lua:98",
+          "git/status.lua:102",
+          "git/status.lua:104",
+          "git/status.lua:110",
+          "git/status.lua:114",
+          "git/status.lua:159",
+          "git/status.lua:162",
+          "git/status.lua:167",
+          "git/status.lua:211",
+          "git/status.lua:288",
+          "git/status.lua:314"
+        ],
+        "helper/util.replace": [
+          "git/repository.lua:209"
+        ],
+        "helper/util.rsplit_once": [
+          "git/status.lua:10"
+        ],
+        "helper/util.slice": [
+          "git/dashboard.lua:358",
+          "git/hunks.lua:74",
+          "git/push.lua:342",
+          "git/repository.lua:208",
+          "git/repository.lua:287",
+          "git/status.lua:328"
+        ],
+        "helper/util.split": [
+          "git/commit.lua:318",
+          "git/commit.lua:373",
+          "git/dashboard.lua:298",
+          "git/dashboard.lua:302",
+          "git/detail.lua:202",
+          "git/operations.lua:157",
+          "git/patch.lua:20",
+          "git/patch.lua:275",
+          "git/push.lua:204",
+          "git/push.lua:206",
+          "git/push.lua:338",
+          "git/repository.lua:87",
+          "git/repository.lua:107",
+          "git/repository.lua:203",
+          "git/repository.lua:210",
+          "git/repository.lua:234",
+          "git/repository.lua:237",
+          "git/repository.lua:239",
+          "git/repository.lua:256",
+          "git/repository.lua:261",
+          "git/repository.lua:404",
+          "git/status.lua:36",
+          "git/status.lua:84",
+          "git/status.lua:129",
+          "git/status.lua:143"
+        ],
+        "helper/util.split_once": [
+          "git/patch.lua:99",
+          "git/status.lua:103"
+        ],
+        "helper/util.starts_with": [
+          "git/detail.lua:207",
+          "git/detail.lua:207",
+          "git/detail.lua:209",
+          "git/detail.lua:209",
+          "git/detail.lua:211",
+          "git/hunks.lua:73",
+          "git/menus.lua:62",
+          "git/menus.lua:62",
+          "git/menus.lua:69",
+          "git/menus.lua:72",
+          "git/menus.lua:75",
+          "git/menus.lua:78",
+          "git/menus.lua:81",
+          "git/patch.lua:24",
+          "git/patch.lua:43",
+          "git/patch.lua:124",
+          "git/patch.lua:124",
+          "git/patch.lua:127",
+          "git/patch.lua:127",
+          "git/patch.lua:130",
+          "git/patch.lua:133",
+          "git/patch.lua:277",
+          "git/patch.lua:279",
+          "git/patch.lua:282",
+          "git/patch.lua:285",
+          "git/patch.lua:489",
+          "git/patch.lua:496",
+          "git/patch.lua:502",
+          "git/patch.lua:545",
+          "git/patch.lua:548",
+          "git/patch.lua:551",
+          "git/patch.lua:573",
+          "git/patch.lua:575",
+          "git/patch.lua:577",
+          "git/refresh.lua:327",
+          "git/repository.lua:207",
+          "git/repository.lua:307",
+          "git/repository.lua:309",
+          "git/status.lua:124",
+          "git/status.lua:141",
+          "git/status.lua:141",
+          "git/status.lua:144"
+        ],
+        "helper/util.strip_prefix": [
+          "git/patch.lua:97",
+          "git/patch.lua:98",
+          "git/patch.lua:237",
+          "git/patch.lua:242",
+          "git/patch.lua:247",
+          "git/patch.lua:388",
+          "git/patch.lua:532",
+          "git/status.lua:89",
+          "git/status.lua:93",
+          "git/status.lua:97",
+          "git/status.lua:101",
+          "git/status.lua:109",
+          "git/status.lua:113"
+        ],
+        "helper/util.text": [
+          "git/commit.lua:67",
+          "git/commit.lua:82",
+          "git/commit.lua:128",
+          "git/commit.lua:139",
+          "git/commit.lua:148",
+          "git/commit.lua:166",
+          "git/commit.lua:174",
+          "git/commit.lua:214",
+          "git/commit.lua:235",
+          "git/commit.lua:236",
+          "git/commit.lua:237",
+          "git/commit.lua:238",
+          "git/commit.lua:243",
+          "git/commit.lua:244",
+          "git/commit.lua:258",
+          "git/commit.lua:285",
+          "git/commit.lua:302",
+          "git/commit.lua:337",
+          "git/commit.lua:357",
+          "git/commit.lua:359",
+          "git/commit.lua:386",
+          "git/commit.lua:386",
+          "git/commit.lua:400",
+          "git/commit.lua:433",
+          "git/commit.lua:454",
+          "git/commit_view.lua:8",
+          "git/commit_view.lua:12",
+          "git/commit_view.lua:33",
+          "git/commit_view.lua:93",
+          "git/commit_view.lua:97",
+          "git/dashboard.lua:52",
+          "git/dashboard.lua:58",
+          "git/dashboard.lua:203",
+          "git/dashboard.lua:204",
+          "git/dashboard.lua:356",
+          "git/dashboard.lua:358",
+          "git/dashboard.lua:361",
+          "git/dashboard.lua:382",
+          "git/dashboard.lua:578",
+          "git/detail.lua:48",
+          "git/detail.lua:94",
+          "git/detail.lua:164",
+          "git/detail.lua:165",
+          "git/detail.lua:166",
+          "git/detail.lua:168",
+          "git/detail.lua:169",
+          "git/detail.lua:170",
+          "git/detail.lua:240",
+          "git/detail.lua:302",
+          "git/detail.lua:315",
+          "git/detail.lua:358",
+          "git/detail.lua:367",
+          "git/detail.lua:368",
+          "git/detail.lua:372",
+          "git/hunks.lua:17",
+          "git/hunks.lua:21",
+          "git/hunks.lua:43",
+          "git/hunks.lua:44",
+          "git/hunks.lua:48",
+          "git/hunks.lua:50",
+          "git/hunks.lua:62",
+          "git/hunks.lua:64",
+          "git/hunks.lua:72",
+          "git/hunks.lua:99",
+          "git/hunks.lua:108",
+          "git/hunks.lua:109",
+          "git/hunks.lua:148",
+          "git/hunks.lua:188",
+          "git/hunks.lua:192",
+          "git/hunks.lua:196",
+          "git/hunks.lua:208",
+          "git/hunks.lua:240",
+          "git/hunks.lua:241",
+          "git/hunks.lua:246",
+          "git/hunks.lua:261",
+          "git/hunks.lua:265",
+          "git/hunks.lua:269",
+          "git/hunks.lua:275",
+          "git/hunks.lua:276",
+          "git/hunks.lua:277",
+          "git/hunks.lua:278",
+          "git/hunks.lua:279",
+          "git/hunks.lua:285",
+          "git/hunks.lua:289",
+          "git/hunks.lua:296",
+          "git/menus.lua:144",
+          "git/menus.lua:155",
+          "git/menus.lua:156",
+          "git/menus.lua:167",
+          "git/menus.lua:169",
+          "git/menus.lua:174",
+          "git/menus.lua:181",
+          "git/menus.lua:183",
+          "git/menus.lua:196",
+          "git/menus.lua:204",
+          "git/menus.lua:208",
+          "git/operations.lua:30",
+          "git/operations.lua:35",
+          "git/operations.lua:36",
+          "git/operations.lua:39",
+          "git/operations.lua:39",
+          "git/operations.lua:74",
+          "git/operations.lua:74",
+          "git/operations.lua:83",
+          "git/operations.lua:139",
+          "git/operations.lua:140",
+          "git/operations.lua:142",
+          "git/operations.lua:180",
+          "git/operations.lua:184",
+          "git/push.lua:17",
+          "git/push.lua:37",
+          "git/push.lua:41",
+          "git/push.lua:46",
+          "git/push.lua:59",
+          "git/push.lua:97",
+          "git/push.lua:139",
+          "git/push.lua:140",
+          "git/push.lua:149",
+          "git/push.lua:150",
+          "git/push.lua:165",
+          "git/push.lua:174",
+          "git/push.lua:178",
+          "git/push.lua:194",
+          "git/push.lua:237",
+          "git/push.lua:243",
+          "git/push.lua:268",
+          "git/push.lua:310",
+          "git/push.lua:326",
+          "git/range.lua:24",
+          "git/range.lua:131",
+          "git/range_diff.lua:104",
+          "git/refresh.lua:59",
+          "git/refresh.lua:67",
+          "git/refresh.lua:96",
+          "git/refresh.lua:115",
+          "git/refresh.lua:116",
+          "git/refresh.lua:196",
+          "git/refresh.lua:208",
+          "git/refresh.lua:234",
+          "git/refresh.lua:280",
+          "git/refresh.lua:283",
+          "git/refresh.lua:286",
+          "git/refresh.lua:289",
+          "git/refresh.lua:291",
+          "git/refresh.lua:328",
+          "git/refresh.lua:330",
+          "git/refresh.lua:439",
+          "git/refresh.lua:482",
+          "git/refresh.lua:523",
+          "git/repository.lua:16",
+          "git/repository.lua:45",
+          "git/repository.lua:46",
+          "git/repository.lua:173",
+          "git/repository.lua:178",
+          "git/repository.lua:211",
+          "git/repository.lua:292",
+          "git/repository.lua:294",
+          "git/repository.lua:302",
+          "git/repository.lua:306",
+          "git/repository.lua:340",
+          "git/repository.lua:405",
+          "git/repository.lua:426",
+          "git/repository.lua:428",
+          "git/repository.lua:453",
+          "git/repository.lua:469",
+          "git/repository.lua:478",
+          "git/repository.lua:497",
+          "git/repository.lua:499",
+          "git/signs.lua:10",
+          "git/signs.lua:23",
+          "git/signs.lua:53",
+          "git/signs.lua:72",
+          "git/signs.lua:87",
+          "git/signs.lua:93",
+          "git/signs.lua:94",
+          "git/signs.lua:123",
+          "git/signs.lua:166"
+        ],
+        "helper/util.words": [
+          "git/patch.lua:89"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "bounds_status_by_visible_slots_not_distinct_paths",
+          "builds_bounded_noninteractive_status_and_diff_commands",
+          "builds_explicit_apply_modes",
+          "builds_navigation_selection_and_commit_modes_explicitly",
+          "keeps_the_last_available_index_slot_when_a_tracked_path_spans_both_sections",
+          "normalizes_unsaved_patch_paths_without_rewriting_content",
+          "only disk changes schedule a status scan while typing",
+          "parses_branch_changed_renamed_untracked_and_conflicted_records",
+          "parses_multi_file_hunks_and_matches_renamed_destination_buffers",
+          "parses_nul_delimited_commit_changes_and_rename_paths",
+          "range arguments separate revisions from paths",
+          "renders_structured_detail_and_selects_one_dashboard_line",
+          "replaying a patch preserves CRLF and missing final newlines",
+          "saturates_pathological_branch_counts_and_preserves_path_spaces",
+          "saturates_pathological_diff_range_values",
+          "selects_editor_hunks_and_preserves_unselected_removed_context",
+          "working previews own the exact patch and source location"
+        ],
+        "commands": [
+          "GitDashboard",
+          "GitRefresh",
+          "GitHunkPrevious",
+          "GitHunkNext",
+          "GitHunkStage",
+          "GitHunkUnstage",
+          "GitHunkReset",
+          "GitDiff",
+          "GitSubmitMessage",
+          "GitCancelMessage"
+        ],
+        "primary": "GitDashboard",
+        "events": [],
+        "needs_service": "UnwatchDirectory"
+      },
+      "load_diagnostic": "unknown event filesystem:changed:1502",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "indent_guides": {
+      "files": {
+        "indent_guides.lua": "e81d5ad0a99b583e3a027e6e490138e6697e0eccb39be75c981ebeec34064c19"
+      },
+      "references": {
+        "call/ClearDecorations": [
+          "indent_guides.lua:82"
+        ],
+        "call/SetDecorations": [
+          "indent_guides.lua:181"
+        ],
+        "event/buffer:changed": [
+          "indent_guides.lua:56"
+        ],
+        "event/cursor:moved": [
+          "indent_guides.lua:59"
+        ],
+        "event/editor:ready": [
+          "indent_guides.lua:50"
+        ],
+        "event/editor:state_restored": [
+          "indent_guides.lua:53"
+        ],
+        "event/mode:changed": [
+          "indent_guides.lua:70"
+        ],
+        "event/theme:changed": [
+          "indent_guides.lua:79"
+        ],
+        "event/viewport:changed": [
+          "indent_guides.lua:67"
+        ],
+        "helper/array": [
+          "indent_guides.lua:144",
+          "indent_guides.lua:185",
+          "indent_guides.lua:186",
+          "indent_guides.lua:213"
+        ],
+        "helper/color.blend": [
+          "indent_guides.lua:366",
+          "indent_guides.lua:380"
+        ],
+        "helper/lifecycle": [
+          "indent_guides.lua:18",
+          "indent_guides.lua:85"
+        ],
+        "helper/on": [
+          "indent_guides.lua:50",
+          "indent_guides.lua:53",
+          "indent_guides.lua:56",
+          "indent_guides.lua:59",
+          "indent_guides.lua:67",
+          "indent_guides.lua:70",
+          "indent_guides.lua:79"
+        ],
+        "helper/snapshot.info": [
+          "indent_guides.lua:47"
+        ],
+        "helper/snapshot.viewport": [
+          "indent_guides.lua:21"
+        ],
+        "helper/text.is_whitespace": [
+          "indent_guides.lua:286"
+        ],
+        "helper/text.trim": [
+          "indent_guides.lua:309"
+        ],
+        "helper/util.boolean": [
+          "indent_guides.lua:193"
+        ],
+        "helper/util.char_at": [
+          "indent_guides.lua:281"
+        ],
+        "helper/util.copy": [
+          "indent_guides.lua:42"
+        ],
+        "helper/util.integer": [
+          "indent_guides.lua:24",
+          "indent_guides.lua:26",
+          "indent_guides.lua:30",
+          "indent_guides.lua:32",
+          "indent_guides.lua:34",
+          "indent_guides.lua:36",
+          "indent_guides.lua:38",
+          "indent_guides.lua:43",
+          "indent_guides.lua:108",
+          "indent_guides.lua:111",
+          "indent_guides.lua:112",
+          "indent_guides.lua:114",
+          "indent_guides.lua:197",
+          "indent_guides.lua:203"
+        ],
+        "helper/util.length": [
+          "indent_guides.lua:280"
+        ],
+        "helper/util.present": [
+          "indent_guides.lua:359",
+          "indent_guides.lua:362",
+          "indent_guides.lua:365",
+          "indent_guides.lua:373",
+          "indent_guides.lua:376",
+          "indent_guides.lua:379",
+          "indent_guides.lua:387",
+          "indent_guides.lua:390",
+          "indent_guides.lua:398",
+          "indent_guides.lua:401"
+        ],
+        "helper/util.text": [
+          "indent_guides.lua:22",
+          "indent_guides.lua:198"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "an indented viewport produces decorations",
+          "column changes reuse the scope until the viewport changes"
+        ],
+        "commands": [],
+        "primary": "",
+        "events": [],
+        "calls": [
+          "viewport_layout",
+          "editor_info",
+          "trim",
+          "SetDecorations",
+          "viewport_layout"
+        ],
+        "dialog": false
+      },
+      "load_diagnostic": "unknown event editor:state_restored",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "inlay_hints": {
+      "files": {
+        "inlay_hints.lua": "5074d36b39799955a42bc62eb25a655e7aa1964ecf67a8db281f99b75f931869"
+      },
+      "references": {
+        "call/CancelTimeout": [
+          "inlay_hints.lua:41",
+          "inlay_hints.lua:174",
+          "inlay_hints.lua:333"
+        ],
+        "call/ClearDecorations": [
+          "inlay_hints.lua:73",
+          "inlay_hints.lua:120",
+          "inlay_hints.lua:337"
+        ],
+        "call/InlayHints": [
+          "inlay_hints.lua:87"
+        ],
+        "call/SetDecorations": [
+          "inlay_hints.lua:163"
+        ],
+        "call/SetTimeout": [
+          "inlay_hints.lua:44",
+          "inlay_hints.lua:177"
+        ],
+        "event/buffer:changed": [
+          "inlay_hints.lua:47"
+        ],
+        "event/file:opened": [
+          "inlay_hints.lua:48"
+        ],
+        "event/theme:changed": [
+          "inlay_hints.lua:50"
+        ],
+        "event/timeout:callback": [
+          "inlay_hints.lua:60"
+        ],
+        "event/viewport:changed": [
+          "inlay_hints.lua:49"
+        ],
+        "helper/array": [
+          "inlay_hints.lua:134",
+          "inlay_hints.lua:135",
+          "inlay_hints.lua:182",
+          "inlay_hints.lua:193",
+          "inlay_hints.lua:201",
+          "inlay_hints.lua:222",
+          "inlay_hints.lua:226",
+          "inlay_hints.lua:227",
+          "inlay_hints.lua:263",
+          "inlay_hints.lua:266"
+        ],
+        "helper/color.blend": [
+          "inlay_hints.lua:327"
+        ],
+        "helper/configure": [
+          "inlay_hints.lua:36"
+        ],
+        "helper/lifecycle": [
+          "inlay_hints.lua:26",
+          "inlay_hints.lua:340"
+        ],
+        "helper/on": [
+          "inlay_hints.lua:47",
+          "inlay_hints.lua:48",
+          "inlay_hints.lua:49",
+          "inlay_hints.lua:50",
+          "inlay_hints.lua:60"
+        ],
+        "helper/snapshot.info": [
+          "inlay_hints.lua:92"
+        ],
+        "helper/snapshot.viewport": [
+          "inlay_hints.lua:67"
+        ],
+        "helper/text.trim": [
+          "inlay_hints.lua:229",
+          "inlay_hints.lua:232"
+        ],
+        "helper/util.boolean": [
+          "inlay_hints.lua:31",
+          "inlay_hints.lua:119"
+        ],
+        "helper/util.contains": [
+          "inlay_hints.lua:139"
+        ],
+        "helper/util.ends_with": [
+          "inlay_hints.lua:238"
+        ],
+        "helper/util.integer": [
+          "inlay_hints.lua:63",
+          "inlay_hints.lua:103",
+          "inlay_hints.lua:168",
+          "inlay_hints.lua:200",
+          "inlay_hints.lua:230",
+          "inlay_hints.lua:237",
+          "inlay_hints.lua:270",
+          "inlay_hints.lua:271"
+        ],
+        "helper/util.length": [
+          "inlay_hints.lua:239"
+        ],
+        "helper/util.present": [
+          "inlay_hints.lua:30",
+          "inlay_hints.lua:116",
+          "inlay_hints.lua:126",
+          "inlay_hints.lua:130",
+          "inlay_hints.lua:311",
+          "inlay_hints.lua:314",
+          "inlay_hints.lua:317",
+          "inlay_hints.lua:321",
+          "inlay_hints.lua:324"
+        ],
+        "helper/util.slice": [
+          "inlay_hints.lua:232",
+          "inlay_hints.lua:239"
+        ],
+        "helper/util.starts_with": [
+          "inlay_hints.lua:231"
+        ],
+        "helper/util.text": [
+          "inlay_hints.lua:39",
+          "inlay_hints.lua:172",
+          "inlay_hints.lua:287",
+          "inlay_hints.lua:293",
+          "inlay_hints.lua:304",
+          "inlay_hints.lua:331"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "the viewport requests fresh hints after debounce"
+        ],
+        "commands": [],
+        "primary": "",
+        "events": [],
+        "needs_service": "InlayHints"
+      },
+      "load_diagnostic": "unknown event viewport:changed",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "lsp_symbols": {
+      "files": {
+        "lsp_symbols.lua": "5818caa746859e95ba3b8696893ef924c8a8c5fc4f77ec889739830f2e771700"
+      },
+      "references": {
+        "call/CancelTimeout": [
+          "lsp_symbols.lua:184",
+          "lsp_symbols.lua:197",
+          "lsp_symbols.lua:486"
+        ],
+        "call/ClosePicker": [
+          "lsp_symbols.lua:529",
+          "lsp_symbols.lua:553",
+          "lsp_symbols.lua:559",
+          "lsp_symbols.lua:653"
+        ],
+        "call/DocumentSymbols": [
+          "lsp_symbols.lua:129"
+        ],
+        "call/OpenLocation": [
+          "lsp_symbols.lua:670",
+          "lsp_symbols.lua:679"
+        ],
+        "call/OpenPicker": [
+          "lsp_symbols.lua:147",
+          "lsp_symbols.lua:218",
+          "lsp_symbols.lua:289",
+          "lsp_symbols.lua:299"
+        ],
+        "call/Print": [
+          "lsp_symbols.lua:279",
+          "lsp_symbols.lua:530"
+        ],
+        "call/PrintWarning": [
+          "lsp_symbols.lua:284",
+          "lsp_symbols.lua:554"
+        ],
+        "call/References": [
+          "lsp_symbols.lua:244"
+        ],
+        "call/SetTimeout": [
+          "lsp_symbols.lua:187",
+          "lsp_symbols.lua:385"
+        ],
+        "call/UpdatePickerBusy": [
+          "lsp_symbols.lua:257",
+          "lsp_symbols.lua:267",
+          "lsp_symbols.lua:331",
+          "lsp_symbols.lua:350",
+          "lsp_symbols.lua:400",
+          "lsp_symbols.lua:476",
+          "lsp_symbols.lua:569"
+        ],
+        "call/UpdatePickerItems": [
+          "lsp_symbols.lua:329",
+          "lsp_symbols.lua:348",
+          "lsp_symbols.lua:449",
+          "lsp_symbols.lua:567"
+        ],
+        "call/UpdatePickerStatus": [
+          "lsp_symbols.lua:256",
+          "lsp_symbols.lua:266",
+          "lsp_symbols.lua:330",
+          "lsp_symbols.lua:342",
+          "lsp_symbols.lua:349",
+          "lsp_symbols.lua:401",
+          "lsp_symbols.lua:455",
+          "lsp_symbols.lua:474",
+          "lsp_symbols.lua:535",
+          "lsp_symbols.lua:568"
+        ],
+        "call/WorkspaceSymbols": [
+          "lsp_symbols.lua:205"
+        ],
+        "event/lsp:progress": [
+          "lsp_symbols.lua:121"
+        ],
+        "event/timeout:callback": [
+          "lsp_symbols.lua:481"
+        ],
+        "helper/array": [
+          "lsp_symbols.lua:16",
+          "lsp_symbols.lua:33",
+          "lsp_symbols.lua:34",
+          "lsp_symbols.lua:97",
+          "lsp_symbols.lua:147",
+          "lsp_symbols.lua:218",
+          "lsp_symbols.lua:299",
+          "lsp_symbols.lua:329",
+          "lsp_symbols.lua:357",
+          "lsp_symbols.lua:371",
+          "lsp_symbols.lua:412",
+          "lsp_symbols.lua:494",
+          "lsp_symbols.lua:495",
+          "lsp_symbols.lua:540",
+          "lsp_symbols.lua:563",
+          "lsp_symbols.lua:573",
+          "lsp_symbols.lua:617"
+        ],
+        "helper/command": [
+          "lsp_symbols.lua:135",
+          "lsp_symbols.lua:163",
+          "lsp_symbols.lua:234"
+        ],
+        "helper/configure": [
+          "lsp_symbols.lua:60"
+        ],
+        "helper/lifecycle": [
+          "lsp_symbols.lua:37",
+          "lsp_symbols.lua:510"
+        ],
+        "helper/on": [
+          "lsp_symbols.lua:121",
+          "lsp_symbols.lua:481"
+        ],
+        "helper/text.lower": [
+          "lsp_symbols.lua:67"
+        ],
+        "helper/util.boolean": [
+          "lsp_symbols.lua:53"
+        ],
+        "helper/util.copy": [
+          "lsp_symbols.lua:52",
+          "lsp_symbols.lua:63",
+          "lsp_symbols.lua:96",
+          "lsp_symbols.lua:130",
+          "lsp_symbols.lua:157",
+          "lsp_symbols.lua:182",
+          "lsp_symbols.lua:195",
+          "lsp_symbols.lua:206",
+          "lsp_symbols.lua:224",
+          "lsp_symbols.lua:245",
+          "lsp_symbols.lua:262",
+          "lsp_symbols.lua:271",
+          "lsp_symbols.lua:294",
+          "lsp_symbols.lua:304",
+          "lsp_symbols.lua:316",
+          "lsp_symbols.lua:322",
+          "lsp_symbols.lua:355",
+          "lsp_symbols.lua:369",
+          "lsp_symbols.lua:384",
+          "lsp_symbols.lua:390",
+          "lsp_symbols.lua:410",
+          "lsp_symbols.lua:444",
+          "lsp_symbols.lua:492",
+          "lsp_symbols.lua:513",
+          "lsp_symbols.lua:658",
+          "lsp_symbols.lua:664"
+        ],
+        "helper/util.extend": [
+          "lsp_symbols.lua:445"
+        ],
+        "helper/util.get": [
+          "lsp_symbols.lua:636",
+          "lsp_symbols.lua:641"
+        ],
+        "helper/util.integer": [
+          "lsp_symbols.lua:84"
+        ],
+        "helper/util.length": [
+          "lsp_symbols.lua:426",
+          "lsp_symbols.lua:454",
+          "lsp_symbols.lua:457",
+          "lsp_symbols.lua:463",
+          "lsp_symbols.lua:466"
+        ],
+        "helper/util.present": [
+          "lsp_symbols.lua:49",
+          "lsp_symbols.lua:54",
+          "lsp_symbols.lua:68",
+          "lsp_symbols.lua:76",
+          "lsp_symbols.lua:79",
+          "lsp_symbols.lua:87",
+          "lsp_symbols.lua:90",
+          "lsp_symbols.lua:111",
+          "lsp_symbols.lua:174",
+          "lsp_symbols.lua:253",
+          "lsp_symbols.lua:324",
+          "lsp_symbols.lua:394",
+          "lsp_symbols.lua:415",
+          "lsp_symbols.lua:430",
+          "lsp_symbols.lua:518",
+          "lsp_symbols.lua:651"
+        ],
+        "helper/util.replace": [
+          "lsp_symbols.lua:614"
+        ],
+        "helper/util.slice": [
+          "lsp_symbols.lua:308",
+          "lsp_symbols.lua:337",
+          "lsp_symbols.lua:536"
+        ],
+        "helper/util.split": [
+          "lsp_symbols.lua:524",
+          "lsp_symbols.lua:615"
+        ],
+        "helper/util.text": [
+          "lsp_symbols.lua:69",
+          "lsp_symbols.lua:82",
+          "lsp_symbols.lua:616"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "a workspace symbol picker closes while a request is in flight"
+        ],
+        "commands": [
+          "LspDocumentSymbols",
+          "LspWorkspaceSymbols",
+          "LspReferences"
+        ],
+        "primary": "LspDocumentSymbols",
+        "events": [],
+        "needs_service": "DocumentSymbols"
+      },
+      "load_diagnostic": "unknown event lsp:progress",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "neotree": {
+      "files": {
+        "neotree.lua": "e2224d62763d0aef1abd766eeac661d71e306f1c293626a51e9a1695cf2f07ea",
+        "neotree/controller.lua": "2a011d7b965d34871ca3f7d934c9ca573b9301ee8b2ee5afbb032db9e409cbb2",
+        "neotree/files.lua": "c8334eff03112c5dbb27a2cc4ee05b39cc03535addea70c810f2592b4b6dd379",
+        "neotree/navigation.lua": "3d0241c7820010f60b48ede8f00c01aec7c4501f1a0c37bc82aae34930fea6ce",
+        "neotree/panel.lua": "4fe241f60b510ec041e1fcda3ce189dd7cbb747d1dae1a4600d126a3f97f7a62",
+        "neotree/path.lua": "7e703de7e02bdad5e9377f5ab88e06ac7028398fb79c4dd9eaff3670a8a157d4",
+        "neotree/search.lua": "6e387b4949185fc7c46ff0ed2f8ce9e370f3765b1f467eac9cf1f5ce50a2a54e"
+      },
+      "references": {
+        "call/CancelGitStatus": [
+          "neotree/navigation.lua:223"
+        ],
+        "call/CancelTimeout": [
+          "neotree/navigation.lua:96",
+          "neotree/navigation.lua:161",
+          "neotree/navigation.lua:225",
+          "neotree/navigation.lua:226",
+          "neotree/search.lua:166"
+        ],
+        "call/ClosePanel": [
+          "neotree/panel.lua:200"
+        ],
+        "call/ClosePanelSearch": [
+          "neotree/search.lua:126",
+          "neotree/search.lua:144"
+        ],
+        "call/CreatePanel": [
+          "neotree/panel.lua:144"
+        ],
+        "call/FileOperation": [
+          "neotree/files.lua:67",
+          "neotree/files.lua:74",
+          "neotree/files.lua:82",
+          "neotree/files.lua:196",
+          "neotree/files.lua:278",
+          "neotree/panel.lua:323"
+        ],
+        "call/FocusEditor": [
+          "neotree/panel.lua:201"
+        ],
+        "call/FocusPanel": [
+          "neotree/panel.lua:158"
+        ],
+        "call/GetConfig": [
+          "neotree/panel.lua:31",
+          "neotree/panel.lua:85",
+          "neotree/panel.lua:161"
+        ],
+        "call/GetGitStatus": [
+          "neotree/navigation.lua:97"
+        ],
+        "call/GetStorage": [
+          "neotree/panel.lua:171"
+        ],
+        "call/GetWindows": [
+          "neotree/panel.lua:62",
+          "neotree/panel.lua:162"
+        ],
+        "call/InvalidateWorkspacePaths": [
+          "neotree/navigation.lua:239",
+          "neotree/panel.lua:233"
+        ],
+        "call/KeepPanelSearch": [
+          "neotree/search.lua:104"
+        ],
+        "call/ListDirectory": [
+          "neotree/navigation.lua:74"
+        ],
+        "call/OpenConfirm": [
+          "neotree/files.lua:164"
+        ],
+        "call/OpenInput": [
+          "neotree/files.lua:26"
+        ],
+        "call/OpenLocation": [
+          "neotree/panel.lua:289",
+          "neotree/search.lua:119"
+        ],
+        "call/OpenPanelSearch": [
+          "neotree/search.lua:15"
+        ],
+        "call/OpenPicker": [
+          "neotree/files.lua:328"
+        ],
+        "call/Print": [
+          "neotree/files.lua:20",
+          "neotree/files.lua:98",
+          "neotree/files.lua:120",
+          "neotree/files.lua:132",
+          "neotree/files.lua:190",
+          "neotree/files.lua:208",
+          "neotree/files.lua:222",
+          "neotree/files.lua:241",
+          "neotree/files.lua:248",
+          "neotree/files.lua:273",
+          "neotree/files.lua:291",
+          "neotree/files.lua:310",
+          "neotree/files.lua:315",
+          "neotree/panel.lua:265",
+          "neotree/panel.lua:303",
+          "neotree/search.lua:76"
+        ],
+        "call/PrintWarning": [
+          "neotree/navigation.lua:125",
+          "neotree/navigation.lua:359"
+        ],
+        "call/SearchWorkspacePaths": [
+          "neotree/search.lua:52"
+        ],
+        "call/SelectPanelRow": [
+          "neotree/navigation.lua:368",
+          "neotree/search.lua:94",
+          "neotree/search.lua:137"
+        ],
+        "call/SetPanelStatus": [
+          "neotree/navigation.lua:103",
+          "neotree/navigation.lua:173",
+          "neotree/navigation.lua:181",
+          "neotree/navigation.lua:215"
+        ],
+        "call/SetStorage": [
+          "neotree/panel.lua:216",
+          "neotree/panel.lua:219"
+        ],
+        "call/SetTimeout": [
+          "neotree/navigation.lua:98",
+          "neotree/navigation.lua:200",
+          "neotree/navigation.lua:214",
+          "neotree/search.lua:34"
+        ],
+        "call/UnwatchDirectory": [
+          "neotree/files.lua:357",
+          "neotree/navigation.lua:274",
+          "neotree/panel.lua:197"
+        ],
+        "call/UpdatePanel": [
+          "neotree/panel.lua:156"
+        ],
+        "call/UpdatePanelSearch": [
+          "neotree/search.lua:19",
+          "neotree/search.lua:29",
+          "neotree/search.lua:33",
+          "neotree/search.lua:81",
+          "neotree/search.lua:92"
+        ],
+        "call/WatchDirectory": [
+          "neotree/navigation.lua:254"
+        ],
+        "event/editor:panes_restore": [
+          "neotree/panel.lua:177"
+        ],
+        "event/filesystem:changed:<id>": [
+          "neotree/navigation.lua:251"
+        ],
+        "event/panel:event:<id>": [
+          "neotree/panel.lua:381"
+        ],
+        "event/timeout:callback": [
+          "neotree/navigation.lua:219",
+          "neotree/search.lua:45"
+        ],
+        "helper/array": [
+          "neotree/controller.lua:8",
+          "neotree/controller.lua:9",
+          "neotree/controller.lua:10",
+          "neotree/controller.lua:11",
+          "neotree/controller.lua:18",
+          "neotree/controller.lua:32",
+          "neotree/controller.lua:33",
+          "neotree/controller.lua:34",
+          "neotree/controller.lua:36",
+          "neotree/controller.lua:37",
+          "neotree/controller.lua:45",
+          "neotree/controller.lua:52",
+          "neotree/controller.lua:54",
+          "neotree/controller.lua:56",
+          "neotree/files.lua:117",
+          "neotree/files.lua:133",
+          "neotree/files.lua:173",
+          "neotree/files.lua:214",
+          "neotree/files.lua:230",
+          "neotree/files.lua:240",
+          "neotree/files.lua:255",
+          "neotree/files.lua:272",
+          "neotree/files.lua:297",
+          "neotree/files.lua:359",
+          "neotree/files.lua:360",
+          "neotree/files.lua:361",
+          "neotree/navigation.lua:49",
+          "neotree/navigation.lua:68",
+          "neotree/navigation.lua:109",
+          "neotree/navigation.lua:129",
+          "neotree/navigation.lua:276",
+          "neotree/navigation.lua:277",
+          "neotree/navigation.lua:279",
+          "neotree/navigation.lua:280",
+          "neotree/navigation.lua:282",
+          "neotree/navigation.lua:384",
+          "neotree/navigation.lua:403",
+          "neotree/navigation.lua:431",
+          "neotree/navigation.lua:505",
+          "neotree/navigation.lua:508",
+          "neotree/panel.lua:199",
+          "neotree/panel.lua:204",
+          "neotree/panel.lua:264",
+          "neotree/path.lua:180",
+          "neotree/search.lua:27",
+          "neotree/search.lua:28",
+          "neotree/search.lua:78",
+          "neotree/search.lua:80",
+          "neotree/search.lua:155",
+          "neotree/search.lua:156",
+          "neotree/search.lua:158"
+        ],
+        "helper/command": [
+          "neotree/panel.lua:14",
+          "neotree/panel.lua:34",
+          "neotree/panel.lua:65"
+        ],
+        "helper/lifecycle": [
+          "neotree/panel.lua:211",
+          "neotree/panel.lua:225"
+        ],
+        "helper/log": [
+          "neotree/navigation.lua:174"
+        ],
+        "helper/on": [
+          "neotree/navigation.lua:219",
+          "neotree/navigation.lua:251",
+          "neotree/panel.lua:177",
+          "neotree/panel.lua:381",
+          "neotree/search.lua:45"
+        ],
+        "helper/text.trim": [
+          "neotree/files.lua:39",
+          "neotree/navigation.lua:242",
+          "neotree/navigation.lua:471",
+          "neotree/search.lua:26",
+          "neotree/search.lua:48",
+          "neotree/search.lua:64",
+          "neotree/search.lua:98"
+        ],
+        "helper/tree.status_entries": [
+          "neotree/navigation.lua:178"
+        ],
+        "helper/tree.update_directory": [
+          "neotree/navigation.lua:472",
+          "neotree/navigation.lua:485"
+        ],
+        "helper/util.append": [
+          "neotree/files.lua:115",
+          "neotree/navigation.lua:75",
+          "neotree/navigation.lua:249",
+          "neotree/navigation.lua:459"
+        ],
+        "helper/util.boolean": [
+          "neotree/files.lua:96",
+          "neotree/files.lua:104",
+          "neotree/files.lua:113",
+          "neotree/files.lua:207",
+          "neotree/files.lua:290",
+          "neotree/files.lua:309",
+          "neotree/navigation.lua:137",
+          "neotree/navigation.lua:297",
+          "neotree/panel.lua:80",
+          "neotree/panel.lua:170"
+        ],
+        "helper/util.contains": [
+          "neotree/files.lua:145",
+          "neotree/files.lua:232",
+          "neotree/navigation.lua:464"
+        ],
+        "helper/util.ends_with": [
+          "neotree/files.lua:48",
+          "neotree/path.lua:8"
+        ],
+        "helper/util.integer": [
+          "neotree/files.lua:270",
+          "neotree/files.lua:295",
+          "neotree/navigation.lua:346"
+        ],
+        "helper/util.length": [
+          "neotree/navigation.lua:333",
+          "neotree/path.lua:8"
+        ],
+        "helper/util.present": [
+          "neotree/navigation.lua:122",
+          "neotree/navigation.lua:164",
+          "neotree/navigation.lua:170",
+          "neotree/navigation.lua:358",
+          "neotree/navigation.lua:518",
+          "neotree/panel.lua:47",
+          "neotree/panel.lua:121",
+          "neotree/panel.lua:180",
+          "neotree/panel.lua:215",
+          "neotree/panel.lua:278",
+          "neotree/path.lua:17",
+          "neotree/path.lua:26",
+          "neotree/path.lua:56",
+          "neotree/path.lua:81",
+          "neotree/path.lua:132",
+          "neotree/search.lua:9",
+          "neotree/search.lua:70",
+          "neotree/search.lua:73",
+          "neotree/search.lua:112"
+        ],
+        "helper/util.replace": [
+          "neotree/path.lua:7"
+        ],
+        "helper/util.rsplit_once": [
+          "neotree/path.lua:16",
+          "neotree/path.lua:25",
+          "neotree/path.lua:55"
+        ],
+        "helper/util.split": [
+          "neotree/path.lua:182"
+        ],
+        "helper/util.starts_with": [
+          "neotree/panel.lua:282",
+          "neotree/path.lua:37",
+          "neotree/path.lua:37",
+          "neotree/path.lua:48",
+          "neotree/path.lua:48",
+          "neotree/path.lua:84",
+          "neotree/path.lua:87",
+          "neotree/path.lua:94",
+          "neotree/path.lua:167",
+          "neotree/search.lua:115"
+        ],
+        "helper/util.strip_prefix": [
+          "neotree/path.lua:80",
+          "neotree/path.lua:109",
+          "neotree/path.lua:131",
+          "neotree/path.lua:159",
+          "neotree/path.lua:178"
+        ],
+        "helper/util.strip_suffix": [
+          "neotree/path.lua:9",
+          "neotree/path.lua:67"
+        ],
+        "helper/util.text": [
+          "neotree/files.lua:43",
+          "neotree/files.lua:44",
+          "neotree/files.lua:45",
+          "neotree/files.lua:59",
+          "neotree/files.lua:95",
+          "neotree/files.lua:106",
+          "neotree/files.lua:109",
+          "neotree/files.lua:182",
+          "neotree/files.lua:320",
+          "neotree/files.lua:323",
+          "neotree/navigation.lua:7",
+          "neotree/navigation.lua:11",
+          "neotree/navigation.lua:15",
+          "neotree/navigation.lua:19",
+          "neotree/navigation.lua:23",
+          "neotree/navigation.lua:27",
+          "neotree/navigation.lua:34",
+          "neotree/navigation.lua:34",
+          "neotree/navigation.lua:38",
+          "neotree/navigation.lua:41",
+          "neotree/navigation.lua:42",
+          "neotree/navigation.lua:57",
+          "neotree/navigation.lua:57",
+          "neotree/navigation.lua:128",
+          "neotree/navigation.lua:150",
+          "neotree/navigation.lua:239",
+          "neotree/navigation.lua:270",
+          "neotree/navigation.lua:298",
+          "neotree/navigation.lua:306",
+          "neotree/navigation.lua:307",
+          "neotree/navigation.lua:313",
+          "neotree/navigation.lua:320",
+          "neotree/navigation.lua:347",
+          "neotree/navigation.lua:474",
+          "neotree/navigation.lua:487",
+          "neotree/navigation.lua:526",
+          "neotree/panel.lua:81",
+          "neotree/panel.lua:92",
+          "neotree/panel.lua:93",
+          "neotree/panel.lua:112",
+          "neotree/panel.lua:135",
+          "neotree/panel.lua:160",
+          "neotree/panel.lua:233",
+          "neotree/panel.lua:281",
+          "neotree/search.lua:10",
+          "neotree/search.lua:53",
+          "neotree/search.lua:115"
+        ],
+        "helper/util.without": [
+          "neotree/files.lua:146",
+          "neotree/navigation.lua:453"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "confines_reveal_paths_to_the_workspace",
+          "document_directory_command_opens_a_panel_rooted_by_the_host",
+          "maps_host_paths_back_to_logical_rows",
+          "maps_operations_to_workspace_relative_paths",
+          "normalizes_and_joins_workspace_paths",
+          "preserves_dotfiles_and_multi_part_extensions",
+          "roots_the_tree_at_the_active_document_directory",
+          "translates_logical_rows_to_the_document_directory",
+          "workspace_tree_paths_pass_through_unchanged"
+        ],
+        "commands": [
+          "NeoTree",
+          "NeoTreeFileWorkspace",
+          "NeoTreeDocumentDirectory"
+        ],
+        "primary": "NeoTree",
+        "events": [],
+        "needs_service": "ListDirectory"
+      },
+      "load_diagnostic": "unknown event editor:panes_restore",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "project_search": {
+      "files": {
+        "project_search.lua": "2728356e4e146a7d5baca79b579be5e04c6bee6011fb98439428e4dfb292b1c3"
+      },
+      "references": {
+        "call/CancelTimeout": [
+          "project_search.lua:180"
+        ],
+        "call/CancelWorkspaceSearch": [
+          "project_search.lua:183"
+        ],
+        "call/ClosePanel": [
+          "project_search.lua:433",
+          "project_search.lua:467"
+        ],
+        "call/ClosePicker": [
+          "project_search.lua:461"
+        ],
+        "call/CreatePanel": [
+          "project_search.lua:393"
+        ],
+        "call/FocusPanel": [
+          "project_search.lua:400"
+        ],
+        "call/GetConfig": [
+          "project_search.lua:33"
+        ],
+        "call/GetStorage": [
+          "project_search.lua:49",
+          "project_search.lua:63",
+          "project_search.lua:407"
+        ],
+        "call/OpenLocation": [
+          "project_search.lua:298",
+          "project_search.lua:442"
+        ],
+        "call/OpenPicker": [
+          "project_search.lua:74"
+        ],
+        "call/SearchWorkspaceContent": [
+          "project_search.lua:140"
+        ],
+        "call/SetStorage": [
+          "project_search.lua:278",
+          "project_search.lua:316",
+          "project_search.lua:474",
+          "project_search.lua:477"
+        ],
+        "call/SetTimeout": [
+          "project_search.lua:107"
+        ],
+        "call/UpdatePanel": [
+          "project_search.lua:397"
+        ],
+        "call/UpdatePickerBadges": [
+          "project_search.lua:196"
+        ],
+        "call/UpdatePickerItems": [
+          "project_search.lua:194"
+        ],
+        "call/UpdatePickerQuery": [
+          "project_search.lua:344"
+        ],
+        "call/UpdatePickerStatus": [
+          "project_search.lua:195"
+        ],
+        "event/editor:panes_restore": [
+          "project_search.lua:413"
+        ],
+        "event/panel:event:<id>": [
+          "project_search.lua:448"
+        ],
+        "event/timeout:callback": [
+          "project_search.lua:128"
+        ],
+        "event/workspace_search:first_match": [
+          "project_search.lua:159"
+        ],
+        "helper/array": [
+          "project_search.lua:10",
+          "project_search.lua:13",
+          "project_search.lua:60",
+          "project_search.lua:74",
+          "project_search.lua:114",
+          "project_search.lua:200",
+          "project_search.lua:359",
+          "project_search.lua:372",
+          "project_search.lua:390"
+        ],
+        "helper/command": [
+          "project_search.lua:36"
+        ],
+        "helper/lifecycle": [
+          "project_search.lua:470",
+          "project_search.lua:489"
+        ],
+        "helper/on": [
+          "project_search.lua:128",
+          "project_search.lua:159",
+          "project_search.lua:413",
+          "project_search.lua:448"
+        ],
+        "helper/text.trim": [
+          "project_search.lua:302"
+        ],
+        "helper/util.boolean": [
+          "project_search.lua:69",
+          "project_search.lua:70",
+          "project_search.lua:71",
+          "project_search.lua:72",
+          "project_search.lua:406"
+        ],
+        "helper/util.copy": [
+          "project_search.lua:136",
+          "project_search.lua:178",
+          "project_search.lua:277",
+          "project_search.lua:358"
+        ],
+        "helper/util.get": [
+          "project_search.lua:298",
+          "project_search.lua:350",
+          "project_search.lua:376",
+          "project_search.lua:381",
+          "project_search.lua:383",
+          "project_search.lua:385",
+          "project_search.lua:442"
+        ],
+        "helper/util.integer": [
+          "project_search.lua:324"
+        ],
+        "helper/util.present": [
+          "project_search.lua:54",
+          "project_search.lua:59",
+          "project_search.lua:68",
+          "project_search.lua:191",
+          "project_search.lua:292",
+          "project_search.lua:341",
+          "project_search.lua:417",
+          "project_search.lua:437",
+          "project_search.lua:457"
+        ],
+        "helper/util.text": [
+          "project_search.lua:47",
+          "project_search.lua:58",
+          "project_search.lua:217",
+          "project_search.lua:225",
+          "project_search.lua:284",
+          "project_search.lua:302",
+          "project_search.lua:314",
+          "project_search.lua:326",
+          "project_search.lua:336",
+          "project_search.lua:338"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "cancelling the search preserves the buffer"
+        ],
+        "commands": [
+          "ProjectSearch"
+        ],
+        "primary": "ProjectSearch",
+        "events": [],
+        "calls": [
+          "GetConfig",
+          "GetStorage",
+          "GetStorage",
+          "OpenPicker"
+        ],
+        "dialog": true
+      },
+      "load_diagnostic": "unknown event workspace_search:first_match",
+      "terminal": {
+        "debug": "Plugin load failed",
+        "release": "Plugin load failed",
+        "sanitize": "Plugin load failed",
+        "asan": "Plugin load failed"
+      }
+    },
+    "session_restore": {
+      "files": {
+        "session_restore.lua": "fc7c72fc3ba4035618cf3645e2fe92fb688246025c90dd4135c63012759361bd"
+      },
+      "references": {
+        "call/RestoreEditorState": [
+          "session_restore.lua:29"
+        ],
+        "call/SetStorage": [
+          "session_restore.lua:53"
+        ],
+        "event/editor:ready": [
+          "session_restore.lua:5"
+        ],
+        "helper/array": [
+          "session_restore.lua:19",
+          "session_restore.lua:46"
+        ],
+        "helper/config.get": [
+          "session_restore.lua:6",
+          "session_restore.lua:9",
+          "session_restore.lua:23"
+        ],
+        "helper/lifecycle": [
+          "session_restore.lua:42"
+        ],
+        "helper/log": [
+          "session_restore.lua:25",
+          "session_restore.lua:31",
+          "session_restore.lua:35",
+          "session_restore.lua:38"
+        ],
+        "helper/on": [
+          "session_restore.lua:5"
+        ],
+        "helper/storage.get": [
+          "session_restore.lua:14"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "explicit startup files take priority over saved state"
+        ],
+        "commands": [],
+        "primary": "",
+        "events": [],
+        "calls": [
+          "GetConfig",
+          "GetConfig",
+          "GetStorage"
+        ],
+        "dialog": false
+      },
+      "load_diagnostic": "registered",
+      "terminal": {
+        "debug": "Failed: session_restore",
+        "release": "Failed: session_restore",
+        "sanitize": "Failed: session_restore",
+        "asan": "Failed: session_restore"
+      }
+    },
+    "theme_browser": {
+      "files": {
+        "theme_browser.lua": "a2383f6ff111fa2ed4bb59ca50f2610f43648e532d76896e334dc8ec08b0aa11"
+      },
+      "references": {
+        "call/OpenThemeBrowser": [
+          "theme_browser.lua:11"
+        ],
+        "helper/command": [
+          "theme_browser.lua:3"
+        ]
+      },
+      "unmatched": {},
+      "red": {
+        "check": "accepted",
+        "tests": [
+          "Escape dismisses the theme browser"
+        ],
+        "commands": [
+          "ThemeBrowser"
+        ],
+        "primary": "ThemeBrowser",
+        "events": [],
+        "calls": [
+          "OpenThemeBrowser"
+        ],
+        "dialog": true
+      },
+      "load_diagnostic": "registered",
+      "terminal": {
+        "debug": "opened and dismissed Themes",
+        "release": "opened and dismissed Themes",
+        "sanitize": "opened and dismissed Themes",
+        "asan": "opened and dismissed Themes"
+      }
+    }
+  }
+}

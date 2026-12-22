@@ -37,3 +37,8 @@ agent-tools	apply_text_edits	reference/src/agent_tools.rs	Resolve one atomic UTF
 agent-tools	ensure_agent_writable_path	reference/src/workspace_access.rs	Recheck ignored and protected names before saving	review-1
 agent-tools	apply_agent_contents	reference/src/editor.rs	Check the live owner and revision and require a host decision before saving	review-1
 agent-tools	map_line	reference/src/editing/line_hunks.rs	Preserve the current text position through an approved change and undo	review-1
+compatibility	BufferPicker	reference/plugins/buffer_picker.lua	Use the exact path of an open buffer and a byte column for the granted preview or split	implemented
+compatibility	ThemeBrowser	reference/plugins/theme_browser.lua	Preview the selected palette while painting and keep the committed theme in the workspace	partial
+compatibility	notify_action	reference/src/ui/picker.rs	Carry the query and optional row through a correlated continuation without giving the document focus	review-1
+compatibility	PickerCallback::Action	reference/src/plugin/runtime.rs	Deliver a fresh event copy and never mutate the saved picker item through a callback	review-1
+compatibility	ensure_picker_owner	reference/src/plugin/runtime.rs	Closing a retired handle cannot dismiss a newer picker or prevent reopening after failure	review-1

@@ -31,6 +31,22 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Try Red's bundled pickers
+
+With the pinned Red checkout under `reference/` and both executables built, run the two original scripts unchanged.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin reference/plugins/buffer_picker.lua \
+    --plugin reference/plugins/theme_browser.lua \
+    --grant-workspace buffer_picker/BufferPicker src/editor.k1 src/app.k1
+```
+
+- **`:BufferPicker`** lists recent buffers and previews the selected line, including unsaved changes. Type `app` to filter. Press Enter to switch or use Ctrl-S or Ctrl-V for a horizontal or vertical split. F4 or Alt-P toggles the preview.
+- **`:ThemeBrowser`** previews Red and Red Light as you move with the arrow keys. Enter keeps the choice for this session. Escape restores the previous theme.
+
+A workspace grant also permits buffer edits. Only grant it to a trusted script. See the [compatibility report](reports/phase-9.5-g-1/README.md) for all 13 bundled plugins and the remaining limitations.
+
 ## Try a document edit
 
 Phase 9.5A runs [Red's original Lua edit example](examples/plugins/edit.lua). After building both executables, run the following from the repository root. It opens a scratch buffer.
@@ -148,7 +164,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L313) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L343) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -189,6 +205,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-d` | [Interactive Lua pickers, text input, confirmations and composers](reports/phase-9.5-d/README.md) |
 | `phase-9.5-e` | [Plugin timers, local process streams and file queries](reports/phase-9.5-e/README.md) |
 | `phase-9.5-f` | [Controlled local agent turns, file tools and approval](reports/phase-9.5-f/README.md) |
+| `phase-9.5-g-1` | [Unchanged buffer and theme pickers, first blockers for all bundled plugins](reports/phase-9.5-g-1/README.md) |
 
 ## Earlier in-memory preview
 

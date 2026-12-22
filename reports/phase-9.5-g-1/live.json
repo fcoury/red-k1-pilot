@@ -1,0 +1,42 @@
+{
+  "debug": [
+    "theme",
+    "toggle",
+    "dirty",
+    "denied",
+    "horizontal",
+    "vertical",
+    "queued",
+    "replace"
+  ],
+  "release": [
+    "theme",
+    "toggle",
+    "dirty",
+    "denied",
+    "horizontal",
+    "vertical",
+    "queued",
+    "replace"
+  ],
+  "sanitize": [
+    "theme",
+    "toggle",
+    "dirty",
+    "denied",
+    "horizontal",
+    "vertical",
+    "queued",
+    "replace"
+  ],
+  "asan": [
+    "theme",
+    "toggle",
+    "dirty",
+    "denied",
+    "horizontal",
+    "vertical",
+    "queued",
+    "replace"
+  ]
+}

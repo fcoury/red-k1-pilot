@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.1 bundled pickers
+
+The [frozen agreement](../../phase95g/contract.md) compares two unchanged plugin scripts. The [original protocol](../../phase95g/abi.md) and [review revision](../../phase95g/review.md) describe the paired worker and editor. Cancellations retain their null value. An action carries an optional original index. A redisplay names the earlier action call. K1 validates the generation, command, call and file binding before using queued events. A new handle cannot inherit them.
+
+The [source map and workflow results](../../reports/phase-9.5-g-1/inventory.json) distinguish SDK references from executed calls. The pinned host schema omits a private [agent change notification](https://github.com/codersauce/red/blob/705bf1bd203f49d99aeedd9468bad19a1ffa54bd/src/editor/agent_changes.rs#L129). Keep that dependency visible separately. Palette aliases remain metadata. A session-only choice between two themes, one live preview line and splits of open Vim buffers cover part of Red's behavior. The [remaining gate](../../ROADMAP.md#phase-95-acceptance) still applies.
+
 ## Batch F agent tools
 
 The [agreement](../../phase95f/contract.md) and [local transport](../../phase95f/abi.md) separate three checks. The [Rust observer](../../phase95f/oracle.rs) drives the original tool parser and editor dispatcher. The [channel test](../../phase95f/channel_f.py) replays the same agent notifications in the Red CLI and both workers. The [terminal suite](../../phase95f/live_f.py) exercises K1 decisions and an external, controlled process. This transport is specific to the trial. Live provider protocol compatibility remains open.
