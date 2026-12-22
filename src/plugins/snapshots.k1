@@ -1,0 +1,171 @@
+fn _mode-name(value: mode): string {
+  if value is { :normal -> "Normal", :insert -> "Insert", :select -> "Select" }
+}
+
+ns for opened-file {
+  fn json-path(self: *opened-file): string {
+    let path = self.path()
+    if path.is-empty() "null" else json/to-string(path)
+  }
+
+  fn json-name(self: *opened-file): string {
+    if self.path().is-empty() `"[No Name]"` else json/to-string(self.path())
+  }
+
+  fn _buffer-info(self: *opened-file, pane: view, active: bool, alternate: bool, prefix: string): string {
+    let map = self.editor.file.map
+    let pos = pane.cursor
+    let column = map.edges.[map.at-cursor(pos)].byte - map._line-byte(pos.line.as-size())
+    let path = self.json-path()
+    let display-path = path
+    if prefix.non-empty() and self.path().starts-with(prefix) {
+      display-path = json/to-string(self.path().drop(prefix.len()))
+    }
+    let id = self.editor.file.id.number
+    let identity = `"id":$id,"name":${self.json-name()},"path":$path,"display_path":$display-path`
+    let status = `"dirty":${self.editor.file.dirty()},"conflict":${self.conflict},"active":$active`
+    `{$identity,$status,"alternate":$alternate,"line":${pos.line},"column":$column}`
+  }
+
+  fn lsp-character(self: *opened-file, pos: cursor): size {
+    let file = self.editor.file.&
+    let y = pos.line.as-size()
+    let map = file.map
+    let scalar = map.edges.[map.at-cursor(pos)].scalar - map.edges.[map.lines.[y].start].scalar
+    file.session.document.live.resolve(y, scalar).utf16
+  }
+
+  fn json-cursor(self: *opened-file, pane: view, viewport: bool): string {
+    let pos = pane.cursor
+    let extra = if viewport `,"screen_row":${_back(pos.line.as-size(), pane.top)}` else ""
+    `{"x":${pos.grapheme},"y":${pos.line},"lsp_character":${self.lsp-character(pos)}$extra}`
+  }
+}
+
+ns for workspace {
+  // The active layout owns visible cursors. A hidden buffer contributes
+  // the last view retained in its own editor.
+  fn _buffer-view(self: *workspace, index: size): view {
+    let windows = self.current().windows.&
+    if self.active == index { return windows.current().* }
+    if self.sibling() is :some other and other == index { return windows.views.[1 - windows.active] }
+    self.files.[index].editor.windows.current().*
+  }
+
+  fn editor-info(self: *workspace): result[string, string] {
+    let recent: list[{ index: size, rank: u64 }] = .0
+    for i in 0.until(self.files.len()) {
+      let rank = if i == self.active u64/max-value else self.files.[i].last-visit
+      recent.append(.{ index = i, rank })
+    }
+    recent.as-buffer().sort-with(fn(a, b) {
+      if a.rank == b.rank a.index.compare(b.index) else b.rank.compare(a.rank)
+    })
+    let prefix = ""
+    if resolve-root(".") is :ok cwd { prefix = if cwd == "/" cwd else "$cwd/" }
+    let out = string-builder/new()
+    out.write(`{"buffers":[`)
+    for entry in recent {
+      if it-index > 0 { out.write(",") }
+      let i = entry.index
+      let alternate = self.alternate is :some other and other == i
+      out.write(self.files.[i]._buffer-info(self._buffer-view(i), i == self.active, alternate, prefix))
+      if out.peek().len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    }
+    let windows = self.current().windows.&
+    let pane = windows.current()
+    let cy = _back(pane.cursor.line.as-size(), pane.top)
+    out.write(`],"cx":${pane.cursor.grapheme},"cy":$cy,"vx":${windows.cursor-column}`)
+    out.write(`,"size":[${self.dimensions.width},${self.dimensions.height}]`)
+    out.write(`,"vtop":${pane.top},"vleft":${pane.left},"skipcol":${pane.skip-column},"wrap":${self.config.wrap}}`)
+    :ok out.build()
+  }
+
+  fn plugin-state(self: *workspace): result[string, string] {
+    let out = string-builder/new()
+    out.write(`{"version":2,"current_buffer_index":${self.active},"buffers":[`)
+    let first = true
+    for i in 0.until(self.files.len()) {
+      let file = self.files.[i].&
+      if file.path().is-empty() { continue }
+      if not first { out.write(",") }
+      first = false
+      let pane = self._buffer-view(i)
+      out.write(`{"index":$i,"path":${file.json-path()},"dirty":${file.editor.file.dirty()}`)
+      out.write(`,"cursor":${_xy(pane.cursor)},"viewport_top":${pane.top}}`)
+      if out.peek().len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    }
+    let id = self.window-ids.[self.current().windows.active]
+    out.write(`],"window_layout":{"active_window_id":$id}}`)
+    :ok out.build()
+  }
+
+  fn plugin-windows(self: *workspace): string { `{"windows":${self._window-list()}}` }
+
+  fn _window-list(self: *workspace): string {
+    let windows = self.current().windows.&
+    let out = string-builder/new()
+    out.write("[")
+    for i in 0.until(windows.count()) {
+      if i > 0 { out.write(",") }
+      let id = self.window-ids.[i]
+      let pane = windows.views.[i]
+      let index = pane.buffer.number - 1
+      let file = self.files.[index].&
+      let path = file.json-path()
+      let area = windows.bounds-at(i)
+      let width = area.width - file.editor.windows.gutter
+      let bounds = `"x":${area.x},"y":${area.y},"width":${area.width},"height":${area.height}`
+      let content = `"x":${area.x},"y":${area.y},"width":$width,"height":${area.height}`
+      out.write(`{"id":$id,"window_id":$id,"active":${i == windows.active},"buffer_index":$index`)
+      out.write(`,"file":$path,"buffer_path":$path,"document_id":${pane.buffer.number},"name":${file.json-name()}`)
+      out.write(`,"revision":${file.editor.file.revision()},"cursor":${file.json-cursor(pane, false)}`)
+      out.write(`,"viewport":{"left":${pane.left},"top":${pane.top}},"vleft":${pane.left},"vtop":${pane.top}`)
+      out.write(`,$bounds,"bounds":{$bounds},"content_bounds":{$content}`)
+      out.write(`,"content_top":0,"content_width":$width,"content_height":${area.height}}`)
+    }
+    out.write("]")
+    out.build()
+  }
+
+  // The visible rows use the grid's segmenter and skip count. Like Red,
+  // only the first segment carries text, so a wrapped line appears once.
+  fn plugin-viewport(self: *workspace): string {
+    let source = self.files.[self.active].&
+    let windows = source.editor.windows.&
+    let map = source.editor.file.map
+    let id = self.window-ids.[windows.active]
+    let pane = windows.current().*
+    let area = windows.bounds-at(windows.active)
+    let width = area.width - windows.gutter
+    let count = map.last-vim-line() + 1
+    let out = string-builder/new()
+    out.write(`{"buffer_index":${self.active},"window_id":$id,"file":${source.json-path()}`)
+    out.write(`,"width":${area.width},"height":${area.height},"content_start":${windows.gutter}`)
+    out.write(`,"content_width":$width,"content_top":0,"line_count":$count,"revision":${source.editor.file.revision()}`)
+    out.write(`,"cursor":${source.json-cursor(pane, true)},"vtop":${pane.top},"vleft":${pane.left}`)
+    out.write(`,"skipcol":${pane.skip-column},"wrap":${self.config.wrap},"rows":[`)
+    let row: size = 0
+    for y in pane.top.until(count) {
+      if row >= area.height { break }
+      let runs = segments/new(map, y, width, self.config.helix)
+      let skip = if y == pane.top pane.skip else 0
+      loop {
+        let part = if self.config.wrap runs.next(map) else {
+          run.{ start = runs.source.start, end = runs.source.end, column = 0, limit = 0, indent = 0 }
+        }
+        let final = part.end == runs.source.end
+        if skip == 0 or final {
+          if row > 0 { out.write(",") }
+          let first = part.start == runs.source.start
+          let text = if first string/wrap-bytes(map.as-bytes(runs.source.start, runs.source.end)) else ""
+          out.write(`{"line":$y,"text":${json/to-string(text)},"first_segment":$first,"screen_row":$row}`)
+          row = row + 1
+        } else { skip = skip - 1 }
+        if final or row == area.height { break }
+      }
+    }
+    out.write("]}")
+    out.build()
+  }
+}

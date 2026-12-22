@@ -28,12 +28,15 @@ def inputs_for(phase):
 
 
 def with_document_history(pinned):
-    """Apply the Phase 9.5A transaction-origin change to the candidate pin only."""
+    """Version the candidate transaction source, retaining the original comparisons."""
     key = "candidate/history/edits.k1"
     version = json.loads((ROOT / "phase95/history.json").read_bytes())
     if pinned[key] != version["phase-4"]:
         raise RuntimeError("unexpected historical transaction source")
-    return {**pinned, key: version["phase-9.5-a"]}
+    ordered = json.loads((ROOT / "phase95b/history.json").read_bytes())
+    if ordered["phase-9.5-a"] != version["phase-9.5-a"]:
+        raise RuntimeError("unexpected parent for workspace history ordering")
+    return {**pinned, key: ordered["phase-9.5-b"]}
 
 
 def fixed(phase, original):
@@ -111,6 +114,7 @@ def snapshot():
         HERE / "contract.md",
         HERE.parent / "layers.py",
         ROOT / "phase95/history.json",
+        ROOT / "phase95b/history.json",
         ROOT / "tests/preview.py",
     ]
     for phase in ("phase5", "phase6"):

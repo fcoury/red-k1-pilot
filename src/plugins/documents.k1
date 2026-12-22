@@ -5,6 +5,7 @@ use std/ulid
 // request even after switching back or reloading at the same revision.
 type document-binding = {
   granted: bool,
+  workspace: bool,
   file: size,
   epoch: u64,
   revision: u64,
@@ -16,7 +17,7 @@ let DOCUMENT_CHANGED: string = "Document changed"
 let DOCUMENT_DENIED: string = "Document access denied"
 let MAX_DOCUMENT_CALLS: size = 32
 
-type document-method = either { snapshot, apply, undo }
+type document-method = either { snapshot, apply, undo, workspace(string) }
 type document-call = { method: document-method, params: rpc-value }
 
 // The parsed options borrow the current receive buffer and frame arena.
@@ -30,6 +31,11 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
     "DocumentSnapshot" -> :snapshot,
     "DocumentApply" -> :apply,
     "DocumentUndo" -> :undo,
+    "GetEditorInfo" or "GetBufferText" or "OpenBufferById" or
+    "GetCursorPosition" or "SetCursorPosition" or "GetCursorDisplayColumn" or
+    "GetSelection" or "GetTextDisplayWidth" or "CharIndexToDisplayColumn" or
+    "DisplayColumnToCharIndex" or "GetWindows" or "GetViewportLayout" or
+    "GetEditorState" or "EditHistory" -> :workspace name,
     _ -> return :err COMMAND_FAILED,
   }
   :ok .{ method, params }
@@ -54,35 +60,57 @@ fn _absolute-document-name(name: string): ?string {
   :some "/${string/join(parts, "/")}"
 }
 
-fn _document-path(path: string, params: rpc-value): status {
-  require params.get("path") is :some target else { return :ok }
-  if target is :null { return :ok }
-  require target is :str name else { return :err INVALID_DOCUMENT_OPTIONS }
-  if path.non-empty() {
-    if name == path { return :ok }
-    if _absolute-document-name(name) is :some resolved and resolved == path { return :ok }
-  }
-  :err "document is not open in Red: $name"
-}
-
 ns for workspace {
+  // Lexical matching only. Never probe the filesystem for aliases or
+  // load a missing path on a plugin's behalf.
+  fn _document-index(self: *workspace, params: rpc-value, all: bool): result[size, string] {
+    require params.get("path") is :some target else { return :ok self.active }
+    if target is :null { return :ok self.active }
+    require target is :str name else { return :err INVALID_DOCUMENT_OPTIONS }
+    if _absolute-document-name(name) is :some resolved {
+      if self.files.[self.active].path() == resolved { return :ok self.active }
+      if all {
+        for i in 0.until(self.files.len()) {
+          if self.files.[i].path() == resolved { return :ok i }
+        }
+      }
+    }
+    :err "document is not open in Red: $name"
+  }
+
+  // Only the stack copy of this in-flight command follows its own
+  // switch. Previous and queued commands keep their original epoch.
+  fn _select-for-command(*self, index: size, binding: *document-binding, explicit: bool): status {
+    if index == self.active { return :ok }
+    if not self.files.[index].editor.accepts-external-edit() { return :err DOCUMENT_CHANGED }
+    if explicit { self.select(index) } else { self._select(index) }
+    binding.file = index
+    binding.epoch = self.document-epoch
+    binding.revision = self.current().file.revision()
+    :ok
+  }
+
   fn _document-request(*self, item: plugin, binding: *document-binding,
                        request: document-call): result[string, string] {
+    if request.method is :workspace and not binding.workspace { return :err "Workspace access denied" }
     if not binding.granted { return :err DOCUMENT_DENIED }
-    if self.quit or binding.epoch != self.document-epoch or binding.file != self.active or
-        self.command-line.non-empty() or self.chord { return :err DOCUMENT_CHANGED }
-    let state = self.current()
-    let file = state.file.&
-    if (not state.accepts-external-edit()) or
-        file.revision() != binding.revision { return :err DOCUMENT_CHANGED }
-    let path = self.files.[self.active].path()
+    if self.quit or host/millis() >= item.deadline or
+        binding.epoch != self.document-epoch or binding.file != self.active or
+        self.command-line.non-empty() or self.chord or
+        (not self.current().accepts-external-edit()) or
+        self.current().file.revision() != binding.revision { return :err DOCUMENT_CHANGED }
     let params = request.params
+    if request.method is :workspace name {
+      let data = self._workspace-request(binding, name, params).try
+      return :ok `{"ok":true,"value":$data}`
+    }
     if request.method is :snapshot {
       if not _only-fields(params, ["path"]) { return :err INVALID_DOCUMENT_OPTIONS }
-      _document-path(path, params).try
-      let name = if path.is-empty() "null" else json/to-string(path)
+      let index = self._document-index(params, binding.workspace).try
+      let source = self.files.[index].&
+      let file = source.editor.file.&
       let text = json/to-string(string/wrap-bytes(file.map.bytes))
-      let location = `"buffer_index":${self.active},"path":$name`
+      let location = `"buffer_index":$index,"path":${source.json-path()}`
       return :ok `{"ok":true,"document":{$location,"revision":${file.revision()},"text":$text}}`
     }
 
@@ -102,7 +130,9 @@ ns for workspace {
         require value is :str title else { return :err INVALID_DOCUMENT_OPTIONS }
         label = title
       }
-      _document-path(path, params).try
+      let index = self._document-index(params, binding.workspace).try
+      self._select-for-command(index, binding, false).try
+      let file = self.current().file.&
       if revision != file.revision() {
         return :err "document revision changed: expected $revision, found ${file.revision()}"
       }
@@ -118,13 +148,15 @@ ns for workspace {
       require params.get("transaction_id") is :some :str id else {
         return :err "DocumentUndo requires transaction_id"
       }
-      _document-path(path, params).try
+      let index = self._document-index(params, binding.workspace).try
+      self._select-for-command(index, binding, false).try
+      let file = self.current().file.&
       file.check-plugin-undo(item.owner, item.generation, id).try
     }
     if host/millis() >= item.deadline { return :err DOCUMENT_CHANGED }
     if not self.apply-edit(action) { return :err "document transaction made no changes" }
     binding.updated = true
-    binding.revision = file.revision()
+    binding.revision = self.current().file.revision()
     :ok `{"ok":true,"revision":${binding.revision}$extra}`
   }
 
@@ -141,6 +173,7 @@ ns for workspace {
       :ok body -> body,
       :err reason -> `{"ok":false,"error":${json/to-string(reason)}}`,
     }
+    if response.len() > MAX_PLUGIN_PAYLOAD { response = `{"ok":false,"error":"$PLUGIN_TOO_LARGE"}` }
     let message = `{"id":${item.last-id},"call":${binding.calls},"response":$response}`
     // The native queue copies the answer. Keep the original command
     // id and deadline through all nested requests.

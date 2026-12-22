@@ -51,13 +51,14 @@ ns for workspace {
         if path.is-empty() { return self.reload(force) }
         let index = self.open(path).try
         if index == self.active { return self.reload(force) }
-        self.select(index)
+        self.select-with-cause(index, "OpenFile")
       },
       "bn" or "bnext" or "bp" or "bprevious" -> {
         if path.non-empty() { return :err "Unexpected argument" }
         let n = self.files.len()
         let step = if name.starts-with("bp") n - 1 else 1
-        self.select((self.active + step) % n)
+        let cause = if name.starts-with("bp") "PreviousBuffer" else "NextBuffer"
+        self.select-with-cause((self.active + step) % n, cause)
       },
       "close" or "clo" -> {
         if path.non-empty() { return :err "Unexpected argument" }

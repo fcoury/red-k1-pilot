@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ROOT, WORK
 
 
-def measure(verified=None):
+def measure(verified=None, *, listen=False):
     # Phase 7's PTY utilities import their own check and terminal modules.
     sys.path.insert(0, str(ROOT / "phase7"))
     from pty_checks import terminal, END
@@ -34,9 +34,21 @@ def measure(verified=None):
         (root / "motion.rs").write_text(
             "".join(f"    let value_{i} = buffer.line({i});\n" for i in range(230))
         )
-        (root / "one.lua").write_text(
-            'require("red").command{name="First",run=function(ctx) ctx.ui.message("lua-active") end}'
-        )
+        source = 'require("red").command{name="First",run=function(ctx) ctx.ui.message("lua-active") end}'
+        if listen:
+            source += """
+local red = require("red")
+local count, row, ordered = 0, 0, true
+red.on("cursor:moved", function(_, e)
+    count = count + 1
+    row = row + ((count <= 150 or count > 300) and 1 or -1)
+    ordered = ordered and e.y == row and e.x == 0 and e.lsp_character == 0
+end)
+red.command{name="Observed",run=function(ctx)
+    ctx.ui.message("ordered=" .. tostring(ordered) .. " moves=" .. count)
+end}
+"""
+        (root / "one.lua").write_text(source)
         (root / "two.hk").write_text(
             '#[red::command(name="Second")] fn act(){red::execute("Print","husk-active");}'
         )
@@ -73,6 +85,10 @@ def measure(verified=None):
                 ):
                     raise ValueError(f"missed motion {i+1}")
             elapsed = time.perf_counter_ns() - start
+            if listen:
+                client.finish(":plugin Observed\r")
+                client.through(b"ordered=true moves=320")
+                client.through(END)
             client.finish(":q\r")
     values = samples[20:]
     p95 = sorted(values)[math.ceil(0.95 * len(values)) - 1]

@@ -1,0 +1,179 @@
+fn _state-session(config): workspace {
+  let session: workspace = .0 | .{ config, dimensions = .{ width = 80, height = 24 } }
+  let a = opened-file/new(config, session.dimensions, 0, "/a", :some "a👋b\nsecond\n".span-bytes())
+  let b = opened-file/new(config, session.dimensions, 1, "/b", :some "é\tz\r\nworld\n".span-bytes())
+  session.files.append-in(heap, a)
+  session.files.append-in(heap, b)
+  session.plugins.activate(_example-plugin("one", "Mark")).!
+  session.plugins.active.[0].deadline = u64/max-value
+  session.plugins.workspace-grants = ["one/Mark"]
+  session
+}
+
+fn _json(text: string): rpc-value { json/parse[rpc-value](text).! }
+
+fn _fields(batch: plugin-batch): rpc-value { _json(`{${batch.fields}}`) }
+
+fn _array(data: rpc-value, field: string): span[rpc-value] {
+  require data.get(field) is :some :array rows else { crash("expected an array") }
+  rows
+}
+
+fn _query(session: *workspace, binding: *document-binding, name: string, params: string):
+    result[rpc-value, string] {
+  let request: document-call = .{ method = :workspace name, params = _json(params) }
+  let response = session._document-request(session.plugins.active.[0], binding, request).try
+  :ok _json(response).get("value").!
+}
+
+fn(test) rejects-ambiguous-workspace-envelopes-and-malformed-bounds() {
+  let message = _json(`{"id":2,"call":2,"method":"GetEditorInfo","params":{}}`)
+  assert(_document-call(message, 2, 1).!.method is :workspace "GetEditorInfo")
+  assert(_document-call(message, 2, 0) is :err)
+  let forged = _json(`{"id":2,"call":1,"method":"OpenBufferById","params":{},"workspace":true}`)
+  assert(_document-call(forged, 2, 0) is :err)
+  assert(_line-bound(:some :str "1", 0, 2) is :err)
+  assert-equals(_line-bound(:some :int -1, 2, 2).!, 2)
+  assert-equals(_line-bound(:some :uint u64/max-value, 0, 2).!, 2)
+}
+
+fn(test-runtime) scopes-workspace-snapshots-and-live-queries-to-one-lua-command() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.grants = ["one/Mark"]
+  plugins.document-grants = ["one/Mark"]
+  session.invoke-plugin("one/Mark", true).!
+  plugins.workspace-grants = ["two/Mark", "one/Other"]
+  session.invoke-plugin("Mark", false).!
+  for batch in plugins.queue {
+    assert(not batch.documents.workspace)
+    assert(not batch.fields.contains-string("/a"))
+    assert(not batch.fields.contains-string("windows"))
+    assert(not batch.fields.contains-string("viewport"))
+    let binding = batch.documents
+    assert(_query(session.&, binding.&, "GetEditorInfo", "{}") is :err "Workspace access denied")
+  }
+  let doc = plugins.queue.[1].documents
+  let b: document-call = .{ method = :snapshot, params = _json(`{"path":"/b"}`) }
+  assert(session._document-request(plugins.active.[0], doc.&, b) is :err "document is not open in Red: /b")
+  plugins.workspace-grants = ["one/Mark"]
+  session.invoke-plugin("Mark", false).!
+  let live = plugins.queue.[2].documents
+  let _ = _query(session.&, live.&, "SetCursorPosition", `{"x":2,"y":0}`).!
+  let _ = _query(session.&, live.&, "OpenBufferById", `{"id":2}`).!
+  let info = _query(session.&, live.&, "GetEditorInfo", "{}").!
+  let buffers = _array(info, "buffers")
+  assert(_unsigned(buffers.[0].get("id")) is :some 2)
+  assert(buffers.[1].get("alternate") is :some :bool true)
+  assert(_unsigned(buffers.[1].get("column")) is :some 5)
+  let frozen = _fields(plugins.queue.[2])
+  let old = _array(frozen.get("info").!, "buffers")
+  assert(_unsigned(old.[0].get("id")) is :some 1)
+  let windows = _array(frozen.get("windows").!, "windows")
+  assert(_unsigned(windows.[0].get("cursor").!.get("x")) is :some 0)
+  assert(_unsigned(frozen.get("viewport").!.get("cursor").!.get("x")) is :some 0)
+  assert(_query(session.&, doc.&, "GetWindows", "{}") is :err "Workspace access denied")
+}
+
+fn(test-runtime) follows-only-the-command-that-selected-another-document() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.invoke-plugin("Mark", false).!
+  session.invoke-plugin("Mark", false).!
+  let item = session.plugins.active.[0]
+  let binding = session.plugins.queue.[0].documents
+  let waiting = session.plugins.queue.[1].documents
+  let b: document-call = .{ method = :snapshot, params = _json(`{"path":"/tmp/../b"}`) }
+  let snapshot = _json(session._document-request(item, binding.&, b).!).get("document").!
+  assert(_unsigned(snapshot.get("buffer_index")) is :some 1)
+  assert(snapshot.get("text") is :some :str "é\tz\r\nworld\n")
+  assert-equals(session.active, 0)
+  let edit = _edit-request(0, 1, "E", "e")
+  let apply = _transaction(edit, 0)
+  apply.params = _json(`{"path":"/b","expected_revision":2,"edits":[$edit]}`)
+  assert(session._document-request(item, binding.&, apply) is :err "document revision changed: expected 2, found 0")
+  assert-equals(session.active, 1)
+  assert(_query(session.&, waiting.&, "GetWindows", "{}") is :err "Document changed")
+  let change = _json(session._document-request(item, binding.&, _transaction(edit, 0)).!)
+  require change.get("transaction_id") is :some :str id else { crash("missing transaction") }
+  let _ = _query(session.&, binding.&, "OpenBufferById", `{"id":1}`).!
+  _expect(session.current(), "a👋b\nsecond\n")
+  let undo: document-call = .{ method = :undo, params = _json(`{"path":"/b","transaction_id":"$id"}`) }
+  let _ = session._document-request(item, binding.&, undo).!
+  _expect(session.current(), "é\tz\r\nworld\n")
+  assert-equals(binding.revision, 2)
+  session.select(0)
+  session.select(1)
+  assert(_query(session.&, binding.&, "GetEditorInfo", "{}") is :err "Document changed")
+  assert(_query(session.&, waiting.&, "OpenBufferById", `{"id":1}`) is :err "Document changed")
+  assert-equals(session.active, 1)
+}
+
+fn(test-runtime) reports-graphemes-scalars-cells-and-utf16-in-their-own-units() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.invoke-plugin("Mark", false).!
+  let binding = session.plugins.queue.[0].documents
+  let pos = `{"x":2,"y":0}`
+  let _ = _query(session.&, binding.&, "SetCursorPosition", pos).!
+  let cell = _query(session.&, binding.&, "GetCursorDisplayColumn", "{}").!
+  assert(_unsigned(cell.get("column")) is :some 3)
+  let windows = _array(_query(session.&, binding.&, "GetWindows", "{}").!, "windows")
+  assert(_unsigned(windows.[0].get("cursor").!.get("lsp_character")) is :some 3)
+  let width = _query(session.&, binding.&, "GetTextDisplayWidth", `{"text":"👩‍💻\\t界"}`).!
+  assert(_unsigned(width.get("width")) is :some 4)
+  let _ = _query(session.&, binding.&, "OpenBufferById", `{"id":2}`).!
+  let column = _query(session.&, binding.&, "CharIndexToDisplayColumn", pos).!
+  assert(_unsigned(column.get("column")) is :some 1)
+  let index = _query(session.&, binding.&, "DisplayColumnToCharIndex", `{"column":1,"y":0}`).!
+  assert(_unsigned(index.get("index")) is :some 3)
+  let result = _query(session.&, binding.&, "GetBufferText", `{"start_line":-3,"end_line":1}`).!
+  assert(result.get("text") is :some :str "é\tz\r\n")
+  assert(_query(session.&, binding.&, "GetSelection", "{}").! is :null)
+  let invalid: span[string] = [
+    `{"x":0,"x":1,"y":1}`, `{"x":1,"y":2,"jump":"true"}`, `{"x":1.5,"y":0}`, `{"x":-1,"y":0}`,
+  ]
+  for params in invalid { assert(_query(session.&, binding.&, "SetCursorPosition", params) is :err) }
+  assert-equals(session.current().at(), 0)
+  let _ = _query(session.&, binding.&, "SetCursorPosition", `{"x":200,"y":100}`).!
+  assert-equals(_xy(session.current().cursor()), `{"x":4,"y":1}`)
+}
+
+fn(test-runtime) reports-the-editors-helix-selection() {
+  let session = _state-session(.0 | .{ helix = true })
+  defer session.release()
+  session.key(108).!
+  session.invoke-plugin("Mark", false).!
+  let binding = session.plugins.queue.[0].documents
+  let selected = _query(session.&, binding.&, "GetSelection", "{}").!
+  assert(_unsigned(selected.get("start").!.get("x")) is :some 1)
+  assert(_unsigned(selected.get("end").!.get("x")) is :some 2)
+  assert(selected.get("mode") is :some :str "Normal")
+}
+
+fn(test-runtime) reports-live-geometry-across-split-focus-close-and-wrap() {
+  let session = _state-session(.0 | .{ wrap = true })
+  defer session.release()
+  session.split-pane(true, "").!
+  session.select(1)
+  let windows = _array(_json(session.plugin-windows()), "windows")
+  assert-equals(windows.len(), 2)
+  assert(_unsigned(windows.[0].get("width")) is :some 39)
+  assert(_unsigned(windows.[1].get("width")) is :some 40)
+  assert(_unsigned(windows.[1].get("document_id")) is :some 2)
+  session.focus()
+  session.close-pane().!
+  let state = _json(session.plugin-state().!)
+  assert(_unsigned(state.get("window_layout").!.get("active_window_id")) is :some 1)
+  session.split-pane(false, "").!
+  let long = "1234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  let _ = session.apply-edit(:formatted long.span-bytes())
+  let viewport = _json(session.plugin-viewport())
+  assert(_unsigned(viewport.get("window_id")) is :some 2)
+  assert(_unsigned(viewport.get("height")) is :some 11)
+  let rows = _array(viewport, "rows")
+  assert(rows.[0].get("text") is :some :str text and text == long)
+  assert(rows.[1].get("text") is :some :str "")
+  assert(_unsigned(rows.[1].get("line")) is :some 0)
+}

@@ -4,7 +4,7 @@ use super::*;
 use mlua::{
     Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, VmState, chunk::ChunkMode,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -183,13 +183,16 @@ struct Turn {
     violation: bool,
     command_id: Option<u64>,
     calls: u32,
+    windows: Option<Value>,
+    viewport: Option<Value>,
+    pending: VecDeque<Function>,
 }
 
 type State = Arc<Mutex<Turn>>;
 
 // Only this worker waits for the response. Editor input and the request
 // deadline belong to K1. Never hold a Turn lock across I/O or Lua calls.
-fn document_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Function> {
+fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
         let (id, call) = {
             let mut turn = state.lock().unwrap();
@@ -198,10 +201,10 @@ fn document_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Fun
                 return Err(mlua::Error::runtime(READONLY));
             }
             let Some(id) = turn.command_id else {
-                return Err(mlua::Error::runtime("documents require a command"));
+                return Err(mlua::Error::runtime("request requires a command"));
             };
             if turn.calls >= 32 {
-                return Err(mlua::Error::runtime("too many document calls"));
+                return Err(mlua::Error::runtime("too many requests"));
             }
             (id, turn.calls + 1)
         };
@@ -209,7 +212,23 @@ fn document_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Fun
         if !params.is_object()
             || !matches!(
                 method.as_str(),
-                "DocumentSnapshot" | "DocumentApply" | "DocumentUndo"
+                "DocumentSnapshot"
+                    | "DocumentApply"
+                    | "DocumentUndo"
+                    | "EditHistory"
+                    | "GetEditorInfo"
+                    | "GetWindows"
+                    | "GetViewportLayout"
+                    | "GetEditorState"
+                    | "GetBufferText"
+                    | "OpenBufferById"
+                    | "GetCursorPosition"
+                    | "SetCursorPosition"
+                    | "GetCursorDisplayColumn"
+                    | "GetSelection"
+                    | "GetTextDisplayWidth"
+                    | "CharIndexToDisplayColumn"
+                    | "DisplayColumnToCharIndex"
             )
         {
             return Err(mlua::Error::runtime(INVALID));
@@ -282,16 +301,37 @@ impl Plugin {
         )?;
         let state = State::default();
         let snapshot = state.clone();
-        let info = lua.create_function(move |lua, ()| {
-            let value = snapshot.lock().unwrap().snapshot.clone();
-            lua.to_value(&value)
+        let captured = lua.create_function(move |lua, key: String| {
+            let value = {
+                let mut turn = snapshot.lock().unwrap();
+                match key.as_str() {
+                    "info" => turn.snapshot.clone(),
+                    _ if readonly => {
+                        turn.violation = true;
+                        return Err(mlua::Error::runtime(READONLY));
+                    }
+                    "windows" => turn.windows.clone(),
+                    "viewport" => turn.viewport.clone(),
+                    _ => None,
+                }
+            };
+            value.map(|v| lua.to_value(&v)).transpose()
+        })?;
+        let waiting = state.clone();
+        let defer = lua.create_function(move |_, callback: Function| {
+            let mut turn = waiting.lock().unwrap();
+            if turn.command_id.is_none() || turn.pending.len() >= 32 {
+                return Err(mlua::Error::runtime("invalid callback"));
+            }
+            turn.pending.push_back(callback);
+            Ok(turn.calls)
         })?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
                 emit(&lua, state.clone(), "PrintWarning", readonly)?,
-                info,
-                document_request(&lua, state.clone(), readonly)?,
+                captured,
+                host_request(&lua, state.clone(), readonly)?,
                 lua.create_function(|lua, table: Option<Table>| {
                     let array = match table {
                         Some(t) => t,
@@ -300,6 +340,7 @@ impl Plugin {
                     array.set_metatable(Some(lua.array_metatable()))?;
                     Ok(array)
                 })?,
+                defer,
             ))?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
@@ -315,10 +356,7 @@ impl Plugin {
         for registration in subscriptions.sequence_values::<Table>() {
             let pair = registration?;
             let event: String = pair.raw_get(1)?;
-            ensure!(
-                matches!(event.as_str(), "file:saved" | "buffer:changed"),
-                "unknown event"
-            );
+            ensure!(supported_event(&event), "unknown event");
             events.entry(event).or_default().push(pair.raw_get(2)?);
         }
         ensure!(
@@ -390,19 +428,12 @@ impl Plugin {
         cmd.validate_result(&result)
     }
 
-    pub(super) fn run(
-        &self,
-        name: &str,
-        event: bool,
-        raw: &str,
-        value: &Value,
-        id: Option<u64>,
-    ) -> Reply {
+    pub(super) fn run(&self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
         if event {
             self.begin(&Value::Null);
             for callback in self.events.get(name).into_iter().flatten() {
                 self.meter.store(0, Ordering::Relaxed);
-                let args = self.lua.to_value(value).map_err(|_| INVALID)?;
+                let args = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
                 let result = callback.call::<(mlua::Value, mlua::Value)>((self.ctx.clone(), args));
                 let ok = result.is_ok_and(|(value, err)| {
                     !(value.is_nil() && err.is_table()) && decode(&self.lua, value).is_ok()
@@ -415,9 +446,21 @@ impl Plugin {
             return Ok(json!({"effects":turn.effects.messages}));
         }
         let cmd = self.commands.get(name).ok_or("Unknown plugin command")?;
-        self.begin(value);
-        self.state.lock().unwrap().command_id = id;
-        let outcome = self.command(name, raw, cmd);
+        self.begin(&msg["info"]);
+        {
+            let mut turn = self.state.lock().unwrap();
+            turn.command_id = msg["id"].as_u64();
+            turn.windows = msg.get("windows").cloned();
+            turn.viewport = msg.get("viewport").cloned();
+        }
+        let mut outcome = self.command(name, raw, cmd);
+        // A callback runs after its caller returns, in request order, with
+        // the same deadline, request count and instruction budget.
+        while outcome.is_ok() {
+            let next = self.state.lock().unwrap().pending.pop_front();
+            let Some(callback) = next else { break };
+            outcome = callback.call::<()>(()).map_err(|_| FAILED);
+        }
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         let mut result = json!({"effects":turn.effects.messages});
         if let Err(reason) = outcome {

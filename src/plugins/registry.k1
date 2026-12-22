@@ -36,8 +36,7 @@ type plugin = {
   owner: string,
   generation: u64,
   commands: span[plugin-command],
-  changed: bool,
-  saved: bool,
+  events: span[string],
   last-id: size,
   deadline: u64,
 }
@@ -49,7 +48,7 @@ ns for plugin {
       storage, child,
       path = path.copied-in(storage),
       owner = owner.copied-in(storage),
-      generation = 0, commands = .0, changed = false, saved = false,
+      generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
   }
@@ -78,11 +77,13 @@ ns for plugin {
       for earlier in declarations { if earlier.name == name { return :err COMMAND_CONFLICT } }
       declarations.append-in(self.storage, .{ name = name.copied-in(self.storage), agent, arguments })
     }
+    let subscriptions: list[string] = .0
     for event in events {
-      if event is :str "file:saved" and not self.saved { self.saved = true }
-      else if event is :str "buffer:changed" and not self.changed { self.changed = true }
-      else { return :err LOAD_FAILED }
+      require event is :str name and _supported-event(name) and
+          not subscriptions.position(name).is-some() else { return :err LOAD_FAILED }
+      subscriptions.append-in(self.storage, name.copied-in(self.storage))
     }
+    self.events = subscriptions.as-span()
     self.commands = declarations.as-span()
     :ok
   }
@@ -92,6 +93,7 @@ type plugin-host = {
   executable: string,
   grants: span[string],
   document-grants: span[string],
+  workspace-grants: span[string],
   startup: span[string],
   active: list[plugin],
   staging: ?plugin,
@@ -141,6 +143,11 @@ ns for plugin-host {
         if current.command(command.name).is-some() { return :err COMMAND_CONFLICT }
       }
     }
+    // Claim a ready slot before replacing the previous generation. A
+    // full queue must leave its old subscriptions and commands intact.
+    if next.events.position("editor:ready").is-some() {
+      self.enqueue(:event, [self.generation + 1], `"op":"event","name":"editor:ready","payload":{}`).try
+    }
     if self.find(next.owner) is :some index { self.remove(index) }
     self.generation = self.generation + 1
     let current = next
@@ -165,7 +172,7 @@ ns for plugin-host {
   }
 
   fn resolve(self: *plugin-host, token: string, args: string, agent: bool):
-      result[{ generation: u64, name: string, documents: bool }, string] {
+      result[{ generation: u64, name: string, documents: bool, workspace: bool }, string] {
     if agent {
       if not self.grants.position(token).is-some() { return :err "No user grant" }
       let parts = token.split-once("/")
@@ -174,16 +181,18 @@ ns for plugin-host {
       }
       let item = self.active.[index]
       if item.command(name) is :some command and command.agent {
-        return :ok .{ generation = item.generation, name, documents = false }
+        return :ok .{ generation = item.generation, name, documents = false, workspace = false }
       }
       return :err NO_DECLARATION
     }
     for item in self.active {
       if item.command(token) is :some command {
         if args.non-empty() and not command.arguments { return :err UNKNOWN_PLUGIN_COMMAND }
-        let documents = item.path.ends-with(".lua") and
-          self.document-grants.position("${item.owner}/$token").is-some()
-        return :ok .{ generation = item.generation, name = token, documents }
+        let grant = "${item.owner}/$token"
+        let lua = item.path.ends-with(".lua")
+        let workspace = lua and self.workspace-grants.position(grant).is-some()
+        let documents = workspace or (lua and self.document-grants.position(grant).is-some())
+        return :ok .{ generation = item.generation, name = token, documents, workspace }
       }
     }
     :err UNKNOWN_PLUGIN_COMMAND

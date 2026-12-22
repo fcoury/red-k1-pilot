@@ -5,6 +5,11 @@ type workspace = {
   dimensions,
   files: list[opened-file],
   active: size,
+  alternate: ?size,
+  visits: u64,
+  commits: u64,
+  window-ids: array[size, 2],
+  last-window-id: size,
   document-epoch: u64,
   command-line: list[u8],
   invalid-command: bool,
@@ -61,6 +66,9 @@ ns for workspace {
     let index = self.files.len()
     let file = opened-file/new(self.config, self.dimensions, index, path, initial)
     self.files.append-in(heap, file)
+    if path.non-empty() and self.plugins.notify-file("file:opened", path, index) is :err reason {
+      self.notice = reason
+    }
     :ok index
   }
 
@@ -72,9 +80,18 @@ ns for workspace {
   }
 
   fn resize(*self, dimensions) {
+    let before = self._event-state()
     self.dimensions = dimensions
+    self._resize-views()
+    if before.dimensions != dimensions {
+      self._publish("editor:resize", "[${dimensions.width},${dimensions.height}]")
+      self._publish-changes(before, "Resize")
+    }
+  }
+
+  fn _resize-views(*self) {
     let state = self.current()
-    let _ = state.update(:resize dimensions)
+    let _ = state.update(:resize self.dimensions)
     if self.sibling() is :some index {
       let other = self.files.[index].editor.&
       other.windows = state.windows
@@ -84,13 +101,30 @@ ns for workspace {
     }
   }
 
-  fn select(*self, index: size) {
+  // Order inactive buffers by last departure. The active one always
+  // ranks first, even before any switch at startup.
+  fn _activate(*self, index: size) {
+    self.visits = self.visits + 1
+    self.files.[self.active].last-visit = self.visits
+    self.alternate = :some self.active
+    self.active = index
+  }
+
+  fn select(*self, index: size) { self.select-with-cause(index, "OpenBufferById") }
+
+  fn select-with-cause(*self, index: size, cause: string) {
+    let before = self._event-state()
+    self._select(index)
+    self._publish-changes(before, cause)
+  }
+
+  fn _select(*self, index: size) {
     if index == self.active { return }
     self.leave-document()
     let layout = self.current().windows
     let slot = layout.active
     self.files.[self.active].remembered.[slot] = :some layout.views.[slot]
-    self.active = index
+    self._activate(index)
     let state = self.current()
     // Each split returns to its own cursor on this file. Another pane may
     // have changed the contents since this view was last visible.
@@ -104,30 +138,42 @@ ns for workspace {
     }
     layout.views.[slot] = pane
     state.windows = layout
-    self.resize(self.dimensions)
+    self._resize-views()
   }
 
   fn focus(*self) {
+    let before = self._event-state()
+    self._focus()
+    self._publish-changes(before, "NextWindow")
+  }
+
+  fn _focus(*self) {
     let state = self.current()
     if self.sibling() is :some index {
       self.leave-document()
       let layout = state.windows
       layout.active = 1 - layout.active
-      self.active = index
+      self._activate(index)
       self.current().windows = layout
       self.current().prepare()
-    } else { let _ = state.update(:focus-next) }
+    } else {
+      if state.windows.count() > 1 { self.document-epoch = self.document-epoch + 1 }
+      let _ = state.update(:focus-next)
+    }
   }
 
   fn close-pane(*self): status {
     if self.current().windows.count() == 1 { return :err "Cannot close the only view" }
-    self.focus()
+    let before = self._event-state()
+    self._focus()
     for i in 0.until(self.files.len()) { self.files.[i].remembered = .0 }
     let state = self.current()
     let remaining = state.windows.current().*
+    self.window-ids.[0] = self.window-ids.[state.windows.active]
     state.windows = window-manager/new(self.dimensions, state.file.id)
     state.windows.views.[0] = remaining
     state.prepare()
+    self._publish-changes(before, "CloseWindow")
     :ok
   }
 
@@ -135,8 +181,14 @@ ns for workspace {
     if self.config.helix { return :err "Splits require Vim mode" }
     if self.current().windows.count() == 2 { return :err "Already split" }
     let index = if name.non-empty() self.open(name).try else self.active
+    let before = self._event-state()
+    self.document-epoch = self.document-epoch + 1
+    self.last-window-id = self.last-window-id + 1
+    self.window-ids.[1] = self.last-window-id
     let _ = self.current().update(if vertical :split-vertical else :split-horizontal)
-    self.select(index)
+    self._select(index)
+    let cause = if vertical "SplitVertical" else "SplitHorizontal"
+    self._publish-changes(before, if name.non-empty() "${cause}WithFile" else cause)
     :ok
   }
 
@@ -148,6 +200,7 @@ ns for workspace {
     require _load(path).try is :some bytes else { return :err "File not found" }
     // Replace only after the full read succeeds. Reset both shared views,
     // since neither old cursor can be trusted against the new contents.
+    let before = self._event-state()
     let next = opened-file/new(self.config, self.dimensions, self.active, path, :some bytes)
     let layout = file.editor.windows
     for i in 0.until(layout.count()) {
@@ -159,7 +212,11 @@ ns for workspace {
     self.leave-document()
     file.editor.release()
     file.* = next
-    self.resize(self.dimensions)
+    self._resize-views()
+    if self.plugins.notify-file("file:reloaded", file.path(), self.active) is :err reason {
+      self.notice = reason
+    }
+    self._publish-changes(before, "ReloadFile")
     :ok
   }
 
@@ -183,7 +240,7 @@ ns for workspace {
     }
     self.notice = "Written"
     // An observer cannot undo the write or veto a successful :wq.
-    if self.plugins.notify(true, path, self.active) is :err reason {
+    if self.plugins.notify-file("file:saved", path, self.active) is :err reason {
       self.set-notice("Written | $reason")
     }
     :ok

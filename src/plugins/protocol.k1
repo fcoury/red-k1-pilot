@@ -1,5 +1,8 @@
 // One Content-Length request at a time per process. The native transport
 // copies outgoing bytes, so even the source text can expire after send.
+// Leave room for the command id and correlated nested response envelope.
+let MAX_PLUGIN_PAYLOAD: size = 4 * arena/mb - 128
+let PLUGIN_TOO_LARGE: string = "Plugin request too large"
 let PLUGIN_TIMEOUT: u64 = 3000
 let PLUGIN_REPLY_BYTES: size = 512 * 1024
 

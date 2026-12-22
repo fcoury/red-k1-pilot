@@ -67,6 +67,8 @@ fn _read-file(path: string, purpose: read-purpose): result[?span[u8], string] {
 type opened-file = {
   editor,
   exists: bool,
+  conflict: bool,
+  last-visit: u64,
   remembered: array[?view, 2],
 }
 
@@ -100,7 +102,9 @@ ns for opened-file {
     }
     let code = host/store(path.to-c(), bytes.data-ptr(), bytes.len(),
                           expected.data-ptr(), expected.len(), policy)
+    if code == -8 { self.conflict = true }
     if code < 0 { return :err _file-error(code) }
+    self.conflict = false
     if not same {
       let name = path.span-bytes().copied-in(heap)
       file.label.inner-buffer().free-in(heap)

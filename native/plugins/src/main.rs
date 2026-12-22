@@ -44,6 +44,24 @@ fn valid_name(s: &str) -> bool {
     !s.is_empty() && s.len() < 128 && !s.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+fn supported_event(name: &str) -> bool {
+    matches!(
+        name,
+        "editor:ready"
+            | "editor:resize"
+            | "file:saved"
+            | "file:opened"
+            | "file:reloaded"
+            | "buffer:changed"
+            | "cursor:moved"
+            | "mode:changed"
+            | "window:buffer_changed"
+            | "window:focused"
+            | "window:layout_changed"
+            | "window:closed"
+    )
+}
+
 enum Guest {
     Lua(lua::Plugin),
     Husk(Box<script::Plugin>),
@@ -83,13 +101,7 @@ impl Guest {
         }
         let event = op == "event";
         match self {
-            Self::Lua(vm) => vm.run(
-                name,
-                event,
-                args,
-                if event { &msg["payload"] } else { &msg["info"] },
-                msg["id"].as_u64(),
-            ),
+            Self::Lua(vm) => vm.run(name, event, args, msg),
             Self::Husk(vm) => vm.run(name, event, args, &msg["payload"]),
         }
     }

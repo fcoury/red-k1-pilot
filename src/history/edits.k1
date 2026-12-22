@@ -117,6 +117,7 @@ ns for plugin-origin {
 }
 
 type transaction = {
+  order: u64,
   label: u32,
   plugin: ?plugin-origin,
   before: cursor,
@@ -138,6 +139,7 @@ ns for transaction {
     let edits: list[replacement] = list/new-in(heap, self.edits.len())
     for change in self.edits { edits.append-in(heap, change.copied()) }
     .{
+      order = self.order,
       label = self.label,
       plugin = if self.plugin is :some origin :some origin.copied() else :none,
       before = self.before,

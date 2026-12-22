@@ -235,8 +235,13 @@ fn(test-runtime) resolves-new-crlf-boundaries-before-counting-changes-and-undo()
 fn(test-runtime) matches-the-active-document-without-requiring-intermediate-directories() {
   let path = _resolve("doc.md").!
   let relative = json/parse[rpc-value](`{"path":"not-here/.././doc.md"}`).!
-  _document-path(path, relative).!
+  let session: workspace = .0
+  defer session.release()
+  session.files.append-in(heap, opened-file/new(.0, .{ width = 80, height = 24 }, 0, path, :none))
+  assert-equals(session._document-index(relative, false).!, 0)
   let absolute = json/parse[rpc-value](`{"path":"/absent//a/../b/../doc.md"}`).!
-  _document-path("/absent/doc.md", absolute).!
-  assert(_document-path("/absent/other.md", absolute) is :err)
+  let other = opened-file/new(.0, .{ width = 80, height = 24 }, 1, "/absent/doc.md", :none)
+  session.files.append-in(heap, other)
+  assert-equals(session._document-index(absolute, true).!, 1)
+  assert(session._document-index(absolute, false) is :err)
 }

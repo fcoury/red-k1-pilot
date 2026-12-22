@@ -1,6 +1,76 @@
 use super::*;
 
 #[test]
+fn workspace_state_is_unavailable_to_agent_calls_and_event_handlers() {
+    for call in [
+        "ctx.editor.info()",
+        "ctx.documents.history()",
+        "ctx.buffers.open(1)",
+        "ctx.buffers.text()",
+        "ctx.editor.set_cursor_position(0,0)",
+    ] {
+        let script = format!(
+            r#"local r=require("red")
+            local function read(ctx) {call}; return 1 end
+            r.command{{name="Read",agent=true,result="integer",run=read}}
+            r.on("cursor:moved",read)"#
+        );
+        let mut vm = loaded("lua", &script);
+        assert_eq!(
+            vm.dispatch(&json!({"id":3,"op":"agent","name":"Read"})),
+            Err(READONLY)
+        );
+        assert_eq!(
+            vm.dispatch(&json!({"id":4,"op":"event","name":"cursor:moved"}))
+                .unwrap(),
+            json!({"effects":[["ListenerFailed",""]]})
+        );
+    }
+}
+
+#[test]
+fn captures_are_copied_and_expire_between_commands() {
+    let mut vm = loaded(
+        "lua",
+        r#"local r=require("red")
+        r.command{name="Test",run=function(ctx)
+            local windows=ctx.snapshot.windows()
+            if windows then
+                windows.x=23
+                ctx.ui.message(tostring(ctx.snapshot.windows().x))
+            else
+                ctx.ui.message("unavailable")
+            end
+        end}"#,
+    );
+    let mut request = json!({"id":3,"op":"command","name":"Test","windows":{"x":9}});
+    assert_eq!(
+        vm.dispatch(&request).unwrap(),
+        json!({"effects":[["Print","9"]]})
+    );
+    request.as_object_mut().unwrap().remove("windows");
+    assert_eq!(
+        vm.dispatch(&request).unwrap(),
+        json!({"effects":[["Print","unavailable"]]})
+    );
+}
+
+#[test]
+fn agent_cannot_obtain_a_view_even_if_a_request_contains_one() {
+    for key in ["windows", "viewport"] {
+        let script = format!(
+            r#"require("red").command{{name="View",agent=true,result="integer",
+            run=function(ctx) ctx.snapshot.{key}();return 2 end}}"#
+        );
+        let mut vm = loaded("lua", &script);
+        assert_eq!(
+            vm.dispatch(&json!({"id":1,"op":"agent","name":"View","windows":{},"viewport":{}})),
+            Err(READONLY)
+        );
+    }
+}
+
+#[test]
 fn nested_responses_match_both_command_and_call() {
     let success = json!({"id":7,"call":1,"response":{"ok":true,"revision":2}});
     let denied = json!({"id":7,"call":1,"response":{"ok":false,"error":"Document access denied"}});

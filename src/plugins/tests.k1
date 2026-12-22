@@ -64,7 +64,7 @@ fn(test-runtime) preserves-live-registration-on-conflict-and-skips-stale-recipie
   defer rejected.release()
   assert(plugins.activate(rejected) is :err "Plugin command conflict")
   assert-equals(plugins.describe(), "two/Alpha one/Tick")
-  plugins.notify(true, "/tmp/a", 1).!
+  plugins.notify-file("file:saved", "/tmp/a", 1).!
   let pending = plugins.queue.[0]
   assert-equals(pending.generations, [1, 2])
   assert-equals(pending.fields,
@@ -103,10 +103,10 @@ fn(test-runtime) snapshots-dirty-state-without-document-text-or-paths() {
 fn(test-runtime) bounds-queued-events-and-recovers-space() {
   let plugins: plugin-host = .0
   defer plugins.release()
-  for 0.until(256) { plugins.enqueue(:changed, [1], "temporary").! }
-  assert(plugins.enqueue(:changed, [1], "overflow") is :err "Plugin queue full")
+  for 0.until(256) { plugins.enqueue(:event, [1], "temporary").! }
+  assert(plugins.enqueue(:event, [1], "overflow") is :err "Plugin queue full")
   plugins.remove-first()
-  plugins.enqueue(:changed, [1], "again").!
+  plugins.enqueue(:event, [1], "again").!
   while plugins.queue.non-empty() { plugins.remove-first() }
   assert-equals(plugins.queued-bytes, 0)
 }

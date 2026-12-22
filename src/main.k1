@@ -5,7 +5,8 @@ let HELP: string = `Red K1 terminal editor
 Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--formatter PATH] [--lsp PATH] [--plugin-host PATH]
               [--plugin PATH]... [--grant OWNER/COMMAND]...
-              [--grant-documents OWNER/COMMAND]... [--] [FILE ...]
+              [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
+              [--] [FILE ...]
        red-k1 --check-config [--config PATH]
        red-k1 --help | --version
 
@@ -25,7 +26,9 @@ Load local files with --plugin or :plugin-load PATH. List commands with :plugins
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
 Use --grant-documents OWNER/COMMAND to let a Lua command read and edit the
-active buffer or undo its plugin’s latest change. Agent calls have no document access.
+active buffer or undo its plugin’s latest change.
+Use --grant-workspace OWNER/COMMAND to let a Lua command inspect editor state,
+switch buffers and edit any open document. Agent calls have no document access.
 
 Reads supported root settings from red/config.toml in XDG_CONFIG_HOME or ~/.config.
 `
@@ -123,6 +126,7 @@ fn _run(args: span[string]): status {
   let plugins: list[string] = .0
   let grants: list[string] = .0
   let document-grants: list[string] = .0
+  let workspace-grants: list[string] = .0
   let option = ""
   for arg in args {
     if not utf8/is-valid(arg.span-bytes()) { return :err "Invalid UTF-8 argument" }
@@ -133,9 +137,13 @@ fn _run(args: span[string]): status {
         if not _valid-path(arg) { return :err "Invalid plugin path" }
         if plugins.len() >= MAX_PLUGINS { return :err "Too many plugins" }
         plugins.append(arg)
-      } else if option == "--grant" or option == "--grant-documents" {
+      } else if option == "--grant" or option == "--grant-documents" or option == "--grant-workspace" {
         if not _valid-grant(arg) { return :err "$option requires OWNER/COMMAND" }
-        let target = if option == "--grant" grants.& else document-grants.&
+        let target = if option is {
+          "--grant" -> grants.&,
+          "--grant-documents" -> document-grants.&,
+          _ -> workspace-grants.&,
+        }
         if target.len() >= 64 { return :err "Too many grants" }
         target.append(arg)
       } else {
@@ -152,11 +160,12 @@ fn _run(args: span[string]): status {
     if literal { paths.append(arg); continue }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5A)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5B)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
-      "--plugin-host" or "--plugin" or "--grant" or "--grant-documents" -> { option = arg },
+      "--plugin-host" or "--plugin" or "--grant" or "--grant-documents" or
+      "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
       _ -> {
@@ -165,8 +174,13 @@ fn _run(args: span[string]): status {
       },
     }
   }
-  if option == "--grant" or option == "--grant-documents" { return :err "$option requires OWNER/COMMAND" }
+  if option == "--grant" or option == "--grant-documents" or option == "--grant-workspace" {
+    return :err "$option requires OWNER/COMMAND"
+  }
   if option.non-empty() { return :err "$option requires a path" }
+  if plugin-host.is-empty() and workspace-grants.non-empty() {
+    return :err "--grant-workspace requires --plugin-host"
+  }
   if plugin-host.is-empty() and document-grants.non-empty() {
     return :err "--grant-documents requires --plugin-host"
   }
@@ -182,6 +196,7 @@ fn _run(args: span[string]): status {
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(),
       grants = grants.as-span(), document-grants = document-grants.as-span(),
+      workspace-grants = workspace-grants.as-span(),
     },
     dimensions = .{ width = 80, height = 24 },
   }

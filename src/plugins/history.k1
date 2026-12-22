@@ -1,0 +1,107 @@
+// Keep the full buffer tree in node order. Workspace history is capped
+// after ordering commits across files and excludes unnamed scratch text.
+let MAX_WORKSPACE_HISTORY: size = 500
+type history-row = {
+  file: size,
+  index: size,
+  order: u64,
+  children: list[size],
+  applied: bool,
+}
+
+ns for workspace {
+  // A single dispatch can commit several transactions (a macro), or
+  // finish an insertion without advancing the document revision (Escape).
+  // Replay and branch selection must never make an old commit look new.
+  fn _order-commits(*self, next: u32) {
+    let tree = self.current().file.session.tree.&
+    if next == tree.next-revision { return }
+    let first = tree.nodes.len()
+    while first > 0 and tree.nodes.[first - 1].transaction.after-revision >= next {
+      first = first - 1
+    }
+    for i in first.until(tree.nodes.len()) {
+      self.commits = self.commits + 1
+      tree.nodes.[i].transaction.order = self.commits
+    }
+  }
+
+  fn _history-rows(self: *workspace, rows: *list[history-row], file: size, all: bool): size {
+    let tree = self.files.[file].editor.file.session.tree.&
+    let total = tree.nodes.len()
+    let first = if all _back(total, MAX_WORKSPACE_HISTORY) else 0
+    let base = rows.len()
+    for index in first.until(total) {
+      let node = tree.nodes.[index]
+      rows.append(.0 | .{ file, index, order = node.transaction.order })
+      if node.parent > first { rows.[base + node.parent - 1 - first].children.append(index) }
+    }
+    let at = tree.current
+    while at > first {
+      rows.[base + at - 1 - first].applied = true
+      at = tree.nodes.[at - 1].parent
+    }
+    total
+  }
+
+  fn plugin-history(self: *workspace, all: bool): result[string, string] {
+    let scope = if all "workspace" else "buffer"
+    let rows: list[history-row] = .0
+    let total: size = 0
+    if all {
+      for i in 0.until(self.files.len()) {
+        if self.files.[i].path().is-empty() { continue }
+        total = total + self._history-rows(rows.&, i, true)
+        // Candidates older than the current top 500 cannot return to
+        // the result when a later file contributes additional nodes.
+        if rows.len() > MAX_WORKSPACE_HISTORY {
+          rows.as-buffer().sort-with(fn(a, b) b.order.compare(a.order))
+          rows.len = MAX_WORKSPACE_HISTORY
+        }
+      }
+      rows.as-buffer().sort-with(fn(a, b) b.order.compare(a.order))
+    } else {
+      // Even the smallest projected row needs at least 96 bytes.
+      if self.current().file.session.tree.nodes.len() > MAX_PLUGIN_PAYLOAD / 96 {
+        return :err PLUGIN_TOO_LARGE
+      }
+      total = self._history-rows(rows.&, self.active, false)
+    }
+    let out = string-builder/new()
+    out.write(`{"scope":"$scope","total":$total,"entries":[`)
+    for entry in rows {
+      if it-index > 0 { out.write(",") }
+      let file = self.files.[entry.file].&
+      let tree = file.editor.file.session.tree.&
+      let node = tree.nodes.[entry.index]
+      let tx = node.transaction
+      let parent = if node.parent == 0 "null" else "${node.parent - 1}"
+      let current = tree.current == entry.index + 1
+      out.write(`{"index":${entry.index},"parent":$parent,"current":$current,"children":[`)
+      for child in entry.children {
+        if it-index > 0 { out.write(",") }
+        out.write("$child")
+      }
+      out.write("]")
+      if tx.plugin is :some plugin {
+        out.write(`,"transaction_id":${json/to-string(plugin.id)},"label":${json/to-string(plugin.label)}`)
+        out.write(`,"origin":{"kind":"plugin","name":${json/to-string(plugin.owner)}}`)
+      } else {
+        // The existing modal history has no action names. Describe
+        // the first replacement for user edits, preserving verbatim
+        // labels only for the explicitly attributed plugin transactions.
+        let first = tx.edits.[0]
+        let label = if first.before.len() == 0 "insert"
+          else if first.after.len() == 0 "delete char" else "replace"
+        out.write(`,"transaction_id":"user-${tx.order}","label":"$label","origin":{"kind":"user"}`)
+      }
+      if all {
+        out.write(`,"buffer_id":${entry.file + 1},"file":${file.json-path()},"applied":${entry.applied}`)
+      }
+      out.write("}")
+      if out.peek().len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    }
+    out.write("]}")
+    :ok out.build()
+  }
+}

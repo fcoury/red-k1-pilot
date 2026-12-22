@@ -1,0 +1,132 @@
+// Capture values before a dispatch. No borrowed path, history node or
+// position map may survive a switch, reload, edit or list reallocation.
+type event-state = {
+  buffer-index: size,
+  window-id: size,
+  count: size,
+  dimensions,
+  mode,
+  cursor,
+  top: size,
+}
+
+fn _supported-event(name: string): bool {
+  if name is {
+    "editor:ready" or "editor:resize" or "buffer:changed" or "file:opened" or
+    "file:reloaded" or "file:saved" or "cursor:moved" or "mode:changed" or
+    "window:buffer_changed" or "window:focused" or "window:layout_changed" or
+    "window:closed" -> true,
+    _ -> false,
+  }
+}
+
+fn _event-cause(action: event, before: mode, helix: bool): string {
+  if helix and action is :key { return "FelixInput" }
+  if helix and action is :paste { return "FelixPaste" }
+  if action is {
+    :paste -> "InsertPastedText",
+    :document-apply -> "DocumentApply",
+    :document-undo -> "Undo",
+    :formatted -> "Format",
+    :key code -> {
+      if before != :insert { return "VimletInput" }
+      if code == ESCAPE { return "EnterMode" }
+      if code == ENTER { return "InsertNewLine" }
+      if code == BACKSPACE { return "DeletePreviousChar" }
+      "InsertCharAtCursorPos"
+    },
+    _ -> "VimletInput",
+  }
+}
+
+ns for plugin-host {
+  fn subscribed(self: *plugin-host, name: string): bool {
+    for item in self.active { if item.events.position(name).is-some() { return true } }
+    false
+  }
+
+  fn notify(*self, name: string, payload: string): status {
+    let recipients: list[u64] = .0
+    for item in self.active {
+      if item.events.position(name).is-some() { recipients.append(item.generation) }
+    }
+    if recipients.len() == 0 { return :ok }
+    let fields = `"op":"event","name":"$name","payload":$payload`
+    self.enqueue(if name == "file:saved" :saved else :event, recipients.as-span(), fields)
+  }
+
+  fn notify-file(*self, name: string, path: string, index: size): status {
+    if not self.subscribed(name) { return :ok }
+    let id = if (name == "file:opened") "" else `,"document_id":${index + 1}`
+    self.notify(name, `{"file":${json/to-string(path)},"buffer_index":$index$id}`)
+  }
+}
+
+ns for workspace {
+  fn _event-state(self: *workspace): event-state {
+    let state = self.current()
+    let windows = state.windows.&
+    .{
+      buffer-index = self.active,
+      window-id = self.window-ids.[windows.active],
+      count = windows.count(),
+      dimensions = self.dimensions,
+      mode = state.mode,
+      cursor = state.cursor(),
+      top = windows.current().top,
+    }
+  }
+
+  // A full observer queue is a visible delivery failure. It cannot
+  // roll back an edit, interfere with undo or block the input owner.
+  fn _publish(*self, name: string, payload: string) {
+    if self.plugins.notify(name, payload) is :err reason { self.notice = reason }
+  }
+
+  fn _publish-buffer(*self) {
+    if not self.plugins.subscribed("buffer:changed") { return }
+    let source = self.files.[self.active].&
+    let file = source.editor.file.&
+    let pos = source.editor.cursor()
+    let path = `"buffer_name":${source.json-name()},"file_path":${source.json-path()}`
+    let data = `"revision":${file.revision()},"line_count":${file.map.lines.len() - 1}`
+    let cursor = `"cursor":{"line":${pos.line},"column":${pos.grapheme}}`
+    self._publish("buffer:changed", `{"buffer_id":${self.active},$path,$data,$cursor}`)
+  }
+
+  // Match the editor's action boundary. A focus change publishes layout
+  // once, even when the newly focused pane also displays a different file.
+  fn _publish-changes(*self, before: event-state, cause: string) {
+    if self.plugins.active.len() == 0 { return }
+    let after = self._event-state()
+    let focus = before.window-id != after.window-id
+    let changed = before.buffer-index != after.buffer-index
+    let layout = focus or before.count != after.count or before.dimensions != after.dimensions
+    let moved = changed or before.cursor != after.cursor or before.top != after.top
+    if before.count > after.count {
+      self._publish("window:closed", `{"window_id":${before.window-id},"cause":"$cause"}`)
+    }
+    if focus or changed {
+      let payload = `{"window_id":${after.window-id},"buffer_index":${after.buffer-index},"cause":"$cause"}`
+      self._publish(if focus "window:focused" else "window:buffer_changed", payload)
+    }
+    if layout and self.plugins.subscribed("window:layout_changed") {
+      let windows = self._window-list()
+      self._publish("window:layout_changed", `{"windows":$windows,"cause":"$cause"}`)
+    }
+    if before.mode != after.mode and self.plugins.subscribed("mode:changed") {
+      let from = _mode-name(before.mode)
+      let to = _mode-name(after.mode)
+      let modes = `"from":"$from","to":"$to","old_mode":"$from","new_mode":"$to"`
+      self._publish("mode:changed", `{$modes,"cause":"$cause"}`)
+    }
+    if moved and self.plugins.subscribed("cursor:moved") {
+      let position = after.cursor
+      let units = self.files.[self.active].lsp-character(position)
+      let change = `"from":${_xy(before.cursor)},"to":${_xy(position)},"cause":"$cause"`
+      let cursor = `"x":${position.grapheme},"y":${position.line},"lsp_character":$units`
+      let target = `"buffer_index":${self.active},"window_id":${after.window-id},"viewport_top":${after.top}`
+      self._publish("cursor:moved", `{$change,$cursor,$target,"mode":"${_mode-name(after.mode)}"}`)
+    }
+  }
+}

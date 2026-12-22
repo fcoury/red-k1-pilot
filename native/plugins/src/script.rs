@@ -63,8 +63,7 @@ impl Plugin {
                     };
                     let event = value.as_str().unwrap_or_default();
                     ensure!(
-                        decl.parameter_count() == 1
-                            && matches!(event, "buffer:changed" | "file:saved"),
+                        decl.parameter_count() == 1 && supported_event(event),
                         "bad subscription"
                     );
                     subscriptions += 1;

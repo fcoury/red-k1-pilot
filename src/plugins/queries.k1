@@ -1,0 +1,148 @@
+// The wire mixes three different units. Cursor x is a grapheme offset,
+// metadata columns are bytes, and CharIndex* uses individual scalars.
+fn _xy(pos: cursor): string {
+  `{"x":${pos.grapheme},"y":${pos.line}}`
+}
+
+fn _line-bound(value: ?rpc-value, fallback: size, count: size): result[size, string] {
+  if value is :none or value is :some :null { return :ok fallback }
+  if value is :some :int n and n < 0 { return :ok fallback }
+  require _document-revision(value) is :some line else { return :err INVALID_DOCUMENT_OPTIONS }
+  :ok line.min(count.u()).i()
+}
+
+ns for positions {
+  fn _line-byte(self, line: size): size {
+    if line == self.lines.len() self.bytes.len() else self.edges.[self.lines.[line].start].byte
+  }
+
+  fn json-text(self, params: rpc-value): result[string, string] {
+    if not _only-fields(params, ["start_line", "end_line"]) { return :err INVALID_DOCUMENT_OPTIONS }
+    let count = self.lines.len()
+    let start = _line-bound(params.get("start_line"), 0, count).try
+    let end = _line-bound(params.get("end_line"), count, count).try
+    let bytes = self.bytes.slice(self._line-byte(start), self._line-byte(end.max(start)))
+    :ok `{"text":${json/to-string(string/wrap-bytes(bytes))}}`
+  }
+
+  // Reuse single-scalar widths from the current revision. For a combined
+  // cluster, measure its components independently, including zero widths.
+  fn scalar-column(self, y: size, target: size, reverse: bool): size {
+    if y >= self.lines.len() { return target }
+    let row = self.lines.[y]
+    let index: size = 0
+    let column: size = 0
+    for i in row.start.until(row.next) {
+      let cluster = self.clusters.[i]
+      if cluster.text == "\n" { break }
+      if self.edges.[i + 1].scalar == self.edges.[i].scalar + 1 {
+        if (not reverse) and index == target { return column }
+        column = column + cluster.cells
+        if reverse and column > target { return index }
+        index = index + 1
+      } else {
+        let points = utf8/code-points(cluster.text)
+        let start: size = 0
+        while points.next() is :some cp {
+          if cp == 10 { break }
+          if (not reverse) and index == target { return column }
+          let frame = mem/current-arena()
+          let mark = frame.mark()
+          defer frame.pop-to-mark(mark)
+          let scalar = string/wrap-bytes(cluster.text.span-bytes().slice(start, points.pos))
+          column = column + grapheme/as-clusters-in(frame, scalar).!.[0].cells
+          if reverse and column > target { return index }
+          index = index + 1
+          start = points.pos
+        }
+      }
+    }
+    if reverse index else column
+  }
+}
+
+ns for workspace {
+  fn _set-plugin-cursor(*self, params: rpc-value): status {
+    require _only-fields(params, ["x", "y", "jump"]) and
+        _unsigned(params.get("x")) is :some x and
+        _unsigned(params.get("y")) is :some y else { return :err INVALID_DOCUMENT_OPTIONS }
+    if params.get("jump") is :some option and not (option is :bool) {
+      return :err INVALID_DOCUMENT_OPTIONS
+    }
+    let state = self.current()
+    let map = state.file.map
+    let line = map.lines.[y.min(map.last-vim-line())]
+    let before = self._event-state()
+    state.jump((line.start + x).min(map.horizontal-last(line)))
+    state.prepare()
+    if params.get("jump") is :some :bool true { self._publish-changes(before, "MoveTo") }
+    :ok
+  }
+
+  // The result is encoded in the current request arena, never retained
+  // across a read from the worker or a change to the editor.
+  fn _workspace-request(*self, binding: *document-binding, name: string, params: rpc-value):
+      result[string, string] {
+    if name == "OpenBufferById" {
+      require _only-fields(params, ["id"]) and
+        _document-revision(params.get("id")) is :some id else { return :err INVALID_DOCUMENT_OPTIONS }
+      if id > 0 and id <= self.files.len().u() {
+        self._select-for-command(id.i() - 1, binding, true).try
+      }
+      return :ok "null"
+    }
+    if name == "SetCursorPosition" {
+      self._set-plugin-cursor(params).try
+      return :ok "null"
+    }
+    let state = self.current()
+    let map = state.file.map
+    if name == "GetBufferText" { return map.json-text(params) }
+    if name == "GetTextDisplayWidth" {
+      require _only-fields(params, ["text"]) and params.get("text") is :some :str text and
+          grapheme/as-clusters-in(mem/current-arena(), text) is :some clusters else {
+        return :err INVALID_DOCUMENT_OPTIONS
+      }
+      let width: size = 0
+      for part in clusters { width = width + part.cells }
+      return :ok `{"width":$width}`
+    }
+    if name == "CharIndexToDisplayColumn" or name == "DisplayColumnToCharIndex" {
+      let reverse = name == "DisplayColumnToCharIndex"
+      let key = if reverse "column" else "x"
+      require _only-fields(params, [key, "y"]) and
+          _unsigned(params.get(key)) is :some target and
+          _unsigned(params.get("y")) is :some y else { return :err INVALID_DOCUMENT_OPTIONS }
+      let value = map.scalar-column(y, target, reverse)
+      return :ok (if reverse `{"index":$value}` else `{"column":$value}`)
+    }
+    if name == "EditHistory" {
+      if not _only-fields(params, ["scope"]) { return :err INVALID_DOCUMENT_OPTIONS }
+      let scope = params.get("scope")
+      if scope is :some value and not (value is :str or value is :null) {
+        return :err INVALID_DOCUMENT_OPTIONS
+      }
+      return self.plugin-history(scope is :some :str "workspace")
+    }
+    if not _only-fields(params, []) { return :err INVALID_DOCUMENT_OPTIONS }
+    if name is {
+      "GetEditorInfo" -> self.editor-info(),
+      "GetWindows" -> :ok self.plugin-windows(),
+      "GetViewportLayout" -> :ok self.plugin-viewport(),
+      "GetEditorState" -> self.plugin-state(),
+      "GetCursorPosition" -> :ok _xy(state.cursor()),
+      "GetCursorDisplayColumn" -> {
+        let column = _text-column(map, state.at(), state.config.helix)
+        :ok `{"column":$column,"y":${state.cursor().line}}`
+      },
+      "GetSelection" -> {
+        if not state.hx.present { return :ok "null" }
+        let range = state.hx.range
+        let start = _xy(map.cursor-at(range.start()))
+        let end = _xy(map.cursor-at(range.end()))
+        :ok `{"start":$start,"end":$end,"buffer_index":${self.active},"mode":"${_mode-name(state.mode)}"}`
+      },
+      _ -> :err INVALID_DOCUMENT_OPTIONS,
+    }
+  }
+}

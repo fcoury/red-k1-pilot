@@ -1,0 +1,163 @@
+fn _subscriber(owner: string): plugin {
+  let item = plugin/new(owner, "/tmp/$owner.lua", ptr/null)
+  let events = `"editor:ready","window:buffer_changed","mode:changed","cursor:moved","buffer:changed"`
+  let layout = `"window:closed","window:focused","window:layout_changed","editor:resize"`
+  item.register(_json(`{"id":1,"commands":[],"events":[$events,$layout]}`)).!
+  item
+}
+
+fn _expect-events(plugins: *plugin-host, names: span[string]) {
+  assert-equals(plugins.queue.len(), names.len())
+  for name in names {
+    let batch = plugins.queue.[it-index]
+    assert(_fields(batch).get("name") is :some :str value and value == name)
+    assert(not batch.fields.contains-string(`"text"`))
+    assert(not batch.fields.contains-string(`"rows"`))
+    assert(not batch.fields.contains-string("second"))
+  }
+}
+
+fn(test-runtime) preserves-ordered-event-data-across-scratch-reset-and-unload() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_subscriber("first")).!
+  plugins.activate(_subscriber("next")).!
+  let scratch = arena/init(64 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  session.select(1)
+  session.key(105).!
+  session.key(65).!
+  session.key(ESCAPE).!
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](32 * arena/kb).fill(0)
+  _expect-events(plugins, [
+    "editor:ready", "editor:ready", "window:buffer_changed", "cursor:moved",
+    "mode:changed", "buffer:changed", "cursor:moved", "mode:changed", "cursor:moved",
+  ])
+  assert-equals(plugins.queue.[0].generations, [2])
+  assert-equals(plugins.queue.[1].generations, [3])
+  assert-equals(plugins.queue.[2].generations, [2, 3])
+  assert-equals(plugins.queue.[5].generations, [1, 2, 3])
+  let change = _fields(plugins.queue.[5]).get("payload").!
+  assert(_unsigned(change.get("revision")) is :some 1)
+  assert(_unsigned(change.get("line_count")) is :some 2)
+  assert(_unsigned(change.get("cursor").!.get("column")) is :some 1)
+  let moved = _fields(plugins.queue.[6]).get("payload").!
+  assert(moved.get("mode") is :some :str "Insert")
+  assert(_unsigned(moved.get("lsp_character")) is :some 1)
+  assert(_unsigned(moved.get("buffer_index")) is :some 1)
+  assert(_unsigned(moved.get("from").!.get("x")) is :some 0)
+  assert(_unsigned(moved.get("to").!.get("x")) is :some 1)
+  let switched = _fields(plugins.queue.[3]).get("payload").!
+  assert(switched.get("cause") is :some :str "OpenBufferById")
+  plugins.unload("first").!
+  plugins.activate(_subscriber("first")).!
+  assert(plugins.locate(2) is :none)
+  assert-equals(plugins.queue.[2].generations, [2, 3])
+  assert-equals(plugins.queue.[9].generations, [4])
+}
+
+fn(test-runtime) projects-one-layout-change-per-pane-operation-in-order() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_subscriber("first")).!
+  session.split-pane(true, "").!
+  session.select(1)
+  session.close-pane().!
+  session.resize(.{ width = 100, height = 30 })
+  _expect-events(plugins, [
+    "editor:ready", "window:focused", "window:layout_changed",
+    "window:buffer_changed", "cursor:moved", "window:closed", "window:focused",
+    "window:layout_changed", "cursor:moved", "editor:resize", "window:layout_changed",
+  ])
+  let split = _fields(plugins.queue.[2]).get("payload").!
+  assert-equals(_array(split, "windows").len(), 2)
+  let closed = _fields(plugins.queue.[5]).get("payload").!
+  assert(_unsigned(closed.get("window_id")) is :some 1)
+  let after = _fields(plugins.queue.[7]).get("payload").!
+  assert-equals(_array(after, "windows").len(), 1)
+  assert(_unsigned(_array(after, "windows").[0].get("width")) is :some 80)
+}
+
+fn(test-runtime) refuses-unknown-and-duplicate-events-and-keeps-the-live-generation-when-full() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let invalid: span[string] = [`"unlisted"`, `"cursor:moved","cursor:moved"`]
+  for events in invalid {
+    let item = plugin/new("one", "/tmp/one.lua", ptr/null)
+    defer item.release()
+    assert(item.register(_json(`{"id":1,"commands":[],"events":[$events]}`)) is :err)
+  }
+  for 0.until(256) { plugins.enqueue(:event, [1], "queued").! }
+  let replacement = _subscriber("one")
+  defer replacement.release()
+  assert(plugins.activate(replacement) is :err "Plugin queue full")
+  assert(plugins.locate(1) is :some 0)
+  session.key(120).!
+  assert-equals(session.notice, PLUGIN_QUEUE_FULL)
+  assert-equals(session.current().file.revision(), 1)
+  assert-equals(plugins.queue.len(), 256)
+}
+
+fn(test-runtime) projects-history-branches-and-source-ownership-in-commit-order() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.invoke-plugin("Mark", false).!
+  let binding = session.plugins.queue.[0].documents
+  let item = session.plugins.active.[0]
+  let insert = _edit-request(0, 0, "X", "")
+  let first = _json(session._document-request(item, binding.&, _transaction(insert, 0)).!)
+  let middle = _json(session._document-request(item, binding.&, _transaction(insert, 1)).!)
+  require middle.get("transaction_id") is :some :str id else { crash("missing transaction id") }
+  let _ = session._document-request(item, binding.&, _undo-request(id)).!
+  let _ = session._document-request(item, binding.&, _transaction(insert, 3)).!
+  let buffer = _array(_json(session.plugin-history(false).!), "entries")
+  assert-equals(buffer.len(), 3)
+  assert(buffer.[0].get("parent") is :some :null)
+  assert(buffer.[0].get("label") is :some :str "Mark")
+  assert(buffer.[0].get("origin").!.get("name") is :some :str "one")
+  assert(buffer.[0].get("transaction_id") is :some :str tx and
+    first.get("transaction_id") is :some :str expected and tx == expected)
+  let children = _array(buffer.[0], "children")
+  assert(_unsigned(:some children.[0]) is :some 1)
+  assert(_unsigned(:some children.[1]) is :some 2)
+  assert(_unsigned(buffer.[2].get("parent")) is :some 0)
+  assert(buffer.[2].get("current") is :some :bool true)
+  session.select(1)
+  session.key(105).!
+  session.key(88).!
+  session.key(ESCAPE).!
+  let all = _array(_json(session.plugin-history(true).!), "entries")
+  assert-equals(all.len(), 4)
+  assert(_unsigned(all.[0].get("buffer_id")) is :some 2)
+  assert(all.[0].get("origin").!.get("kind") is :some :str "user")
+  assert(_unsigned(all.[1].get("index")) is :some 2)
+  assert(all.[2].get("applied") is :some :bool false)
+  assert(all.[3].get("applied") is :some :bool true)
+}
+
+fn(test-runtime) limits-workspace-history-across-files-without-truncating-the-buffer-tree() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.plugins.unload("one").!
+  for i in 0.until(MAX_WORKSPACE_HISTORY + 1) {
+    let input = if i % 2 == 0 "abc" else "def"
+    assert(session.apply-edit(:formatted input.span-bytes()))
+  }
+  session.select(1)
+  assert(session.apply-edit(:formatted "xyz".span-bytes()))
+  let history = _json(session.plugin-history(true).!)
+  assert(_unsigned(history.get("total")) is :some 502)
+  let entries = _array(history, "entries")
+  assert-equals(entries.len(), 500)
+  assert(_unsigned(entries.[0].get("buffer_id")) is :some 2)
+  assert(_unsigned(entries.[1].get("index")) is :some 500)
+  assert(_unsigned(entries.[499].get("index")) is :some 2)
+  session.select(0)
+  assert-equals(_array(_json(session.plugin-history(false).!), "entries").len(), 501)
+}
