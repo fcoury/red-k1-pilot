@@ -1,5 +1,5 @@
 fn _mode-name(value: mode): string {
-  if value is { :normal -> "Normal", :insert -> "Insert", :select -> "Select" }
+  if value is { :normal -> "Normal", :insert -> "Insert", :select -> "Select", :search -> "Search" }
 }
 
 ns for opened-file {

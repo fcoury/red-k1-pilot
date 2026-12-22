@@ -265,6 +265,14 @@ function red.editor.set_cursor_position(x, y, jump)
     return nil
 end
 
+-- Search suppression is a display action. It has no document payload
+-- and must also be usable from a synchronous movement listener.
+function red.editor.clear_search_highlight()
+    local reply = request("ClearSearchHighlight", {})
+    assert(reply.ok, reply.error)
+    return nil
+end
+
 function red.command(spec)
     assert(loading and #commands < 128 and type(spec) == "table")
     commands[#commands + 1] = spec

@@ -20,6 +20,8 @@ type display = {
   windows: window-manager,
   map: positions,
   syntax: span[token],
+  // Borrowed only for a paint, until the workspace changes search results.
+  matches: search-ink,
   label: string,
   dirty: bool,
   config,
@@ -43,6 +45,7 @@ ns for editor {
       windows = self.windows,
       map = self.file.map,
       syntax = self.file.as-syntax(),
+      matches = .0,
       label = string/wrap-bytes(self.file.label),
       dirty = self.file.dirty(),
       config = self.config,

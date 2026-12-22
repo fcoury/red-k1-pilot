@@ -21,7 +21,7 @@ let MAX_DOCUMENT_CALLS: size = 32
 
 type document-method = either {
   snapshot, apply, undo, workspace(string), storage(string), dialog(dialog-kind),
-  service(string), files(string), provider(string),
+  service(string), files(string), provider(string), clear-search,
 }
 type document-call = { method: document-method, params: rpc-value }
 
@@ -43,6 +43,10 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
     "OpenInput" -> :dialog :input,
     "OpenConfirm" -> :dialog :confirm,
     "OpenComposer" -> :dialog :composer,
+    "ClearSearchHighlight" -> {
+      if not _only-fields(params, []) { return :err COMMAND_FAILED }
+      :clear-search
+    },
     "DocumentSnapshot" -> :snapshot,
     "DocumentApply" -> :apply,
     "DocumentUndo" -> :undo,
@@ -191,10 +195,11 @@ ns for workspace {
     if (not item.lua) or batch.operation is :agent { return :err COMMAND_FAILED }
     let binding = batch.documents.&
     let request = _document-call(reply, item.last-id, binding.calls).try
-    if not (batch.operation is :command) {
+    if (not (batch.operation is :command)) and not (request.method is :clear-search) {
       require request.method is :service name and name != "SpawnProcess" else { return :err COMMAND_FAILED }
     }
-    if request.method is :service or request.method is :files or request.method is :provider or
+    if request.method is :clear-search or request.method is :service or
+        request.method is :files or request.method is :provider or
         request.method is :dialog or request.method is :workspace "OpenLocation" {
       require batch.sent and batch.index < batch.generations.len() and
           batch.generations.[batch.index] == item.generation and
@@ -203,6 +208,11 @@ ns for workspace {
           host/child-quiet(item.child) == 1 else { return :err COMMAND_FAILED }
     }
     binding.calls = binding.calls + 1
+    if request.method is :clear-search {
+      if host/millis() >= item.deadline { return :err COMMAND_FAILED }
+      self._clear-from-callback(batch.search-epoch, binding.epoch)
+      return item.respond(binding.calls, :ok `{"ok":true,"value":null}`)
+    }
     if request.method is :provider name {
       let result = self.agent-request(item, binding, name, request.params)
       return item.respond(binding.calls, result)

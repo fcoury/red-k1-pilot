@@ -5,11 +5,12 @@ let NAME: style = .{ fg = 0x68686f, bg = 0x1d1d25, bits = 1 }
 fn _mode-label(state: display): string {
   if state.config.helix {
     return if state.mode is {
-      :normal -> " NOR 1/1 ",
+      :normal or :search -> " NOR 1/1 ",
       :select -> " SEL 1/1 ",
       :insert -> " INS 1/1 ",
     }
   }
+  if state.mode == :search { return " SEARCH " }
   if (state.mode == :insert) " INSERT " else " NORMAL "
 }
 

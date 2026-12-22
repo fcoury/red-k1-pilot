@@ -22,7 +22,7 @@ fn _light(rgb: u32): u32 {
     0xb4b4c0 -> 0x8b8892, 0x34313d -> 0xe9e3e4, 0x9a9aa4 -> 0x5f5d67,
     0x1a1a20 -> 0xf0edec, 0x2b2b36 -> 0xe3dedf, 0x68686f -> 0x4e4d56,
     0x1d1d25 -> 0xf2efee, 0xf2a4a6 -> 0xd93a40, 0x652022 -> 0xf4c6c8,
-    0xa0a0a1 -> 0x2b2a30,
+    0xa0a0a1 -> 0x2b2a30, 0x5a3034 -> 0xf4c6c8, 0x33262a -> 0xf8e2e3,
     0xe5666b -> 0xc0343b, 0x8fa8c8 -> 0x3b5f92, 0x8fbcb4 -> 0x2c7268,
     0xd5a458 -> 0x985f0e, 0xc2a78c -> 0x86603c, 0x5a5a66 -> 0x85828c,
     0x7a7a86 -> 0x77757f,
@@ -93,6 +93,8 @@ ns for painter {
       return _send("${START_FRAME}${CSI}0m${CSI}2J${CSI}H${prompt}${END_FRAME}")
     }
     let state = session.current().as-display()
+    if session.find.active() { state.mode = :search }
+    state.matches = session.as-search-ink()
     if state.label.is-empty() { state.label = "[No Name]" }
     else {
       for part in state.label.split("/") { state.label = part }
@@ -109,7 +111,10 @@ ns for painter {
     let image = state.render-with(mem/current-arena(), other)
     let height = session.dimensions.height
     let typed = session.command-line.as-span()
-    let message = if session.notice.non-empty() session.notice
+    let message = if session.find.active() and not session.invalid-command {
+      let marker = if typed.[0] == 63 "?..." else "/..."
+      _fit-tail(string/wrap-bytes(typed), image.width - 1, marker)
+    } else if session.notice.non-empty() session.notice
     else if typed.non-empty() _fit-tail(string/wrap-bytes(typed), image.width - 1, ":...")
     else if session.chord "^W" else ""
     if message.non-empty() {

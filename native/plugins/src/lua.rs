@@ -201,11 +201,15 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
                 turn.violation = true;
                 return Err(mlua::Error::runtime(READONLY));
             }
-            // A time or process listener may reschedule itself. It must
-            // never inherit the grants or dialog access of its origin.
+            // Listeners may schedule work or suppress the current search.
+            // They never inherit the document grants of a command.
             let from_listener = matches!(
                 method.as_str(),
-                "SetTimeout" | "CancelTimeout" | "MonotonicTime" | "KillProcess"
+                "SetTimeout"
+                    | "CancelTimeout"
+                    | "MonotonicTime"
+                    | "KillProcess"
+                    | "ClearSearchHighlight"
             );
             let Some(id) = turn.command_id.or(turn.event_id.filter(|_| from_listener)) else {
                 return Err(mlua::Error::runtime("request requires a command"));
@@ -220,6 +224,7 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             || !matches!(
                 method.as_str(),
                 "DocumentSnapshot"
+                    | "ClearSearchHighlight"
                     | "SetTimeout"
                     | "CancelTimeout"
                     | "MonotonicTime"

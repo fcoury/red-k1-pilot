@@ -1,0 +1,137 @@
+ns(lib("redunicode")) search-regex {
+  // The matcher borrows both UTF-8 inputs for the call and writes at
+  // most one nonempty, nonoverlapping range per source byte.
+  fn(extern("red_find_matches")) find(text: ptr, len: size, pattern: ptr,
+                                      pattern-len: size, output: ptr, capacity: size): size
+}
+
+let MAX_SEARCH_BYTES: size = 4096
+type search-hit = { start: u32, end: u32 }
+type search-ink = { ranges: span[search-hit], current-byte: ?size }
+
+fn _find-matches(bytes: span[u8], pattern: span[u8], output: buffer[search-hit]): result[size, string] {
+  if bytes.len() > MAX_BYTES or pattern.len() > MAX_SEARCH_BYTES or output.len() < bytes.len() {
+    return :err "Search too large"
+  }
+  let n = search-regex/find(bytes.data-ptr(), bytes.len(), pattern.data-ptr(),
+                            pattern.len(), output.data-ptr(), bytes.len())
+  // usize::MAX in Rust is -1 in the signed K1 size.
+  if n == -1 { return :err "invalid search pattern" }
+  if n < 0 or n > bytes.len() { return :err "Search failed" }
+  :ok n
+}
+
+// The cached pattern and byte offsets have their own backing storage.
+// Nothing borrows a document revision or the prompt between frames.
+type search-cache = {
+  id: buffer-id,
+  revision: u64,
+  pattern: list[u8],
+  output: buffer[search-hit],
+  count: result[size, string],
+}
+
+ns for search-cache {
+  fn release(*self) {
+    self.output.free-in(heap)
+    self.pattern.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  // The returned range view expires on cache replacement or release.
+  fn as-matches(*self, file: *file-buffer, pattern: span[u8]): result[span[search-hit], string] {
+    if pattern.len() == 0 { return :ok [] }
+    if pattern.len() > MAX_SEARCH_BYTES { return :err "Search too large" }
+    if self.id != file.id or self.revision != file.revision() or self.pattern.as-span() != pattern {
+      let bytes = file.map.bytes
+      if bytes.len() > MAX_BYTES { return :err "Search too large" }
+      if self.output.len() < bytes.len() {
+        self.output.free-in(heap)
+        self.output = buffer/allocate-in(heap, bytes.len())
+      }
+      self.id = file.id
+      self.revision = file.revision()
+      self.pattern.clear()
+      self.pattern.append-span-in(heap, pattern)
+      self.count = _find-matches(bytes, pattern, self.output)
+    }
+    :ok self.output.take(self.count.try).as-span()
+  }
+}
+
+// Partition by the first UTF-8 byte of each match. A forward repeat
+// skips an equal start. Backward navigation skips it too, then wraps.
+fn _next-match(ranges: span[search-hit], origin-byte: size, backward: bool): ?size {
+  if ranges.len() == 0 { return :none }
+  let lo: size = 0
+  let hi = ranges.len()
+  while lo < hi {
+    let mid = (lo + hi) / 2
+    let start = ranges.[mid].start.as-size()
+    if start < origin-byte or ((not backward) and start == origin-byte) { lo = mid + 1 }
+    else { hi = mid }
+  }
+  let index = if backward _back(if lo == 0 ranges.len() else lo, 1) else lo % ranges.len()
+  :some ranges.[index].start.as-size()
+}
+
+ns for positions {
+  // Red counts graphemes in the scalar prefix, rounding an interior
+  // combining mark forward. CR and LF share a single grapheme.
+  fn search-target(self, byte: size): size {
+    let lo: size = 0
+    let hi = self.len()
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if self.edges.[mid].byte < byte { lo = mid + 1 } else { hi = mid }
+    }
+    if lo > 0 and self.edges.[lo].byte != byte and self.clusters.[lo - 1].newline() {
+      lo = lo - 1
+    }
+    let row = self.lines.[self.line-at(lo).min(self.last-vim-line())]
+    lo.min(self.horizontal-last(row))
+  }
+
+  // Match Red's scalar is_alphanumeric() or underscore, independently
+  // of Vim punctuation classes and the editor's grapheme boundaries.
+  // The returned bytes borrow this document until its next revision.
+  fn as-search-word(self, pos: cursor): ?span[u8] {
+    let line = self.lines.[pos.line.as-size()]
+    let at = self.at-cursor(pos)
+    if at >= line.end { return :none }
+    let bytes = self.as-bytes(line.start, line.end)
+    let column = self.edges.[at].byte - self.edges.[line.start].byte
+    let matches = mem/current-arena().alloc-buffer[search-hit](bytes.len())
+    let pattern = "[\\p{Alphabetic}\\p{N}_]+"
+    require _find-matches(bytes, pattern.span-bytes(), matches) is :ok n else { return :none }
+    for hit in matches.take(n) {
+      if hit.start.as-size() > column { break }
+      if hit.end.as-size() > column { return :some bytes.slice(hit.start.as-size(), hit.end.as-size()) }
+    }
+    :none
+  }
+}
+
+ns for editor {
+  fn show-match(*self, byte: size) {
+    self.jump(self.file.map.search-target(byte))
+    let height = self.windows.bounds-at(self.windows.active).height
+    self.windows.current().top = _back(self.cursor().line.as-size(), height / 2)
+    self.windows.current().skip = 0
+    self.prepare()
+  }
+}
+
+ns for search-ink {
+  // Skip preceding hits once per visible run. The result borrows the
+  // same cache as the frame's range view.
+  fn from-byte(self, byte: size): span[search-hit] {
+    let lo: size = 0
+    let hi = self.ranges.len()
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if self.ranges.[mid].end.as-size() <= byte { lo = mid + 1 } else { hi = mid }
+    }
+    self.ranges.drop(lo)
+  }
+}

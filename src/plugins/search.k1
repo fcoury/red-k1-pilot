@@ -1,0 +1,53 @@
+ns for plugin-batch {
+  // One multicast preserves registration order and one queue slot. Both
+  // serializations belong to the batch until dequeue. Select only after
+  // resolving the exact live generation, before adding the theme.
+  fn as-fields(self, item: plugin, grants: span[string]): string {
+    if self.search-fields.non-empty() and item.lua and grants.position(item.owner).is-some() {
+      return self.search-fields
+    }
+    self.fields
+  }
+}
+
+ns for workspace {
+  fn _publish-search(*self, name: string, source: string) {
+    let recipients: list[u64] = .0
+    let granted = false
+    for item in self.plugins.active {
+      if (not item.lua) or not item.events.position(name).is-some() { continue }
+      recipients.append(item.generation)
+      if self.plugins.search-grants.position(item.owner).is-some() { granted = true }
+    }
+    if recipients.len() == 0 { return }
+    let direction = if self.find.backward "Backward" else "Forward"
+    let data = if source.is-empty() "" else `"source":"$source","direction":"$direction"`
+    let envelope = `"op":"event","name":"$name","payload":`
+    let fields = `$envelope{$data}`
+    let private = ""
+    if granted {
+      let term = json/to-string(string/wrap-bytes(self.find.term.as-span()))
+      let comma = if data.is-empty() "" else ","
+      private = `$envelope{$data$comma"term":$term}`
+    }
+    if self.plugins._enqueue(:event, recipients.as-span(), fields, private) is :err reason {
+      self.notice = reason
+    }
+  }
+
+  fn clear-highlights(*self) {
+    self.find.suppressed = true
+    self.plugins.search-epoch = self.plugins.search-epoch + 1
+    self._publish-search("search:cleared", "")
+  }
+
+  // Old callbacks still receive a successful, idempotent reply. A
+  // search:cleared listener cannot enqueue its own notification again.
+  fn _clear-from-callback(*self, epoch: u64, edit-epoch: u64) {
+    if epoch != self.plugins.search-epoch or self.find.active() or self.find.suppressed { return }
+    if self.files.non-empty() and edit-epoch == self.document-epoch {
+      self.current().interrupt-vim-insert()
+    }
+    self.clear-highlights()
+  }
+}

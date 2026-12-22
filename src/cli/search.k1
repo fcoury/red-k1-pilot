@@ -1,0 +1,155 @@
+// Independent of :grep. The workspace's command line owns the prefix
+// and draft while origin is present, blocking delayed edits and dialogs.
+// Only the last committed pattern and direction survive cancellation.
+type buffer-search = {
+  term: list[u8],
+  backward: bool,
+  suppressed: bool,
+  origin: ?view,
+  preview-byte: ?size,
+  cache: search-cache,
+}
+
+ns for buffer-search {
+  fn active(self: *buffer-search): bool { self.origin.is-some() }
+
+  fn remember(*self, pattern: span[u8], backward: bool) {
+    self.term.clear()
+    self.term.append-span-in(heap, pattern)
+    self.backward = backward
+    self.suppressed = false
+  }
+
+  fn release(*self) {
+    self.cache.release()
+    self.term.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+}
+
+ns for workspace {
+  // The range view expires at the next cache replacement. The current
+  // match follows the cursor outside the prompt, even without a plugin.
+  fn as-search-ink(*self): search-ink {
+    let find = self.find.&
+    let pattern = find.term.as-span()
+    if find.active() and self.command-line.len() > 1 {
+      pattern = self.command-line.as-span().drop(1)
+    } else if find.suppressed or pattern.len() == 0 { return .0 }
+    let state = self.current()
+    require find.cache.as-matches(state.file.&, pattern) is :ok ranges else { return .0 }
+    let current-byte = if find.active() find.preview-byte else :some state.file.map.edges.[state.at()].byte
+    .{ ranges, current-byte }
+  }
+
+  fn _begin-search(*self, prefix: u8) {
+    let before = self._event-state()
+    self.document-epoch = self.document-epoch + 1
+    self.plugins.search-epoch = self.plugins.search-epoch + 1
+    self.current().error = ""
+    self.find.origin = :some self.current().windows.current().*
+    self.command-line.append-in(heap, prefix)
+    self._publish-changes(before, "EnterSearch")
+  }
+
+  fn _preview-search(*self) {
+    require self.find.origin is :some origin else { return }
+    // Red edits the draft while resolving input, before action dispatch.
+    // Repaint the preview silently. CancelSearch reports any return motion.
+    let state = self.current()
+    let map = state.file.map
+    let draft = self.command-line.as-span()
+    let byte = map.edges.[map.at-cursor(origin.cursor)].byte
+    self.find.preview-byte = :none
+    if self.find.cache.as-matches(state.file.&, draft.drop(1)) is :ok ranges {
+      self.find.preview-byte = _next-match(ranges, byte, draft.[0] == 63)
+    }
+    if self.find.preview-byte is :some target { state.show-match(target) }
+    else {
+      state.windows.current().* = origin
+      state.prepare()
+    }
+  }
+
+  fn _search-key(*self, key: u32): status {
+    if key == ESCAPE or key == CTRL_C or (key == BACKSPACE and self.command-line.len() == 1) {
+      self._end-search(false)
+      return :ok
+    }
+    if self.invalid-command {
+      if key == ENTER { self._end-search(false) }
+      return :err "Search cancelled. Invalid input"
+    }
+    if key == ENTER { self._end-search(true) }
+    else if key == BACKSPACE {
+      let draft = string/wrap-bytes(self.command-line.as-span().drop(1))
+      let clusters = grapheme/as-clusters-in(mem/current-arena(), draft).!
+      self.command-line.len = self.command-line.len() - clusters.[clusters.len() - 1].text.len()
+      self._preview-search()
+    } else if key >= 32 { self._append-command(_input(key)).try }
+    :ok
+  }
+
+  fn _end-search(*self, commit: bool) {
+    require self.find.origin is :some origin else { return }
+    let before = self._event-state()
+    let state = self.current()
+    let draft = self.command-line.as-span()
+    let cause = if commit "CommitSearch" else "CancelSearch"
+    self.find.origin = :none
+    self.find.preview-byte = :none
+    self.plugins.search-epoch = self.plugins.search-epoch + 1
+    if commit and draft.len() > 1 {
+      self.find.remember(draft.drop(1), draft.[0] == 63)
+      // Repeat the lookup from the saved view, never from the preview.
+      // A miss commits the pattern but still restores the original view.
+      if self._navigate-search(origin.cursor, self.find.backward, cause) is :err message {
+        self.notice = message
+        state.windows.current().* = origin
+        state.prepare()
+      }
+    } else {
+      state.windows.current().* = origin
+      state.prepare()
+    }
+    self.command-line.clear()
+    self.invalid-command = false
+    self._publish-changes(before, cause)
+  }
+
+  fn _repeat-search(*self, key: char): status {
+    let before = self._event-state()
+    let state = self.current()
+    state.error = ""
+    if key == '*' {
+      require state.file.map.as-search-word(before.cursor) is :some word else { return :ok }
+      if word.len() > MAX_SEARCH_BYTES { return :err "Search too large" }
+      self.find.remember(word, false)
+    }
+    if self.find.term.len() == 0 { return :err "no previous search" }
+    let cause = if key == '*' "SearchWordUnderCursor"
+    else if key == 'N' "RepeatSearchOpposite" else "RepeatSearch"
+    self.plugins.search-epoch = self.plugins.search-epoch + 1
+    self._navigate-search(before.cursor, self.find.backward != (key == 'N'), cause).try
+    self._publish-changes(before, cause)
+    :ok
+  }
+
+  fn _navigate-search(*self, origin: cursor, backward: bool, source: string): status {
+    let state = self.current()
+    let map = state.file.map
+    let byte = map.edges.[map.at-cursor(origin)].byte
+    let ranges = self.find.cache.as-matches(state.file.&, self.find.term.as-span()).try
+    require _next-match(ranges, byte, backward) is :some target else {
+      let pattern = _safe(string/wrap-bytes(self.find.term.as-span()))
+      self.set-notice("Pattern not found: $pattern")
+      return :err self.notice
+    }
+    if backward and target >= byte { self.notice = "search hit TOP, continuing at BOTTOM" }
+    if (not backward) and target <= byte { self.notice = "search hit BOTTOM, continuing at TOP" }
+    self.find.suppressed = false
+    state.show-match(target)
+    self._publish-search("search:highlighted", source)
+    :ok
+  }
+}

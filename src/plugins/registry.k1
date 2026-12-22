@@ -102,6 +102,9 @@ ns for plugin {
     for event in events {
       require event is :str name and _supported-event(name) and
           not subscriptions.position(name).is-some() else { return :err LOAD_FAILED }
+      if (not self.lua) and (name == "search:highlighted" or name == "search:cleared") {
+        return :err LOAD_FAILED
+      }
       subscriptions.append-in(self.storage, name.copied-in(self.storage))
     }
     self.events = subscriptions.as-span()
@@ -116,6 +119,8 @@ type plugin-host = {
   document-grants: span[string],
   workspace-grants: span[string],
   file-grants: span[string],
+  search-grants: span[string],
+  search-epoch: u64,
   agent-grants: span[string],
   tools: span[tool-grant],
   services: plugin-services,

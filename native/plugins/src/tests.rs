@@ -1,6 +1,39 @@
 use super::*;
 
 #[test]
+fn search_events_are_registered_without_elevating_listener_or_agent_access() {
+    let source = r#"local red=require("red")
+red.command{name="Clear",agent=true,result="integer",run=function(ctx)
+    ctx.editor.clear_search_highlight()
+    return 1
+end}
+red.on("search:highlighted",function(ctx, ev)
+    ctx.ui.message(ev.source)
+    ctx.documents.snapshot()
+end)
+red.on("search:cleared",function(ctx) ctx.ui.message("cleared") end)"#;
+    let mut vm = loaded("lua", source);
+    assert_eq!(
+        vm.dispatch(&json!({"id":2,"op":"agent","name":"Clear"})),
+        Err(READONLY)
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":3,"op":"event","name":"search:highlighted",
+        "payload":{"source":"RepeatSearch"}}))
+            .unwrap(),
+        json!({"effects":[["Print","RepeatSearch"],["ListenerFailed",""]]})
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":4,"op":"event","name":"search:cleared","payload":{}}))
+            .unwrap(),
+        json!({"effects":[["Print","cleared"]]})
+    );
+    let init = r#"local red=require("red")
+red.lifecycle("activate",function(ctx)ctx.editor.clear_search_highlight()end)"#;
+    assert!(Guest::load(&json!({"id":1,"source":init,"language":"lua"}), None).is_err());
+}
+
+#[test]
 fn manifest_checks_host_range_identity_and_entry() {
     let source = r#"[plugin]
 id="sample-id"

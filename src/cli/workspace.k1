@@ -24,6 +24,7 @@ type workspace = {
   server,
   server-error: string,
   search,
+  find: buffer-search,
   job: ?format-job,
   quit: bool,
 }
@@ -35,6 +36,7 @@ ns for workspace {
     self.cancel-format()
     self.search.release()
     self.finish-plugins()
+    self.find.release()
     self.plugins.release()
     if self.server.running() {
       let _ = self.server.sync(self.current().file.&)
@@ -222,13 +224,15 @@ ns for workspace {
     let before = self._event-state()
     let next = opened-file/new(self.config, self.dimensions, self.active, path, :some bytes)
     let layout = file.editor.windows
+    let keep-search-view = self.find.term.non-empty() and file.editor.file.map.bytes == bytes
     for i in 0.until(layout.count()) {
-      if layout.views.[i].buffer == file.editor.file.id {
+      if (not keep-search-view) and layout.views.[i].buffer == file.editor.file.id {
         layout.views.[i] = next.editor.windows.current().*
       }
     }
     next.editor.windows = layout
     self.leave-document()
+    self.find.cache.release()
     file.editor.release()
     file.* = next
     self._resize-views()

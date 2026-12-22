@@ -15,7 +15,7 @@ fn _supported-event(name: string): bool {
     "editor:ready" or "editor:resize" or "buffer:changed" or "file:opened" or
     "file:reloaded" or "file:saved" or "cursor:moved" or "mode:changed" or
     "window:buffer_changed" or "window:focused" or "window:layout_changed" or
-    "window:closed" or "timeout:callback" or
+    "window:closed" or "timeout:callback" or "search:highlighted" or "search:cleared" or
     "agent:session_created" or "agent:turn_started" or "agent:update" or "agent:message_completed" or
     "agent:completed" or "agent:cancelled" or "agent:error" -> true,
     _ -> false,
@@ -73,7 +73,7 @@ ns for workspace {
       window-id = self.window-ids.[windows.active],
       count = windows.count(),
       dimensions = self.dimensions,
-      mode = state.mode,
+      mode = if self.find.active() :search else state.mode,
       cursor = state.cursor(),
       top = windows.current().top,
     }
@@ -82,7 +82,13 @@ ns for workspace {
   // A full observer queue is a visible delivery failure. It cannot
   // roll back an edit, interfere with undo or block the input owner.
   fn _publish(*self, name: string, payload: string) {
-    if self.plugins.notify(name, payload) is :err reason { self.notice = reason }
+    let index = self.plugins.queue.len()
+    if self.plugins.notify(name, payload) is :err reason { self.notice = reason; return }
+    // An event listener has no document grant, but a host action during
+    // Insert can change how that same insertion ends on Escape.
+    if index < self.plugins.queue.len() and self.current().mode == :insert {
+      self.plugins.queue.[index].documents.epoch = self.document-epoch
+    }
   }
 
   fn _publish-buffer(*self) {

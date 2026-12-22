@@ -57,6 +57,8 @@ fn supported_event(name: &str) -> bool {
             | "file:reloaded"
             | "buffer:changed"
             | "cursor:moved"
+            | "search:highlighted"
+            | "search:cleared"
             | "mode:changed"
             | "window:buffer_changed"
             | "window:focused"

@@ -19,6 +19,7 @@ type vim-state = {
   last: ?command,
   inserting: command,
   insertion-start: u64,
+  native-entry: ?cursor,
   typed: list[insert-event],
   repeat-keys: list[insert-event],
   recording: bool,
@@ -128,6 +129,14 @@ ns for editor {
     }
   }
 
+  // An intervening host action leaves Vimlet's Insert operation. Red
+  // remains in Insert and uses its entry position when Escape arrives.
+  fn interrupt-vim-insert(*self) {
+    if self.mode == :insert and (not self.config.helix) and self.vim.typed.len() == 0 {
+      self.vim.native-entry = :some self.cursor()
+    }
+  }
+
   fn _finish-insert(*self) {
     let before-cleanup = self.cursor()
     self._remove-indent()
@@ -157,7 +166,14 @@ ns for editor {
       }
     }
     let current = self.file.map.lines.[self.cursor().line.as-size()]
-    self.move(_back(self.at(), 1).max(current.start))
+    let pos = self.cursor()
+    let keep = if vim.native-entry is :some entry {
+      pos.line < entry.line or (pos.line == entry.line and pos.grapheme <= entry.grapheme)
+    } else false
+    if keep {
+      self.move(self.at().min(self.file.map.horizontal-last(current)))
+    } else { self.move(_back(self.at(), 1).max(current.start)) }
+    vim.native-entry = :none
     let past-end = self.cursor().line.as-size() > self.file.map.last-vim-line()
     if past-end { self.move(self.file.map.lines.[self.file.map.last-vim-line()].start) }
     self.mode = :normal
@@ -192,6 +208,7 @@ ns for editor {
     if self.mode == :insert {
       self.vim.inserting = cmd
       self.vim.insertion-start = revision
+      self.vim.native-entry = :none
       _clear-insertion(self.vim.typed.&)
     } else {
       if self.file.revision() != revision { self.vim.last = :some cmd }

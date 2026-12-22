@@ -7,7 +7,7 @@ let ENTER: u32 = 13
 let REDO: u32 = 18
 let MAX_EXPANSION: size = 10000
 
-type mode = either { normal, insert, select }
+type mode = either { normal, insert, select, search }
 type shape = either { absent, character, line, fragment }
 
 type register = { shape, bytes: list[u8] }

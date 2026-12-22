@@ -1,0 +1,137 @@
+fn(test) wraps-at-strict-search-boundaries-and-clips-rows() {
+  let ranges: span[search-hit] = [
+    .{ start = 2, end = 6 }, .{ start = 8, end = 10 }, .{ start = 15, end = 18 },
+  ]
+  assert(_next-match([], 0, true) is :none)
+  assert(_next-match(ranges, 2, true) is :some 15)
+  assert(_next-match(ranges, 2, false) is :some 8)
+  assert(_next-match(ranges, 5, true) is :some 2)
+  assert(_next-match(ranges, 15, false) is :some 2)
+  assert(_next-match(ranges, 15, true) is :some 8)
+  let ink: search-ink = .{ ranges, current-byte = :some 8 }
+  assert-equals(ink.from-byte(5).len(), 3)
+  assert-equals(ink.from-byte(6).len(), 2)
+  assert-equals(ink.from-byte(18).len(), 0)
+  assert-equals(_light(0x5a3034), 0xf4c6c8)
+  assert-equals(_light(0x33262a), 0xf8e2e3)
+}
+
+fn(test-runtime) previews-from-the-original-view-and-keeps-the-last-committed-direction() {
+  let session = _document-session("red one RED\r\ncat red dog\r\nend red\r\n")
+  defer session.release()
+  let state = session.current()
+  let initial = state.windows.current().*
+  session.key(63).!
+  session.paste("red".span-bytes()).!
+  assert-equals(state.cursor().line, 2)
+  assert-equals(state.cursor().grapheme, 4)
+  assert-equals(session.as-search-ink().ranges.len(), 3)
+  session.key(ENTER).!
+  let saved = state.windows.current().*
+  assert(saved != initial)
+  session.key(47).!
+  assert(session.as-search-ink().current-byte is :none)
+  session.paste("cat".span-bytes()).!
+  assert-equals(state.cursor().line, 1)
+  session.key(ESCAPE).!
+  assert-equals(state.windows.current().*, saved)
+  session.key(47).!
+  session.key(ENTER).!
+  session.key(110).!
+  assert-equals(state.cursor().line, 1)
+  assert-equals(state.cursor().grapheme, 4)
+  session.key(78).!
+  assert-equals(state.windows.current().*, saved)
+  session.execute("nohlsearch").!
+  assert-equals(session.as-search-ink().ranges.len(), 0)
+  session.key(110).!
+  assert-equals(state.cursor().line, 1)
+  assert-equals(session.as-search-ink().ranges.len(), 3)
+  session.key(110).!
+  session.key(110).!
+  assert-equals(session.notice, "search hit TOP, continuing at BOTTOM")
+  assert-equals(state.file.revision(), 0)
+  assert(not state.file.dirty())
+}
+
+fn(test-runtime) refreshes-search-after-edit-undo-and-switch-at-identical-revisions() {
+  let session = _document-session("a雪x\n雪 hi\n")
+  defer session.release()
+  let other = opened-file/new(.0, session.dimensions, 1, "b", :some "abc雪\n".span-bytes())
+  session.files.append-in(heap, other)
+  session.key(47).!
+  session.paste("雪".span-bytes()).!
+  session.key(ENTER).!
+  assert-equals(session.as-search-ink().ranges.len(), 2)
+  session.select(1)
+  assert-equals(session.as-search-ink().ranges.len(), 1)
+  assert-equals(session.as-search-ink().ranges.[0].start, 3)
+  session.select(0)
+  assert-equals(session.as-search-ink().ranges.[0].start, 1)
+  session.key(120).!
+  assert-equals(session.as-search-ink().ranges.len(), 1)
+  assert-equals(session.as-search-ink().ranges.[0].start, 3)
+  session.key(117).!
+  assert-equals(session.as-search-ink().ranges.len(), 2)
+  session.key(105).!
+  session.paste("雪".span-bytes()).!
+  assert-equals(session.as-search-ink().ranges.len(), 3)
+  session.key(ESCAPE).!
+  session.key(117).!
+  assert-equals(session.as-search-ink().ranges.len(), 2)
+}
+
+fn(test-runtime) paints-wide-and-multiline-matches-only-in-the-focused-split() {
+  let session = _document-session("雪x\ny\n雪x\ny\n")
+  defer session.release()
+  session.split-pane(true, "").!
+  session.key(47).!
+  session.paste("雪x\\ny".span-bytes()).!
+  let state = session.current().as-display()
+  state.matches = session.as-search-ink()
+  state.mode = :search
+  let frame = arena/init(128 * arena/kb)
+  defer frame.release()
+  let image = state.render(frame)
+  let x = state.windows.bounds-at(state.windows.active).x + state.windows.gutter
+  assert-equals(image.row(0).[x].style.bg, 0x33262a)
+  assert-equals(image.row(0).[x + 1].style.bg, 0x33262a)
+  assert-equals(image.row(1).[x].style.bg, 0x33262a)
+  assert-equals(image.row(2).[x].style.bg, 0x5a3034)
+  assert-equals(image.row(3).[x].style.bg, 0x5a3034)
+  assert-equals(image.row(0).[state.windows.gutter].style.bg, TEXT.bg)
+}
+
+fn(test-runtime) cancels-an-invalid-or-overlong-pattern-and-recovers() {
+  let session = _document-session("雪山 a雪山\n")
+  defer session.release()
+  session.key(47).!
+  session.paste("[".span-bytes()).!
+  session.key(ENTER).!
+  assert-equals(session.notice, "invalid search pattern")
+  assert(session.key(110) is :err "invalid search pattern")
+  session.key(47).!
+  session.paste("zzz".span-bytes()).!
+  session.key(ENTER).!
+  assert-equals(session.notice, "Pattern not found: zzz")
+  assert(session.key(110) is :err "Pattern not found: zzz")
+  session.key(42).!
+  assert-equals(session.find.term.as-span(), "雪山".span-bytes())
+  assert-equals(session.current().cursor().grapheme, 4)
+  session.key(47).!
+  session.paste("é".span-bytes()).!
+  session.key(BACKSPACE).!
+  assert-equals(session.command-line.len(), 1)
+  let huge = buffer/filled[u8](MAX_SEARCH_BYTES + 1, 97)
+  assert(session.paste(huge.as-span()) is :err)
+  assert(session.key(ENTER) is :err)
+  assert(not session.find.active())
+  session.key(110).!
+  assert-equals(session.current().cursor().grapheme, 0)
+  session.key(CTRL_W).!
+  session.key(47).!
+  assert(not session.find.active())
+  session.key(100).!
+  session.key(47).!
+  assert(not session.find.active())
+}

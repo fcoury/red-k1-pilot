@@ -1,0 +1,178 @@
+fn _search-listener(owner: string): plugin {
+  let item = plugin/new(owner, "/tmp/$owner.lua", ptr/null)
+  let names = `"search:highlighted","search:cleared","mode:changed","cursor:moved"`
+  item.register(_json(`{"id":1,"commands":[],"events":[$names]}`)).!
+  item
+}
+
+fn(test) rejects-ambiguous-search-clear-requests() {
+  let fields = `"id":1,"call":1,"method":"ClearSearchHighlight"`
+  let valid = _json(`{$fields,"params":{}}`)
+  assert(_document-call(valid, 1, 0).!.method is :clear-search)
+  assert(_document-call(valid, 1, 1) is :err)
+  assert(_document-call(valid, 2, 0) is :err)
+  let params: span[string] = ["null", "[]", `{"term":"abc"}`, `{"id":1}`, `{},"params":{}`]
+  for param in params {
+    assert(_document-call(_json(`{$fields,"params":$param}`), 1, 0) is :err)
+  }
+}
+
+fn(test-runtime) preserves-the-enqueued-word-only-for-exact-live-lua-recipients() {
+  let session = _document-session("秘密_3 秘密_3 red red\n")
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_search-listener("watch")).!
+  plugins.activate(_search-listener("watcher")).!
+  plugins.search-grants = ["watcher"]
+  let scratch = arena/init(64 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  session.key(42).!
+  session.execute("noh").!
+  session.key(47).!
+  session.paste("red".span-bytes()).!
+  session.key(ENTER).!
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](32 * arena/kb).fill(0)
+  assert-equals(session.find.term.as-span(), "red".span-bytes())
+  _expect-events(plugins, [
+    "search:highlighted", "cursor:moved", "search:cleared",
+    "mode:changed", "search:highlighted", "mode:changed",
+  ])
+  let plain = plugins.active.[1]
+  let granted = plugins.active.[2]
+  for i in [0, 2] {
+    let batch = plugins.queue.[i]
+    assert-equals(batch.generations, [2, 3])
+    let public = batch.as-fields(plain, plugins.search-grants)
+    assert(not public.contains-string("秘密"))
+    assert(not _json(`{$public}`).get("payload").!.get("term").is-some())
+    let private = batch.as-fields(granted, plugins.search-grants)
+    assert(_json(`{$private}`).get("payload").!.get("term") is :some :str "秘密_3")
+    assert-equals(batch.as-fields(granted, []), public)
+  }
+  let first = _fields(plugins.queue.[0]).get("payload").!
+  assert(first.get("source") is :some :str "SearchWordUnderCursor")
+  assert(first.get("direction") is :some :str "Forward")
+  let entered = _fields(plugins.queue.[3]).get("payload").!
+  assert(entered.get("to") is :some :str "Search")
+  assert(_fields(plugins.queue.[4]).get("payload").!.get("source") is :some :str "CommitSearch")
+  assert(_fields(plugins.queue.[5]).get("payload").!.get("cause") is :some :str "CommitSearch")
+  plugins.unload("watcher").!
+  plugins.activate(_search-listener("watcher")).!
+  assert(plugins.locate(3) is :none)
+  assert-equals(plugins.queue.[0].generations, [2, 3])
+}
+
+fn(test-runtime) binds-search-clear-at-enqueue-and-never-cancels-a-newer-prompt() {
+  let session = _document-session("alpha beta alpha beta\n")
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_search-listener("listen")).!
+  session.invoke-plugin("Mark", false).!
+  let original = plugins.queue.[0].search-epoch
+  session.key(42).!
+  let word = plugins.queue.[1].search-epoch
+  session._clear-from-callback(original, 0)
+  assert(not session.find.suppressed)
+  session.key(63).!
+  session.paste("beta".span-bytes()).!
+  session._clear-from-callback(word, 0)
+  session._clear-from-callback(plugins.search-epoch, 0)
+  assert(session.find.active())
+  assert-equals(session.command-line.as-span(), "?beta".span-bytes())
+  assert-equals(session.as-search-ink().ranges.len(), 2)
+  session.key(ENTER).!
+  session._clear-from-callback(word, 0)
+  assert(not session.find.suppressed)
+  let next = plugins.queue.len()
+  session.key(78).!
+  let highlight = _fields(plugins.queue.[next]).get("payload").!
+  assert(highlight.get("direction") is :some :str "Backward")
+  assert(highlight.get("source") is :some :str "RepeatSearchOpposite")
+  assert(_fields(plugins.queue.[next + 1]).get("payload").!.get("cause") is :some :str "RepeatSearchOpposite")
+  let batch = plugins.queue.[next + 1]
+  session._clear-from-callback(batch.search-epoch, 0)
+  assert(session.find.suppressed)
+  let count = plugins.queue.len()
+  let clear = plugins.queue.[count - 1]
+  assert(_fields(clear).get("name") is :some :str "search:cleared")
+  assert(clear.search-fields.is-empty())
+  session._clear-from-callback(clear.search-epoch, 0)
+  assert-equals(plugins.queue.len(), count)
+  session.key(110).!
+  assert(not session.find.suppressed)
+  assert-equals(session.find.term.as-span(), "beta".span-bytes())
+  assert(not session.current().file.dirty())
+}
+
+fn(test-runtime) rejects-search-subscriptions-from-husk-and-nested-calls-from-agents() {
+  let session = _document-session("private\n")
+  defer session.release()
+  let item = plugin/new("husk", "/tmp/husk.hk", ptr/null)
+  defer item.release()
+  let catalog = _json(`{"id":1,"commands":[],"events":["search:highlighted"]}`)
+  assert(item.register(catalog) is :err)
+  let call = _json(`{"id":0,"call":1,"method":"ClearSearchHighlight","params":{}}`)
+  let batch: plugin-batch = .0 | .{ operation = :agent }
+  let agent = session.plugins.active.[0]
+  assert(session._answer-call(agent, batch.&, call) is :err)
+  batch.operation = :event
+  assert(session._answer-call(item, batch.&, call) is :err)
+  batch.sent = true
+  batch.generations = [999]
+  assert(session._answer-call(agent, batch.&, call) is :err)
+  assert(not session.find.suppressed)
+  assert-equals(session.plugins.queue.len(), 0)
+}
+
+fn(test-runtime) only-a-clear-during-this-insert-changes-its-empty-escape() {
+  for key in [105, 97] {
+    let session = _document-session("red a red\n")
+    defer session.release()
+    session.plugins.activate(_search-listener("watch")).!
+    session.key(42).!
+    session.key(key.low[u32]).!
+    let position = session.current().cursor()
+    let batch = session.plugins.queue.[2]
+    assert(_fields(batch).get("name") is :some :str "mode:changed")
+    session._clear-from-callback(batch.search-epoch, batch.documents.epoch)
+    session.key(ESCAPE).!
+    assert-equals(session.current().cursor(), position)
+    assert(not session.current().file.dirty())
+    session.key(105).!
+    session.key(ESCAPE).!
+    assert-equals(session.current().cursor().grapheme + 1, position.grapheme)
+  }
+
+  let session = _document-session("red a red\n")
+  defer session.release()
+  session.plugins.activate(_search-listener("watch")).!
+  session.key(42).!
+  session.key(105).!
+  let delayed = session.plugins.queue.[2]
+  session.key(ESCAPE).!
+  session.key(105).!
+  session._clear-from-callback(delayed.search-epoch, delayed.documents.epoch)
+  session.key(ESCAPE).!
+  assert-equals(session.current().cursor().grapheme, 4)
+}
+
+fn(test-runtime) previews-silently-and-publishes-return-motion-after-cancellation() {
+  let session = _document-session("one two three\n")
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_search-listener("watch")).!
+  session.key(47).!
+  session.paste("two".span-bytes()).!
+  assert-equals(session.current().cursor().grapheme, 4)
+  assert(session._event-state().mode is :search)
+  _expect-events(plugins, ["mode:changed"])
+  session.key(ESCAPE).!
+  _expect-events(plugins, ["mode:changed", "mode:changed", "cursor:moved"])
+  let moved = _fields(plugins.queue.[2]).get("payload").!
+  assert(moved.get("mode") is :some :str "Normal")
+  assert(moved.get("cause") is :some :str "CancelSearch")
+  assert(_unsigned(moved.get("x")) is :some 0)
+}

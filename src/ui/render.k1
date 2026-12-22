@@ -1,12 +1,13 @@
 ns for display {
   fn _paint-run(self, cells: buffer[cell], span: run, left: size,
-                pair: ?brackets, highlighted: bool): ?size {
+                pair: ?brackets, highlighted: bool, active: bool): ?size {
     let range: selection = if self.selected is :some value value else .0
     let selected = if highlighted SELECTED else OTHER_SELECTED
     let column = span.column
     let origin = span.column + left
     let x = span.indent
     let helix-caret: ?size = :none
+    let matches = if active self.matches.from-byte(self.map.edges.[span.start].byte) else []
     for at in span.start.until(span.end) {
       let cluster = self.map.clusters.[at]
       let n = _width(cluster, column, self.config.helix, self.map.tabs)
@@ -23,6 +24,16 @@ ns for display {
         }
         if pair is :some p {
           if at == p.first or at == p.second { cells.[x].style = MATCHED }
+        }
+        if matches.non-empty() {
+          let byte = self.map.edges.[at].byte
+          while matches.non-empty() and matches.[0].end.as-size() <= byte { matches = matches.drop(1) }
+          if matches.non-empty() and matches.[0].start.as-size() <= byte {
+            let hot = self.matches.current-byte is :some start and start == matches.[0].start.as-size()
+            for i in x.until((x + painted).min(cells.len())) {
+              cells.[i].style.bg = if hot 0x5a3034 else 0x33262a
+            }
+          }
         }
         if self.selected.is-some() and at >= range.start() and at < range.end() {
           let style = if at == range.caret() HEAD else selected
@@ -84,7 +95,7 @@ ns for display {
           }
           if highlighted { image.fill(x, y, width, CURRENT) }
           let cells = image.row(y).slice(x, x + width)
-          let head = self._paint-run(cells, segment, pane.left, pair, highlighted)
+          let head = self._paint-run(cells, segment, pane.left, pair, highlighted, current)
           if highlighted and column >= segment.column and
               (final or column < segment.limit or y + 1 == bottom) {
             let local = segment.indent + _back(column, segment.column + pane.left)
@@ -102,7 +113,7 @@ ns for display {
     let c = image.cells.[image.caret.y * image.width + image.caret.x].&
     let empty-range = self.selected.is-some() and self.selected.!.anchor == self.selected.!.head
     if empty-range { c.style = BLOCK }
-    if self.mode == :insert or ((not self.config.helix) and self.pending) { return }
+    if self.mode == :insert or self.mode == :search or ((not self.config.helix) and self.pending) { return }
     c.style = if empty-range EMPTY_BLOCK else if c.style.bg == HEAD.bg SELECTED_BLOCK else BLOCK
   }
 

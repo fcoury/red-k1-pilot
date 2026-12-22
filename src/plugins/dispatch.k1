@@ -6,6 +6,8 @@ type plugin-batch = {
   operation: plugin-operation,
   generations: span[u64],
   fields: string,
+  search-fields: string,
+  search-epoch: u64,
   index: size,
   sent: bool,
   timer: u64,
@@ -14,12 +16,14 @@ type plugin-batch = {
 
 ns for plugin-batch {
   fn bytes(self): size {
-    types/size[plugin-batch] + self.fields.len() + self.generations.len() * types/size[u64]
+    types/size[plugin-batch] + self.fields.len() + self.search-fields.len() +
+      self.generations.len() * types/size[u64]
   }
 
   fn release(self) {
     self.generations.inner-buffer().free-in(heap)
     self.fields.span-bytes().inner-buffer().free-in(heap)
+    self.search-fields.span-bytes().inner-buffer().free-in(heap)
   }
 }
 
@@ -27,12 +31,20 @@ let PLUGIN_QUEUE_FULL: string = "Plugin queue full"
 
 ns for plugin-host {
   fn enqueue(*self, operation: plugin-operation, generations: span[u64], fields: string): status {
-    let batch: plugin-batch = .0 | .{ operation, generations, fields }
+    self._enqueue(operation, generations, fields, "")
+  }
+
+  fn _enqueue(*self, operation: plugin-operation, generations: span[u64],
+              fields: string, search-fields: string): status {
+    let batch: plugin-batch = .0 | .{
+      operation, generations, fields, search-fields, search-epoch = self.search-epoch,
+    }
     if self.queue.len() >= 256 or batch.bytes() > 8 * arena/mb - self.queued-bytes {
       return :err PLUGIN_QUEUE_FULL
     }
     batch.generations = generations.copied-in(heap)
     batch.fields = fields.copied-in(heap)
+    if search-fields.non-empty() { batch.search-fields = search-fields.copied-in(heap) }
     self.queued-bytes = self.queued-bytes + batch.bytes()
     self.queue.append-in(heap, batch)
     :ok
@@ -138,7 +150,7 @@ ns for workspace {
       }
       // A preceding command may have accepted a theme while this event
       // waited in the queue. Never expose an uncommitted preview.
-      let fields = batch.fields
+      let fields = batch.as-fields(item.*, self.plugins.search-grants)
       if item.lua and not (batch.operation is :agent) {
         fields = `$fields,"theme":"${_theme-name(self.config)}"`
       }

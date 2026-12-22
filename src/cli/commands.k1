@@ -16,6 +16,10 @@ ns for workspace {
       "ask" or "agent-last" or "agent-stop" or "agent-reset" or "agent-revoke" -> {
         self.agent-command(name, path).try
       },
+      "noh" or "nohlsearch" -> {
+        if path.non-empty() or force or self.config.helix { return :err "Unexpected argument" }
+        self.clear-highlights()
+      },
       "grep" -> {
         // Only the first space separates this command from the literal.
         let command = input.drop-while(fn c. c.is-ascii-space())
@@ -110,17 +114,20 @@ ns for workspace {
   }
 
   fn cancel-command(*self) {
+    if self.find.active() { self._end-search(false) }
     self.invalid-command = false
     self.command-line.clear()
     self.chord = false
   }
 
   fn _append-command(*self, suffix: span[u8]): status {
-    if suffix.len() > 4096 - self.command-line.len() {
+    let limit = if self.find.active() MAX_SEARCH_BYTES + 1 else 4096
+    if suffix.len() > limit - self.command-line.len() {
       self.invalid-command = true
       return :err "Command too long. Press Escape to cancel"
     }
     self.command-line.append-span-in(heap, suffix)
+    if self.find.active() { self._preview-search() }
     :ok
   }
 
@@ -149,6 +156,10 @@ ns for workspace {
       if prompt.key(key, self.dimensions.width).try is :some answer { return self._submit-dialog(prompt, answer) }
       return :ok
     }
+    if self.find.active() {
+      self.notice = ""
+      return self._search-key(key)
+    }
     if key == CTRL_C or key == CTRL_P or key == CTRL_N { return :ok }
     self.notice = ""
     if self.command-line.non-empty() { return self._command-key(key) }
@@ -172,6 +183,13 @@ ns for workspace {
     } else {
       let state = self.current()
       if state.mode == :normal and not state.pending() {
+        if not state.config.helix {
+          if _command(key) is {
+            '/' or '?' -> { self._begin-search(key.low[u8]); return :ok },
+            'n' or 'N' or '*' -> return self._repeat-search(_command(key)),
+            _ -> {},
+          }
+        }
         if key == 58 or key == CTRL_W { self.document-epoch = self.document-epoch + 1 }
         if key == 58 { self.command-line.append-in(heap, 58); return :ok }
         if key == CTRL_W { self.chord = true; return :ok }
