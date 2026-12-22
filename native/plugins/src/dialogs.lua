@@ -1,6 +1,6 @@
 -- The editor owns input and focus. Only display fields leave this VM. Each
 -- answer names an original row, even after filtering or with duplicate labels.
-local ui, request, array, null, freeze, current = ...
+local ui, request, array, null, freeze, current, wait_dialog = ...
 local create = coroutine.create
 local next_handle = 0
 
@@ -17,11 +17,11 @@ local function fields(value, allowed)
     return value
 end
 
-local function prompt(method, params)
+local function answer(method, params)
     local reply = request(method, params)
     assert(reply.ok, reply.error)
     local value = reply.value
-    if value == null then return nil end
+    if value == null then return end
     if method == "OpenPicker" then
         assert(math.type(value) == "integer" and params.items[value])
     elseif method == "OpenConfirm" then
@@ -32,12 +32,22 @@ local function prompt(method, params)
     return value
 end
 
+local function prompt(method, params)
+    local work = assert(current(), "dialog requires a command")
+    -- Replacing a pending dialog releases its continuation silently. The
+    -- user can only submit or cancel the last opening in this turn.
+    work.dialog = { task = coroutine.running() }
+    coroutine.yield(wait_dialog)
+    return answer(method, params)
+end
+
 local function picker(title, options)
     fields(options, { initial_query=true, initial_selection=true, status=true, placeholder=true })
     return {
         title = string_arg(title),
         query = string_arg(options.initial_query or ""),
         selection = string_arg(options.initial_selection or ""),
+        selection_set = options.initial_selection == "" or nil,
         placeholder = string_arg(options.placeholder or ""),
         status = string_arg(options.status or ""),
         items = array(),
@@ -54,7 +64,7 @@ function ui.pick(items, options)
     end
     local index = prompt("OpenPicker", params)
     if index then return items[index] end
-    return nil
+    return nil, nil
 end
 
 function ui.input(options)
@@ -87,14 +97,12 @@ local function schedule(dialog, handlers, picker)
     assert(cancel == nil or type(cancel) == "function")
     assert(submit or cancel, "expected a dialog callback")
     local work = assert(current(), "dialog requires a command")
-    work.dialogs = work.dialogs or {}
     next_handle = next_handle + 1
     local handle = next_handle
-    work.dialogs[handle] = dialog
-    work[#work + 1] = create(function()
-        if not work.dialogs[handle] then return end
-        work.dialogs[handle] = nil
-        local value = prompt(dialog.method, dialog.params)
+    dialog.handle = handle
+    work.dialog = dialog
+    dialog.task = create(function()
+        local value = answer(dialog.method, dialog.params)
         if value == nil then
             if cancel then cancel({}) end
         elseif submit then
@@ -115,9 +123,15 @@ local function set_items(dialog, items)
     for i, row in ipairs(rows) do
         fields(row, { id=true, label=true, detail=true, annotation=true, kind=true, data=true })
         if row.data == nil then row.data = null end
+        local path = type(row.data) == "table" and row.data.search_path
+        if type(path) ~= "string" then
+            path = row.kind == "FilePath" and row.id or nil
+        end
         display[i] = {
             id = string_arg(row.id), label = string_arg(row.label),
-            detail = string_arg(row.detail or row.annotation or ""),
+            detail = string_arg(row.detail or ""),
+            annotation = row.annotation and string_arg(row.annotation),
+            search_path = path,
         }
     end
     dialog.rows, dialog.params.items = rows, display
@@ -148,20 +162,24 @@ end
 
 local function pending(id)
     local work = assert(current())
-    local dialog = work.dialogs and work.dialogs[id]
-    assert(dialog and dialog.method == "OpenPicker", "inactive picker")
+    local dialog = work.dialog
+    assert(dialog and dialog.handle == id and dialog.method == "OpenPicker", "inactive picker")
     return dialog
 end
 
 function ui.close_picker(id)
     pending(id)
-    current().dialogs[id] = nil
+    current().dialog = nil
 end
 
 function ui.update_picker_items(id, items) set_items(pending(id), items) end
 function ui.update_picker_query(id, text) pending(id).params.query = string_arg(text) end
 function ui.update_picker_status(id, text) pending(id).params.status = string_arg(text) end
-function ui.update_picker_selection(id, key) pending(id).params.selection = string_arg(key) end
+function ui.update_picker_selection(id, key)
+    local params = pending(id).params
+    params.selection = string_arg(key)
+    params.selection_set = key == "" or nil
+end
 
 function ui.picker(spec)
     fields(spec, { title=true, items=true, options=true, selected=true, cancelled=true })

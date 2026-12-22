@@ -1,0 +1,71 @@
+// Share the composer's wrapping and display columns between painting
+// and vertical movement. Preserve the inner width of Red's composer.
+fn _composer-width(viewport-width: size): size {
+  (viewport-width * 60 / 100).max(36).min(80) - 2
+}
+
+type prompt-line = { start-byte: size, clusters: span[grapheme] }
+type prompt-layout = { lines: span[prompt-line], cursor: point }
+
+ns for prompt-line {
+  // A column within a wide cluster selects that cluster's leading edge.
+  fn byte-at(self, goal: size, normal: bool): size {
+    let column: size = 0
+    let byte = self.start-byte
+    for cluster in self.clusters {
+      column = column + cluster.width(column, TABS).max(1)
+      if column > goal or (normal and it-index + 1 == self.clusters.len()) { break }
+      byte = byte + cluster.text.len()
+    }
+    byte
+  }
+}
+
+ns for prompt-layout {
+  // The frame owns line and cluster descriptors. Text expires at the
+  // next prompt edit or dismissal. Keep empty lines and a final newline.
+  fn new(text: string, caret-byte: ?size, width: size): prompt-layout {
+    let clusters = grapheme/as-clusters-in(mem/current-arena(), text).!
+    let lines: list[prompt-line] = .0
+    let start: size = 0
+    let offset: size = 0
+    let cursor: point = .0
+    loop {
+      let end = start
+      let column: size = 0
+      let split = start
+      while end < clusters.len() {
+        let cluster = clusters.[end]
+        if cluster.newline() { break }
+        let cells = cluster.width(column, TABS).max(1)
+        if column + cells > width and end > start {
+          if split > start { end = split }
+          break
+        }
+        column = column + cells
+        end = end + 1
+        if cluster.separator() { split = end }
+      }
+      let row = clusters.slice(start, end)
+      lines.append(.{ start-byte = offset, clusters = row })
+      column = 0
+      for cluster in row {
+        if caret-byte is :some at and at == offset { cursor = .{ x = column, y = lines.len() - 1 } }
+        offset = offset + cluster.text.len()
+        column = column + cluster.width(column, TABS).max(1)
+      }
+      let final = end == clusters.len()
+      if final or clusters.[end].newline() {
+        if caret-byte is :some at and at == offset {
+          if column == width { lines.append(.{ start-byte = offset, clusters = [] }); column = 0 }
+          cursor = .{ x = column, y = lines.len() - 1 }
+        }
+        if final { break }
+        offset = offset + clusters.[end].text.len()
+        end = end + 1
+      }
+      start = end
+    }
+    .{ lines = lines.as-span(), cursor }
+  }
+}

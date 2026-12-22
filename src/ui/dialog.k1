@@ -20,28 +20,29 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
     :input -> 3,
     :composer -> 8,
   }
-  let wide = prompt.kind is :picker or prompt.kind is :composer
-  let w = (width - 4).min(if wide 68 else 52)
+  let w = if (prompt.kind is :composer) _composer-width(width) + 4
+  else (width - 4).min(if (prompt.kind is :picker) 68 else 52)
   let h = rows.min(height - 2)
   .{ x = (width - w) / 2, y = (height - 2 - h) / 2, width = w, height = h }
 }
 
 ns for grid {
-  fn _dialog-line(self, x: size, y: size, width: size, clusters: span[grapheme], style): size {
+  fn _dialog-line(self, x: size, y: size, width: size, clusters: span[grapheme], style, tabs: bool): size {
     let column = x
     for cluster in clusters {
       // Controls and isolated combining marks become one safe cell.
-      let cells = cluster.cells.max(1)
+      let tab = tabs and cluster.text == "\t"
+      let cells = if tab cluster.width(column - x, TABS) else cluster.cells.max(1)
       if column + cells > x + width { break }
       self.fill(column, y, cells, style)
-      self.put(column, y, if cluster.cells > 0 cluster.text else "�", style)
+      if not tab { self.put(column, y, if cluster.cells > 0 cluster.text else "�", style) }
       column = column + cells
     }
     column
   }
 
   fn _dialog-label(self, x: size, y: size, width: size, text: string, style): size {
-    self._dialog-line(x, y, width, grapheme/as-clusters-in(mem/current-arena(), text).!, style)
+    self._dialog-line(x, y, width, grapheme/as-clusters-in(mem/current-arena(), text).!, style, false)
   }
 
   fn _dialog-frame(self, box: bounds, prompt: *plugin-dialog) {
@@ -84,7 +85,7 @@ ns for grid {
       used = used + left.[start].cells.max(1)
     }
     let ink = if prompt.selected DIALOG_ACTIVE else CURRENT
-    let caret = self.*._dialog-line(x, y, width, left.drop(start), ink)
+    let caret = self.*._dialog-line(x, y, width, left.drop(start), ink, false)
     self.caret = .{ x = caret, y }
     if text.is-empty() {
       let _ = self.*._dialog-label(x, y, width, prompt.placeholder, DIALOG_EDGE)
@@ -117,9 +118,12 @@ ns for grid {
       }
       let label = _fit-tail(item.label, width - 2, "...")
       let end = self.*._dialog-label(x + 2, y, width - 2, label, ink)
-      if item.detail.non-empty() and end + 2 < x + width {
-        let detail: style = .{ fg = DIALOG_EDGE.fg, bg = ink.bg, bits = DIALOG_EDGE.bits }
-        let _ = self.*._dialog-label(end + 2, y, x + width - end - 2, item.detail, detail)
+      let secondary: span[string] = [item.annotation, item.detail]
+      let muted: style = .{ fg = DIALOG_EDGE.fg, bg = ink.bg, bits = DIALOG_EDGE.bits }
+      for field in secondary {
+        if field.non-empty() and end + 2 < x + width {
+          end = self.*._dialog-label(end + 2, y, x + width - end - 2, field, muted)
+        }
       }
     }
   }
@@ -127,32 +131,9 @@ ns for grid {
   // Wrap before a whole cluster and retain empty lines, including a
   // final newline. Scroll only the composer, following its byte caret.
   fn _dialog-body(*self, area: bounds, text: string, caret-byte: ?size) {
-    let clusters = grapheme/as-clusters-in(mem/current-arena(), text).!
-    let lines: list[span[grapheme]] = .0
-    let start: size = 0
-    let column: size = 0
-    let offset: size = 0
-    let cursor: point = .0
-    for cluster in clusters {
-      let cells = cluster.cells.max(1)
-      if (not cluster.newline()) and column + cells > area.width {
-        lines.append(clusters.slice(start, it-index))
-        start = it-index
-        column = 0
-      }
-      if caret-byte is :some at and offset == at { cursor = .{ x = column, y = lines.len() } }
-      if cluster.newline() {
-        lines.append(clusters.slice(start, it-index))
-        start = it-index + 1
-        column = 0
-      } else { column = column + cells }
-      offset = offset + cluster.text.len()
-    }
-    lines.append(clusters.drop(start))
-    if caret-byte is :some at and offset == at {
-      if column == area.width { lines.append([]); column = 0 }
-      cursor = .{ x = column, y = lines.len() - 1 }
-    }
+    let layout = prompt-layout/new(text, caret-byte, area.width)
+    let cursor = layout.cursor
+    let lines = layout.lines
     let top = _back(cursor.y + 1, area.height)
     if caret-byte.is-some() {
       self.caret = .{ x = area.x + cursor.x.min(area.width - 1), y = area.y + cursor.y - top }
@@ -161,7 +142,7 @@ ns for grid {
       let y = area.y + i - top
       let truncated = i + 1 == top + area.height and i + 1 < lines.len()
       let width = if truncated area.width - 3 else area.width
-      let _ = self.*._dialog-line(area.x, y, width, lines.[i], CURRENT)
+      let _ = self.*._dialog-line(area.x, y, width, lines.[i].clusters, CURRENT, true)
       if truncated { self.*.ascii(area.x + width, y, "...", DIALOG_TITLE) }
     }
   }

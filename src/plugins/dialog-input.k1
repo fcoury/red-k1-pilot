@@ -41,6 +41,7 @@ ns for plugin-dialog {
     let bytes = if self.depth == 0 self.draft.as-span() else self.recall.[self.depth - 1].span-bytes()
     self.bytes.clear()
     self.bytes.append-span-in(self.storage, bytes)
+    self.goal = :none
     self.caret-byte = if self.depth == 0 self.draft-byte else self.bytes.len()
   }
 
@@ -58,6 +59,7 @@ ns for plugin-dialog {
     self.bytes.append-span-in(self.storage, tail)
     self.selected = false
     self.depth = 0
+    self.goal = :none
     if tail.non-empty() {
       // A combining mark or joiner can merge across the splice.
       let offset: size = 0
@@ -90,13 +92,36 @@ ns for plugin-dialog {
     self.caret-byte
   }
 
-  fn arrow(*self, key: u32) {
+  // Preserve the desired column while passing through a shorter line.
+  fn _vertical(*self, down: bool, viewport-width: size) {
+    let layout = prompt-layout/new(self.as-text(), :some self.caret-byte, _composer-width(viewport-width))
+    let row = layout.cursor.y
+    let next = if down (row + 1).min(layout.lines.len() - 1) else _back(row, 1)
+    if next == row { return }
+    if not self.goal.is-some() { self.goal = :some layout.cursor.x }
+    self.caret-byte = layout.lines.[next].byte-at(self.goal.!, self.normal)
+  }
+
+  fn _horizontal(*self, forward: bool) {
+    self.selected = false
+    self.goal = :none
+    let next = self._neighbor(forward)
+    if self.normal {
+      if forward and (next == self.bytes.len() or self.bytes.[next] == 10 or
+          self.bytes.[self.caret-byte] == 10) { return }
+      if (not forward) and next < self.caret-byte and self.bytes.[next] == 10 { return }
+    }
+    self.caret-byte = next
+  }
+
+  fn arrow(*self, key: u32, viewport-width: size) {
     let direction = _command(key)
     if self.kind is :confirm {
       if direction == 'h' or direction == 'l' { self.accepting = direction == 'h' }
     } else if (direction == 'h' or direction == 'l') and not (self.kind is :picker) {
-      self.selected = false
-      self.caret-byte = self._neighbor(direction == 'l')
+      self._horizontal(direction == 'l')
+    } else if self.kind is :composer {
+      self._vertical(direction == 'j', viewport-width)
     } else if self.kind is :picker and self.matches.non-empty() {
       if direction == 'j' { self.row = (self.row + 1).min(self.matches.len() - 1) }
       if direction == 'k' { self.row = _back(self.row, 1) }
@@ -104,10 +129,14 @@ ns for plugin-dialog {
   }
 
   // None keeps focus. A JSON null is a real answer to the waiting task.
-  fn key(*self, key: u32): result[?string, string] {
+  fn key(*self, key: u32, viewport-width: size): result[?string, string] {
     if key == CTRL_C { return :ok :some "null" }
     if key == ESCAPE {
-      if self.kind is :composer and not self.normal { self.normal = true; return :ok :none }
+      if self.kind is :composer and not self.normal {
+        self.normal = true
+        self._horizontal(false)
+        return :ok :none
+      }
       return :ok :some "null"
     }
     if self.kind is :confirm {
@@ -123,7 +152,7 @@ ns for plugin-dialog {
     }
     if key == CTRL_P or key == CTRL_N {
       if self.kind is :composer { self._recall(key == CTRL_P) }
-      if self.kind is :picker { self.arrow(if key == CTRL_P 107 else 106) }
+      if self.kind is :picker { self.arrow(if key == CTRL_P 107 else 106, viewport-width) }
       return :ok :none
     }
     if key == ENTER {
@@ -140,10 +169,19 @@ ns for plugin-dialog {
       return :ok :some json/to-string(trimmed)
     }
     if self.normal {
-      if _command(key) == 'i' { self.normal = false }
-      else if _command(key) == 'a' { self.arrow(108); self.normal = false }
-      else if _command(key) == 'h' or _command(key) == 'l' { self.arrow(key) }
-    } else if key == BACKSPACE or (key == CTRL_W and self.selected) {
+      if _command(key) is {
+        'i' -> { self.normal = false },
+        'a' -> {
+          self.normal = false
+          if self.caret-byte < self.bytes.len() and self.bytes.[self.caret-byte] != 10 {
+            self._horizontal(true)
+          }
+        },
+        'h' or 'j' or 'k' or 'l' -> self.arrow(key, viewport-width),
+        _ -> {},
+      }
+    } else if key == 9 and self.kind is :composer { self.insert([9]).try }
+    else if key == BACKSPACE or (key == CTRL_W and self.selected) {
       if self.selected { self._replace(0, []).try }
       else if self.caret-byte > 0 { self._replace(self._neighbor(false), []).try }
     } else if key >= 32 { self.insert(_input(key)).try }

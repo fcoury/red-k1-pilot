@@ -11,7 +11,13 @@ let CTRL_P: u32 = 16
 let PROMPT_HISTORY_LIMIT: size = 50
 
 type dialog-kind = either { picker, input, confirm, composer }
-type dialog-item = { id: string, label: string, detail: string }
+type dialog-item = {
+  id: string,
+  label: string,
+  detail: string,
+  annotation: string,
+  search-path: ?string,
+}
 type dialog-match = { index: size, rank: size }
 type plugin-dialog = {
   storage: *arena,
@@ -32,6 +38,7 @@ type plugin-dialog = {
   status-text: string,
   bytes: list[u8],
   caret-byte: size,
+  goal: ?size,
   selected: bool,
   normal: bool,
   recall: list[string],
@@ -52,6 +59,22 @@ ns for plugin-dialog {
     :ok _dialog-string(value, key, MAX_DIALOG_LABEL).try.copied-in(self.storage)
   }
 
+  fn _item(self: *plugin-dialog, value: rpc-value): result[dialog-item, string] {
+    if not _only-fields(value, ["id", "label", "detail", "annotation", "search_path"]) {
+      return :err INVALID_DIALOG
+    }
+    let annotation = ""
+    if value.get("annotation").is-some() { annotation = self._label(value, "annotation").try }
+    let search-path: ?string = :none
+    if value.get("search_path").is-some() { search-path = :some self._label(value, "search_path").try }
+    :ok .{
+      id = self._label(value, "id").try,
+      label = self._label(value, "label").try,
+      detail = self._label(value, "detail").try,
+      annotation, search-path,
+    }
+  }
+
   fn _decode(*self, params: rpc-value): status {
     self.title = self._label(params, "title").try
     if self.kind is :confirm {
@@ -67,26 +90,27 @@ ns for plugin-dialog {
     self.bytes.append-span-in(self.storage, self._prompt-lines(initial.span-bytes()))
     self.caret-byte = self.bytes.len()
     if picker {
-      require _only-fields(params, ["title", "items", "query", "selection", "status", "placeholder"]) and
+      let keys: span[string] = [
+        "title", "items", "query", "selection", "selection_set", "status", "placeholder",
+      ]
+      require _only-fields(params, keys) and
           params.get("items") is :some :array values and values.len() <= MAX_DIALOG_ROWS else {
         return :err INVALID_DIALOG
       }
       self.placeholder = self._label(params, "placeholder").try
       self.status-text = self._label(params, "status").try
       let selection = _dialog-string(params, "selection", MAX_DIALOG_LABEL).try
-      let rows = self.storage.alloc-buffer[dialog-item](values.len())
-      for value in values {
-        if not _only-fields(value, ["id", "label", "detail"]) { return :err INVALID_DIALOG }
-        rows.[it-index] = .{
-          id = self._label(value, "id").try,
-          label = self._label(value, "label").try,
-          detail = self._label(value, "detail").try,
-        }
+      let select = selection.non-empty()
+      if params.get("selection_set") is :some field {
+        require field is :bool present else { return :err INVALID_DIALOG }
+        select = select or present
       }
+      let rows = self.storage.alloc-buffer[dialog-item](values.len())
+      for value in values { rows.[it-index] = self._item(value).try }
       self.items = rows.as-span()
       self.matches = self.storage.alloc-list[dialog-match](values.len())
       self._filter()
-      if selection.non-empty() {
+      if select {
         for entry in self.matches {
           if self.items.[entry.index].id == selection { self.row = it-index; break }
         }
@@ -116,7 +140,7 @@ ns for plugin-dialog {
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
       items = .0, matches = .0, row = 0, placeholder = "", status-text = "",
-      bytes = .0, caret-byte = 0, selected = false, normal = false,
+      bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,
       recall = .0, depth = 0, draft = .0, draft-byte = 0,
     })
     if prompt._decode(params) is :err reason { storage.release(); return :err reason }
@@ -127,15 +151,15 @@ ns for plugin-dialog {
   fn as-text(self: *plugin-dialog): string { string/wrap-bytes(self.bytes.as-span()) }
 
   fn _filter(*self) {
-    let query = self.as-text()
+    let query = picker-query/new(self.as-text())
     self.row = 0
     self.matches.clear()
     for item in self.items {
-      if _dialog-rank(item.label, query) is :some rank {
+      if query.rank(item) is :some rank {
         self.matches.append-in(self.storage, .{ index = it-index, rank })
       }
     }
-    if query.non-empty() {
+    if query.text.non-empty() {
       self.matches.as-buffer().sort-with(fn(a, b) {
         if a.rank == b.rank a.index.compare(b.index) else a.rank.compare(b.rank)
       })
@@ -143,32 +167,55 @@ ns for plugin-dialog {
   }
 }
 
-// Match complete scalars. Scan each label at most twice, first trying
-// the filename so an incidental directory match cannot outrank it.
-fn _dialog-rank(label: string, query: string): ?size {
-  if query.is-empty() or label == query { return :some 0 }
-  if query.len() > label.len() { return :none }
-  let start: size = 0
-  for c in label { if c == '/' { start = it-index + 1 } }
-  if _subsequence(label.drop(start), query) is :some rank { return :some rank }
-  if start > 0 and _subsequence(label, query) is :some rank { return :some (rank + 4) }
-  :none
-}
+// Borrow the prompt bytes only for this filter pass. As in Red's
+// fuzzy_subsequence_matches, any ASCII uppercase letter makes the whole
+// query case sensitive. Non-ASCII scalars always compare literally.
+type picker-query = { text: string, sensitive: bool }
 
-fn _fold-ascii(cp: u32): u32 { if cp >= 65 and cp <= 90 cp + 32 else cp }
-
-fn _subsequence(label: string, query: string): ?size {
-  let points = utf8/code-points(label)
-  let wanted = utf8/code-points(query)
-  let rank: size = 1
-  let first = true
-  while wanted.next() is :some target {
-    loop {
-      require points.next() is :some cp else { return :none }
-      if _fold-ascii(cp) == _fold-ascii(target) { break }
-      rank = if first 2 else 3
+ns for picker-query {
+  fn new(text: string): picker-query {
+    for byte in text.span-bytes() {
+      if byte >= 65 and byte <= 90 { return .{ text, sensitive = true } }
     }
-    first = false
+    .{ text, sensitive = false }
   }
-  :some rank
+
+  // Try the displayed filename first. A parent-directory match should
+  // never outrank a filename match, including for Windows paths.
+  fn rank(self, item: dialog-item): ?size {
+    if self.text.is-empty() or item.label == self.text { return :some 0 }
+    let name = item.label
+    let path = ""
+    if item.search-path is :some source { path = source }
+    else {
+      let start: size = 0
+      for c in name { if c == '/' or c == '\\' { start = it-index + 1 } }
+      if start > 0 { path = name; name = name.drop(start) }
+    }
+    if self._subsequence(name) is :some rank {
+      if item.label.len() == self.text.len() { return :some 1 }
+      return :some rank
+    }
+    if self._subsequence(path) is :some rank { return :some (rank + 4) }
+    :none
+  }
+
+  fn _subsequence(self, label: string): ?size {
+    if self.text.len() > label.len() { return :none }
+    let points = utf8/code-points(label)
+    let wanted = utf8/code-points(self.text)
+    let rank: size = 2
+    let first = true
+    while wanted.next() is :some target {
+      loop {
+        require points.next() is :some cp else { return :none }
+        if cp == target or ((not self.sensitive) and cp >= 65 and cp <= 90 and cp + 32 == target) {
+          break
+        }
+        rank = if first 3 else 4
+      }
+      first = false
+    }
+    :some rank
+  }
 }

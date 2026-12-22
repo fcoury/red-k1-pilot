@@ -26,7 +26,8 @@ end
 local create, resume = coroutine.create, coroutine.resume
 local status, yield = coroutine.status, coroutine.yield
 local queue, next_id = nil, 0
-dialogs(red.ui, request, array, null, freeze, function() return queue end)
+local wait_dialog = {}
+dialogs(red.ui, request, array, null, freeze, function() return queue end, wait_dialog)
 local initializing
 local latest, tags = {}, {}
 local function wrap(run)
@@ -37,7 +38,13 @@ local function wrap(run)
         latest, tags = {}, {}
         queue = work
         local i = 1
-        while i <= #work do
+        while i <= #work or work.dialog do
+            -- Drain runnable callbacks before waiting for user input. Only
+            -- the most recently opened dialog still owns a continuation.
+            if i > #work then
+                work[i] = work.dialog.task
+                work.dialog = nil
+            end
             local task = work[i]
             local ok, value, problem
             local tag = tags[task]
@@ -57,7 +64,7 @@ local function wrap(run)
                 error(value)
             end
             if status(task) == "suspended" then
-                work[#work + 1] = task
+                if value ~= wait_dialog then work[#work + 1] = task end
             elseif task == main then
                 result, err = value, problem
             end

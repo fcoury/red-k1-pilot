@@ -57,7 +57,7 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
       if session.key(key) is :err message { session.notice = message }
     },
     :arrow key -> {
-      if session.plugins.dialog is :some prompt { prompt.arrow(key) }
+      if session.plugins.dialog is :some prompt { prompt.arrow(key, session.dimensions.width) }
       else if session.current().mode == :insert {
         let _ = session.apply-edit(:insert-arrow _command(key))
       } else if session.command-line.len() == 0 {

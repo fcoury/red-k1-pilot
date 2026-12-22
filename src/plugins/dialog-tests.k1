@@ -19,10 +19,20 @@ fn(test) checks-dialog-correlation-before-decoding-parameters() {
   assert(_document-call(bad, 3, 0) is :err)
 }
 
+fn _dialog-rank(label: string, query: string): ?size {
+  picker-query/new(query).rank(.0 | .{ label })
+}
+
 fn(test) prioritizes-file-names-and-compares-complete-scalars() {
   let file = _dialog-rank("/snow/first.rs", "sn").!
   assert(_dialog-rank("/snow/snow.lua", "sn").! < file)
-  assert(_dialog-rank("雪Beta", "雪bT") is :some)
+  assert(_dialog-rank("apple", "A") is :none)
+  assert(_dialog-rank("apple", "APPLE") is :none)
+  assert(_dialog-rank("Apple", "apple").! < _dialog-rank("apples", "apple").!)
+  assert(_dialog-rank("雪Beta", "雪bT") is :none)
+  assert(_dialog-rank("雪Beta", "雪bt") is :some)
+  assert(_dialog-rank("雪Beta", "雪Bt") is :some)
+  assert(_dialog-rank("Éclair", "é") is :none)
   assert(_dialog-rank("雪Beta", "雨") is :none)
   assert-equals(_trim-prompt("　雪  é "), "雪  é")
   assert-equals(_trim-prompt(" \r\n　"), "")
@@ -68,82 +78,82 @@ fn(test-runtime) keeps-picker-index-and-options-independent-of-the-receive-frame
   assert-equals(prompt.placeholder, "Search")
   assert-equals(prompt.status-text, "Ready")
   assert-equals(prompt.items.[1].detail, "Two")
-  assert(prompt.key(ENTER) is :ok :some "2")
-  prompt.arrow(107)
-  prompt.arrow(107)
-  assert(prompt.key(ENTER) is :ok :some "1")
-  prompt.arrow(106)
-  prompt.arrow(106)
-  prompt.arrow(106)
-  assert(prompt.key(ENTER) is :ok :some "3")
+  assert(prompt.key(ENTER, 80) is :ok :some "2")
+  prompt.arrow(107, 80)
+  prompt.arrow(107, 80)
+  assert(prompt.key(ENTER, 80) is :ok :some "1")
+  prompt.arrow(106, 80)
+  prompt.arrow(106, 80)
+  prompt.arrow(106, 80)
+  assert(prompt.key(ENTER, 80) is :ok :some "3")
   prompt.insert("z".span-bytes()).!
-  assert(prompt.key(ENTER) is :ok :none)
-  assert(prompt.key(BACKSPACE) is :ok :none)
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  assert(prompt.key(BACKSPACE, 80) is :ok :none)
   prompt.insert("bt\r\nignored".span-bytes()).!
   assert-equals(prompt.matches.len(), 1)
-  assert(prompt.key(ENTER) is :ok :some "3")
-  assert(prompt.key(ESCAPE) is :ok :some "null")
+  assert(prompt.key(ENTER, 80) is :ok :some "3")
+  assert(prompt.key(ESCAPE, 80) is :ok :some "null")
 }
 
 fn(test-runtime) edits-a-selected-prompt-by-grapheme-and-trims-only-on-submit() {
   let prompt = plugin-dialog/new(:input, _json(FIELD_PARAMS)).!
   defer prompt.storage.release()
-  prompt.arrow(104)
-  assert(prompt.key(BACKSPACE) is :ok :none)
+  prompt.arrow(104, 80)
+  assert(prompt.key(BACKSPACE, 80) is :ok :none)
   assert-equals(prompt.as-text(), "rd")
   prompt.insert("é👨‍👩‍👧\nignored".span-bytes()).!
-  assert(prompt.key(BACKSPACE) is :ok :none)
+  assert(prompt.key(BACKSPACE, 80) is :ok :none)
   assert-equals(prompt.as-text(), "réd")
-  assert(prompt.key(BACKSPACE) is :ok :none)
+  assert(prompt.key(BACKSPACE, 80) is :ok :none)
   assert-equals(prompt.as-text(), "rd")
   let selected = plugin-dialog/new(:input, _json(FIELD_PARAMS)).!
   defer selected.storage.release()
   selected.insert("　雪é \rignored".span-bytes()).!
   assert-equals(selected.as-text(), "　雪é ")
-  assert-equals(selected.key(ENTER).!.!, `"雪é"`)
-  assert(selected.key(CTRL_C) is :ok :some "null")
+  assert-equals(selected.key(ENTER, 80).!.!, `"雪é"`)
+  assert(selected.key(CTRL_C, 80) is :ok :some "null")
 }
 
 fn(test-runtime) defaults-to-cancel-and-keeps-paste-out-of-confirmation-hotkeys() {
   let prompt = plugin-dialog/new(:confirm, _json(CONFIRM_PARAMS)).!
   defer prompt.storage.release()
   prompt.insert("y\n".span-bytes()).!
-  assert(prompt.key(ENTER) is :ok :some "null")
-  prompt.arrow(104)
-  assert(prompt.key(ENTER) is :ok :some "true")
-  assert(prompt.key(9) is :ok :none)
-  assert(prompt.key(ENTER) is :ok :some "null")
-  assert(prompt.key(107) is :ok :none)
-  assert(prompt.key(ENTER) is :ok :some "true")
-  assert(prompt.key(78) is :ok :some "null")
-  assert(prompt.key(89) is :ok :some "true")
-  assert(prompt.key(CTRL_C) is :ok :some "null")
+  assert(prompt.key(ENTER, 80) is :ok :some "null")
+  prompt.arrow(104, 80)
+  assert(prompt.key(ENTER, 80) is :ok :some "true")
+  assert(prompt.key(9, 80) is :ok :none)
+  assert(prompt.key(ENTER, 80) is :ok :some "null")
+  assert(prompt.key(107, 80) is :ok :none)
+  assert(prompt.key(ENTER, 80) is :ok :some "true")
+  assert(prompt.key(78, 80) is :ok :some "null")
+  assert(prompt.key(89, 80) is :ok :some "true")
+  assert(prompt.key(CTRL_C, 80) is :ok :some "null")
 }
 
 fn(test-runtime) restores-composer-draft-and-caret-and-detaches-history-after-an-edit() {
   let params = _json(`{"title":"Compose","initial":" unsent ","history":["new\\r\\nline"," ","older","older"]}`)
   let prompt = plugin-dialog/new(:composer, params).!
   defer prompt.storage.release()
-  prompt.arrow(104)
-  assert(prompt.key(CTRL_P) is :ok :none)
+  prompt.arrow(104, 80)
+  assert(prompt.key(CTRL_P, 80) is :ok :none)
   assert-equals(prompt.as-text(), "new\nline")
-  assert(prompt.key(CTRL_P) is :ok :none)
+  assert(prompt.key(CTRL_P, 80) is :ok :none)
   assert-equals(prompt.as-text(), "older")
-  assert(prompt.key(CTRL_N) is :ok :none)
-  assert(prompt.key(CTRL_N) is :ok :none)
+  assert(prompt.key(CTRL_N, 80) is :ok :none)
+  assert(prompt.key(CTRL_N, 80) is :ok :none)
   assert-equals(prompt.as-text(), " unsent ")
   assert-equals(prompt.caret-byte, 7)
-  assert(prompt.key(CTRL_P) is :ok :none)
+  assert(prompt.key(CTRL_P, 80) is :ok :none)
   prompt.insert(" x \r".span-bytes()).!
-  assert(prompt.key(CTRL_N) is :ok :none)
-  assert-equals(prompt.key(ENTER).!.!, json/to-string("new\nline x \n"))
-  assert(prompt.key(ESCAPE) is :ok :none)
+  assert(prompt.key(CTRL_N, 80) is :ok :none)
+  assert-equals(prompt.key(ENTER, 80).!.!, json/to-string("new\nline x \n"))
+  assert(prompt.key(ESCAPE, 80) is :ok :none)
   assert(prompt.normal)
-  assert(prompt.key(ESCAPE) is :ok :some "null")
+  assert(prompt.key(ESCAPE, 80) is :ok :some "null")
   let blank = plugin-dialog/new(:composer, _json(`{"title":"Compose","initial":"　","history":[]}`)).!
   defer blank.storage.release()
-  assert(blank.key(ENTER) is :ok :none)
-  assert(blank.key(CTRL_C) is :ok :some "null")
+  assert(blank.key(ENTER, 80) is :ok :none)
+  assert(blank.key(CTRL_C, 80) is :ok :some "null")
 }
 
 // Exercise modal lifecycle without spawning a worker. The frame tests
@@ -293,15 +303,15 @@ fn(test-runtime) wraps-composer-lines-at-whole-glyphs-and-flags-clipped-confirma
   let image = state.as-display().render(mem/current-arena())
   let composer = plugin-dialog/new(:composer, _json(`{"title":"Text","initial":"","history":[]}`)).!
   defer composer.storage.release()
-  composer.insert("012345678901234567890123456789012345678雪".span-bytes()).!
+  composer.insert("012345678901234567890123456789012雪".span-bytes()).!
   assert(image.dialog(composer))
-  assert-equals(image.row(2).[4].text, "雪")
+  assert-equals(image.row(2).[7].text, "雪")
   assert-equals(image.caret.y, 2)
-  assert-equals(image.caret.x, 6)
+  assert-equals(image.caret.x, 9)
   composer.insert("\r\n👋\r\n".span-bytes()).!
   assert(image.dialog(composer))
   assert-equals(image.caret.y, 4)
-  assert-equals(image.caret.x, 4)
+  assert-equals(image.caret.x, 7)
   let message = _with-field(_json(CONFIRM_PARAMS), "message", :str "first\nsecond\nthird\nfourth\nfifth")
   let confirm = plugin-dialog/new(:confirm, message).!
   defer confirm.storage.release()
@@ -321,4 +331,82 @@ fn(test-runtime) protects-unsaved-changes-on-quit-during-a-dialog() {
   assert(not session.quit)
   assert(session.plugins.dialog.is-some())
   _expect(session.current(), "!original")
+}
+
+fn(test-runtime) distinguishes-omitted-selection-and-searches-explicit-picker-paths() {
+  let params = _json(`{"title":"Pick","items":[
+    {"id":"1","label":"One","detail":""},
+    {"id":"","label":"Two","annotation":"src","detail":"9","search_path":"src/Two"}],
+    "query":"","selection":"","status":"","placeholder":""}`)
+  let implicit = plugin-dialog/new(:picker, params).!
+  defer implicit.storage.release()
+  assert(implicit.key(ENTER, 80) is :ok :some "1")
+  let explicit = plugin-dialog/new(:picker, _with-field(params, "selection_set", :bool true)).!
+  defer explicit.storage.release()
+  assert(explicit.key(ENTER, 80) is :ok :some "2")
+  explicit.insert("src".span-bytes()).!
+  assert(explicit.key(ENTER, 80) is :ok :some "2")
+  let state = _example(false, "")
+  defer state.release()
+  let image = state.as-display().render(mem/current-arena())
+  assert(image.dialog(explicit))
+  let row = image.row(3)
+  assert-equals(row.[6].text, "T")
+  assert-equals(row.[11].text, "s")
+  assert-equals(row.[16].text, "9")
+  assert(plugin-dialog/new(:picker, _with-field(params, "selection_set", :null)) is :err)
+  assert(explicit._item(_json(`{"id":"","label":"","detail":"","search_path":false}`)) is :err)
+  assert(explicit._item(_json(`{"id":"","label":"","detail":"","annotation":[]}`)) is :err)
+}
+
+fn _draft(text: string): *plugin-dialog {
+  let params = _json(`{"title":"Draft","initial":${json/to-string(text)},"history":[]}`)
+  plugin-dialog/new(:composer, params).!
+}
+
+fn(test-runtime) enters-normal-on-the-previous-composer-grapheme-and-keeps-empty-lines() {
+  let draft = _draft("雪🙂")
+  defer draft.storage.release()
+  assert(draft.key(ESCAPE, 80) is :ok :none)
+  assert(draft.key(105, 80) is :ok :none)
+  assert(draft.key(88, 80) is :ok :none)
+  assert-equals(draft.as-text(), "雪X🙂")
+  let empty-line = _draft("abc\n")
+  defer empty-line.storage.release()
+  assert(empty-line.key(ESCAPE, 80) is :ok :none)
+  assert(empty-line.key(97, 80) is :ok :none)
+  assert(empty-line.key(88, 80) is :ok :none)
+  assert-equals(empty-line.as-text(), "abc\nX")
+  let normal = _draft("abc\nxy")
+  defer normal.storage.release()
+  assert(normal.key(ESCAPE, 80) is :ok :none)
+  normal.arrow(107, 80)
+  assert(normal.key(97, 80) is :ok :none)
+  normal.insert("X".span-bytes()).!
+  assert-equals(normal.as-text(), "abXc\nxy")
+}
+
+fn(test-runtime) follows-display-columns-through-tabs-wide-glyphs-and-short-composer-lines() {
+  let draft = _draft("abcdef\nab")
+  defer draft.storage.release()
+  assert(draft.key(9, 80) is :ok :none)
+  draft.arrow(107, 80)
+  assert-equals(draft.caret-byte, 4)
+  draft.arrow(106, 80)
+  draft.insert("X".span-bytes()).!
+  assert-equals(draft.key(ENTER, 80).!.!, json/to-string("abcdef\nab\tX"))
+  let short = _draft("a雪b\nx\nxy")
+  defer short.storage.release()
+  short.arrow(107, 80)
+  short.arrow(107, 80)
+  assert-equals(short.caret-byte, 1)
+  short.arrow(106, 80)
+  short.arrow(106, 80)
+  assert-equals(short.caret-byte, short.as-text().len())
+  let words = _draft("one two three four five six seven eight nine ten eleven twelve")
+  defer words.storage.release()
+  words.arrow(107, 80)
+  assert-equals(words.caret-byte, 17)
+  words.arrow(106, 80)
+  assert-equals(words.caret-byte, words.as-text().len())
 }

@@ -140,7 +140,7 @@ ns for workspace {
     if key == CTRL_Q { return self.request-quit(false) }
     if self.plugins.dialog is :some prompt {
       self.notice = ""
-      if prompt.key(key).try is :some answer { return self._submit-dialog(prompt, answer) }
+      if prompt.key(key, self.dimensions.width).try is :some answer { return self._submit-dialog(prompt, answer) }
       return :ok
     }
     if key == CTRL_C or key == CTRL_P or key == CTRL_N { return :ok }
