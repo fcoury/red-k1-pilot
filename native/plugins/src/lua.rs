@@ -183,6 +183,8 @@ struct Turn {
     violation: bool,
     command_id: Option<u64>,
     event_id: Option<u64>,
+    ready: bool,
+    latest: Option<Value>,
     calls: u32,
     windows: Option<Value>,
     viewport: Option<Value>,
@@ -211,7 +213,12 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
                     | "KillProcess"
                     | "ClearSearchHighlight"
             );
-            let Some(id) = turn.command_id.or(turn.event_id.filter(|_| from_listener)) else {
+            let ready_read =
+                turn.ready && matches!(method.as_str(), "GetStorage" | "RestoreEditorState");
+            let Some(id) = turn
+                .command_id
+                .or(turn.event_id.filter(|_| from_listener || ready_read))
+            else {
                 return Err(mlua::Error::runtime("request requires a command"));
             };
             if turn.calls >= 32 {
@@ -219,7 +226,7 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             }
             (id, turn.calls + 1)
         };
-        let params = decode_bounded(lua, params, 512 * 1024).map_err(mlua::Error::runtime)?;
+        let mut params = decode_bounded(lua, params, 512 * 1024).map_err(mlua::Error::runtime)?;
         if !params.is_object()
             || !matches!(
                 method.as_str(),
@@ -245,6 +252,7 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
                     | "OpenConfirm"
                     | "OpenComposer"
                     | "GetStorage"
+                    | "RestoreEditorState"
                     | "SetStorage"
                     | "DocumentApply"
                     | "DocumentUndo"
@@ -266,6 +274,25 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
         {
             return Err(mlua::Error::runtime(INVALID));
         }
+        // Restore is a reference to a previously read, host-owned entry.
+        // No guest-supplied path or substituted snapshot reaches the host.
+        if method == "RestoreEditorState" {
+            let mut turn = state.lock().unwrap();
+            if !turn.ready {
+                return Err(mlua::Error::runtime("restore requires editor:ready"));
+            }
+            let Some(mut expected) = turn.latest.take().filter(Value::is_object) else {
+                return Err(mlua::Error::runtime("missing saved session"));
+            };
+            if expected["version"] == 1 && params["snapshot"] != expected {
+                expected["panels"] = json!({"panels":[],"focused":null});
+            }
+            if params["snapshot"] != expected {
+                return Err(mlua::Error::runtime("saved session changed"));
+            }
+            params = json!({"key":"latest"});
+        }
+        let remember = method == "GetStorage" && params["key"] == "latest";
         let request = json!({"id":id,"call":call,"method":method,"params":params});
         send(&mut io::stdout().lock(), &request).map_err(mlua::Error::external)?;
         state.lock().unwrap().calls = call;
@@ -273,6 +300,12 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             .map_err(mlua::Error::external)?
             .ok_or_else(|| mlua::Error::runtime("document channel closed"))?;
         let response = document_response(&reply, id, call).map_err(mlua::Error::external)?;
+        if remember {
+            let mut turn = state.lock().unwrap();
+            if turn.ready {
+                turn.latest = (response["ok"] == true).then(|| response["value"]["value"].clone());
+            }
+        }
         let result = lua.to_value(response)?;
         if method == "OpenPicker" {
             // Correlate a later re-presentation with this checked action
@@ -372,11 +405,20 @@ impl Plugin {
             value.map(|v| lua.to_value(&v)).transpose()
         })?;
         // Only the intersection of Red's public settings and K1's safe snapshot.
-        let options = json!({
+        let mut options = json!({
             "theme": config["theme"],
             "scrolloff": config["scrolloff"],
             "relative_line_numbers": config["relative_line_numbers"],
         });
+        // Preserve the shape of old load messages. Only K1 can supply
+        // startup metadata and opt a particular owner into receiving cwd.
+        if let Some(count) = config["startup_file_count"].as_u64() {
+            options["startup_file_count"] = count.into();
+        }
+        if let Some(resumed) = config["startup_session_resumed"].as_bool() {
+            options["startup_session_resumed"] = resumed.into();
+        }
+        let cwd = config["cwd"].as_str().map(str::to_owned);
         let config_state = state.clone();
         let setting = lua.create_function(move |lua, key: Option<String>| {
             if readonly {
@@ -384,8 +426,15 @@ impl Plugin {
                 return Err(mlua::Error::runtime(READONLY));
             }
             let mut current = options.clone();
-            if let Some(theme) = config_state.lock().unwrap().theme.clone() {
+            let (theme, ready) = {
+                let turn = config_state.lock().unwrap();
+                (turn.theme.clone(), turn.ready)
+            };
+            if let Some(theme) = theme {
                 current["theme"] = theme;
+            }
+            if ready && let Some(dir) = &cwd {
+                current["cwd"] = json!(dir);
             }
             lua.to_value(key.as_deref().map_or(&current, |k| &current[k]))
         })?;
@@ -668,6 +717,7 @@ impl Plugin {
             {
                 let mut turn = self.state.lock().unwrap();
                 turn.event_id = msg["id"].as_u64();
+                turn.ready = name == "editor:ready";
                 turn.theme = theme;
             }
             let mut callbacks = self.events.get(name).cloned().unwrap_or_default();

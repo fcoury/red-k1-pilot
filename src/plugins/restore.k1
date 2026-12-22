@@ -1,0 +1,147 @@
+let RESTORE_DENIED: string = "Session restore denied"
+
+// Strings borrow the startup arena until shutdown. Cancellation survives
+// undo, command dismissal and plugin replacement.
+type startup-restore = {
+  owner: string,
+  cwd: string,
+  config-path: string,
+  file-count: size,
+  cancelled: bool,
+  attempted: bool,
+}
+
+ns for startup-restore {
+  fn permits(self, item: plugin): bool {
+    item.lua and item.explicit-startup and (not item.discovered) and
+      self.owner.non-empty() and self.owner == item.owner and self.cwd.non-empty()
+  }
+
+  fn load-config(self, options: config, item: plugin): string {
+    let base = _plugin-config(options)
+    if not item.lua { return base }
+    let fields = base.take(base.len() - 1)
+    let path = if self.permits(item) `,"cwd":${json/to-string(self.cwd)}` else ""
+    `$fields,"startup_file_count":${self.file-count},"startup_session_resumed":false$path}`
+  }
+}
+
+// The request owns this list until the workspace takes it. Each editor
+// owns its path, bytes and position map independently of the read buffer.
+type restore-stage = {
+  files: list[opened-file],
+  target: ?size,
+  opened: list[string],
+  skipped: list[{ path: string, reason: string }],
+  warnings: list[string],
+}
+
+ns for restore-stage {
+  fn release(*self) {
+    for i in 0.until(self.files.len()) { self.files.[i].editor.release() }
+    self.files.inner-buffer().free-in(heap)
+  }
+
+  fn response(self): string {
+    let restored = self.files.non-empty()
+    let opened = json/to-string(self.opened.as-span())
+    let skipped = json/to-string(self.skipped.as-span())
+    let warnings = if restored json/to-string(self.warnings.as-span())
+      else `["No saved files could be restored"]`
+    let data = `"restored":$restored,"opened_files":$opened,"skipped_files":$skipped,"warnings":$warnings`
+    `{"ok":true,"value":{$data}}`
+  }
+
+  fn add(*self, session: *workspace, saved: saved-buffer, bytes: buffer[u8]): result[size, string] {
+    let startup = session.plugins.restore
+    require _restore-leaf(startup.cwd, saved.path) is :some leaf else { return :err "Unsafe path" }
+    let path = workspace-path(startup.cwd, leaf)
+    if (not _valid-path(path)) or session.plugins.data.matches(path) or path == startup.config-path {
+      return :err "Protected file"
+    }
+    for i in 0.until(self.files.len()) {
+      if self.files.[i].path() == path {
+        self.warnings.append("Collapsed duplicate saved buffer ${saved.path}")
+        return :ok i
+      }
+    }
+    if saved.dirty { return :err "Dirty buffer" }
+    let n = host/restore-read(startup.cwd.to-c(), leaf.to-c(), startup.config-path.to-c(),
+                              session.plugins.data.path.to-c(), bytes.data-ptr(), bytes.len())
+    if n == -2 { return :err "File not found" }
+    if n == -3 { return :err "File too large" }
+    if n < 0 or n.as-size() > bytes.len() { return :err "Unsafe or unreadable file" }
+    let input = bytes.take(n.as-size()).as-span()
+    if input.position(0).is-some() or not utf8/is-valid(input) { return :err "Invalid text" }
+    let index = self.files.len()
+    let file = opened-file/new(session.config, session.dimensions, index, path, :some input)
+    saved.view.restore(file.editor.&)
+    self.files.append-in(heap, file)
+    self.opened.append(saved.path)
+    :ok index
+  }
+}
+
+ns for workspace {
+  fn _startup-scratch(self: *workspace): bool {
+    let startup = self.plugins.restore
+    startup.file-count == 0 and (not startup.cancelled) and self.document-epoch == 0 and
+      self.commits == 0 and self.files.len() == 1 and (not self.files.[0].exists) and
+      self.files.[0].path().is-empty() and
+      self._active-document(0, 0) and self.current().windows.split is :single and
+      (not self.current().file.dirty()) and self.current().file.session.tree.next-revision == 1
+  }
+
+  // Leave any queued byte in the decoder for normal dispatch. A slow
+  // read may outlive the caller or the user's untouched input window.
+  fn _restore-current(*self, item: plugin): bool {
+    host/millis() < item.deadline and host/child-current(item.child) == 1 and not self.input.queued()
+  }
+
+  fn _restore-request(*self, item: plugin, batch: *plugin-batch, params: rpc-value): result[string, string] {
+    let plugins = self.plugins.&
+    let startup = plugins.restore.&
+    require batch.operation is :ready and batch.sent and batch.generations.len() == 1 and
+        batch.generations.[0] == item.generation and plugins.locate(item.generation) is :some index and
+        plugins.active.[index].last-id == item.last-id and plugins.active.[index].child == item.child and
+        startup.permits(plugins.active.[index]) and plugins.active.[index].owner == item.owner and
+        not startup.attempted else {
+      return :err RESTORE_DENIED
+    }
+    startup.attempted = true
+    require batch.read-latest and _only-fields(params, ["key"]) and params.get("key") is :some :str "latest" and
+        plugins.data.path.non-empty() and self._startup-scratch() and self.root == startup.cwd and
+        resolve-root(".") is :ok cwd and cwd == startup.cwd and
+        self._restore-current(item) else { return :err RESTORE_DENIED }
+    let owners = plugins.data.owners().try
+    require owners.get(item.owner) is :some entries and entries.get("latest") is :some latest else {
+      return :err INVALID_RESTORE
+    }
+    let snapshot = _restore-snapshot(latest, startup.cwd).try
+    let stage: restore-stage = .0
+    defer stage.release()
+    let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
+    for saved in snapshot.buffers {
+      if not self._restore-current(item) { return :err RESTORE_DENIED }
+      if stage.add(self, saved, bytes) is {
+        :ok i -> if saved.index == snapshot.target { stage.target = :some i },
+        :err reason -> stage.skipped.append(.{ path = saved.path, reason }),
+      }
+    }
+    let response = stage.response()
+    if stage.files.len() == 0 { return :ok response }
+    let active = stage.target ? 0
+    let window: saved-view = if stage.target.is-some() snapshot.window else .0
+    window.restore(stage.files.[active].editor.&)
+    if not (self._startup-scratch() and self._restore-current(item)) { return :err RESTORE_DENIED }
+    self.leave-document()
+    self.find.cache.release()
+    self.files.[0].editor.release()
+    self.files.inner-buffer().free-in(heap)
+    self.files = stage.files
+    stage.files = .0
+    self.active = active
+    self.notice = "Session restored"
+    :ok response
+  }
+}

@@ -1,0 +1,98 @@
+// Snapshot paths borrow the owner's decoded storage until the frame ends.
+// Indexes identify entries in Red's old table, never K1 array offsets.
+let MAX_RESTORE_FILES: size = 16
+let INVALID_RESTORE: string = "Invalid session snapshot"
+type saved-view = { grapheme: size, line: size, top: size, left: size, skip-column: size }
+type saved-buffer = { index: u64, path: string, dirty: bool, view: saved-view }
+type saved-session = { buffers: span[saved-buffer], target: u64, window: saved-view }
+
+fn _empty-panels(value: rpc-value): bool {
+  _only-fields(value, ["panels", "focused"]) and value.get("panels") is :some :array panels and
+    panels.len() == 0 and value.get("focused") is :some :null
+}
+
+fn _restore-window(layout: rpc-value): result[{ target: u64, window: saved-view }, string] {
+  let fields: span[string] = [
+    "kind", "buffer_index", "cx", "cy", "vtop", "vleft", "vx", "wrap",
+    "skipcol", "scroll_lines", "scroll_height",
+  ]
+  require _only-fields(layout, ["active_window_id", "root"]) and
+      _unsigned(layout.get("active_window_id")) is :some 0 and
+      layout.get("root") is :some root and _only-fields(root, fields) and
+      root.get("kind") is :some :str "window" and
+      _document-revision(root.get("buffer_index")) is :some target and
+      _unsigned(root.get("vtop")) is :some top and
+      _unsigned(root.get("vleft")) is :some left and
+      _unsigned(root.get("vx")).is-some() and
+      _unsigned(root.get("cx")) is :some grapheme and
+      _unsigned(root.get("cy")) is :some relative else { return :err INVALID_RESTORE }
+  if root.get("wrap") is :some wrapping and not (wrapping is :bool) { return :err INVALID_RESTORE }
+  for key in ["scroll_lines", "scroll_height"] {
+    if root.get(key) is :some value {
+      if key == "scroll_lines" and value is :null { continue }
+      require _unsigned(:some value) is :some n and n <= 65535 else { return :err INVALID_RESTORE }
+    }
+  }
+  let skip-column: size = 0
+  if root.get("skipcol") is :some value {
+    require _unsigned(:some value) is :some n else { return :err INVALID_RESTORE }
+    skip-column = n
+  }
+  // Both operands fit 31 bits. Clamp to navigable rows after the read.
+  :ok .{ target, window = .{ grapheme, line = top + relative, top, left, skip-column } }
+}
+
+fn _restore-snapshot(value: rpc-value, cwd: string): result[saved-session, string] {
+  let fields: span[string] = [
+    "version", "cwd", "saved_at", "buffers", "current_buffer_index", "window_layout", "panels",
+  ]
+  require _only-fields(value, fields) and _unsigned(value.get("version")) is :some version and
+      version >= 1 and version <= 2 and value.get("cwd") is :some :str path and
+      path.starts-with("/") and path == cwd and _document-revision(value.get("saved_at")).is-some() and
+      _document-revision(value.get("current_buffer_index")).is-some() and
+      value.get("buffers") is :some :array entries and entries.len() <= MAX_RESTORE_FILES and
+      value.get("window_layout") is :some layout else { return :err INVALID_RESTORE }
+  if value.get("panels") is :some panels and not _empty-panels(panels) { return :err INVALID_RESTORE }
+  let root = _restore-window(layout).try
+  let buffers: list[saved-buffer] = .0
+  for entry in entries {
+    require _only-fields(entry, ["index", "path", "dirty", "cursor", "viewport_top"]) and
+        _document-revision(entry.get("index")) is :some index and entry.get("path") is :some :str name and
+        entry.get("dirty") is :some :bool dirty and _unsigned(entry.get("viewport_top")) is :some top and
+        entry.get("cursor") is :some point and _only-fields(point, ["x", "y"]) and
+        _unsigned(point.get("x")) is :some grapheme and
+        _unsigned(point.get("y")) is :some line else { return :err INVALID_RESTORE }
+    for prior in buffers { if prior.index == index { return :err INVALID_RESTORE } }
+    buffers.append(.{ index, path = name, dirty, view = .0 | .{ grapheme, line = line.max(top), top } })
+  }
+  :ok .{ buffers = buffers.as-span(), target = root.target, window = root.window }
+}
+
+// Never normalize components from stored names. The result is a view of
+// the original name, valid only through this restore request.
+fn _restore-leaf(root: string, name: string): ?string {
+  if not _valid-path(name) { return :none }
+  let leaf = name
+  if name.starts-with("/") {
+    let prefix = workspace-path(root, "")
+    if not name.starts-with(prefix) { return :none }
+    leaf = name.drop(prefix.len())
+  }
+  if leaf.is-empty() or leaf.len() > 255 or leaf.starts-with(".") or
+      leaf.contains-string("/") or leaf.contains-string("\\") or _safe(leaf) != leaf { return :none }
+  :some leaf
+}
+
+ns for saved-view {
+  fn restore(self, state: *editor) {
+    let map = state.file.map
+    let line = self.line.min(map.last-vim-line())
+    let row = map.lines.[line]
+    state.jump((row.start + self.grapheme).min(map.horizontal-last(row)))
+    let pane = state.windows.current()
+    pane.top = self.top.min(line)
+    pane.left = self.left
+    pane.skip-column = self.skip-column
+    state.prepare()
+  }
+}

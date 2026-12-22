@@ -3,6 +3,7 @@ let CTRL_Q: u32 = 17
 
 ns for workspace {
   fn execute(*self, input: string): status {
+    self.plugins.restore.cancelled = true
     let line = input.trim-ascii-space()
     let token = line.take-while(fn c. not c.is-ascii-space())
     let force = token.ends-with("!")
@@ -131,6 +132,7 @@ ns for workspace {
   }
 
   fn paste(*self, bytes: span[u8]): status {
+    self.plugins.restore.cancelled = true
     self.notice = ""
     if self.agent.approval.is-some() { return :ok }
     if self.agent.composer is :some prompt { return prompt.insert(bytes) }
@@ -148,6 +150,7 @@ ns for workspace {
   }
 
   fn key(*self, key: u32): status {
+    self.plugins.restore.cancelled = true
     if key == CTRL_Q { return self.request-quit(false) }
     if self.agent.modal() { return self.agent-key(key) }
     if self.plugins.dialog is :some prompt {

@@ -154,6 +154,7 @@ bind(red.editor, "info", "GetEditorInfo")
 bind(red.editor, "windows", "GetWindows")
 bind(red.editor, "viewport", "GetViewportLayout")
 bind(red.editor, "state", "GetEditorState")
+bind(red.editor, "restore", "RestoreEditorState", "snapshot")
 bind(red.editor, "cursor", "GetCursorPosition")
 bind(red.editor, "display_column", "GetCursorDisplayColumn")
 bind(red.editor, "selection", "GetSelection")
@@ -175,6 +176,12 @@ function red.storage.get(key)
     local result, err = red.storage.read(key)
     if result then return result.value end
     return nil, err
+end
+
+-- Keep diagnostics on the bounded local warning channel. Never serialize
+-- extra data (which may contain private paths) into a terminal message.
+function red.log(message)
+    warning(message)
 end
 
 function red.config.read(key, callback)
@@ -284,7 +291,9 @@ function red.on(name, callback)
     assert(type(callback) == "function")
     if not loading then return listen(name, callback) end
     assert(#events < 128)
-    events[#events + 1] = {name, callback}
+    -- A ready listener may yield for configuration or private storage.
+    -- Keep the queue scoped to this listener and this invocation.
+    events[#events + 1] = {name, name == "editor:ready" and wrap(callback) or callback}
 end
 
 local env = {

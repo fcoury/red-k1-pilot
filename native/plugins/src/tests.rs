@@ -1,6 +1,60 @@
 use super::*;
 
 #[test]
+fn ready_callbacks_use_startup_config_and_cannot_borrow_document_permissions() {
+    let source = r#"local red=require("red")
+red.on("editor:ready",function(ctx)
+    ctx.config.read("startup_file_count",function(reply) ctx.ui.message(tostring(reply.value)) end)
+    ctx.ui.message(tostring(ctx.config.get("startup_session_resumed")))
+    ctx.ui.message(ctx.config.get("cwd"))
+end)
+red.on("editor:ready",function(ctx)ctx.documents.snapshot()end)
+red.on("editor:ready",function(ctx)ctx.storage.set("latest",{})end)
+red.on("editor:ready",function(ctx)ctx.editor.restore({})end)
+red.on("file:saved",function(ctx)ctx.storage.get("latest")end)"#;
+    let (mut vm, _) = Guest::load(
+        &json!({"id":1,"source":source,"language":"lua",
+        "config":{"startup_file_count":2,"startup_session_resumed":true,"cwd":"/project"}}),
+        None,
+    )
+    .unwrap();
+    let reply = vm
+        .dispatch(&json!({"op":"event","name":"editor:ready","id":2,"payload":{}}))
+        .unwrap();
+    assert_eq!(
+        reply,
+        json!({"effects":[["Print","2"],["Print","true"],["Print","/project"],
+        ["ListenerFailed",""],["ListenerFailed",""],["ListenerFailed",""]]})
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"op":"event","name":"file:saved","id":3,"payload":{}}))
+            .unwrap(),
+        json!({"effects":[["ListenerFailed",""]]})
+    );
+}
+
+#[test]
+fn restoration_must_follow_a_read_in_the_same_ready_turn() {
+    let mut vm = loaded(
+        "lua",
+        r#"local red=require("red")
+red.command{name="TryRestore",agent=true,result="integer",run=function(ctx)
+    ctx.editor.restore({version=2})
+    return 1
+end}"#,
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":2,"op":"agent","name":"TryRestore"})),
+        Err(READONLY)
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":3,"op":"command","name":"TryRestore"}))
+            .unwrap()["error"],
+        FAILED
+    );
+}
+
+#[test]
 fn search_events_are_registered_without_elevating_listener_or_agent_access() {
     let source = r#"local red=require("red")
 red.command{name="Clear",agent=true,result="integer",run=function(ctx)

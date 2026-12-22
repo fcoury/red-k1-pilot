@@ -1,0 +1,222 @@
+fn _saved-session(entries: string): rpc-value {
+  let root = `"kind":"window","buffer_index":7,"vtop":4,"vleft":0,"cx":3,"cy":2,"vx":0`
+  let layout = `{"active_window_id":0,"root":{$root,"skipcol":0,"wrap":true,"scroll_height":20}}`
+  let meta = `"version":2,"cwd":"/project","saved_at":1710000000000,"current_buffer_index":3`
+  _json(`{$meta,"buffers":[$entries],"window_layout":$layout,"panels":{"panels":[],"focused":null}}`)
+}
+
+fn _saved-entry(index: size): string {
+  `{"index":$index,"path":"doc","dirty":false,"cursor":{"x":1,"y":3},"viewport_top":1}`
+}
+
+fn(test) validates-the-whole-saved-table-before-opening-any-file() {
+  let entries: list[string] = .0
+  for i in 0.until(MAX_RESTORE_FILES) { entries.append(_saved-entry(i)) }
+  let saved = _saved-session(string/join(entries, ","))
+  let parsed = _restore-snapshot(saved, "/project").!
+  assert-equals(parsed.buffers.len(), 16)
+  assert-equals(parsed.target, 7)
+  assert-equals(parsed.window.line, 6)
+  assert-equals(parsed.window.grapheme, 3)
+  assert-equals(parsed.buffers.[3].view.line, 3)
+  entries.append(_saved-entry(16))
+  assert(_restore-snapshot(_saved-session(string/join(entries, ",")), "/project") is :err)
+  let layout = saved.get("window_layout").!
+  let root = layout.get("root").!
+  let sparse = _with-field(root, "buffer_index", :uint u64/max-value)
+  let layout-with-gap = _with-field(layout, "root", sparse)
+  assert-equals(_restore-window(layout-with-gap).!.target, u64/max-value)
+  let first = _saved-entry(7)
+  assert(_restore-snapshot(_saved-session("$first,$first"), "/project") is :err)
+  assert(_restore-snapshot(_saved-session("$first,{}"), "/project") is :err)
+  assert(_restore-snapshot(saved, "/different") is :err)
+  let invalid: span[string] = [
+    `"version":3`, `"saved_at":-1`, `"current_buffer_index":1.2`, `"buffers":null`,
+    `"panels":{"panels":[{}],"focused":null}`, `"panels":{"panels":[],"focused":"fake"}`,
+    `"cwd":null`, `"owner":"fake"`, `"window_layout":{"root":{"kind":"vertical"}}`,
+  ]
+  for field in invalid {
+    let pair = _json(`{$field}`)
+    require pair is :object fields else { crash("invalid test input") }
+    let forged = _with-field(saved, fields.[0].key, fields.[0].value)
+    assert(_restore-snapshot(forged, "/project") is :err)
+  }
+  for key in ["vtop", "buffer_index", "skipcol", "cx", "cy", "wrap", "scroll_lines", "scroll_height"] {
+    let forged = _with-field(layout, "root", _with-field(root, key, :str "0"))
+    assert(_restore-window(forged) is :err)
+  }
+  for key in ["index", "path", "dirty", "viewport_top", "cursor"] {
+    let malformed = _with-field(_json(first), key, :null)
+    let forged = _with-field(saved, "buffers", :array [malformed])
+    assert(_restore-snapshot(forged, "/project") is :err)
+  }
+  let legacy = _with-field(saved, "version", :uint 1)
+  assert(_restore-snapshot(legacy, "/project") is :ok)
+}
+
+fn(test) only-strips-the-exact-root-from-direct-child-names() {
+  let invalid: span[string] = [
+    "", ".", "..", ".git", "a/b", "a\\b", "a\nb", "./doc", "../doc", "a/../doc",
+    "/project", "/project/", "/project//doc", "/project/./doc", "/project/.hidden",
+    "/project/../other/doc", "/project-2/doc", "/other/doc",
+  ]
+  for name in invalid { assert(_restore-leaf("/project", name) is :none) }
+  let bad: span[u8] = [97, 0, 98]
+  assert(_restore-leaf("/project", string/wrap-bytes(bad)) is :none)
+  let utf: span[u8] = [97, 195]
+  assert(_restore-leaf("/project", string/wrap-bytes(utf)) is :none)
+  assert-equals(_restore-leaf("/project", "/project/雪 file").!, "雪 file")
+  assert-equals(_restore-leaf("/project", "doc").!, "doc")
+  assert-equals(_restore-leaf("/", "/doc").!, "doc")
+}
+
+fn(test-runtime) shares-cwd-with-one-explicit-startup-lua-owner() {
+  assert(_run(["--grant-restore"]) is :err "--grant-restore requires OWNER")
+  assert(_run(["--grant-restore", "one/Mark"]) is :err "--grant-restore requires OWNER")
+  assert(_run(["--grant-restore", "one"]) is :err "--grant-restore requires --plugin-host")
+  assert(_run(["--grant-restore", "one", "--plugin-host", "/host"]) is :err "--grant-restore requires --plugin-state")
+  assert(_run(["--grant-restore", "one", "--grant-restore", "two"]) is :err "Duplicate restore grant")
+  let startup: startup-restore = .0 | .{ owner = "one", file-count = 3, cwd = "/path with \"quote" }
+  let item = _subscriber("one")
+  defer item.release()
+  let ordinary = _json(startup.load-config(.0, item))
+  assert(ordinary.get("cwd") is :none)
+  assert(ordinary.get("startup_session_resumed") is :some :bool false)
+  assert(_unsigned(ordinary.get("startup_file_count")) is :some 3)
+  item.explicit-startup = true
+  let granted = _json(startup.load-config(.0, item))
+  assert(granted.get("cwd") is :some :str path and path == startup.cwd)
+  item.discovered = true
+  assert(_json(startup.load-config(.0, item)).get("cwd") is :none)
+  item.discovered = false
+  item.lua = false
+  assert(_json(startup.load-config(.0, item)).get("cwd") is :none)
+  item.lua = true
+  startup.owner = "two"
+  assert(_json(startup.load-config(.0, item)).get("cwd") is :none)
+}
+
+fn(test-runtime) keeps-any-used-startup-scratch-even-after-undo-or-cancellation() {
+  for action in ["motion", "paste", "command", "edit", "split", "file", "quit"] {
+    let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+    defer session.release()
+    let _ = session.open("").!
+    assert(session._startup-scratch())
+    if action is {
+      "motion" -> session.key(104).!,
+      "paste" -> session.paste("ignored".span-bytes()).!,
+      "command" -> { session.key(58).!; session.key(ESCAPE).! },
+      "edit" -> {
+        session.key(105).!
+        session.key(65).!
+        session.key(ESCAPE).!
+        session.key(117).!
+        assert(not session.current().file.dirty())
+      },
+      "split" -> { session.split-pane(true, "").!; session.close-pane().! },
+      "file" -> { session.plugins.restore.file-count = 1 },
+      _ -> session.request-quit(true).!,
+    }
+    assert(not session._startup-scratch())
+  }
+}
+
+fn(test-runtime) rejects-ready-writes-and-reads-without-a-live-worker() {
+  let session: workspace = .0
+  defer session.release()
+  session.plugins.activate(_subscriber("one")).!
+  let item = session.plugins.active.[0]
+  item.deadline = u64/max-value
+  let batch = session.plugins.queue.[0]
+  batch.sent = true
+  let write = _json(`{"id":0,"call":1,"method":"SetStorage","params":{"key":"latest","value":"bad"}}`)
+  let read = _json(`{"id":0,"call":1,"method":"GetStorage","params":{"key":"latest"}}`)
+  assert(session._answer-call(item, batch.&, write) is :err)
+  assert-equals(session.plugins.data.bytes.len(), 0)
+  assert(session._answer-call(item, batch.&, read) is :err)
+  assert(not batch.read-latest)
+  batch.operation = :event
+  assert(session._answer-call(item, batch.&, read) is :err)
+  assert-equals(batch.documents.calls, 0)
+}
+
+fn(test-runtime) rejects-unread-foreign-stale-and-repeated-ready-attempts() {
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.restore = .0 | .{ owner = "one", cwd = "/project" }
+  let first = _subscriber("one")
+  first.explicit-startup = true
+  plugins.activate(first).!
+  let item = plugins.active.[0]
+  let batch = plugins.queue.[0]
+  let params = _json(`{"key":"latest"}`)
+  assert(batch.operation is :ready)
+  batch.sent = true
+  batch.read-latest = true
+  let denied: span[plugin-operation] = [:command, :agent, :event, :saved]
+  for operation in denied {
+    batch.operation = operation
+    assert(session._restore-request(item, batch.&, params) is :err)
+    assert(not plugins.restore.attempted)
+  }
+  batch.operation = :ready
+  plugins.restore.owner = "two"
+  assert(session._restore-request(item, batch.&, params) is :err)
+  assert(not plugins.restore.attempted)
+  plugins.restore.owner = "one"
+  batch.read-latest = false
+  assert(session._restore-request(item, batch.&, params) is :err)
+  assert(plugins.restore.attempted)
+  batch.read-latest = true
+  assert(session._restore-request(item, batch.&, params) is :err)
+  plugins.restore.attempted = false
+  plugins.activate(_subscriber("one")).!
+  assert(session._restore-request(item, batch.&, params) is :err)
+  assert(not plugins.restore.attempted)
+}
+
+fn(test-runtime) collapses-duplicate-files-and-keeps-result-arrays-and-graphemes() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  session.plugins.restore = .0 | .{ cwd = "/project", config-path = "/project/config" }
+  let stage: restore-stage = .0
+  defer stage.release()
+  let empty = _json(stage.response()).get("value").!
+  assert(empty.get("restored") is :some :bool false)
+  assert-equals(_array(empty, "opened_files").len(), 0)
+  assert-equals(_array(empty, "skipped_files").len(), 0)
+  assert-equals(_array(empty, "warnings").len(), 1)
+  stage.skipped.append(.{ path = "gone", reason = "Missing" })
+  let skipped = _array(_json(stage.response()).get("value").!, "skipped_files")
+  assert(skipped.[0].get("path") is :some :str "gone")
+  assert(skipped.[0].get("reason") is :some :str "Missing")
+  stage.skipped.clear()
+  let file = opened-file/new(.0, session.dimensions, 0, "/project/doc", :some "雪é👍abc\n".span-bytes())
+  stage.files.append-in(heap, file)
+  stage.opened.append("doc")
+  let saved: saved-buffer = .0 | .{ path = "/project/doc" }
+  assert-equals(stage.add(session.&, saved, .0).!, 0)
+  saved.path = "doc"
+  assert-equals(stage.add(session.&, saved, .0).!, 0)
+  assert-equals(stage.files.len(), 1)
+  saved.path = "config"
+  assert(stage.add(session.&, saved, .0) is :err "Protected file")
+  saved.path = "other"
+  saved.dirty = true
+  assert(stage.add(session.&, saved, .0) is :err "Dirty buffer")
+  let response = _json(stage.response()).get("value").!
+  assert(response.get("restored") is :some :bool true)
+  assert-equals(_array(response, "opened_files").len(), 1)
+  assert-equals(_array(response, "skipped_files").len(), 0)
+  assert-equals(_array(response, "warnings").len(), 2)
+  let point: saved-view = .0 | .{ grapheme = 2 }
+  let state = stage.files.[0].editor.&
+  point.restore(state)
+  assert-equals(state.cursor().grapheme, 2)
+  point.line = 100
+  point.grapheme = 100
+  point.restore(state)
+  assert-equals(state.cursor().line, 0)
+  assert-equals(state.cursor().grapheme, 5)
+}

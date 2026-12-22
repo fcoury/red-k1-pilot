@@ -11,6 +11,7 @@ type workspace = {
   window-ids: array[size, 2],
   last-window-id: size,
   document-epoch: u64,
+  input: decoder,
   command-line: list[u8],
   invalid-command: bool,
   chord: bool,

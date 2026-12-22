@@ -127,10 +127,10 @@ static int ignored(struct walk *walk, const char *path, const char *name, int di
     return ignore;
 }
 
-// Agent grants apply only to regular files immediately below the
-// selected workspace. Recheck the current entry and ignore rules at
-// each decision. Never resolve an alias supplied by a provider.
-static int allowed_agent_file(const char *root, const char *name, int writing) {
+// Agent and startup restore grants share the same direct-child and ignore
+// rules. A restore keeps the checked parent open through the actual read.
+static int allowed_workspace_file(const char *root, const char *name, int writing,
+                                  int *parent, struct stat *identity) {
     if (!root || *root != '/' || !name || !*name || *name == '.' ||
         strlen(name) > NAME_MAX || strpbrk(name, "/\\\r\n")) return 0;
     char lower[NAME_MAX + 1];
@@ -141,7 +141,7 @@ static int allowed_agent_file(const char *root, const char *name, int writing) {
         lower[i] = (char)((c >= 'A' && c <= 'Z') ? c + ('a' - 'A') : c);
     }
     lower[i] = 0;
-    if (writing && !strcmp(lower, "red.toml")) return 0;
+    if ((writing || parent) && !strcmp(lower, "red.toml")) return 0;
     const char *ext = strrchr(lower, '.');
     if (strstr(lower,"secret") || strstr(lower,"credential") ||
         !strcmp(lower,"id_rsa") || !strcmp(lower,"id_ed25519") ||
@@ -157,7 +157,9 @@ static int allowed_agent_file(const char *root, const char *name, int writing) {
     if (fd < 0) return 0;
     struct walk *rules = calloc(1, sizeof *rules);
     struct stat st;
-    int allowed = rules && !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) &&
+    int exists = !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW);
+    if (!exists && parent && errno == ENOENT) *parent = -2;
+    int allowed = rules && exists &&
         S_ISREG(st.st_mode) && st.st_nlink == 1 &&
         (!writing || (st.st_uid == geteuid() && (st.st_mode & 0222) &&
                       !faccessat(fd, name, W_OK, AT_EACCESS) &&
@@ -176,18 +178,75 @@ static int allowed_agent_file(const char *root, const char *name, int writing) {
         }
     }
     red_walk_close(rules);
+    if (allowed && parent) {
+        *parent = fd;
+        *identity = st;
+        return 1;
+    }
     close(fd);
     return allowed;
 }
 
 int red_agent_file(const char *root, const char *name) {
-    return allowed_agent_file(root, name, 0);
+    return allowed_workspace_file(root, name, 0, NULL, NULL);
 }
 
 // Preflight only. The editor still uses the checked file writer and
 // compares the approved preimage at save time.
 int red_agent_writable(const char *root, const char *name) {
-    return allowed_agent_file(root, name, 1);
+    return allowed_workspace_file(root, name, 1, NULL, NULL);
+}
+
+// Only the trusted configuration and state paths come from startup.
+// Settings may be a symlink, so compare their target with the open file.
+static int protected_file(const char *path, const struct stat *file) {
+    if (!path) return 1;
+    if (!*path) return 0;
+    struct stat target;
+    if (stat(path, &target)) return errno != ENOENT && errno != ENOTDIR;
+    return file->st_dev == target.st_dev && file->st_ino == target.st_ino;
+}
+
+// A saved path must never create a file or follow an alias. Check the
+// opened descriptor, not just the path that was validated by the caller.
+int red_restore_read(const char *root, const char *name,
+                     const char *config_path, const char *state_path,
+                     unsigned char *out, size_t cap) {
+    struct stat expected, cwd, directory, file, last;
+    int parent = -1, fd = -1, rc = -1;
+    if (!out || cap > 512 * 1024 || !root || !name) return -1;
+    if (!allowed_workspace_file(root, name, 0, &parent, &expected)) return parent;
+    if (fstat(parent, &directory) || stat(".", &cwd) ||
+        cwd.st_dev != directory.st_dev || cwd.st_ino != directory.st_ino) goto done;
+    fd = openat(parent, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY);
+    if (fd < 0 || fstat(fd, &file) || !S_ISREG(file.st_mode) || file.st_nlink != 1 ||
+        !(file.st_mode & 0444) || file.st_dev != expected.st_dev ||
+        file.st_ino != expected.st_ino || protected_file(config_path, &file) ||
+        protected_file(state_path, &file)) goto done;
+#ifdef F_GETPATH
+    // On a case-insensitive volume an alternate spelling can bypass a
+    // case-sensitive ignore rule. Accept only the directory entry's name.
+    char resolved[PATH_MAX];
+    if (fcntl(fd, F_GETPATH, resolved) < 0) goto done;
+    const char *leaf = strrchr(resolved, '/');
+    if (!leaf || strcmp(leaf + 1, name)) goto done;
+#endif
+    if (file.st_size < 0 || (size_t)file.st_size > cap) { rc = -3; goto done; }
+    size_t used = 0;
+    while (used < (size_t)file.st_size) {
+        ssize_t n = read(fd, out + used, (size_t)file.st_size - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0 || memchr(out + used, 0, (size_t)n)) goto done;
+        used += (size_t)n;
+    }
+    if (fstatat(parent, name, &last, AT_SYMLINK_NOFOLLOW) ||
+        last.st_dev != file.st_dev || last.st_ino != file.st_ino ||
+        last.st_size != file.st_size || last.st_nlink != 1) goto done;
+    rc = (int)used;
+done:
+    if (fd >= 0) close(fd);
+    close(parent);
+    return rc;
 }
 
 int red_walk_next(struct walk *walk, char *out, size_t capacity) {

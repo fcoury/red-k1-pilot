@@ -5,7 +5,7 @@ let HELP: string = `Red K1 terminal editor
 Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--formatter PATH] [--lsp PATH] [--plugin-host PATH]
               [--plugin PATH]... [--plugin-dir DIR]... [--plugin-state PATH]
-              [--grant OWNER/COMMAND]...
+              [--grant-restore OWNER] [--grant OWNER/COMMAND]...
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
@@ -34,6 +34,8 @@ Load a local .lua or .hk script, package directory or red-plugin.toml with
 --plugin PATH or :plugin-load PATH. List commands with :plugins.
 Use --plugin-dir DIR to discover direct child packages in name order.
 Use --plugin-state PATH to persist private plugin data across sessions.
+Use --grant-restore OWNER with --plugin-state and an explicit startup Lua
+plugin to restore clean files from the current directory before any input.
 Without these flags, Red skips discovery and keeps plugin data in memory.
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
@@ -121,7 +123,7 @@ fn _interact(session: *workspace): status {
   let retained = arena/init(128 * arena/kb)
   defer retained.release()
   let screen: painter = .{ retained, previous = .0, width = 0 }
-  let input: decoder = .0
+  let input = session.input.&
   let resize = true
   let small = false
   let redraw = true
@@ -175,6 +177,7 @@ fn _interact(session: *workspace): status {
     redraw = not (action is :idle)
     if action is :closed { break }
     if action is :resize { resize = true; continue }
+    if redraw { session.plugins.restore.cancelled = true }
     if small {
       if action is :key key and key == CTRL_Q {
         if session.request-quit(false) is :ok { break }
@@ -200,6 +203,7 @@ fn _run(args: span[string]): status {
   let plugin-host = ""
   let sources: list[plugin-source] = .0
   let state-path = ""
+  let restore-owner = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -231,6 +235,10 @@ fn _run(args: span[string]): status {
           if agent.write.non-empty() { return :err "Duplicate --agent-write" }
           agent.write = arg
         }
+      } else if option == "--grant-restore" {
+        if not _valid-owner(arg) { return :err "--grant-restore requires OWNER" }
+        if restore-owner.non-empty() { return :err "Duplicate restore grant" }
+        restore-owner = arg
       } else if option == "--grant-search" {
         if not _valid-owner(arg) { return :err "--grant-search requires OWNER" }
         if search-grants.len() >= 64 { return :err "Too many grants" }
@@ -276,13 +284,13 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.2)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.3)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
-      "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or
+      "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
       "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
@@ -295,6 +303,11 @@ fn _run(args: span[string]): status {
   if option == "--grant" or option == "--grant-documents" or
       option == "--grant-workspace" or option == "--grant-files" or option == "--grant-agent" {
     return :err "$option requires OWNER/COMMAND"
+  }
+  if option == "--grant-restore" { return :err "--grant-restore requires OWNER" }
+  if restore-owner.non-empty() {
+    if plugin-host.is-empty() { return :err "--grant-restore requires --plugin-host" }
+    if state-path.is-empty() { return :err "--grant-restore requires --plugin-state" }
   }
   if option == "--grant-search" { return :err "--grant-search requires OWNER" }
   if plugin-host.is-empty() and search-grants.non-empty() { return :err "--grant-search requires --plugin-host" }
@@ -338,6 +351,7 @@ fn _run(args: span[string]): status {
     formatter, agent,
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(),
+      restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
       search-grants = search-grants.as-span(),
       grants = grants.as-span(), document-grants = document-grants.as-span(),
       workspace-grants = workspace-grants.as-span(), file-grants = file-grants.as-span(),
@@ -347,7 +361,12 @@ fn _run(args: span[string]): status {
   }
   defer session.release()
   if state-path.non-empty() {
-    session.plugins.data.init(state-path, settings/config-name(config-path)).try
+    let config-name = settings/config-name(config-path)
+    session.plugins.data.init(state-path, config-name).try
+    if restore-owner.non-empty() {
+      session.plugins.restore.cwd = resolve-root(".").try
+      session.plugins.restore.config-path = if _resolve(config-name) is :ok path path else config-name
+    }
   }
   if paths.len() == 0 { let _ = session.open("").try }
   for path in paths {

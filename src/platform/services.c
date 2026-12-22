@@ -251,6 +251,22 @@ int red_child_quiet(struct child *c) {
     return n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
 }
 
+// A ready callback can replace the initial buffer. A child holding a
+// departed worker's pipes is not the owner. Leave reaping to shutdown.
+int red_child_current(struct child *c) {
+    if (!red_child_quiet(c) || !c->pid || c->pending.len) return 0;
+    siginfo_t info = {0};
+    int rc;
+    do rc = waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOHANG | WNOWAIT);
+    while (rc && errno == EINTR);
+    if (rc) return 0;
+    if (!info.si_pid) return 1;
+    // The leader is still waitable. Its process group cannot have been
+    // recycled since we created it for this worker.
+    kill(-c->pid, SIGKILL);
+    return 0;
+}
+
 int red_child_read(struct child *c, unsigned char *out, size_t capacity) {
     if (!c || !out || (c->provider && reaped(c)) || pump(c)) return -1;
     struct bytes *b = &c->received;

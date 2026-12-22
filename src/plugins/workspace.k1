@@ -23,6 +23,7 @@ ns for workspace {
   }
 
   fn invoke-plugin(*self, input: string, agent: bool): status {
+    self.plugins.restore.cancelled = true
     let token = input.take-while(fn c. not c.is-ascii-space())
     let args = input.drop(token.len()).trim-ascii-space()
     let target = self.plugins.resolve(token, args, agent).try
@@ -55,7 +56,7 @@ ns for workspace {
       "plugin-load" or "plugin-reload" -> {
         let origin: plugin-source = .0 | .{ path = arg }
         if name == "plugin-reload" { origin = plugins.as-reload-source(arg).try }
-        plugins.stage(origin, self.root, self.config).try
+        plugins.stage(origin, self.root, self.config, false).try
         self.notice = "Loading..."
       },
       "plugin-unload" -> {
@@ -76,6 +77,7 @@ ns for workspace {
   // Only the editor changes the document. Observe its actual revision
   // around input, paste, undo and formatting, never on buffer selection.
   fn apply-edit(*self, event): bool {
+    self.plugins.restore.cancelled = true
     let state = self.current()
     let before = self._event-state()
     let revision = state.file.revision()
@@ -108,6 +110,7 @@ ns for workspace {
     plugins.pump-services()
     if not plugins.pending() { return false }
     let revision = if self.files.non-empty() self.current().file.revision() else 0
+    let epoch = self.document-epoch
     let before: event-state = if self.files.non-empty() self._event-state() else .0
     let dialog-call = if plugins.dialog is :some prompt prompt.call else 0
     let searching = self._searching-files()
@@ -118,7 +121,7 @@ ns for workspace {
     else if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
       let origin = plugins.startup.[0]
       plugins.startup = plugins.startup.drop(1)
-      if plugins.stage(origin, self.root, self.config) is {
+      if plugins.stage(origin, self.root, self.config, true) is {
         :ok -> { message = :some "Loading..." },
         :err reason -> { message = :some reason },
       }
@@ -127,7 +130,7 @@ ns for workspace {
     if self.command-line.non-empty() { return false }
     if message is :some text { self.set-notice(text); return true }
     let next-call = if plugins.dialog is :some prompt prompt.call else 0
-    self._show-file-progress(searching) or dialog-call != next-call or self.find.suppressed != suppressed or
+    self.document-epoch != epoch or self._show-file-progress(searching) or dialog-call != next-call or self.find.suppressed != suppressed or
       (self.files.non-empty() and (self.current().file.revision() != revision or before != self._event-state()))
   }
 

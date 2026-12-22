@@ -38,6 +38,7 @@ type plugin = {
   lua: bool,
   packaged: bool,
   discovered: bool,
+  explicit-startup: bool,
   exports: bool,
   before-exit: bool,
   commands: span[plugin-command],
@@ -53,7 +54,7 @@ ns for plugin {
       storage, child,
       path = path.copied-in(storage),
       owner = owner.copied-in(storage),
-      lua = path.ends-with(".lua"), packaged = false, discovered = false,
+      lua = path.ends-with(".lua"), packaged = false, discovered = false, explicit-startup = false,
       exports = false, before-exit = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
@@ -126,6 +127,7 @@ type plugin-host = {
   services: plugin-services,
   query: ?*file-query,
   startup: span[plugin-source],
+  restore: startup-restore,
   data: plugin-data,
   active: list[plugin],
   staging: ?plugin-load,
@@ -187,7 +189,7 @@ ns for plugin-host {
     // Claim a ready slot before replacing the previous generation. A
     // full queue must leave its old subscriptions and commands intact.
     if next.events.position("editor:ready").is-some() {
-      self.enqueue(:event, [self.generation + 1], `"op":"event","name":"editor:ready","payload":{}`).try
+      self.enqueue(:ready, [self.generation + 1], `"op":"event","name":"editor:ready","payload":{}`).try
     }
     if self.find(next.owner) is :some index { self.remove(index) }
     self.generation = self.generation + 1

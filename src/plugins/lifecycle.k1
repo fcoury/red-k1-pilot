@@ -82,7 +82,7 @@ ns for plugin-load {
     self.source-bytes = source.len()
     let language = if item.lua "lua" else "hk"
     let info = `"owner":"${item.owner}","language":"$language","discovered":${item.discovered}`
-    let config = _plugin-config(self.config)
+    let config = plugins.restore.load-config(self.config, item.*)
     let prepare = if (self.step is :prepare) `,"prepare":true` else ""
     item.send(`"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare`)
   }
@@ -193,7 +193,7 @@ fn _load-error(reason: string): string {
 }
 
 ns for plugin-host {
-  fn stage(*self, origin: plugin-source, root: string, config): status {
+  fn stage(*self, origin: plugin-source, root: string, config, startup: bool): status {
     if self.staging.is-some() { return :err "Plugin busy" }
     require self.executable.non-empty() and _plugin-path(origin) is :ok source else {
       return :err LOAD_FAILED
@@ -215,6 +215,7 @@ ns for plugin-host {
     if self.receive.len() == 0 { self.receive = buffer/allocate-in(heap, PLUGIN_REPLY_BYTES) }
     let load = plugin-load/new(plugin/new(owner, path, child), config, previous)
     load.candidate.discovered = origin.discovered
+    load.candidate.explicit-startup = startup and not (origin.discovered or origin.reload or previous.is-some())
     if load._start(self, source.package-only) is :err reason {
       load.release()
       return :err _load-error(reason)

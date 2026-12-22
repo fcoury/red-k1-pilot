@@ -1,7 +1,7 @@
 // A batch is one invocation or an event multicast in registration order.
 // Capture generation IDs, never references to the movable active list.
 // Its encoded fields and recipient list stay on the heap until dequeue.
-type plugin-operation = either { command, agent, event, saved }
+type plugin-operation = either { command, agent, ready, event, saved }
 type plugin-batch = {
   operation: plugin-operation,
   generations: span[u64],
@@ -13,6 +13,7 @@ type plugin-batch = {
   sent: bool,
   timer: u64,
   documents: document-binding,
+  read-latest: bool,
 }
 
 ns for plugin-batch {
@@ -165,7 +166,7 @@ ns for workspace {
       return :ok :none
     }
     if batch.operation is :agent { return :ok :some _agent-result(reply).try }
-    let listener = batch.operation is :event or batch.operation is :saved
+    let listener = batch.operation is :ready or batch.operation is :event or batch.operation is :saved
     let message = _callback-messages(reply, item.owner, listener).try
     if message.is-empty() and batch.documents.updated { return :ok :some "Document updated" }
     :ok :some message
@@ -195,7 +196,7 @@ ns for workspace {
           :ok :none -> { plugins.queue.[0] = batch; return :none },
           :ok :some message -> plugins._append-message(message),
           :err reason -> {
-            if batch.operation is :event or batch.operation is :saved {
+            if batch.operation is :ready or batch.operation is :event or batch.operation is :saved {
               plugins._append-message("Failed: ${item.owner}")
             } else { plugins._append-message(reason) }
             plugins.remove(index)
@@ -204,6 +205,7 @@ ns for workspace {
       }
       batch.sent = false
       batch.documents.calls = 0
+      batch.read-latest = false
       batch.index = batch.index + 1
     }
     let op = batch.operation
