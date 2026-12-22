@@ -1,5 +1,19 @@
 # Findings
 
+## Batch E
+
+Two independent readers challenged `2b395d1` and repeated each other's reproductions with debug and optimized builds. [Service comparisons](../../phase95e/regressions_e.py), [native tests](../../phase95e/port_test.c) and [interactive probes](../../phase95e/live_e.py) preserve the cases.
+
+- **Process group lifetime.** A provider left a same-group child that closed both output streams and wrote a marker after the editor had quit. Poll for leader exit with `waitid` and `WNOWAIT`, then stop the remaining group before reaping. The new check verifies that the recorded child goes away and the marker never appears.
+- **Output accounting.** A 3 MiB line previously charged one line overflow, then delivered a later line and a successful exit. The transport now counts raw bytes across both streams, including discarded data. A smaller overflow still recovers the next line. At the total cap it reports an error and stops the job.
+- **Directory failures.** A granted directory request for a regular file or missing path returned a permission denial. Rust's scanner and supplied fixture replies preserve distinct errors in a table. The corrected path keeps refused paths and private state separate from these ordinary failures.
+- **Lua return counts.** The behavior reader observed an extra nil after successful directory and search results, plus one result from the stream stop helper. The coordinator reproduced the same extra value for configuration and storage reads and storage writes. Corrected the common request wrapper, retained numeric callback IDs and checked success counts and error pairs. The original worker also accepts decimal delay strings, nonnegative fractions and integer debounce keys.
+- **Cancellation timing.** One reader saw a missed Escape notice in a release probe that waited a fixed 25 ms. The editor now signals a pending search after accepting the request. The probe waits for that state before pressing Escape and verifies the next query succeeds.
+
+An expanded native output test initially hit its polling limit. A 2 MiB transfer through an anonymous pipe took 4,130 polls in a direct diagnostic. Reusing the framed transport's local socket setup reduced the same diagnostic to 150 polls. Both transports keep the producer blocking and the reader nonblocking. The existing language-service tests exercise the shared setup. An extra Unicode argument test originally used a JSON escape that Lua cannot parse. The corrected test passes the literal UTF-8 argument. Frozen reference inputs and expected values stayed unchanged.
+
+**Inherited picker fixture.** The Phase D retype journey used `z` for an empty match. A sanitizer run opened first.rs instead of snow.lua. Both the previous and current binaries reproduced it when the temporary directory contained `z`. K1 displays absolute file names, so the directory provided a real match. A path without `z` kept the picker open for Backspace and retyping, as in the Rust fixture's relative file names. [The runner](../../phase95d/verify_d.py) now gives JumpBuffer a private, hexadecimal directory under /private/tmp. The same keys and original expectation passed six repetitions per build. [A separate case](../../phase95d/regressions_d.py) deliberately matches a parent directory in both implementations. The comparison retained the original service baseline and renewed the held-out set after this test-only change.
+
 ## Batch D
 
 Two readers challenged `d4775f3` independently using the Rust CLI and the native terminal. Each then ran the other's reproductions in isolated scratch directories. The [47 regression journeys](../../phase95d/regressions_d.py) include the findings and control cases.

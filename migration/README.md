@@ -2,6 +2,23 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5E checks
+
+Read the [local service contract](../phase95e/contract.md) and [wire agreement](../phase95e/abi.md). The pinned CLI simulates clock advances and process events. Directory and search requests use explicit fixture replies. K1 runs real timers, disposable executables and temporary workspace queries. The [terminal checks](../phase95e/live_e.py) also run the unchanged Red templates.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95e/channel_e.py
+env -u NO_COLOR python3 -B phase95e/port.py
+env -u NO_COLOR python3 -B phase95e/verify_e.py
+env -u NO_COLOR python3 -B phase95e/regressions_e.py
+env -u NO_COLOR python3 -B phase95e/live_e.py
+```
+
+The coordinator alone scores the frozen candidate using `phase95e/verify_e.py --score`. Add `--scored` to the regression and live checks and run `phase95e/latency.py` after the builds finish. The current comparisons use the [renewed commitments](../phase95e/reserved-v2.json) and the original public results. See [the service report](../reports/phase-9.5-e/README.md).
+
 ## Phase 9.5D checks
 
 Use the earlier batches' prerequisites and [the dialog agreement](../phase95d/contract.md). The Rust CLI runs the actual editor against keyboard steps. K1 receives terminal keys in disposable tmux sessions. Compare the visible dialog, submitted result, active file, revision, text and disk contents.

@@ -2,7 +2,7 @@
 
 [Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
 
-**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added an explicitly granted workspace API, history queries, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added explicit local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction for ordinary Lua commands. The next ledger unit is services. Track remaining UI work independently of the modal trial.
+**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added an explicitly granted workspace API, history queries, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added explicit local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction for ordinary Lua commands. [Batch E](../../reports/phase-9.5-e/README.md) added timers, exact tool grants, streamed output and read-only file queries. The next ledger unit is agent tools.
 
 | Batch | Ledger units | Required work |
 | --- | --- | --- |
@@ -16,11 +16,17 @@
 
 Split these groups further as needed. [The coverage register](coverage.tsv) lists each contract item and its initial batch. Run `env -u NO_COLOR python3 -B migration/phase95/inventory.py` to verify it. Enabling an item for only one engine or command type keeps it partial. Use a new held-out cohort for each changed candidate. The [ledger](PROGRESS.json) records the active units and the [run notes](runs/1.md) record exact scope and budget.
 
+### Follow-up from [run 5](runs/5.md)
+
+Begin the agent trial with a controlled local provider and disposable documents. Verify prompt ownership, permission decisions, cancellation and tool results. Never carry ordinary plugin grants into a read-only agent invocation. Compare actual requested changes, revision checks and accepted edits before any separate live-provider decision.
+
+The service trial leaves file mutation, watches, indexed path search, regex and first-match notifications, guest cancellation by search ID, companion RPC, Git status and language-service bindings open. The fixed executable grant does not cover custom process input, raw streams, environment overrides or arbitrary working directories. The [register](coverage.tsv) keeps these limits visible. Exercise these APIs, the remaining UI cases and unmodified plugins before considering full-phase verification.
+
 ### Follow-up from [run 4](runs/4.md)
 
 The [interactive trial](../../phase95d/contract.md) covers pickers, input fields, confirmations and composers. It exercises one active modal resource per command. The ledger records the trial, while the [register](coverage.tsv) tracks the full D scope.
 
-- Use the next service trial to test cancellation and result ordering with a slow local provider. Extend to live picker updates only after tying the provider, handle and generation lifetimes together.
+- The local service trial tested cancellation and result ordering with a slow provider. Extend to live picker updates only after tying the provider, handle and generation lifetimes together.
 - Before full compatibility verification, run additional UI trials for persistent panels and focus restoration, then for overlays, decorations, gutter signs, bars, workspaces and theme resources. Compare creation, update, focus, dismissal, error and cleanup on unload or failed replacement. Preserve the ordinary editor's keyboard and render suites.
 - Reconcile remaining picker ranking, composer editing, callback variants, bindings and controls against the original UI and unchanged plugins. A modal pass alone cannot close the D rows.
 

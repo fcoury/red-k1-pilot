@@ -109,7 +109,27 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
-Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Process access, agent write tools and persistent UI resources remain open.
+Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+## Local plugin services
+
+Start with [the disposable examples](../../README.md#try-local-plugin-services). These flags require `--plugin-host`. Only load trusted tools. The editor does not provide an OS sandbox.
+
+| Flag | Scope |
+| --- | --- |
+| `--grant-files OWNER/COMMAND` | Allow this command to list directories and search saved text beneath the resolved `--root`. Specify the root explicitly to limit access. |
+| `--grant-process OWNER/TOOL=/absolute/path` | Let this owner's Lua commands launch that executable through the named alias. By default the allowed argument vector is empty. |
+| `--process-arg ARG` | Repeat immediately after the process grant for each argument in order. The entire vector must match, including spaces and empty arguments. |
+
+**Timers.** Ordinary commands and listeners can call `ctx.time.now()`, `set_timeout`, `cancel_timeout` and `debounce`. A plugin can hold 256 timers. The editor delivers a due timer to its owner after the current callback. It cancels outstanding timers on unload and successful reload.
+
+**Tools.** The host passes the granted arguments directly to the executable with the workspace root as its working directory, closed input via the null device and a minimal PATH and locale. Choose the executable carefully. A permitted tool can access files or other services with your OS privileges. The Lua API accepts `command` and `args`. It rejects guest-supplied environment, input, working directory and raw-output options.
+
+The [stream example](../../examples/services/version.lua) listens for stdout, stderr, error and exit. Each stream preserves its own line order. The host caps each line at 256 KiB and total raw output at 2 MiB across both streams. It allows 16,384 line events per job, 16 jobs per owner, 32 overall and 30 seconds per job. Stopping a handle, retiring its owner or quitting stops the process group. A failed reload leaves the original owner and jobs intact.
+
+**File queries.** A file grant can expose saved text anywhere within the selected root. It is independent of open-buffer and document permissions. The [workspace example](../../examples/services/workspace.lua) searches literal text and can display the resulting matches in a picker. Searches skip hidden paths, ignored entries under the pilot's root rules, links, binary data, non-UTF-8 files and files larger than 512 KiB. Directory listings skip special files and links. Neither API writes files or opens matches. Direct paths must be relative and cannot traverse a parent directory.
+
+Directory results stop at 4,096 entries. Content results stop at 500 rows. Both use a 2 MiB encoded item budget. Check the `truncated` flag. Long-running queries remain subject to the command deadline. Regex, live updates, filesystem writes, watcher APIs and general subprocess execution remain outside this trial.
 
 ## Plugin dialogs
 

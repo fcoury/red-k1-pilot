@@ -2,6 +2,18 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch E services
+
+The [comparison agreement](../../phase95e/contract.md) and [initial interface](../../phase95e/abi.md) are frozen. The Rust authoring worker simulates time and processes. For file queries the fixture receives explicit replies modeled on Red's directory and workspace-search payloads. These comparisons test script behavior and callback identity. The K1 checks run native scans and tools in isolated roots. [Independent terminal checks](../../phase95e/live_e.py) verify the resulting file locations, displayed text, cancellation, protected paths and process cleanup.
+
+The review extended the native return codes. A listing can report -3 for a regular leaf or -4 for a missing entry. Return the original path, empty entries and a specific error in a successful result table. Links, invalid paths and state files remain denied. Job polling returns -5 on raw output beyond the combined 2 MiB limit. Count every byte before line decoding. Report the limit and a single exit with null code. A line exceeding 256 KiB produces one error and the next valid line may still arrive within the total budget. Invalid UTF-8 produces an error. The original runtime uses lossy decoding.
+
+Only Lua commands with an exact file grant can read saved files. Only a tool grant naming the owner and alias with an exact argument vector permits launch. Event listeners may use the clock, schedule and cancel timers, and stop an owned process. They receive no document, process launch or file-query permissions. The host schedules at most one queued timeout while allowing cancellation until dispatch. Release stale generations without invoking their callbacks.
+
+The worker accepts nonnegative fractional milliseconds by truncating to integer milliseconds and accepts unsigned decimal strings. A successful request returns exactly one Lua value and a failed request returns nil plus the error. A process stream's stop helper returns zero values. Direct kill and timer cancellation return one nil.
+
+The [second cohort](../../phase95e/reserved-v2.json) binds the same [frozen public baseline](../../phase95e/baseline.json) to new reserved inputs after isolating the inherited picker runner. [Renewal](../../phase95e/recheck_e.py) requires two passes of each Rust profile and refuses to overwrite existing commitments. The original editor and worker artifacts remain unchanged. See [the picker finding](FINDINGS.md#batch-e).
+
 ## Batch D dialogs
 
 The [original agreement](../../phase95d/contract.md) and [initial wire format](../../phase95d/abi.md) remain frozen. The review added optional `annotation` and `search_path` strings on picker rows. A picker may supply `selection_set:true` for an explicit empty ID. A missing initial selection and an explicit empty ID have different meanings. The original 1-based row index crosses back to the worker after filtering. There is no file lookup for a search path.

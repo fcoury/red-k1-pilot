@@ -23,3 +23,10 @@ ui	release_current_dialog_callbacks	reference/src/editor.rs	Keep only the newest
 ui	Plugin::invoke	reference/src/plugin/lua/mod.rs	Preserve distinct cancellation arities for the picker and input helpers	review-1
 ui	picker_item_search_path	reference/src/ui/picker.rs	Match search paths or file IDs without opening paths and retain original row identity	review-1
 ui	AgentComposer::handle_event	reference/src/ui/agent_composer.rs	Use one layout for vertical movement and rendering while preserving draft bytes	review-1
+services	poll_timer_callbacks	reference/src/plugin/runtime.rs	Schedule per generation and allow cancellation through dispatch	implemented
+services	red.time.debounce	reference/src/plugin/lua/sdk.lua	Retain only the current timer for a key and release before reentry	implemented
+services	ProcessManager::spawn	reference/src/plugin/process.rs	Require an exact alias, executable and complete argument vector at startup	implemented
+services	spawn_process_supervisor	reference/src/plugin/process.rs	Drain both streams and stop the owned group before releasing its leader	review-1
+services	scan	reference/src/buffer/directory.rs	Carry authorized metadata errors in directory results and reject unsafe paths	review-1
+services	picker_item	reference/src/editor/workspace_search.rs	Distinguish UTF-8 file locations from scalar preview highlights	implemented
+services	bind	reference/src/plugin/lua/sdk.lua	Return one successful request value and preserve error pairs	review-1

@@ -42,17 +42,10 @@
     "owned-undo",
     "state-events",
     "packages",
-    "ui"
+    "ui",
+    "services"
   ],
-  "active": {
-    "id": 5,
-    "mode": "expand",
-    "units": [
-      "services"
-    ],
-    "minutes": 480,
-    "started": "2026-12-22T16:12:23.118002+00:00"
-  },
+  "active": null,
   "verified": null,
   "history": [
     {
@@ -120,6 +113,22 @@
         "sha256": "d506525117444e493286953f7ee765a1df8491d96d2bbc3af72abc3df9326e55"
       },
       "ended": "2026-12-22T16:09:08.460029+00:00"
+    },
+    {
+      "id": 5,
+      "mode": "expand",
+      "units": [
+        "services"
+      ],
+      "minutes": 480,
+      "started": "2026-12-22T16:12:23.118002+00:00",
+      "result": "pass",
+      "candidate": "6e43fe347f19bdd09a4d9e549f0457a8a6e1c019",
+      "report": {
+        "file": "runs/5.md",
+        "sha256": "9659ff1e8caa54e8d47c3ec6c9ae26204abbd8b69e73d921105b9bc52b4289c0"
+      },
+      "ended": "2026-12-22T16:31:50.201470+00:00"
     }
   ]
 }

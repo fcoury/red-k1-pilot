@@ -98,9 +98,33 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 The workspace grant permits access to every open buffer. Only grant it to trusted plugins. See [dialog keys and limits](src/cli/README.md#plugin-dialogs).
 
+## Try local plugin services
+
+Build both programs as in [the package example](#try-a-local-package). These fish commands create a disposable workspace and grant access to two read-only commands and one fixed tool invocation.
+
+```fish
+set service_dir (mktemp -d)
+mkdir "$service_dir/src"
+printf 'Follow the comet after sunset.\n' > "$service_dir/notes.md"
+printf 'let comet = "sky"\n' > "$service_dir/src/sky.k1"
+env -u NO_COLOR ./bin/red-k1 --root "$service_dir" --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin examples/services/debounce.lua --plugin examples/services/version.lua \
+    --plugin examples/services/workspace.lua \
+    --grant-process version/git=/usr/bin/git --process-arg --version \
+    --grant-files workspace/FindText --grant-files workspace/BrowseFolder \
+    "$service_dir/notes.md" "$service_dir/src/sky.k1"
+```
+
+- Run `:FindText` and type `comet`. Choose a match to display the filename, line and byte column. Escape cancels a pending search.
+- Run `:BrowseFolder` to inspect the workspace root. Choosing an entry displays its kind and path.
+- Run `:GitVersion` to stream the output of `/usr/bin/git --version`. The [upstream script](examples/services/version.lua) has permission for those exact arguments.
+- Move the cursor several times and stop. [Red's debounce example](examples/services/debounce.lua) waits for 40 ms of quiet before reporting the current mode.
+
+Only use trusted workers, scripts and executables. See [service permissions](src/cli/README.md#local-plugin-services) before granting access to a project.
+
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L238) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L266) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -112,6 +136,7 @@ Start at [main.k1](src/main.k1#L238) for the process entry point, [workspace.k1]
 | How does a plugin run? | [Registry](src/plugins/registry.k1), [callbacks](src/plugins/dispatch.k1) and [the VM boundary](src/plugins/protocol.k1) |
 | How does a package reload? | [Package paths](src/plugins/packages.k1), [lifecycle](src/plugins/lifecycle.k1) and [owner storage](src/plugins/storage.k1) |
 | How does a plugin receive a selection? | [Dialog ownership](src/plugins/dialog-host.k1), [input](src/plugins/dialog-input.k1) and [rendering](src/ui/dialog.k1) |
+| Where do timers and jobs run? | [Service scheduler](src/plugins/services.k1), [file queries](src/plugins/file-queries.k1) and [process transport](src/platform/jobs.c) |
 | Where are the Rust comparison drivers? | [Migration guide](migration/README.md) |
 
 ## Branches
@@ -137,6 +162,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-b` | [Editor state, open buffers and event delivery](reports/phase-9.5-b/README.md) |
 | `phase-9.5-c` | [Local packages, module loading, configuration, storage and reload](reports/phase-9.5-c/README.md) |
 | `phase-9.5-d` | [Interactive Lua pickers, text input, confirmations and composers](reports/phase-9.5-d/README.md) |
+| `phase-9.5-e` | [Plugin timers, local process streams and file queries](reports/phase-9.5-e/README.md) |
 
 ## Earlier in-memory preview
 

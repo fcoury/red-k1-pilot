@@ -1,5 +1,9 @@
 # Porting
 
+**Batch E.** Bind timers, process streams and file queries to the originating generation. Look up the owner again on delivery. A name can be reused after reload. Queue due timers without making them irrevocable until the callback reaches the head. Drain output under backpressure and account for bytes at the transport before discarding oversized lines. Retain the process group ID until the leader is waitable and its group is stopped.
+
+Pass only an exact startup-approved argument vector. Keep a separate file grant per command. Traverse relative names through open directories. A denied request is distinct from a failed listing of an allowed path. Preserve UTF-8 byte columns in file locations and scalar offsets in previews. See [service details](PARITY.md#batch-e-services).
+
 **Batch D.** Keep the dialog arena separate from the request buffer and frame arena. Copy only what the UI needs. Never retain a pointer into the movable registry or dispatch queue across input frames. On dismissal resolve the generation, command ID and call number again. Keep the original grant, document binding and remaining deadline. Discard pending answers on owner retirement.
 
 The worker maps the original row index back to its Lua item. Labels can repeat. A display row may carry a search path, annotation and detail, but arbitrary row data stays in the worker. Render and navigate the composer with the same cell-width layout. Keep byte offsets for the draft and move between grapheme boundaries. On cancellation preserve the exact number of Lua return values. Use the [dialog protocol](PARITY.md#batch-d-dialogs).

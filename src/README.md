@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L238). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L266). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -33,6 +33,13 @@ flowchart TD
 - [Syntax](language/syntax.k1) stores token tags in the file's revision arena. Changing the filename can change the language even when the document stays the same.
 - [The process adapter](platform/services.c) owns the pipes and queues bytes. [The language server client](language/server.k1) owns requests and diagnostics. [Document notifications](language/notifications.k1) copy document images until the server announces its sync and save settings.
 - [Edit validation](language/edits.k1) checks the entire UTF-16 range list against the same revision. The editor applies the resulting text through the existing buffer and history in one operation.
+
+## Follow a local service
+
+1. [Startup](main.k1) parses explicit grants. The [registry](plugins/registry.k1) binds file permissions to one Lua command and one generation. [Tool grants](plugins/services.k1) pair an owner and alias with an absolute executable and its full argument vector.
+2. [The worker](../native/plugins/src/services.lua) retains Lua callbacks. The editor [validates nested requests](plugins/documents.k1) and owns the deadlines, process handles and query arena. A timer ID or process ID only identifies a resource of its original generation.
+3. [The scheduler](plugins/services.k1) queues due callbacks and line events. [The native port](platform/jobs.c) captures stdout and stderr separately, counts raw bytes and reaps the child. New input continues through the terminal loop.
+4. [File queries](plugins/file-queries.k1) walk an explicit root through [open directory handles](platform/walk.c). Plugin and keyboard searches share [the literal matcher](language/search.k1). Each search retains its own progress. Highlight offsets count Unicode scalars in the displayed snippet. Locations count UTF-8 bytes in the line.
 
 ## Follow a dialog
 
