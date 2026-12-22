@@ -1,5 +1,7 @@
 // Resolved red.json palette including Red's contrast-adjusted selection
 // and synthetic block styles. The trial uses a fixed opaque theme.
+// A plugin supplies the foreground in the active palette already.
+let LITERAL_FG: u32 = 8
 type style = { fg: u32, bg: u32, bits: u32 }
 type cell = { text: string, style }
 let TEXT: style = .{ fg = 0xd8d8de, bg = 0x101014, bits = 0 }

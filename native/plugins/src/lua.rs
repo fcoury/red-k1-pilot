@@ -1,6 +1,8 @@
 //! Lua scripts and packages. The agent path prepares a fresh instance from
 //! the active generation's in-memory source and cannot emit editor effects.
 use super::*;
+#[path = "viewport.rs"]
+mod viewport;
 use mlua::{
     Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, VmState, chunk::ChunkMode,
 };
@@ -178,6 +180,7 @@ impl Command {
 
 #[derive(Default)]
 struct Turn {
+    layers: Option<viewport::Layers>,
     effects: Effects,
     snapshot: Option<Value>,
     violation: bool,
@@ -391,6 +394,8 @@ fn emit(lua: &Lua, state: State, op: &'static str, readonly: bool) -> mlua::Resu
 }
 
 pub(super) struct Plugin {
+    initial_view: Option<Value>,
+    layers: Option<viewport::Layers>,
     lua: Lua,
     ctx: Table,
     source: String,
@@ -521,6 +526,7 @@ impl Plugin {
                 lua.load(include_str!("services.lua")).into_function()?,
             ))?;
         sdk::install(&lua, &ctx)?;
+        viewport::install(&lua, &ctx, state.clone(), readonly)?;
         let loader = modules::install(&lua, &env, &ctx, source.len(), fetch, frozen)?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
@@ -564,6 +570,8 @@ impl Plugin {
             "no declarations"
         );
         Ok(Self {
+            initial_view: None,
+            layers: None,
             lua,
             ctx,
             commands,
@@ -595,6 +603,26 @@ impl Plugin {
         result
     }
 
+    pub(super) fn grant_view(&mut self, view: &Value) -> Result<()> {
+        ensure!(
+            view["viewport"]["buffer_index"].is_u64() && view["info"].is_object(),
+            "invalid initial view"
+        );
+        self.initial_view = Some(view.clone());
+        self.layers = Some(viewport::Layers::default());
+        // A successful load publishes its staged effects on the first
+        // correlated ready event, never during evaluation or registration.
+        self.events.entry("editor:ready".into()).or_default();
+        Ok(())
+    }
+
+    fn attach_view(&self, view: &Value) {
+        let mut turn = self.state.lock().unwrap();
+        turn.snapshot = Some(view["info"].clone());
+        turn.viewport = Some(view["viewport"].clone());
+        turn.layers = self.layers.clone();
+    }
+
     fn begin(&self, info: &Value) {
         self.meter.store(0, Ordering::Relaxed);
         *self.state.lock().unwrap() = Turn {
@@ -622,6 +650,9 @@ impl Plugin {
 
     fn activate(&mut self, state: Option<&Value>) -> Result<Vec<(String, String)>> {
         self.begin(&Value::Null);
+        if let Some(view) = self.initial_view.take() {
+            self.attach_view(&view);
+        }
         self.configure.call::<()>(true)?;
         self.hook("activate", None)?;
         if let Some(value) = state {
@@ -630,9 +661,9 @@ impl Plugin {
         self.configure.call::<()>(false)?;
         self.active = true;
         self.triggers = None;
-        Ok(std::mem::take(&mut *self.state.lock().unwrap())
-            .effects
-            .messages)
+        let turn = std::mem::take(&mut *self.state.lock().unwrap());
+        self.layers = turn.layers;
+        Ok(turn.effects.messages)
     }
 
     pub(super) fn awaiting_state(&self) -> bool {
@@ -769,12 +800,17 @@ impl Plugin {
         cmd.validate_result(&result)
     }
 
-    pub(super) fn run(&self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
+    pub(super) fn run(&mut self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
         // A theme preview is private to the painter. Only the next queued
         // invocation receives a new, committed configuration snapshot.
         let theme = msg.get("theme").filter(|v| v.is_string()).cloned();
         if event {
             self.begin(&Value::Null);
+            if self.layers.is_some()
+                && let Some(view) = msg.get("view")
+            {
+                self.attach_view(view);
+            }
             {
                 let mut turn = self.state.lock().unwrap();
                 turn.event_id = msg["id"].as_u64();
@@ -791,6 +827,7 @@ impl Plugin {
                     .map_err(|_| FAILED)?;
                 callbacks.extend(dynamic);
             }
+            let mut failed = false;
             for callback in callbacks {
                 self.meter.store(0, Ordering::Relaxed);
                 let args = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
@@ -799,11 +836,23 @@ impl Plugin {
                     !(value.is_nil() && err.is_table()) && decode(&self.lua, value).is_ok()
                 });
                 if !ok {
+                    failed = true;
                     self.state.lock().unwrap().effects.failed_listener();
                 }
             }
             let turn = std::mem::take(&mut *self.state.lock().unwrap());
-            return Ok(json!({"effects":turn.effects.messages}));
+            let mut reply = json!({"effects":turn.effects.messages});
+            if let Some(layers) = turn.layers {
+                let viewport = turn.viewport.as_ref().ok_or(INVALID)?;
+                let buffer = viewport["buffer_index"].as_u64().ok_or(INVALID)?;
+                if !failed {
+                    self.layers = Some(layers);
+                }
+                if let Some(current) = &self.layers {
+                    reply["decorations"] = current.visible(buffer, viewport);
+                }
+            }
+            return Ok(reply);
         }
         let cmd = self.commands.get(name).ok_or("Unknown plugin command")?;
         self.begin(&msg["info"]);
@@ -863,6 +912,7 @@ impl Drop for Plugin {
     fn drop(&mut self) {
         if self.active {
             self.begin(&Value::Null);
+            self.state.lock().unwrap().layers = self.layers.take();
             let _ = self.hook("deactivate", None);
         }
     }

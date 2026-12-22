@@ -43,8 +43,9 @@ fn _style(out: *string-builder, style, light: bool) {
   if style.bits.bit-and(4) != 0 { out.write(";4") }
   // The dark theme shares one swatch for delimiters and matched brackets.
   // The light theme assigns a separate value to each role.
-  let delimiter = light and style.fg == MATCHED.fg and style.bg != MATCHED.bg
-  _rgb(out, 38, if delimiter 0x5c5b66 else style.fg, light)
+  let remap = light and style.bits.bit-and(LITERAL_FG) == 0
+  let delimiter = remap and style.fg == MATCHED.fg and style.bg != MATCHED.bg
+  _rgb(out, 38, if delimiter 0x5c5b66 else style.fg, remap)
   _rgb(out, 48, style.bg, light)
   out.write("m")
 }
@@ -107,6 +108,7 @@ ns for painter {
     let state = session.current().as-display()
     if session.find.active() { state.mode = :search }
     state.matches = session.as-search-ink()
+    state.guides = session.as-guides()
     if state.label.is-empty() { state.label = "[No Name]" }
     else {
       for part in state.label.split("/") { state.label = part }

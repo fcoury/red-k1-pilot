@@ -70,7 +70,7 @@ ns for workspace {
           plugins.save.revoke(arg)
           origin = plugins.as-reload-source(arg).try
         }
-        plugins.stage(origin, self.root, self.config, false).try
+        self._stage-plugin(origin, false).try
         self.notice = "Loading..."
       },
       "plugin-unload" -> {
@@ -119,6 +119,13 @@ ns for workspace {
   }
 
   fn poll-plugins(*self): bool {
+    let changed = self._poll-plugins()
+    let repaint = self.plugins.repaint-guides
+    self.plugins.repaint-guides = false
+    changed or repaint
+  }
+
+  fn _poll-plugins(*self): bool {
     let plugins = self.plugins.&
     plugins.reap-idle()
     plugins.pump-services()
@@ -146,7 +153,7 @@ ns for workspace {
     if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
       let origin = plugins.startup.[0]
       plugins.startup = plugins.startup.drop(1)
-      if plugins.stage(origin, self.root, self.config, true) is {
+      if self._stage-plugin(origin, true) is {
         :ok -> { return :some "Loading..." },
         :err reason -> { return :some reason },
       }

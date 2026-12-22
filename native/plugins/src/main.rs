@@ -51,6 +51,9 @@ fn supported_event(name: &str) -> bool {
     matches!(
         name,
         "editor:ready"
+            | "editor:state_restored"
+            | "viewport:changed"
+            | "theme:changed"
             | "editor:resize"
             | "file:saved"
             | "file:opened"
@@ -86,13 +89,17 @@ impl Guest {
         ensure!(source.len() <= 512 * 1024, "source too large");
         let (mut guest, catalog) = match msg["language"].as_str() {
             Some("lua") => {
-                let vm = lua::Plugin::prepare(
+                let mut vm = lua::Plugin::prepare(
                     source,
                     false,
                     msg["id"].as_u64(),
                     package::Sources::new(),
                     &msg["config"],
                 )?;
+                if let Some(view) = msg.get("view") {
+                    ensure!(msg["discovered"] != true, "unexpected viewport");
+                    vm.grant_view(view)?;
+                }
                 let catalog = vm.catalog();
                 (Self::Lua(Box::new(vm)), catalog)
             }

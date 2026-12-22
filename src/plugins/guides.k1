@@ -1,0 +1,104 @@
+type guide = {
+  line: size,
+  column: size,
+  priority: size,
+  order: size,
+  text: string,
+  fg: u32,
+  bits: u32,
+  repeat: bool,
+}
+
+// Entries and all text are owned by one arena until replacement, invalidation
+// or removal. The painter borrows them only for one synchronous frame.
+type guide-set = { owner: u64, binding: view-binding, storage: ?*arena, entries: span[guide] }
+
+fn _parse-guides(value: rpc-value, binding: view-binding, end-line: size): result[span[guide], string] {
+  require value is :array values and values.len() <= 512 else { return :err COMMAND_FAILED }
+  let names: span[string] = [
+    "buffer_index", "line", "column", "text", "fg", "bold", "italic", "priority", "repeat_linebreak",
+  ]
+  let result = mem/current-arena().alloc-buffer[guide](values.len())
+  let remaining = 64 * arena/kb
+  let stale = false
+  for item in values {
+    require _only-fields(item, names) and
+        _unsigned(item.get("buffer_index")) is :some index and
+        _unsigned(item.get("line")) is :some line and
+        _unsigned(item.get("column")) is :some column and
+        _unsigned(item.get("priority")) is :some priority and
+        _unsigned(item.get("fg")) is :some color and color <= 0xffffff and
+        item.get("bold") is :some :bool bold and item.get("italic") is :some :bool italic and
+        item.get("repeat_linebreak") is :some :bool repeat and
+        item.get("text") is :some :str text and text.non-empty() and text.len() <= remaining else {
+      return :err COMMAND_FAILED
+    }
+    if index != binding.buffer-index or line < binding.top or line >= end-line { stale = true }
+    remaining = remaining - text.len()
+    let points = utf8/code-points(text)
+    while points.next() is :some cp {
+      if cp != 32 and cp != 0x2502 { return :err COMMAND_FAILED }
+    }
+    let bits: u32 = if bold 1 else 0
+    if italic { bits = bits + 2 }
+    result.[it-index] = .{ line, column, priority, order = it-index, text, repeat, fg = color.low[u32], bits }
+  }
+  if stale { return :err DOCUMENT_CHANGED }
+  result.sort-with(fn(a, b) {
+    if a.line != b.line { return a.line.compare(b.line) }
+    if a.priority != b.priority { return a.priority.compare(b.priority) }
+    a.order.compare(b.order)
+  })
+  :ok result.as-span()
+}
+
+ns for plugin-host {
+  fn invalidate-view(*self) {
+    self.view-epoch = self.view-epoch + 1
+    self.clear-guides()
+  }
+
+  fn clear-guides(*self) {
+    if self.guides.storage is :some owner { owner.release(); self.repaint-guides = true }
+    self.guides = .0
+  }
+
+  fn replace-guides(*self, binding: view-binding, entries: span[guide]) {
+    if self.guides.binding == binding and self.guides.entries == entries { return }
+    self.clear-guides()
+    if entries.len() == 0 { return }
+    let storage = arena/init(32 * arena/kb)
+    let rows = storage.alloc-buffer[guide](entries.len())
+    for item in entries { rows.[it-index] = item | .{ text = item.text.copied-in(storage) } }
+    self.guides = .{ owner = binding.generation, binding, storage = :some storage, entries = rows.as-span() }
+    self.repaint-guides = true
+  }
+}
+
+ns for workspace {
+  fn _guide-reply(*self, generation: u64, batch: *plugin-batch, reply: rpc-value): result[string, string] {
+    let binding = batch.view
+    require batch.listener() and batch.sent and binding.generation == generation and
+        batch.index < batch.generations.len() and batch.generations.[batch.index] == generation and
+        self.plugins.locate(generation) is :some index else { return :err COMMAND_FAILED }
+    let item = self.plugins.active.[index]
+    require item.lua and item.reads-viewport and _unsigned(reply.get("id")) is :some id and id == item.last-id and
+        _only-fields(reply, ["id", "effects", "decorations"]) and
+        reply.get("effects") is :some effects and reply.get("decorations") is :some values else {
+      return :err COMMAND_FAILED
+    }
+    let message = _effect-messages(effects, item.owner, true).try
+    // A same-line cursor notification can replay cached entries for
+    // the previous file until its following viewport notification.
+    let parsed = _parse-guides(values, binding, batch.end-line)
+    if parsed is :err reason and reason == DOCUMENT_CHANGED { return :ok message }
+    let entries = parsed.try
+    if self._view-binding(item.generation) == binding { self.plugins.replace-guides(binding, entries) }
+    :ok message
+  }
+
+  fn as-guides(self: *workspace): span[guide] {
+    let guides = self.plugins.guides
+    if guides.owner != 0 and guides.binding == self._view-binding(guides.owner) guides.entries else []
+  }
+}

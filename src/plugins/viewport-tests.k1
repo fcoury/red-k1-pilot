@@ -1,0 +1,220 @@
+let GUIDE_EXAMPLE: string = `{"buffer_index":0,"line":0,"column":0,"text":"│   ","fg":1,
+  "bold":false,"italic":false,"priority":1,"repeat_linebreak":true}`
+
+fn(test) rejects-ambiguous-viewport-owners-and-discovery() {
+  let source: plugin-source = .0 | .{ path = "/test/owner.lua" }
+  let grant: viewport-grant = .{ source = source.path, path = source.path }
+  assert(grant.permits(source, true, []))
+  assert(not grant.permits(source, false, []))
+  assert(not grant.permits(source | .{ discovered = true }, true, []))
+  assert(not grant.permits(source | .{ path = "/other/owner.lua" }, true, []))
+  assert(not grant.permits(source | .{ reload = true }, false, []))
+  assert(viewport-grant/resolve("owner", [source, source]) is :err)
+  assert(viewport-grant/resolve("owner", [source | .{ discovered = true }]) is :err)
+}
+
+fn(test) rejects-invalid-guide-fields-before-replacing-any-entries() {
+  let good = _json(GUIDE_EXAMPLE)
+  let wrong: span[rpc-value] = [
+    _with-field(good, "buffer_index", :int 1),
+    _with-field(good, "line", :int 1),
+    _with-field(good, "column", :int -1),
+    _with-field(good, "fg", :int 16777216),
+    _with-field(good, "bold", :int 1),
+    _with-field(good, "italic", :str "false"),
+    _with-field(good, "priority", :float 1.5),
+    _with-field(good, "repeat_linebreak", :null),
+    _with-field(good, "text", :str "│a"),
+    _with-field(good, "text", :str "\t"),
+    _with-field(good, "extra", :null),
+  ]
+  for item in wrong { assert(_parse-guides(:array [good, item], .0, 1) is :err) }
+  let high = _with-field(good, "priority", :int 1000)
+  let sorted = _parse-guides(:array [high, good], .0, 1).!
+  assert-equals(sorted.[1].priority, 1000)
+  assert-equals(sorted.[0].order, 1)
+}
+
+fn(test-runtime) enforces-both-guide-limits-on-the-whole-set() {
+  let good = _json(GUIDE_EXAMPLE)
+  let entries = mem/current-arena().alloc-buffer[rpc-value](513)
+  entries.fill(good)
+  assert(_parse-guides(:array entries.as-span(), .0, 1) is :err)
+  let spaces = buffer/filled[u8](64 * arena/kb, 32)
+  let long = _with-field(good, "text", :str string/wrap-byte-buffer(spaces))
+  assert(_parse-guides(:array [long], .0, 1) is :ok)
+  assert(_parse-guides(:array [good, long], .0, 1) is :err)
+}
+
+fn(test-runtime) gives-the-view-only-to-the-granted-listener-at-delivery() {
+  let session = _state-session(.0 | .{ tabstop = 8, shiftwidth = :some 2 })
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.active.[0].reads-viewport = true
+  let owner = plugins.active.[0]
+  let peer = _example-plugin("other", "Text")
+  defer peer.release()
+  let batch: plugin-batch = .0 | .{ operation = :event, fields = `"op":"event"` }
+  let fields = session._delivery-fields(owner, batch.&).!
+  assert(fields.contains-string("second"))
+  assert(not fields.contains-string("/a"))
+  assert(not fields.contains-string("world"))
+  assert(not session._delivery-fields(peer, batch.&).!.contains-string("second"))
+  let operations: span[plugin-operation] = [:command, :agent]
+  for operation in operations {
+    batch.operation = operation
+    assert(not session._delivery-fields(owner, batch.&).!.contains-string("view"))
+  }
+  session.select(1)
+  batch.operation = :saved
+  let saved = session._delivery-fields(owner, batch.&).!
+  assert(saved.contains-string("world"))
+  assert(not saved.contains-string("second"))
+  let viewport = _json(`{$saved}`).get("view").!.get("viewport").!
+  assert(_unsigned(viewport.get("width")) is :some 80)
+  assert(_unsigned(viewport.get("height")) is :some 22)
+  assert(_unsigned(viewport.get("indentation").!.get("tab_width")) is :some 8)
+  assert(_unsigned(viewport.get("indentation").!.get("shift_width")) is :some 2)
+}
+
+fn(test-runtime) retires-owned-guides-and-drops-delayed-responses-after-a-round-trip() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.active.[0].reads-viewport = true
+  plugins.active.[0].last-id = 1
+  let batch: plugin-batch = .0 | .{
+    operation = :event, sent = true, generations = [1], view = session._view-binding(1), end-line = 2,
+  }
+  let text = `{"id":1,"effects":[],"decorations":[$GUIDE_EXAMPLE]}`
+  let scratch = arena/init(32 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  let _ = session._guide-reply(1, batch.&, _json(text.copied-in(scratch))).!
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](16 * arena/kb).fill(0)
+  assert-equals(session.as-guides().[0].text, "│   ")
+  plugins.repaint-guides = false
+  let _ = session._guide-reply(1, batch.&, _json(text)).!
+  assert(not plugins.repaint-guides)
+  session.select(1)
+  session.select(0)
+  let _ = session._guide-reply(1, batch.&, _json(text)).!
+  assert-equals(session.as-guides().len(), 0)
+  batch.view = session._view-binding(1)
+  let _ = session._guide-reply(1, batch.&, _json(text)).!
+  plugins.unload("one").!
+  assert-equals(session.as-guides().len(), 0)
+  assert(session._guide-reply(1, batch.&, _json(text)) is :err)
+}
+
+fn(test-runtime) keeps-viewport-notifications-ordered-and-bounded() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugin/new("views", "/views.lua", ptr/null)
+  let events = `["cursor:moved","viewport:changed","theme:changed","editor:state_restored"]`
+  item.register(_json(`{"id":1,"commands":[],"events":$events}`)).!
+  item.reads-viewport = true
+  plugins.activate(item).!
+  session.select-with-cause(1, "NextBuffer")
+  session.resize(.{ width = 60, height = 12 })
+  session._publish-theme(true)
+  session._publish-theme(false)
+  _expect-events(plugins, ["cursor:moved", "viewport:changed", "viewport:changed", "theme:changed", "theme:changed"])
+  let payload = _fields(plugins.queue.[2]).get("payload").!
+  assert(_unsigned(payload.get("width")) is :some 60)
+  assert(_unsigned(payload.get("height")) is :some 10)
+  assert(_fields(plugins.queue.[3]).get("payload").!.get("name") is :some :str "red-light.json")
+  assert(_fields(plugins.queue.[4]).get("payload").!.get("persisted") is :some :bool false)
+  while plugins.queue.len() < MAX_PLUGIN_BATCHES { plugins.enqueue(:event, [2], "{}").! }
+  session.resize(.{ width = 80, height = 24 })
+  assert-equals(session.notice, PLUGIN_QUEUE_FULL)
+  assert-equals(plugins.queue.len(), MAX_PLUGIN_BATCHES)
+}
+
+fn(test-runtime) paints-tabs-blank-rows-and-wrapped-indent-only-in-the-active-window() {
+  let source = "\t雪this is a long wrapped string\n\n"
+  let state = _example(false, source)
+  defer state.release()
+  state.config.wrap = true
+  let _ = state.update(:split-vertical)
+  let screen = state.as-display()
+  let low: guide = .0 | .{ text = "│   ││", fg = 0xaabbcc, repeat = true }
+  let high = low | .{ text = "│", fg = 1, bits = 3, repeat = false, column = 1 }
+  screen.guides = [low, high, low | .{ line = 1 }]
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let image = screen.render(frame)
+  assert-equals(image.row(0).[4].text, " ")
+  assert-equals(image.row(0).[28].text, "│")
+  assert-equals(image.row(0).[28].style, BLOCK)
+  assert-equals(image.row(0).[29].style.bits, 3 + LITERAL_FG)
+  assert-equals(image.row(0).[32].text, "雪")
+  assert-equals(image.row(0).[33].text, " ")
+  assert-equals(image.row(1).[28].text, " ")
+  assert-equals(image.row(1).[29].text, "w")
+  assert-equals(image.row(2).[28].text, "│")
+  _expect(state.&, source)
+}
+
+fn(test-runtime) scrolls-a-count-over-wrapped-lines-like-the-same-steps() {
+  let text = string-builder/new()
+  let wide = string/wrap-byte-buffer(buffer/filled[u8](360, 97))
+  for 0.until(50) { text.write("$wide\nnext\n") }
+  let state = _keyboard(false, text.build().span-bytes())
+  defer state.release()
+  state.config.wrap = true
+  _press(state.&, "50j130l")
+  let counted = state.windows.current().*
+  assert-equals(counted.top, 42)
+  assert-equals(counted.skip-column, 222)
+  state.windows.current().* = .0 | .{ buffer = state.file.id }
+  for 0.until(50) { _press(state.&, "j") }
+  _press(state.&, "130l")
+  assert-equals(state.windows.current().*, counted)
+}
+
+fn(test-runtime) refreshes-the-view-after-unsaved-edits-and-measures-each-source-row-once() {
+  let session: workspace = .0 | .{
+    config = .0 | .{ wrap = true, tabstop = 8 },
+    dimensions = .{ width = 48, height = 10 },
+  }
+  defer session.release()
+  let text = "\t雪this is long enough to wrap to another row\n\n    end\n"
+  let file = opened-file/new(session.config, session.dimensions, 0, "/private", :some text.span-bytes())
+  session.files.append-in(heap, file)
+  let view = _json(session._viewport-data(false).json)
+  assert(view.get("indentation_key") is :some :str "0:8:0;1:0:1;2:4:0;")
+  let rows = _array(view, "rows")
+  assert-equals(rows.len(), 4)
+  assert(rows.[1].get("text") is :some :str "")
+  assert(rows.[1].get("first_segment") is :some :bool false)
+  assert(view.get("file") is :none)
+  assert(_json(session.plugin-viewport()).get("file") is :some :str "/private")
+  let display = session.current().as-display()
+  display.guides = [.0 | .{ text = "│   │   │", fg = 0x123456, repeat = true }]
+  let image = display.render(mem/current-arena())
+  assert-equals(image.row(1).[4].text, "│")
+  assert-equals(image.row(1).[8].text, "│")
+  assert(image.row(1).[12].text != "│")
+  session.key(105).!
+  session.key(88).!
+  let draft = session._view-fields(true)
+  assert(draft.fields.contains-string("X"))
+  assert(draft.fields.contains-string("236"))
+  assert(not draft.fields.contains-string("private"))
+}
+
+fn(test-runtime) keeps-the-cursor-column-on-normal-and-counted-last-line-motions() {
+  let state = _keyboard(false, "top\n    middle\n        end\n".span-bytes())
+  defer state.release()
+  _press(state.&, "G")
+  assert-equals(state.cursor().line, 2)
+  assert-equals(state.cursor().grapheme, 0)
+  _press(state.&, "ll2G")
+  assert-equals(state.cursor().line, 1)
+  assert-equals(state.cursor().grapheme, 2)
+  assert-equals(state.file.revision(), 0)
+}

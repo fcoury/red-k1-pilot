@@ -9,6 +9,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant OWNER/COMMAND]...
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
+              [--grant-viewport OWNER]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--agent-provider PATH [--agent-read FILE [--agent-write FILE]]]
               [--grant-agent OWNER/COMMAND]... [--] [FILE ...]
@@ -23,6 +24,9 @@ Reload with :e! and quit with :q. Use :qa! to discard all unsaved edits.
 
 In Vim, use / or ? to search this file. Repeat with n or N, search the
 current word with * and clear highlights with :noh or :nohlsearch.
+Use --grant-viewport OWNER to let one explicit --plugin OWNER.lua read
+visible logical lines, including unsaved text beyond the right edge,
+at activation and in event listeners, and draw whitespace guides.
 Use --grant-search OWNER to include search terms in that Lua plugin’s events.
 
 Search with :grep text, then :cn and :cp to navigate matching lines.
@@ -71,6 +75,12 @@ fn _viewport(): ?dimensions {
 }
 
 fn _dispatch-input(session: *workspace, action: terminal-input) {
+  let previous = session._preview-theme()
+  defer {
+    if session._preview-theme().is-some() or (previous is :some light and light != session.config.light) {
+      session._theme-transition(previous)
+    }
+  }
   let quitting = action is :key code and code == CTRL_Q
   if session.plugins.dialog is :some prompt and prompt.submitted and not quitting {
     prompt.queue-input(action)
@@ -216,6 +226,7 @@ fn _run(args: span[string]): status {
   let state-path = ""
   let restore-owner = ""
   let save-owner = ""
+  let viewport-owner = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -255,6 +266,10 @@ fn _run(args: span[string]): status {
         if not _valid-owner(arg) { return :err "--grant-restore requires OWNER" }
         if restore-owner.non-empty() { return :err "Duplicate restore grant" }
         restore-owner = arg
+      } else if option == "--grant-viewport" {
+        if not _valid-owner(arg) { return :err "--grant-viewport requires OWNER" }
+        if viewport-owner.non-empty() { return :err "Duplicate viewport grant" }
+        viewport-owner = arg
       } else if option == "--grant-search" {
         if not _valid-owner(arg) { return :err "--grant-search requires OWNER" }
         if search-grants.len() >= 64 { return :err "Too many grants" }
@@ -300,14 +315,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.4)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.5)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-session-save" or "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
+      "--grant-viewport" or "--grant-session-save" or "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
       _ -> {
@@ -330,6 +345,11 @@ fn _run(args: span[string]): status {
     if plugin-host.is-empty() { return :err "--grant-restore requires --plugin-host" }
     if state-path.is-empty() { return :err "--grant-restore requires --plugin-state" }
   }
+  if option == "--grant-viewport" { return :err "--grant-viewport requires OWNER" }
+  if viewport-owner.non-empty() and plugin-host.is-empty() {
+    return :err "--grant-viewport requires --plugin-host"
+  }
+  let viewport = viewport-grant/resolve(viewport-owner, sources.as-span()).try
   if option == "--grant-search" { return :err "--grant-search requires OWNER" }
   if plugin-host.is-empty() and search-grants.non-empty() { return :err "--grant-search requires --plugin-host" }
   if option == "--grant-process" { return :err INVALID_TOOL_GRANT }
@@ -371,7 +391,7 @@ fn _run(args: span[string]): status {
     root = resolve-root(root).try,
     formatter, agent,
     plugins = .0 | .{
-      executable = plugin-host, startup = plugins.as-span(),
+      executable = plugin-host, startup = plugins.as-span(), viewport,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
       search-grants = search-grants.as-span(),

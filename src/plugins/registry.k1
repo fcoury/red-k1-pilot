@@ -39,6 +39,7 @@ type plugin = {
   packaged: bool,
   discovered: bool,
   explicit-startup: bool,
+  reads-viewport: bool,
   exports: bool,
   before-exit: bool,
   commands: span[plugin-command],
@@ -55,7 +56,7 @@ ns for plugin {
       path = path.copied-in(storage),
       owner = owner.copied-in(storage),
       lua = path.ends-with(".lua"), packaged = false, discovered = false, explicit-startup = false,
-      exports = false, before-exit = false,
+      exports = false, before-exit = false, reads-viewport = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
@@ -116,6 +117,10 @@ ns for plugin {
 
 type plugin-host = {
   executable: string,
+  viewport: viewport-grant,
+  guides: guide-set,
+  view-epoch: u64,
+  repaint-guides: bool,
   grants: span[string],
   document-grants: span[string],
   workspace-grants: span[string],
@@ -160,6 +165,7 @@ ns for plugin-host {
     }
     let generation = self.active.[index].generation
     if self.query is :some query and query.owner == generation { self.close-query() }
+    if self.guides.owner == generation { self.clear-guides() }
     self.services.retire(generation)
     self.active.[index].release()
     self.active.remove(index)

@@ -350,6 +350,13 @@ ns for editor {
     self.error = ""
     if key == REDO { return self.replay(:redo, count) }
     if c is {
+      'G' -> {
+        let last = self.file.map.last-vim-line()
+        let line = if explicit == 0 last else (count - 1).min(last)
+        let row = self.file.map.lines.[line]
+        self.move((row.start + self.cursor().grapheme.as-size()).min(row.last()))
+        self._reveal-vim-destination(:motion)
+      },
       'u' -> self.replay(:undo, count),
       '.' -> self._dot(explicit),
       'i' or 'a' or 'A' or 'p' or 'P' or 'x' -> self._change(.{ key = c, motion = 'l', count }, false),

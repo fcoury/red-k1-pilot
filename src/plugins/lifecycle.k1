@@ -28,7 +28,7 @@ ns for plugin-load {
     self.candidate.release()
   }
 
-  fn _start(*self, plugins: *plugin-host, package-only: bool): status {
+  fn _start(*self, plugins: *plugin-host, package-only: bool, view-fields: string): status {
     let item = self.candidate.&
     let path = item.path
     self.root = host/package-open(path.to-c())
@@ -48,7 +48,7 @@ ns for plugin-load {
       let dir = if leaf == "init.lua" path.take(path.len() - leaf.len()) else path.take(path.len() - 4)
       self.root = host/package-open(dir.to-c())
     }
-    self._prepare(plugins, owner, item.lua)
+    self._prepare(plugins, owner, item.lua, view-fields)
   }
 
   fn _manifest(*self, plugins: *plugin-host, reply: rpc-value): status {
@@ -59,10 +59,10 @@ ns for plugin-load {
     if not ((language == "lua" and entry.ends-with(".lua")) or
         (language == "hk" and entry.ends-with(".hk"))) { return :err LOAD_FAILED }
     self.entry = entry.copied-in(self.candidate.storage)
-    self._prepare(plugins, owner, language == "lua")
+    self._prepare(plugins, owner, language == "lua", "")
   }
 
-  fn _prepare(*self, plugins: *plugin-host, owner: string, lua: bool): status {
+  fn _prepare(*self, plugins: *plugin-host, owner: string, lua: bool, view-fields: string): status {
     let item = self.candidate.&
     if item.owner.non-empty() and item.owner != owner { return :err LOAD_FAILED }
     item.owner = owner.copied-in(item.storage)
@@ -85,7 +85,10 @@ ns for plugin-load {
     let info = `"owner":"${item.owner}","language":"$language","discovered":${item.discovered}`
     let config = plugins.restore.load-config(self.config, item.*)
     let prepare = if (self.step is :prepare) `,"prepare":true` else ""
-    item.send(`"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare`)
+    item.reads-viewport = view-fields.non-empty()
+    let fields = `"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare$view-fields`
+    if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    item.send(fields)
   }
 
   // The previous instance can change its own state during export. Wait
@@ -194,7 +197,7 @@ fn _load-error(reason: string): string {
 }
 
 ns for plugin-host {
-  fn stage(*self, origin: plugin-source, root: string, config, startup: bool): status {
+  fn stage(*self, origin: plugin-source, root: string, config, startup: bool, view-fields: string): status {
     if self.staging.is-some() { return :err "Plugin busy" }
     require self.executable.non-empty() and _plugin-path(origin) is :ok source else {
       return :err LOAD_FAILED
@@ -219,7 +222,8 @@ ns for plugin-host {
     let load = plugin-load/new(plugin/new(owner, path, child), config, previous)
     load.candidate.discovered = origin.discovered
     load.candidate.explicit-startup = startup and not (origin.discovered or origin.reload or previous.is-some())
-    if load._start(self, source.package-only) is :err reason {
+    let fields = if path == self.viewport.path view-fields else ""
+    if load._start(self, source.package-only, fields) is :err reason {
       load.release()
       return :err _load-error(reason)
     }

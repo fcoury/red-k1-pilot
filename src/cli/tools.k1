@@ -40,6 +40,7 @@ ns for workspace {
   // survives a completed command, but cannot follow a switch or reload
   // even if the original index and revision become current again.
   fn leave-view(*self) {
+    self.plugins.invalidate-view()
     self.document-epoch = self.document-epoch + 1
     if self.agent.active() {
       self.agent.binding.departed = true

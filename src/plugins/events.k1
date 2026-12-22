@@ -8,10 +8,16 @@ type event-state = {
   mode,
   cursor,
   top: size,
+  left: size,
+  skip-column: size,
+  wrap: bool,
+  area: bounds,
+  revision: u64,
 }
 
 fn _supported-event(name: string): bool {
   if name is {
+    "viewport:changed" or "editor:state_restored" or "theme:changed" or
     "editor:ready" or "editor:resize" or "buffer:changed" or "file:opened" or
     "file:reloaded" or "file:saved" or "cursor:moved" or "mode:changed" or
     "window:buffer_changed" or "window:focused" or "window:layout_changed" or
@@ -31,7 +37,13 @@ fn _event-cause(action: event, before: mode, helix: bool): string {
     :document-undo -> "Undo",
     :formatted -> "Format",
     :key code -> {
-      if before != :insert { return "VimletInput" }
+      if before != :insert {
+        return if _command(code) is {
+          'j' -> "MoveDown", 'k' -> "MoveUp", 'h' -> "MoveLeft", 'l' -> "MoveRight",
+          'G' -> "MoveTo",
+          _ -> "VimletInput",
+        }
+      }
       if code == ESCAPE { return "EnterMode" }
       if code == ENTER { return "InsertNewLine" }
       if code == BACKSPACE { return "DeletePreviousChar" }
@@ -76,6 +88,11 @@ ns for workspace {
       mode = if self.find.active() :search else state.mode,
       cursor = state.cursor(),
       top = windows.current().top,
+      left = windows.current().left,
+      skip-column = windows.current().skip-column,
+      wrap = state.wrap(),
+      area = windows.bounds-at(windows.active),
+      revision = state.file.revision(),
     }
   }
 
@@ -112,9 +129,16 @@ ns for workspace {
     if self.plugins.active.len() == 0 { return }
     let after = self._event-state()
     let focus = before.window-id != after.window-id
-    let changed = before.buffer-index != after.buffer-index
+    let changed = before.buffer-index != after.buffer-index or cause == "RestoreEditorState"
     let layout = focus or before.count != after.count or before.dimensions != after.dimensions
     let moved = changed or before.cursor != after.cursor or before.top != after.top
+    let viewport = changed or before.top != after.top or before.left != after.left or
+      before.skip-column != after.skip-column or before.wrap != after.wrap or
+      before.area.width != after.area.width or before.area.height != after.area.height
+    if viewport or focus or before.cursor.line != after.cursor.line or
+        before.revision != after.revision or cause == "ReloadFile" {
+      self.plugins.invalidate-view()
+    }
     if before.count > after.count {
       self._publish("window:closed", `{"window_id":${before.window-id},"cause":"$cause"}`)
     }
@@ -139,6 +163,23 @@ ns for workspace {
       let cursor = `"x":${position.grapheme},"y":${position.line},"lsp_character":$units`
       let target = `"buffer_index":${self.active},"window_id":${after.window-id},"viewport_top":${after.top}`
       self._publish("cursor:moved", `{$change,$cursor,$target,"mode":"${_mode-name(after.mode)}"}`)
+    }
+    if viewport and self.plugins.subscribed("viewport:changed") {
+      let offsets = `"vtop":${after.top},"vleft":${after.left},"skipcol":${after.skip-column}`
+      let size = `"width":${after.area.width},"height":${after.area.height},"wrap":${after.wrap}`
+      let target = `"window_id":${after.window-id},"buffer_index":${after.buffer-index}`
+      let payload = `{$offsets,$size,$target,"cause":"$cause"}`
+      if cause == "Resize" {
+        // A bare resize already has its own event. Only refresh a drawing
+        // owner that listens to viewport changes instead of editor:resize.
+        for item in self.plugins.active {
+          if item.reads-viewport and item.events.position("viewport:changed").is-some() and
+              not item.events.position("editor:resize").is-some() {
+            let fields = `"op":"event","name":"viewport:changed","payload":$payload`
+            if self.plugins.enqueue(:event, [item.generation], fields) is :err reason { self.notice = reason }
+          }
+        }
+      } else { self._publish("viewport:changed", payload) }
     }
   }
 }

@@ -57,6 +57,30 @@ ns for display {
     helix-caret
   }
 
+  // Column anchors use source display cells on the first row. Repeated
+  // guides restart in the break indent. Stop before the first non-space
+  // cluster, including both cells of a wide glyph. Paint the cursor last.
+  fn _paint-guides(cells: buffer[cell], entries: span[guide], part: run,
+                   indent: indentation, left: size, first: bool) {
+    let origin = part.column + left
+    let limit = if indent.blank cells.len() else
+      (part.indent + _back(indent.cells, origin)).min(cells.len())
+    for entry in entries {
+      if first and entry.column < origin { continue }
+      if (not first) and not entry.repeat { continue }
+      let x = if first entry.column - origin else entry.column
+      let points = utf8/code-points(entry.text)
+      while x < limit {
+        require points.next() is :some cp else { break }
+        let cell = cells.[x].&
+        cell.text = if cp == 32 " " else "│"
+        cell.style.fg = entry.fg
+        cell.style.bits = entry.bits + LITERAL_FG
+        x = x + 1
+      }
+    }
+  }
+
   fn _window(self, image: *grid, index: size, gutter: size) {
     let current = index == self.windows.active
     let area = self.windows.bounds-at(index)
@@ -76,11 +100,16 @@ ns for display {
       image.fill(area.x, row, gutter, GUTTER)
       image.fill(x, row, width, TEXT)
     }
+    let guides = if current self.guides else []
     for line in pane.top.until(map.lines.len()) {
       if y >= bottom { break }
       let rows = segments/new(map, line, width, self.config.helix)
       let skip = if line == pane.top pane.skip else 0
       let highlighted = current and line == cursor-line
+      while guides.non-empty() and guides.[0].line < line { guides = guides.drop(1) }
+      let n: size = 0
+      while n < guides.len() and guides.[n].line == line { n = n + 1 }
+      let indent: indentation = if n > 0 map.indentation(rows.source) else .0
       loop {
         let segment = if self.config.wrap rows.next(map) else {
           run.{ start = rows.source.start, end = rows.source.end, column = 0, limit = 0, indent = 0 }
@@ -96,6 +125,9 @@ ns for display {
           if highlighted { image.fill(x, y, width, CURRENT) }
           let cells = image.row(y).slice(x, x + width)
           let head = self._paint-run(cells, segment, pane.left, pair, highlighted, current)
+          if n > 0 {
+            _paint-guides(cells, guides.take(n), segment, indent, pane.left, segment.start == rows.source.start)
+          }
           if highlighted and column >= segment.column and
               (final or column < segment.limit or y + 1 == bottom) {
             let local = segment.indent + _back(column, segment.column + pane.left)

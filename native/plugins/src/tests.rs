@@ -1,6 +1,75 @@
 use super::*;
 
 #[test]
+fn viewport_effects_require_owner_and_a_scoped_turn() {
+    let script = r#"local red=require('red')
+local function paint(ctx)
+    ctx.ui.set_decorations("marks",{{buffer_index=1,line=0,column=0,
+        anchor="column",text="│",priority=1,style={fg='#1C1C22'},
+        repeat_linebreak=true,only_whitespace=true}})
+end
+red.lifecycle("activate",paint)
+red.on("viewport:changed",function(ctx) ctx.ui.clear_decorations("marks") end)
+red.command{name="Try",agent=true,result="integer",run=function(ctx)paint(ctx) return 1 end}"#;
+    let view = json!({"info":{},"viewport":{"buffer_index":1,"rows":[{"line":0}]}});
+    let load = json!({"op":"load","id":1,"source":script,"language":"lua"});
+    assert!(Guest::load(&load, None).is_err());
+    let mut allowed = load;
+    allowed["view"] = view.clone();
+    let (mut vm, catalog) = Guest::load(&allowed, None).unwrap();
+    assert_eq!(
+        catalog["events"],
+        json!(["editor:ready", "viewport:changed"])
+    );
+    let event = |id, name| json!({"op":"event","id":id,"name":name,"view":view,"payload":{}});
+    assert_eq!(
+        vm.dispatch(&event(2, "editor:ready")).unwrap()["decorations"][0]["fg"],
+        0x1c1c22
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":3,"name":"Try","op":"agent"})),
+        Err(READONLY)
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":4,"name":"Try","op":"command"}))
+            .unwrap()["error"],
+        FAILED
+    );
+    assert_eq!(
+        vm.dispatch(&event(5, "viewport:changed")).unwrap()["decorations"],
+        json!([])
+    );
+}
+
+#[test]
+fn malformed_decorations_do_not_partially_replace_a_namespace() {
+    let source = r#"local red=require('red')
+local function mark(s)
+  return {buffer_index=0,line=0,column=1,text=s,anchor="column",priority=2,
+    repeat_linebreak=false,only_whitespace=true,style={fg={Rgb={r=1,g=2,b=3}}}}
+end
+red.on("editor:ready",function(ctx)ctx.ui.set_decorations("test",{mark("│")})end)
+red.on("cursor:moved",function(ctx,e)
+    ctx.ui.clear_decorations("test")
+    ctx.ui.set_decorations("test",{mark("  "),mark(e.text)})
+end)"#;
+    let view = json!({"info":{},"viewport":{"buffer_index":0,"rows":[{"line":0}]}});
+    let (mut vm, _) =
+        Guest::load(&json!({"source":source,"language":"lua","view":view}), None).unwrap();
+    let first = vm
+        .dispatch(&json!({"id":1,"op":"event","name":"editor:ready","view":view}))
+        .unwrap();
+    for text in ["\x1b[2J", "not whitespace", "", &" ".repeat(65537)] {
+        let rejected = vm
+            .dispatch(&json!({"id":2,"op":"event","name":"cursor:moved",
+                "view":view,"payload":{"text":text}}))
+            .unwrap();
+        assert_eq!(rejected["effects"], json!([["ListenerFailed", ""]]));
+        assert_eq!(rejected["decorations"], first["decorations"]);
+    }
+}
+
+#[test]
 fn session_capture_is_one_exact_write_after_a_successful_hook() {
     let session = json!({
         "version":2,"cwd":"/workspace","current_buffer_index":1,

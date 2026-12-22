@@ -177,10 +177,13 @@ ns for view {
     if target == map.last-vim-line() {
       first = first.max(_back(total, height).min(cursor-row))
     }
-    // Red gives up after scrolling one full viewport toward a distant
-    // cursor and starts the view at the target line instead.
+    // A counted vertical motion visits each logical line. Keep the
+    // preceding screen rows even if those lines span multiple screens.
+    // A single very tall predecessor can still exhaust the scroll budget.
     if first > self.skip + height {
-      first = first.max(starts.[target - self.top])
+      let distance = target - self.top
+      let single = distance > 0 and starts.[distance] - starts.[distance - 1] > height
+      if restored or single or not self.goal.is-some() { first = first.max(starts.[distance]) }
     }
     let delta = target - self.top
     while starts.[delta] > first { delta = delta - 1 }

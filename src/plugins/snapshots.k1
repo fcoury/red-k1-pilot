@@ -107,7 +107,9 @@ ns for workspace {
 
   fn plugin-windows(self: *workspace): string { `{"windows":${self._window-list()}}` }
 
-  fn _window-list(self: *workspace): string {
+  fn _window-list(self: *workspace): string { self._window-list-with-paths(true) }
+
+  fn _window-list-with-paths(self: *workspace, include-paths: bool): string {
     let windows = self.current().windows.&
     let out = string-builder/new()
     out.write("[")
@@ -123,7 +125,8 @@ ns for workspace {
       let bounds = `"x":${area.x},"y":${area.y},"width":${area.width},"height":${area.height}`
       let content = `"x":${area.x},"y":${area.y},"width":$width,"height":${area.height}`
       out.write(`{"id":$id,"window_id":$id,"active":${i == windows.active},"buffer_index":$index`)
-      out.write(`,"file":$path,"buffer_path":$path,"document_id":${pane.buffer.number},"name":${file.json-name()}`)
+      if include-paths { out.write(`,"file":$path,"buffer_path":$path,"name":${file.json-name()}`) }
+      out.write(`,"document_id":${pane.buffer.number}`)
       out.write(`,"revision":${file.editor.file.revision()},"cursor":${file.json-cursor(pane, false)}`)
       out.write(`,"viewport":{"left":${pane.left},"top":${pane.top}},"vleft":${pane.left},"vtop":${pane.top}`)
       out.write(`,$bounds,"bounds":{$bounds},"content_bounds":{$content}`)
@@ -135,7 +138,9 @@ ns for workspace {
 
   // The visible rows use the grid's segmenter and skip count. Like Red,
   // only the first segment carries text, so a wrapped line appears once.
-  fn plugin-viewport(self: *workspace): string {
+  fn plugin-viewport(self: *workspace): string { self._viewport-data(true).json }
+
+  fn _viewport-data(self: *workspace, include-file: bool): { json: string, end-line: size } {
     let source = self.files.[self.active].&
     let windows = source.editor.windows.&
     let map = source.editor.file.map
@@ -145,7 +150,10 @@ ns for workspace {
     let width = area.width - windows.gutter
     let count = map.last-vim-line() + 1
     let out = string-builder/new()
-    out.write(`{"buffer_index":${self.active},"window_id":$id,"file":${source.json-path()}`)
+    let key = string-builder/new()
+    let end-line = pane.top
+    out.write(`{"buffer_index":${self.active},"window_id":$id`)
+    if include-file { out.write(`,"file":${source.json-path()}`) }
     out.write(`,"width":${area.width},"height":${area.height},"content_start":${windows.gutter}`)
     out.write(`,"content_width":$width,"content_top":0,"line_count":$count,"revision":${source.editor.file.revision()}`)
     out.write(`,"cursor":${source.json-cursor(pane, true)},"vtop":${pane.top},"vleft":${pane.left}`)
@@ -168,13 +176,30 @@ ns for workspace {
             let raw = string/wrap-bytes(map.as-bytes(runs.source.start, runs.source.next))
             raw.drop-right-while(fn c. c == '\r' or c == '\n')
           } else ""
-          out.write(`{"line":$y,"text":${json/to-string(text)},"first_segment":$first,"screen_row":$row}`)
+          end-line = y + 1
+          let extra = ""
+          if not include-file {
+            let indent: indentation = if first map.indentation(runs.source) else .0
+            if first {
+              let blank = if indent.blank 1 else 0
+              key.write("$y:${indent.cells}:$blank;")
+            }
+            extra = `,"indent_width":${indent.cells}`
+          }
+          out.write(`{"line":$y,"text":${json/to-string(text)},"first_segment":$first,"screen_row":$row$extra}`)
           row = row + 1
         } else { skip = skip - 1 }
         if final or row == area.height { break }
       }
     }
-    out.write("]}")
-    out.build()
+    out.write("]")
+    if not include-file {
+      let shift = self.config.shiftwidth ? TABS.width
+      if shift == 0 { shift = map.tabs.width }
+      out.write(`,"indentation":{"shift_width":$shift,"tab_width":${map.tabs.width}}`)
+      out.write(`,"indentation_key":${json/to-string(key.build())}`)
+    }
+    out.write("}")
+    .{ json = out.build(), end-line }
   }
 }

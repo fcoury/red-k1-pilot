@@ -67,7 +67,10 @@ ns for workspace {
         host/child-quiet(item.child) == 1 {
       item.deadline = host/millis() + prompt.remaining
       if item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`) is :ok {
-        if value == "true" and prompt.preview-light() is :some light { self.config.light = light }
+        if value == "true" and prompt.preview-light() is :some light {
+          self.config.light = light
+          self._publish-theme(light)
+        }
         retained = prompt.submitted
         self.notice = "Running..."
         return :ok

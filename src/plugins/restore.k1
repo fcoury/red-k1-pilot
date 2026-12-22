@@ -164,6 +164,7 @@ ns for workspace {
     window.restore(state)
     state.prepare()
     if not (self._startup-scratch() and self._restore-current(item)) { return :err RESTORE_DENIED }
+    let before = self._event-state()
     self.leave-document()
     self.find.cache.release()
     self.files.[0].editor.release()
@@ -171,6 +172,11 @@ ns for workspace {
     self.files = stage.files
     stage.files = .0
     self.active = active
+    self._publish-changes(before, "RestoreEditorState")
+    if plugins.subscribed("editor:state_restored") {
+      let windows = self._window-list-with-paths(false)
+      self._publish("editor:state_restored", `{"windows":$windows,"cause":"RestoreEditorState"}`)
+    }
     self.notice = "Session restored"
     :ok response
   }

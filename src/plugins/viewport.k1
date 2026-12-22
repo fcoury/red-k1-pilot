@@ -1,0 +1,119 @@
+// Pin the sole direct Lua startup argument and its resolved parent in the
+// startup arena. The ordinary loader still opens the leaf without following links.
+type viewport-grant = { source: string, path: string }
+
+ns for viewport-grant {
+  fn resolve(owner: string, sources: span[plugin-source]): result[viewport-grant, string] {
+    if owner.is-empty() { return :ok .0 }
+    let source = ""
+    let leaf = "$owner.lua"
+    for origin in sources {
+      if origin.discovered or origin.reload { continue }
+      if origin.path == leaf or origin.path.ends-with("/$leaf") {
+        if source.non-empty() { return :err "Ambiguous viewport grant" }
+        source = origin.path
+      }
+    }
+    if source.is-empty() { return :err "--grant-viewport requires an explicit --plugin OWNER.lua" }
+    :ok .{ source, path = _resolve(source).try }
+  }
+
+  fn permits(self, origin: plugin-source, startup: bool, active: span[plugin]): bool {
+    if self.path.is-empty() or origin.discovered { return false }
+    if startup { return (not origin.reload) and origin.path == self.source }
+    if (not origin.reload) or origin.path != self.path { return false }
+    for item in active {
+      if item.path == origin.path and item.reads-viewport { return true }
+    }
+    false
+  }
+}
+
+type indentation = { cells: size, blank: bool }
+ns for positions {
+  fn indentation(self, row): indentation {
+    let cells: size = 0
+    for at in row.start.until(row.end) {
+      let cluster = self.clusters.[at]
+      if not cluster.separator() {
+        let points = utf8/code-points(cluster.text)
+        while points.next() is :some scalar {
+          if not _white-space(scalar) { return .{ cells, blank = false } }
+        }
+      }
+      cells = cells + cluster.width(cells, self.tabs)
+    }
+    .{ cells, blank = true }
+  }
+}
+
+fn _guide-colors(light: bool): string {
+  let guide = if light `{"r":236,"g":232,"b":233}` else `{"r":28,"g":28,"b":34}`
+  let active = if light `{"r":216,"g":211,"b":214}` else `{"r":42,"g":42,"b":50}`
+  `{"editorIndentGuide.background":{"Rgb":$guide},"editorIndentGuide.activeBackground":{"Rgb":$active}}`
+}
+
+// A request retains coordinates only. A new epoch also distinguishes a
+// reloaded document, an undo or a departure followed by the same view.
+type view-binding = {
+  epoch: u64,
+  generation: u64,
+  buffer-index: size,
+  revision: u64,
+  window-id: size,
+  line: u32,
+  top: size,
+  left: size,
+  skip-column: size,
+  wrap: bool,
+  area: bounds,
+  light: bool,
+}
+
+ns for workspace {
+  fn _stage-plugin(*self, origin: plugin-source, startup: bool): status {
+    let host = self.plugins.&
+    let fields = if host.viewport.permits(origin, startup, host.active.as-span()) {
+      self._view-fields(self.config.light).fields
+    } else ""
+    host.stage(origin, self.root, self.config, startup, fields)
+  }
+
+  fn _view-fields(self: *workspace, light: bool): { fields: string, end-line: size } {
+    let data = self._viewport-data(false)
+    let info = `{"theme":{"colors":${_guide-colors(light)}}}`
+    let fields = `,"view":{"viewport":${data.json},"info":$info}`
+    .{ fields, end-line = data.end-line }
+  }
+
+  fn _view-binding(self: *workspace, generation: u64): view-binding {
+    let state = self._event-state()
+    let light = self.config.light
+    if self.plugins.dialog is :some prompt { light = prompt.preview-light() ? light }
+    .{
+      epoch = self.plugins.view-epoch, generation, light, line = state.cursor.line,
+      buffer-index = state.buffer-index, revision = state.revision, window-id = state.window-id,
+      top = state.top, left = state.left, skip-column = state.skip-column,
+      wrap = state.wrap, area = state.area,
+    }
+  }
+
+  fn _publish-theme(*self, light: bool) {
+    self.plugins.invalidate-view()
+    if not self.plugins.subscribed("theme:changed") { return }
+    let name = _theme-name(self.config | .{ light })
+    let index = self.plugins.queue.len()
+    self._publish("theme:changed", `{"name":"$name","persisted":false}`)
+    if index < self.plugins.queue.len() { self.plugins.queue.[index].theme = :some light }
+  }
+
+  fn _preview-theme(self: *workspace): ?bool {
+    if self.plugins.dialog is :some prompt { return prompt.preview-light() }
+    :none
+  }
+
+  fn _theme-transition(*self, previous: ?bool) {
+    let next = self._preview-theme()
+    if previous != next { self._publish-theme(next ? self.config.light) }
+  }
+}
