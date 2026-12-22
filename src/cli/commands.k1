@@ -9,6 +9,10 @@ ns for workspace {
     let name = if force token.take(token.len() - 1) else token
     let path = line.drop(token.len()).trim-ascii-space()
     if name is {
+      "plugin-load" or "plugin-reload" or "plugin-unload" or
+      "plugins" or "plugin-log" or "plugin" or "agent" -> {
+        self.plugin-command(name, path).try
+      },
       "grep" -> {
         // Only the first space separates this command from the literal.
         let command = input.drop-while(fn c. c.is-ascii-space())
@@ -63,7 +67,10 @@ ns for workspace {
         self.split-pane(name.starts-with("v"), path).try
       },
       "" -> {},
-      _ -> return :err "Unknown command",
+      _ -> {
+        if self.plugins.executable.is-empty() { return :err "Unknown command" }
+        return self.invoke-plugin(line, false)
+      },
     }
     :ok
   }
@@ -123,7 +130,7 @@ ns for workspace {
       }
       return self._append-command(bytes)
     }
-    let _ = self.current().update(:paste bytes)
+    let _ = self.apply-edit(:paste bytes)
     :ok
   }
 
@@ -151,7 +158,7 @@ ns for workspace {
         if key == 58 { self.command-line.append-in(heap, 58); return :ok }
         if key == CTRL_W { self.chord = true; return :ok }
       }
-      if key != CTRL_W { let _ = state.update(:key key) }
+      if key != CTRL_W { let _ = self.apply-edit(:key key) }
       :ok
     }
   }

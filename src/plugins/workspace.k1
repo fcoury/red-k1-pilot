@@ -1,0 +1,103 @@
+ns for workspace {
+  // Project both ordinary and read-only calls onto the same allowlist.
+  // Serialize now so an edit during a delayed callback cannot change it.
+  fn plugin-info(self: *workspace): string {
+    let out = string-builder/new()
+    out.write(`{"buffers":[`)
+    for i in 0.until(self.files.len()) {
+      if i > 0 { out.write(",") }
+      let dirty = self.files.[i].editor.file.dirty()
+      out.write(`{"id":${i + 1},"dirty":$dirty}`)
+    }
+    out.write("]}")
+    out.build()
+  }
+
+  fn invoke-plugin(*self, input: string, agent: bool): status {
+    let token = input.take-while(fn c. not c.is-ascii-space())
+    let args = input.drop(token.len()).trim-ascii-space()
+    let target = self.plugins.resolve(token, args, agent).try
+    let operation = if agent "agent" else "command"
+    let name = json/to-string(target.name)
+    let fields = `"op":"$operation","name":$name,"args":${json/to-string(args)},"info":${self.plugin-info()}`
+    self.plugins.enqueue(if agent :agent else :command, [target.generation], fields).try
+    self.notice = "Running..."
+    :ok
+  }
+
+  fn plugin-command(*self, name: string, arg: string): status {
+    let plugins = self.plugins.&
+    if name is {
+      "plugin-load" or "plugin-reload" -> {
+        let path = arg
+        if name == "plugin-reload" {
+          require plugins.find(arg) is :some index else { return :err LOAD_FAILED }
+          path = plugins.active.[index].path
+        }
+        plugins.stage(path, self.root).try
+        self.notice = "Loading..."
+      },
+      "plugin-unload" -> {
+        plugins.unload(arg).try
+        self.set-notice("Unloaded $arg")
+      },
+      "plugins" or "plugin-log" -> {
+        if arg.non-empty() { return :err "Unexpected argument" }
+        if name == "plugins" { self.set-notice(plugins.describe()) }
+        else if plugins.log.non-empty() { self.set-notice(string/wrap-bytes(plugins.log.as-span())) }
+        else { self.notice = "No plugin messages" }
+      },
+      _ -> return self.invoke-plugin(arg, name == "agent"),
+    }
+    :ok
+  }
+
+  // Only the editor changes the document. Observe its actual revision
+  // around input, paste, undo and formatting, never on buffer selection.
+  fn apply-edit(*self, event): bool {
+    let state = self.current()
+    let before = state.file.revision()
+    let _ = state.update(event)
+    if state.file.revision() == before { return false }
+    if self.plugins.notify(false, "", self.active) is :err reason { self.notice = reason }
+    true
+  }
+
+  fn poll-plugins(*self): bool {
+    let plugins = self.plugins.&
+    plugins.reap-idle()
+    if not plugins.pending() { return false }
+    let message = plugins.poll-callback()
+    if plugins.poll-load() is :some notice { message = :some notice }
+    if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
+      let path = plugins.startup.[0]
+      plugins.startup = plugins.startup.drop(1)
+      if plugins.stage(path, self.root) is {
+        :ok -> { message = :some "Loading..." },
+        :err reason -> { message = :some reason },
+      }
+    }
+    // Keep a typed command visible. The callback log remains available.
+    if self.command-line.non-empty() { return false }
+    if message is :some text { self.set-notice(text); return true }
+    false
+  }
+
+  // A fast :wq still owes its listeners a save. Use a shared deadline
+  // across the queue so a stalled child cannot hold the terminal open.
+  fn finish-plugins(*self) {
+    let plugins = self.plugins.&
+    if plugins.queue.len() == 0 { return }
+    let deadline = host/millis() + PLUGIN_TIMEOUT
+    let scratch = mem/current-arena()
+    while host/millis() < deadline {
+      let saved = false
+      for batch in plugins.queue { if batch.operation is :saved { saved = true; break } }
+      if not saved { break }
+      let mark = scratch.mark()
+      defer scratch.pop-to-mark(mark)
+      let _ = plugins.poll-callback()
+      if plugins.queue.non-empty() { thread/sleep-ms(2) }
+    }
+  }
+}

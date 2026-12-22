@@ -1,0 +1,147 @@
+// A batch is one invocation or an event multicast in registration order.
+// Capture generation IDs, never references to the movable active list.
+// Its encoded fields and recipient list stay on the heap until dequeue.
+type plugin-operation = either { command, agent, changed, saved }
+type plugin-batch = {
+  operation: plugin-operation,
+  generations: span[u64],
+  fields: string,
+  index: size,
+  sent: bool,
+}
+
+ns for plugin-batch {
+  fn bytes(self): size {
+    types/size[plugin-batch] + self.fields.len() + self.generations.len() * types/size[u64]
+  }
+
+  fn release(self) {
+    self.generations.inner-buffer().free-in(heap)
+    self.fields.span-bytes().inner-buffer().free-in(heap)
+  }
+}
+
+let PLUGIN_QUEUE_FULL: string = "Plugin queue full"
+
+ns for plugin-host {
+  fn enqueue(*self, operation: plugin-operation, generations: span[u64], fields: string): status {
+    let batch: plugin-batch = .0 | .{ operation, generations, fields }
+    if self.queue.len() >= 256 or batch.bytes() > 8 * arena/mb - self.queued-bytes {
+      return :err PLUGIN_QUEUE_FULL
+    }
+    batch.generations = generations.copied-in(heap)
+    batch.fields = fields.copied-in(heap)
+    self.queued-bytes = self.queued-bytes + batch.bytes()
+    self.queue.append-in(heap, batch)
+    :ok
+  }
+
+  fn remove-first(*self) {
+    let batch = self.queue.[0]
+    self.queued-bytes = self.queued-bytes - batch.bytes()
+    batch.release()
+    self.queue.remove(0)
+  }
+
+  fn notify(*self, saved: bool, path: string, index: size): status {
+    let recipients: list[u64] = .0
+    for item in self.active {
+      if (if saved item.saved else item.changed) { recipients.append(item.generation) }
+    }
+    if recipients.len() == 0 { return :ok }
+    let name = if saved "file:saved" else "buffer:changed"
+    let payload = if saved {
+      `{"file":${json/to-string(path)},"buffer_index":$index,"document_id":${index + 1}}`
+    } else "{}"
+    let fields = `"op":"event","name":"$name","payload":$payload`
+    self.enqueue(if saved :saved else :changed, recipients.as-span(), fields)
+  }
+
+  // Forbid unsolicited output before sending a request. Any protocol
+  // failure, timeout or EOF retires just this generation.
+  fn _deliver(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
+    if not batch.sent {
+      if host/child-read(item.child, self.receive.data-ptr(), self.receive.len()) != 0 {
+        return :err COMMAND_FAILED
+      }
+      item.send(batch.fields).try
+      batch.sent = true
+    }
+    require item.*.read(self.receive).try is :some reply else { return :ok :none }
+    if batch.operation is :agent { return :ok :some _agent-result(reply).try }
+    let listener = batch.operation is :changed or batch.operation is :saved
+    :ok :some _callback-messages(reply, item.owner, listener).try
+  }
+
+  fn _append-message(*self, text: string) {
+    if text.is-empty() { return }
+    if self.messages.non-empty() { self.messages.append-span-in(heap, " | ".span-bytes()) }
+    self.messages.append-span-in(heap, text.span-bytes())
+  }
+
+  // Finish at most one batch per input frame. No later callback may
+  // overtake an earlier change or save, even if another owner is ready.
+  fn poll-callback(*self): ?string {
+    if self.queue.len() == 0 { return :none }
+    let batch = self.queue.[0].&
+    let delivered = false
+    while batch.index < batch.generations.len() {
+      let generation = batch.generations.[batch.index]
+      if self.locate(generation) is :some index {
+        delivered = true
+        let item = self.active.[index].&
+        if self._deliver(item, batch) is {
+          :ok :none -> return :none,
+          :ok :some message -> self._append-message(message),
+          :err reason -> {
+            if batch.operation is :changed or batch.operation is :saved {
+              self._append-message("Failed: ${item.owner}")
+            } else { self._append-message(reason) }
+            self.remove(index)
+          },
+        }
+      }
+      batch.sent = false
+      batch.index = batch.index + 1
+    }
+    let op = batch.operation
+    self.remove-first()
+    let text = string/wrap-bytes(self.messages.as-span())
+    self.messages.clear()
+    if text.non-empty() and not (op is :agent) {
+      self.log.clear()
+      self.log.append-span-in(heap, text.span-bytes())
+    }
+    // The message view expires on the next delivery. The caller copies
+    // it into notice storage before any further plugin work.
+    if text.non-empty() or (delivered and op is :command) :some text else :none
+  }
+
+  // Between batches no active generation can have a reply. Retire
+  // disconnected workers and stray senders even without another command.
+  fn reap-idle(*self) {
+    if self.queue.non-empty() { return }
+    let i = self.active.len()
+    while i > 0 {
+      i = i - 1
+      let child = self.active.[i].child
+      if host/child-read(child, self.receive.data-ptr(), self.receive.len()) != 0 { self.remove(i) }
+    }
+  }
+
+  fn pending(self: *plugin-host): bool {
+    self.startup.non-empty() or self.staging.is-some() or self.queue.non-empty()
+  }
+
+  fn release(*self) {
+    if self.staging is :some next { next.release() }
+    for item in self.active { item.release() }
+    for batch in self.queue { batch.release() }
+    self.active.inner-buffer().free-in(heap)
+    self.receive.free-in(heap)
+    self.queue.inner-buffer().free-in(heap)
+    self.messages.inner-buffer().free-in(heap)
+    self.log.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+}

@@ -21,5 +21,8 @@ __pycache__/
 /native/target/
 /bin/red-k1
 /bin/red-k1.new
+/bin/red-k1-plugins
+/bin/red-k1-plugins.new
+/native/plugins/target/
 /migration/drivers/**/.k1-out/
 /migration/drivers/**/.scratch/

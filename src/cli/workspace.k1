@@ -13,6 +13,7 @@ type workspace = {
   // Paths borrow the startup arena until the workspace is released.
   root: string,
   formatter: string,
+  plugins: plugin-host,
   server,
   server-error: string,
   search,
@@ -24,6 +25,8 @@ ns for workspace {
   fn release(*self) {
     self.cancel-format()
     self.search.release()
+    self.finish-plugins()
+    self.plugins.release()
     if self.server.running() {
       let _ = self.server.sync(self.current().file.&)
       self.server.shutdown()
@@ -177,6 +180,10 @@ ns for workspace {
       self.disconnect-server(reason)
     }
     self.notice = "Written"
+    // An observer cannot undo the write or veto a successful :wq.
+    if self.plugins.notify(true, path, self.active) is :err reason {
+      self.set-notice("Written | $reason")
+    }
     :ok
   }
 

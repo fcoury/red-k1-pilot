@@ -1,0 +1,188 @@
+// Startup paths and grants borrow argv. Only an explicitly named executable
+// enables the host. No configuration or file type selects a plugin.
+let MAX_PLUGINS: size = 16
+let LOAD_FAILED: string = "Plugin load failed"
+let COMMAND_FAILED: string = "Plugin command failed"
+let COMMAND_CONFLICT: string = "Plugin command conflict"
+let NO_DECLARATION: string = "No agent declaration"
+let UNKNOWN_PLUGIN_COMMAND: string = "Unknown plugin command"
+
+fn _valid-owner(name: string): bool {
+  if name.is-empty() or name.len() > 64 { return false }
+  for c in name {
+    if not (c.is-ascii-letter() or c.is-ascii-digit() or c == '_' or c == '-') { return false }
+  }
+  true
+}
+
+fn _valid-command(name: string): bool {
+  name.non-empty() and name.len() < 128 and _safe(name) == name and
+    name.take-while(fn c. not c.is-ascii-space()) == name
+}
+
+fn _valid-grant(grant: string): bool {
+  let parts = grant.split-once("/")
+  _valid-owner(parts.before) and parts.after is :some name and _valid-command(name)
+}
+
+type plugin-command = { name: string, agent: bool, arguments: bool }
+
+// Each generation owns one child and one arena. Path, owner and all
+// declarations live in that arena until unload, replacement or failure.
+type plugin = {
+  storage: *arena,
+  child: ptr,
+  path: string,
+  owner: string,
+  generation: u64,
+  commands: span[plugin-command],
+  changed: bool,
+  saved: bool,
+  last-id: size,
+  deadline: u64,
+}
+
+ns for plugin {
+  fn new(owner: string, path: string, child: ptr): plugin {
+    let storage = arena/init(32 * arena/kb)
+    .{
+      storage, child,
+      path = path.copied-in(storage),
+      owner = owner.copied-in(storage),
+      generation = 0, commands = .0, changed = false, saved = false,
+      last-id = 0, deadline = 0,
+    }
+  }
+
+  fn release(self) {
+    if not self.child.is-null() { host/child-stop(self.child) }
+    self.storage.release()
+  }
+
+  fn command(self, name: string): ?plugin-command {
+    for command in self.commands { if command.name == name { return :some command } }
+    :none
+  }
+
+  fn register(*self, reply: rpc-value): status {
+    require reply is :object fields and fields.len() == 3 and
+      reply.get("commands") is :some :array commands and commands.len() <= 128 and
+      reply.get("events") is :some :array events else { return :err LOAD_FAILED }
+    let declarations = self.storage.alloc-list[plugin-command](commands.len())
+    for item in commands {
+      require item is :object parts and parts.len() == 3 and
+        item.get("name") is :some :str name and _valid-command(name) and
+        item.get("agent") is :some :bool agent and
+        item.get("arguments") is :some :bool arguments else { return :err LOAD_FAILED }
+      if agent and not self.path.ends-with(".lua") { return :err LOAD_FAILED }
+      for earlier in declarations { if earlier.name == name { return :err COMMAND_CONFLICT } }
+      declarations.append-in(self.storage, .{ name = name.copied-in(self.storage), agent, arguments })
+    }
+    for event in events {
+      if event is :str "file:saved" and not self.saved { self.saved = true }
+      else if event is :str "buffer:changed" and not self.changed { self.changed = true }
+      else { return :err LOAD_FAILED }
+    }
+    self.commands = declarations.as-span()
+    :ok
+  }
+}
+
+type plugin-host = {
+  executable: string,
+  grants: span[string],
+  startup: span[string],
+  active: list[plugin],
+  staging: ?plugin,
+  generation: u64,
+  receive: buffer[u8],
+  queue: list[plugin-batch],
+  queued-bytes: size,
+  messages: list[u8],
+  log: list[u8],
+}
+
+ns for plugin-host {
+  fn find(self: *plugin-host, owner: string): ?size {
+    for item in self.active { if item.owner == owner { return :some it-index } }
+    :none
+  }
+
+  fn locate(self: *plugin-host, generation: u64): ?size {
+    for item in self.active { if item.generation == generation { return :some it-index } }
+    :none
+  }
+
+  fn remove(*self, index: size) {
+    self.active.[index].release()
+    self.active.remove(index)
+  }
+
+  fn unload(*self, owner: string): status {
+    if not _valid-owner(owner) { return :err LOAD_FAILED }
+    if self.staging is :some next and next.owner == owner {
+      self.staging = :none
+      next.release()
+    }
+    if self.find(owner) is :some index { self.remove(index) }
+    :ok
+  }
+
+  // Validate all conflicts first. Red removes the replaced generation's
+  // subscriptions and appends the new ones in activation order.
+  fn activate(*self, next: plugin): status {
+    for current in self.active {
+      if current.owner == next.owner {
+        if current.path != next.path { return :err LOAD_FAILED }
+        continue
+      }
+      for command in next.commands {
+        if current.command(command.name).is-some() { return :err COMMAND_CONFLICT }
+      }
+    }
+    if self.find(next.owner) is :some index { self.remove(index) }
+    self.generation = self.generation + 1
+    let current = next
+    current.generation = self.generation
+    self.active.append-in(heap, current)
+    :ok
+  }
+
+  fn describe(self: *plugin-host): string {
+    let entries: list[{ name: string, owner: string }] = .0
+    for item in self.active {
+      for command in item.commands { entries.append(.{ name = command.name, owner = item.owner }) }
+    }
+    if entries.len() == 0 { return "No plugin commands" }
+    entries.as-buffer().sort-with(fn(a, b) a.name.compare(b.name))
+    let output = string-builder/new()
+    for entry in entries {
+      if it-index > 0 { output.write(" ") }
+      output.write("${entry.owner}/${entry.name}")
+    }
+    output.build()
+  }
+
+  fn resolve(self: *plugin-host, token: string, args: string, agent: bool):
+      result[{ generation: u64, name: string }, string] {
+    if agent {
+      if not self.grants.position(token).is-some() { return :err "No user grant" }
+      let parts = token.split-once("/")
+      require parts.after is :some name and self.find(parts.before) is :some index else {
+        return :err NO_DECLARATION
+      }
+      let item = self.active.[index]
+      if item.command(name) is :some command and command.agent {
+        return :ok .{ generation = item.generation, name }
+      }
+      return :err NO_DECLARATION
+    }
+    for item in self.active {
+      if item.command(token) is :some command {
+        if args.non-empty() and not command.arguments { return :err UNKNOWN_PLUGIN_COMMAND }
+        return :ok .{ generation = item.generation, name = token }
+      }
+    }
+    :err UNKNOWN_PLUGIN_COMMAND
+  }
+}

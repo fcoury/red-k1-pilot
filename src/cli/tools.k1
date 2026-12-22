@@ -95,9 +95,8 @@ ns for workspace {
     if bytes.len() > MAX_BYTES { self.notice = "Format failed: output too large"; return }
     if not utf8/is-valid(bytes) { self.notice = "Format failed: invalid UTF-8"; return }
     if bytes == state.file.map.bytes { self.notice = "Format unchanged"; return }
-    let before = state.file.revision()
-    let _ = state.update(:formatted bytes)
-    self.notice = if state.file.revision() != before "Formatted" else "Format failed"
+    self.notice = "Formatted"
+    if not self.apply-edit(:formatted bytes) { self.notice = "Format failed" }
   }
 
   fn _poll-formatter(*self, child: ptr): bool {
@@ -231,10 +230,10 @@ ns for workspace {
   // Retain the timeout and keep unrelated server traffic flowing.
   fn poll(*self): bool {
     let typing = self.command-line.non-empty()
-    let repaint = false
+    let repaint = self.poll-plugins()
     if self.search.pending() and not typing {
       if self.current().mode != :normal or self.current().pending() { self.search.release() }
-      else { repaint = self._poll-search() }
+      else { repaint = self._poll-search() or repaint }
     }
     if self.job is :some job {
       if self._stale(job) { self.cancel-format() }
@@ -242,8 +241,8 @@ ns for workspace {
         self.cancel-format()
         self.notice = "Format failed: timed out"
         repaint = true
-      } else if typing and job.child.is-null() { return false }
-      else if (not typing) and not job.child.is-null() { repaint = self._poll-formatter(job.child) }
+      } else if typing and job.child.is-null() { return repaint }
+      else if (not typing) and not job.child.is-null() { repaint = self._poll-formatter(job.child) or repaint }
     }
     if self.server.running() {
       if self._poll-server() is {
@@ -268,7 +267,9 @@ ns for workspace {
 
   fn timeout(*self): i32 {
     if self.command-line.len() == 0 and self.search.pending() { return 0 }
+    if self.plugins.pending() { return 8 }
     if self.job.is-some() or self.server.running() { return 15 }
+    if self.plugins.active.non-empty() { return 100 }
     -1
   }
 }

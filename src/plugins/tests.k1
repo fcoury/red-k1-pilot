@@ -1,0 +1,121 @@
+fn(test) validates-owner-and-exact-grant-spellings() {
+  assert(_valid-owner("Demo-2_local"))
+  assert(not _valid-owner("plugin.lua"))
+  assert(not _valid-owner("data/other"))
+  assert(not _valid-owner("漢"))
+  assert(not _valid-owner(""))
+  assert(_valid-grant("demo/Tick"))
+  assert(not _valid-grant("demo/"))
+  assert(not _valid-grant("demo/Tick extra"))
+  assert(not _valid-grant("missing"))
+}
+
+fn(test) validates-all-effects-before-publication() {
+  let messages = `[["Print","first"],["PrintWarning","second"]]`
+  let reply = json/parse[rpc-value](`{"id":2,"effects":$messages,"error":"Plugin command failed"}`).!
+  assert-equals(_callback-messages(reply, "demo", true).!, "first | Warning: second | Failed: demo")
+  assert-equals(_callback-messages(reply, "demo", false).!, "first | Warning: second | Plugin command failed")
+  let malformed: span[string] = [
+    `{"id":2,"effects":[["Print","first"],["Write","bad"]]}`,
+    `{"id":2,"effects":[["Print",42]]}`,
+    `{"id":2,"effects":[],"effects":[]}`,
+    `{"id":2,"error":"arbitrary worker text"}`,
+    `{"id":2,"result":1}`,
+  ]
+  for text in malformed {
+    assert(_callback-messages(json/parse[rpc-value](text).!, "demo", true) is :err)
+  }
+  let control = json/parse[rpc-value](`{"id":2,"effects":[["Print","\u001b[2J"]]}`).!
+  assert-equals(_callback-messages(control, "demo", false).!, "�")
+}
+
+fn(test) rejects-agent-effects-and-ambiguous-results() {
+  let bad = json/parse[rpc-value](`{"id":3,"result":true,"effects":[["Print","bad"]]}`).!
+  assert(_agent-result(bad) is :err "Read-only violation")
+  let mixed = json/parse[rpc-value](`{"id":3,"result":1,"error":"Invalid arguments"}`).!
+  assert(_agent-result(mixed) is :err "Invalid result")
+  let ok = json/parse[rpc-value](`{"id":3,"result":[1,"ok",false]}`).!
+  assert-equals(_agent-result(ok).!, `Result: [1,"ok",false]`)
+}
+
+fn _example-plugin(owner: string, name: string): plugin {
+  let item = plugin/new(owner, "/tmp/$owner.lua", ptr/null)
+  let command = `{"name":"$name","agent":true,"arguments":false}`
+  let reply = `{"id":1,"commands":[$command],"events":["buffer:changed","file:saved"]}`
+  item.register(json/parse[rpc-value](reply).!).!
+  item
+}
+
+fn(test-runtime) preserves-live-registration-on-conflict-and-skips-stale-recipients() {
+  let plugins: plugin-host = .0 | .{ grants = ["one/Tick", "two/Tick"] }
+  defer plugins.release()
+  plugins.activate(_example-plugin("one", "Tick")).!
+  plugins.activate(_example-plugin("two", "Alpha")).!
+  assert-equals(plugins.describe(), "two/Alpha one/Tick")
+  assert(plugins.resolve("Tick", "extra", false) is :err "Unknown plugin command")
+  assert(plugins.resolve("two/Tick", "", true) is :err "No agent declaration")
+  assert(plugins.resolve("two/Alpha", "", true) is :err "No user grant")
+  assert(plugins.resolve("one/Tick", "", true) is :ok)
+  let rejected = _example-plugin("one", "Alpha")
+  defer rejected.release()
+  assert(plugins.activate(rejected) is :err "Plugin command conflict")
+  assert-equals(plugins.describe(), "two/Alpha one/Tick")
+  plugins.notify(true, "/tmp/a", 1).!
+  let pending = plugins.queue.[0]
+  assert-equals(pending.generations, [1, 2])
+  assert-equals(pending.fields,
+    `"op":"event","name":"file:saved","payload":{"file":"/tmp/a","buffer_index":1,"document_id":2}`)
+  plugins.activate(_example-plugin("one", "New")).!
+  assert(plugins.resolve("one/Tick", "", true) is :err "No agent declaration")
+  assert(plugins.locate(pending.generations.[0]) is :none)
+  plugins.unload("two").!
+  assert(plugins.poll-callback() is :none)
+  assert-equals(plugins.queued-bytes, 0)
+  assert-equals(plugins.describe(), "one/New")
+}
+
+fn(test-runtime) snapshots-dirty-state-without-document-text-or-paths() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let _ = session.open("").!
+  let other = opened-file/new(.0, session.dimensions, 1, "private", :some "secret".span-bytes())
+  session.files.append-in(heap, other)
+  session.plugins.activate(_example-plugin("one", "Tick")).!
+  session.select(1)
+  session.select(0)
+  assert-equals(session.plugins.queue.len(), 0)
+  session.key(105).!
+  session.key(65).!
+  session.key(ESCAPE).!
+  let info = session.plugin-info()
+  assert-equals(info, `{"buffers":[{"id":1,"dirty":true},{"id":2,"dirty":false}]}`)
+  assert-equals(session.plugins.queue.len(), 1)
+  session.key(117).!
+  assert-equals(session.plugins.queue.len(), 2)
+  assert-equals(session.plugin-info(), `{"buffers":[{"id":1,"dirty":false},{"id":2,"dirty":false}]}`)
+  assert(info != session.plugin-info())
+}
+
+fn(test-runtime) bounds-queued-events-and-recovers-space() {
+  let plugins: plugin-host = .0
+  defer plugins.release()
+  for 0.until(256) { plugins.enqueue(:changed, [1], "temporary").! }
+  assert(plugins.enqueue(:changed, [1], "overflow") is :err "Plugin queue full")
+  plugins.remove-first()
+  plugins.enqueue(:changed, [1], "again").!
+  while plugins.queue.non-empty() { plugins.remove-first() }
+  assert-equals(plugins.queued-bytes, 0)
+}
+
+fn(test-runtime) drops-a-stalled-command-without-erasing-the-unload-notice() {
+  let session: workspace = .0
+  defer session.release()
+  session.plugins.activate(_example-plugin("one", "Late")).!
+  session.invoke-plugin("Late", false).!
+  session.plugins.queue.[0].sent = true
+  session.execute("plugin-unload one").!
+  assert(not session.poll-plugins())
+  assert-equals(session.notice, "Unloaded one")
+  assert-equals(session.plugins.queue.len(), 0)
+  assert-equals(session.plugins.log.len(), 0)
+}

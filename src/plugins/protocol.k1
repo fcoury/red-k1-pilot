@@ -1,0 +1,131 @@
+// One Content-Length request at a time per process. The native transport
+// copies outgoing bytes, so even the source text can expire after send.
+let PLUGIN_TIMEOUT: u64 = 3000
+let PLUGIN_REPLY_BYTES: size = 512 * 1024
+
+ns for plugin {
+  fn send(*self, body: string): status {
+    if self.last-id >= 0x7fffffff { return :err COMMAND_FAILED }
+    self.last-id = self.last-id + 1
+    let message = `{"id":${self.last-id},$body}`
+    self.deadline = host/millis() + PLUGIN_TIMEOUT
+    if host/child-send(self.child, message.data-ptr(), message.len()) < 0 {
+      return :err COMMAND_FAILED
+    }
+    :ok
+  }
+
+  // The reply borrows the host's shared buffer until the next read and
+  // the frame arena until reset. Do not retain any part of the JSON tree.
+  fn read(self, receive: buffer[u8]): result[?rpc-value, string] {
+    if host/millis() >= self.deadline { return :err COMMAND_FAILED }
+    let n = host/child-read(self.child, receive.data-ptr(), receive.len())
+    if n == 0 { return :ok :none }
+    if n < 0 { return :err COMMAND_FAILED }
+    let text = string/wrap-byte-buffer(receive.take(n.as-size()))
+    require utf8/is-valid(text.span-bytes()) and
+      json/parse[rpc-value](text) is :ok reply and
+      _unsigned(reply.get("id")) is :some id and id == self.last-id and
+      host/millis() < self.deadline else { return :err COMMAND_FAILED }
+    :ok :some reply
+  }
+}
+
+ns for plugin-host {
+  fn stage(*self, input: string, root: string): status {
+    if self.staging.is-some() { return :err "Plugin busy" }
+    require self.executable.non-empty() and _resolve(input) is :ok path else {
+      return :err LOAD_FAILED
+    }
+    let leaf = ""
+    for part in path.split("/") { leaf = part }
+    let language = if leaf.ends-with(".lua") "lua" else if leaf.ends-with(".hk") "hk"
+      else { return :err LOAD_FAILED }
+    let owner = leaf.take(leaf.len() - language.len() - 1)
+    if not _valid-owner(owner) { return :err LOAD_FAILED }
+    if self.find(owner) is :some index {
+      if self.active.[index].path != path { return :err LOAD_FAILED }
+    } else if self.active.len() >= MAX_PLUGINS { return :err LOAD_FAILED }
+    require _load(path) is :ok :some bytes else { return :err LOAD_FAILED }
+    let source = json/to-string(string/wrap-bytes(bytes))
+    let body = `"op":"load","owner":"$owner","language":"$language","source":$source`
+    let child = host/child-start(self.executable.to-c(), root.to-c(), 1)
+    if child.is-null() { return :err LOAD_FAILED }
+    let next = plugin/new(owner, path, child)
+    if next.send(body) is :err { next.release(); return :err LOAD_FAILED }
+    if self.receive.len() == 0 { self.receive = buffer/allocate-in(heap, PLUGIN_REPLY_BYTES) }
+    self.staging = :some next
+    :ok
+  }
+
+  fn _commit(*self, next: plugin, reply: rpc-value): status {
+    if reply is :object fields and fields.len() == 2 and
+        reply.get("error") is :some :str "Plugin command conflict" { return :err COMMAND_CONFLICT }
+    let candidate = next
+    candidate.register(reply).try
+    self.activate(candidate)
+  }
+
+  fn poll-load(*self): ?string {
+    require self.staging is :some next else { return :none }
+    let reply = next.read(self.receive)
+    if reply is :ok :none { return :none }
+    self.staging = :none
+    if reply is :ok :some value {
+      if self._commit(next, value) is {
+        :ok -> return :some "Loaded ${next.owner}",
+        :err reason -> { next.release(); return :some reason },
+      }
+    }
+    next.release()
+    :some LOAD_FAILED
+  }
+}
+
+// Only protocol constants become errors. Free-form text may be displayed
+// only as a checked message or a JSON-encoded, read-only result.
+fn _plugin-error(reply: rpc-value): ?string {
+  require reply.get("error") is :some :str error else { return :none }
+  if error is {
+    "Plugin command failed" or "Invalid arguments" or "Invalid result" or
+    "Read-only violation" or "No agent declaration" or "Unknown plugin command" -> :some error,
+    _ -> :none,
+  }
+}
+
+fn _agent-result(reply: rpc-value): result[string, string] {
+  if reply.get("effects").is-some() { return :err "Read-only violation" }
+  require reply is :object fields and fields.len() == 2 else { return :err "Invalid result" }
+  if _plugin-error(reply) is :some reason { return :ok reason }
+  require reply.get("result") is :some value else { return :err "Invalid result" }
+  let result = json/to-string(value)
+  if result.len() > 64 * arena/kb { return :err "Invalid result" }
+  :ok "Result: ${_safe(result)}"
+}
+
+// Validate the whole batch before publishing even its first effect.
+fn _callback-messages(reply: rpc-value, owner: string, listener: bool): result[string, string] {
+  require reply is :object fields else { return :err COMMAND_FAILED }
+  let count: size = 1
+  let output = string-builder/new()
+  let emitted = false
+  if reply.get("effects") is :some :array effects {
+    count = count + 1
+    for value in effects {
+      require value is :array pair and pair.len() == 2 and
+        pair.[0] is :str kind and pair.[1] is :str text else { return :err COMMAND_FAILED }
+      if emitted { output.write(" | ") }
+      if kind == "PrintWarning" { output.write("Warning: ") }
+      else if kind != "Print" { return :err COMMAND_FAILED }
+      output.write(_safe(text))
+      emitted = true
+    }
+  }
+  if _plugin-error(reply) is :some reason {
+    count = count + 1
+    if emitted { output.write(" | ") }
+    output.write(if listener "Failed: $owner" else reason)
+  }
+  if count < 2 or fields.len() != count { return :err COMMAND_FAILED }
+  :ok output.build()
+}
