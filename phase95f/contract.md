@@ -1,0 +1,16 @@
+# Phase 9.5F · Controlled agent turns
+
+Start from `phase-9.5-e` at `486178128b4ca168ab88b6d5af256ed5d22ac1db`. The original is Red `705bf1bd203f49d99aeedd9468bad19a1ffa54bd`, host API 0.23.0. Run a bounded local trial under [the active roadmap](../ROADMAP.md).
+
+- Drive a real editor with a local, explicitly selected executable. Support streaming, a follow-up in the same session, stop, reset, revocation, failure, a fresh connection, stale events and clean shutdown. Do not send any automatic file context, transcript, user credentials or workspace root. Never launch a live model in the tests.
+- Route `read_file`, `write_file` and `apply_edits` through the K1 workspace. Require exact opt-in file permissions, an active open target under the root, a user decision for each call, an approved read before changing text and a matching revision. Check unsaved and external changes, cancellation and file switches. Preserve attributed editor history and normal undo. Only a confirmed save of the exact proposed change may write a disposable file.
+- Connect the ordinary Lua command surface to the controlled provider with separate grants. Keep the existing read-only plugin tool path isolated from ordinary grants. Exercise notifications and owner cleanup across reload, unload and stop. No plugin may approve an agent request.
+- Keep the editor authoritative. Use an external scripted provider with the [local interface](abi.md) to exercise the transport. This trial does not implement a production network backend, arbitrary workspace access, background writes, full session restoration, every SDK binding or the complete agent pane. Live-provider verification requires separate authorization.
+
+## Independent checks
+
+Build a small observer in an isolated archive of the pinned checkout. Invoke Red's strict tool parser and actual editor tool dispatcher through its public test boundary. Compare file pages, UTF-16 edits, whole-file changes, errors by cause, resulting live bytes, dirty state, revision agreement and saved bytes. Normalize absolute paths, provider identifiers and diagnostic wording only where specified. Original buffer revisions are local to each editor. Verify reuse of the returned token, rejection of old tokens and whether the revision changed. Use one fresh temporary project per case, both Rust profiles twice and an outside-Git reserved cohort. Detect bad values and errors, stale revisions, missing or reordered outcomes and a genuine altered edit.
+
+Test session and permission behavior, streaming, cancellation, privacy, failure and recovery separately through the native terminal and framed provider. Keep the earlier public suites, four editor builds, both VM profiles and the 320-move test at 60 Hz with 20 warmups, ordered callbacks and p95 below 16 ms. Repeat while a provider waits. Require zero skipped comparisons and no unexplained differences. No cutover.
+
+Run 6 began at 16:39:55 UTC on December 22, 2026. One coordinator owns Git, POSIX transport, guest bindings and the reference and comparison fixtures. One translator owns K1. Two independent readers challenge the frozen draft. Stop after eight hours, three repair rounds or two rounds without improvement. No paid fleet, release or live account activity.
