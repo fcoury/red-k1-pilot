@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L213). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L236). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -33,6 +33,13 @@ flowchart TD
 - [Syntax](language/syntax.k1) stores token tags in the file's revision arena. Changing the filename can change the language even when the document stays the same.
 - [The process adapter](platform/services.c) owns the pipes and queues bytes. [The language server client](language/server.k1) owns requests and diagnostics. [Document notifications](language/notifications.k1) copy document images until the server announces its sync and save settings.
 - [Edit validation](language/edits.k1) checks the entire UTF-16 range list against the same revision. The editor applies the resulting text through the existing buffer and history in one operation.
+
+## Follow a package reload
+
+1. [Startup](main.k1) expands explicit plugin paths. [Package resolution](plugins/packages.k1) maps dotted Lua names to relative files. The [platform adapter](platform/packages.c) opens the files under a pinned directory descriptor.
+2. [The load state machine](plugins/lifecycle.k1) stages a worker with one deadline. The worker [decodes the manifest](../native/plugins/src/package.rs), prepares the entry and caches [the imported modules](../native/plugins/src/modules.rs). K1 supplies the source bytes and checks the owner and engine.
+3. For a replacement that needs state, K1 reserves the previous worker after preparation. Its export goes to the new worker for activation and import. The [registry](plugins/registry.k1) checks the catalog for conflicts before swapping generations. A rejected candidate loses its worker and directory handle.
+4. [Owner storage](plugins/storage.k1) lasts until editor shutdown unless the user selects a state file. This storage survives plugin replacement independently of the optional export hook.
 
 ## Follow a plugin command
 

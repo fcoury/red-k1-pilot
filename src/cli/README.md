@@ -91,7 +91,10 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | --- | --- |
 | `--plugin-host /absolute/path` | Choose a trusted worker executable. Without it the editor starts no plugins. |
 | `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
-| `:plugin-load path` | Load a plugin at runtime. The file stem is the owner. |
+| `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
+| `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
+| `--plugin-state FILE` | Persist owner data in a private file. The default is session-only. |
+| `:plugin-load path` | Load a script or package at runtime. A loose script uses its filename stem as owner. |
 | `:plugins` | List commands with owners, sorted by command name. |
 | `:plugin SayHello name=Felipe` | Run a command with named arguments. You can also use `:SayHello name=Felipe` unless a built-in command owns the name. |
 | `:plugin-reload owner` | Stage a replacement. If it fails, the old commands remain available. |
@@ -106,7 +109,19 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
-Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Owner names can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Modules, discovery, process access, write tools and custom UI resources remain outside this trial.
+Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Process access, write tools and custom plugin UI resources remain open.
+
+## Local packages
+
+Use a trusted directory. Discovery reads local manifests and prepares their entries at startup. A discovered Lua package with activation commands or events delays its activation hook until a matching trigger. Direct loads and explicit reloads activate immediately. An event can trigger activation even when the script has no listener. A manifest alone grants no editor permissions.
+
+- **Manifest.** Use [the sample](../../examples/packages/visits/red-plugin.toml) with a lowercase ID of up to 64 ASCII letters, digits, underscores or hyphens. Lua packages target Red 0.23.0. A single Husk script can also serve as an entry. The worker checks the version range and declared commands.
+- **Modules.** Import during initialization. For example, `require("lib.message")` reads `lib/message.lua` under the package root. A loose `foo.lua` uses `foo/`. A loose `init.lua` uses its parent. The loader rejects symlinks within packages, cycles and missing return values. Imports are cached per generation. Reload to pick up disk changes.
+- **Limits.** A manifest can use 64 KiB. Entry and module sources share 8 MiB, with up to 256 modules, 32 nested imports and a three-second load deadline. Exported reload state is limited to 64 KiB.
+- **Settings.** Lua commands can read `theme`, `relative_line_numbers` and `scrolloff` from the load snapshot. Use `red.configure` for initial values. A blocking read during activation fails. A callback can run after the hook returns.
+- **Storage.** Ordinary Lua commands can use `ctx.storage.get` and `ctx.storage.set` under their owner ID. Treat that ID as a trust boundary when reusing a state file. The 512 KiB total includes all owners. K1 creates a private JSON file on the first successful write. Use an existing directory and a separate path from config and editor files. Conflicting disk edits, links or malformed state prevent writes. Keep secrets out of this file.
+
+Try [the counter](../../README.md#try-a-local-package) to see which data survives a reload or a restart.
 
 ### Document permissions
 

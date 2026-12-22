@@ -40,17 +40,10 @@
     "snapshot",
     "transactions",
     "owned-undo",
-    "state-events"
+    "state-events",
+    "packages"
   ],
-  "active": {
-    "id": 3,
-    "mode": "expand",
-    "units": [
-      "packages"
-    ],
-    "minutes": 480,
-    "started": "2026-12-22T15:23:26.398634+00:00"
-  },
+  "active": null,
   "verified": null,
   "history": [
     {
@@ -86,6 +79,22 @@
         "sha256": "6d46f27f3dc6196cab41585f96c82d40b48b6d6408860528f2a875bbb811367e"
       },
       "ended": "2026-12-22T14:55:31.893948+00:00"
+    },
+    {
+      "id": 3,
+      "mode": "expand",
+      "units": [
+        "packages"
+      ],
+      "minutes": 480,
+      "started": "2026-12-22T15:23:26.398634+00:00",
+      "result": "pass",
+      "candidate": "118c0c45f682200073cb065e447b3ca8f504f0ae",
+      "report": {
+        "file": "runs/3.md",
+        "sha256": "6d8912dcc866464d404881109ea6332192e5ef36b3527e781fc80b35e4068633"
+      },
+      "ended": "2026-12-22T15:49:18.578811+00:00"
     }
   ]
 }

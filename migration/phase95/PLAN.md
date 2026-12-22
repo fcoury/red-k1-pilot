@@ -2,7 +2,7 @@
 
 [Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
 
-**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added an explicitly granted workspace API, history queries, view state and ordered events. Batch C is next. Start with local manifests, package entry points and module resolution using disposable packages. Preserve registration, reload rollback and the three grant types.
+**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added an explicitly granted workspace API, history queries, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added explicit local packages, modules, configuration, owner storage and reload. Batch D starts with plugin UI. Freeze observations of focus, dismissal, accepted input and cleanup on reload before extending the renderer.
 
 | Batch | Ledger units | Required work |
 | --- | --- | --- |
@@ -15,6 +15,10 @@
 | G | compatibility | Run the shipped plugins unchanged. Verify all host entries, helper semantics, error paths, resource limits and simultaneous services. Record remaining gaps and require a final phase decision. |
 
 Split these groups further as needed. [The coverage register](coverage.tsv) lists each contract item and its initial batch. Run `env -u NO_COLOR python3 -B migration/phase95/inventory.py` to verify it. Enabling an item for only one engine or command type keeps it partial. Use a new held-out cohort for each changed candidate. The [ledger](PROGRESS.json) records the active units and the [run notes](runs/1.md) record exact scope and budget.
+
+### Follow-up from [run 3](runs/3.md)
+
+Keep the local [package scope](../../phase95c/contract.md) explicit. The worker supports Lua and a standalone Husk entry. The C rows in the register still require full configuration, more package types, dependency handling, resource discovery, logging, general asynchronous tasks, test execution, full shutdown behavior and shipped-plugin checks. Reconcile the [revised worker messages](PARITY.md#batch-c-protocol-revision-2) when extending UI lifetime management. Preserve the paired editor and worker when rolling back.
 
 ### Follow-up from [run 2](runs/2.md)
 

@@ -1,5 +1,17 @@
 # Findings
 
+## Batch C
+
+Two independent readers challenged `0685ddc` and repeated the findings across both profiles. The [review comparisons](../../phase95c/regressions_c.py) cover the Rust CLI observations. The [terminal checks](../../phase95c/live_c.py) cover discovery, failed replacements, isolation and shutdown separately.
+
+- **Configuration and storage.** A local snapshot bypassed the queue and returned a table where callback users expect a numeric request ID. A blocking read now resumes behind earlier callbacks. Configuration declarations run before reads requested by activation. Blocking reads in initialization and activation fail. Empty keys differ from absent keys. A write of Lua nil needs an explicit JSON null sentinel, otherwise Lua removes the field and leaves the old value on disk.
+- **Trigger delivery.** A manifest trigger needs a subscription even without an explicit listener. Both `editor:ready` and `onEvent:editor:ready` can wake a discovered package. Unknown activation metadata can coexist with direct loading. It does not enable unsupported host events.
+- **Rollback.** Old export hooks could mutate their own variables when a replacement failed to parse. A counter now stays at zero after syntax, unresolved import and invalid activation-command failures. The next valid replacement imports one. A failed import leaves the previous registration active.
+- **Cancellation and reload.** A further control on `3e74001` returned only the second independently registered callback. Red runs both. Two suspended continuations with the same task key instead resume only the newest one. Explicit reload of a pending package activates it even before a trigger arrives. No earlier state exists in that case.
+- **Legacy worker shutdown.** The Phase 9 save-order check observed a correct file save followed by an unsolicited exit request, reproduced in debug and release. Workers now opt into that final request through their catalog. The original test still checks the exact single save. A separate probe requires the save followed by exit and verifies saved bytes.
+
+The first baseline attempt used a local Lua function name that shadowed a probe variable. Its string conversion included an address. That cohort was discarded before any candidate scoring. The corrected helper and a fresh cohort produced repeatable traces. A direct invocation of the new review script initially lacked its sibling import directory. The script now sets it explicitly like the other launchers.
+
 ## Batch B
 
 Two readers independently reviewed `b5640de` and then ran each other's reproductions. Both profiles agreed on the following differences. See [the additional 28 journeys](../../phase95b/regressions_b.py).

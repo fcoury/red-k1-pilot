@@ -2,6 +2,22 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5C checks
+
+Use the [local package contract](../phase95c/contract.md), [protocol notes](phase95/PARITY.md) and the earlier batches' pinned tools. The Rust witness runs `plugin check` and `plugin try` in temporary homes. Run the following public checks from the repository root.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95c/port.py
+env -u NO_COLOR python3 -B phase95c/verify_c.py
+env -u NO_COLOR python3 -B phase95c/regressions_c.py
+env -u NO_COLOR python3 -B phase95c/live_c.py
+```
+
+Only the coordinator runs `phase95c/verify_c.py --score` after freezing and checking all source hashes. Follow with `--scored` on the regression and live checks and then run `phase95c/latency.py`. Keep the held-out cohort outside Git. See [the package report](../reports/phase-9.5-c/README.md).
+
 ## Phase 9.5B checks
 
 Use the previous batches' dependencies, including the pinned Red CLI pair. The [state contract](../phase95b/contract.md) defines the compared fields. Red runs a local Lua fixture in a fresh home per process. K1 runs that script in a terminal, selects a file by its stable identity and checks the visible result, current document revision and saved bytes.

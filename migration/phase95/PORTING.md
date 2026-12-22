@@ -1,5 +1,9 @@
 # Porting
 
+**Batch C.** Treat a package root as a handle owned by one staged load. Keep manifest parsing and VM execution in the worker. K1 chooses which files may be read, validates the module name again, caps cumulative source bytes and closes the root even on a rejected candidate. A fresh read-only invocation can only replay already loaded module text.
+
+Use an explicit load step for each stream transition. Never consume an export as an ordinary callback. Keep the old registration until the replacement is ready. Copy owner IDs and paths to the generation arena. The session owns the last committed storage bytes. Decoded values borrow one request frame. Preserve JSON null separately from absent state. See [the revised protocol](PARITY.md#batch-c-protocol-revision-2).
+
 **Batch B.** Keep stable buffer IDs distinct from zero-based document indices and positions in the recency list. Treat a captured view as invocation-time data and a live query as a request to the current owner. The editor validates both the grant and the originating generation. A switch performed by that exact command can advance its own binding. An intervening user switch invalidates it.
 
 Preserve callback suspension points. A blocking query takes its answer before queued callbacks run and resumes after them. Keep numeric request IDs with callbacks. Treat buffer metadata columns as UTF-8 bytes, cursor positions as grapheme indices, display columns as cells and LSP columns as UTF-16 units.

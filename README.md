@@ -60,9 +60,27 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Use `:PeekBuffer` to see the other file's status, byte count and revision. Use `:OtherBuffer` to switch, then `:WorkspaceSummary` to count open and modified files and history entries. The [workspace API](src/cli/README.md#workspace-permissions) describes the data these commands receive.
 
+## Try a local package
+
+The [visits package](examples/packages/visits/src/main.lua) imports a [message formatter](examples/packages/visits/lib/message.lua) and keeps two counters. K1 discovers the package through its [manifest](examples/packages/visits/red-plugin.toml). Rebuild the editor and worker together, then run these commands from the checkout in fish.
+
+```fish
+env -u NO_COLOR ./scripts/build.sh
+env -u NO_COLOR ./scripts/build-plugins.sh
+set visits_dir (mktemp -d)
+env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin-dir examples/packages --plugin-state "$visits_dir/state.json"
+```
+
+1. Run `:Visit`. The first call activates the package and shows one visit this session and one total.
+2. Run `:plugin-reload visits`, then `:Visit`. Both counters reach two. The replacement imported the session count.
+3. Quit with `:q` and repeat just the editor command with the same `visits_dir`. Run `:Visits`. The session starts at zero and the total stays at two.
+
+Omit `--plugin-state` to keep all data in memory. See [package loading and limits](src/cli/README.md#local-packages).
+
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L213) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L236) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -72,6 +90,7 @@ Start at [main.k1](src/main.k1#L213) for the process entry point, [workspace.k1]
 | How is a screen drawn? | [Display](src/app.k1), [renderer](src/ui/render.k1) and [grid](src/ui/grid.k1) |
 | Where are the language tools? | [Workspace commands](src/cli/tools.k1), [highlighting](src/language/syntax.k1), [search](src/language/search.k1) and [LSP](src/language/server.k1) |
 | How does a plugin run? | [Registry](src/plugins/registry.k1), [callbacks](src/plugins/dispatch.k1) and [the VM boundary](src/plugins/protocol.k1) |
+| How does a package reload? | [Package paths](src/plugins/packages.k1), [lifecycle](src/plugins/lifecycle.k1) and [owner storage](src/plugins/storage.k1) |
 | Where are the Rust comparison drivers? | [Migration guide](migration/README.md) |
 
 ## Branches
@@ -95,6 +114,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-plan` | [Revised roadmap](ROADMAP.md) and [API inventory](migration/phase95/coverage.tsv) |
 | `phase-9.5-a` | [First batch of Phase 9.5](reports/phase-9.5-a/README.md) covering active document requests |
 | `phase-9.5-b` | [Editor state, open buffers and event delivery](reports/phase-9.5-b/README.md) |
+| `phase-9.5-c` | [Local packages, module loading, configuration, storage and reload](reports/phase-9.5-c/README.md) |
 
 ## Earlier in-memory preview
 

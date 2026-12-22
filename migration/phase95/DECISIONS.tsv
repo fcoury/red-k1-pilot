@@ -10,3 +10,9 @@ state-events	edit_history_payload	reference/src/editor/edit_history.rs	Keep per-
 state-events	resolve_request	reference/src/plugin/runtime.rs	Resume callbacks with payload and request ID before the waiting query resumes	review-1
 state-events	display_width	reference/src/unicode_utils.rs	Measure whole strings and use the separate rule for controls	review-1
 state-events	SetCursorPosition	reference/src/editor.rs	Scroll minimally for moves and center explicit jumps	review-1
+packages	PluginManifestSection	reference/src/plugin/package.rs	Validate owner ID, entry, version and API before opening the entry	implemented
+packages	Plugin::prepare	reference/src/plugin/lua/mod.rs	Resolve local modules during preparation and pin the generation for fresh read-only calls	implemented
+packages	activate_prepared_lua	reference/src/plugin/lua/mod.rs	Prepare before export and activate before importing state	review-1
+packages	PluginRegistry::notify	reference/src/plugin/registry.rs	Activate on a declared event even when there is no matching listener	review-1
+packages	reload_selected	reference/src/plugin/registry.rs	Explicit reload activates a pending package without importing absent state	review-2
+packages	Plugin::drive	reference/src/plugin/lua/mod.rs	Keep a cancellation key on the suspended task only	review-2
