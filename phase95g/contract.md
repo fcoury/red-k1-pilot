@@ -1,0 +1,9 @@
+# Phase 9.5G.1 · Bundled plugin compatibility
+
+Run 7 starts from the Phase F checkpoint c62788f. Use pinned Red 705bf1bd and both original CLI profiles with the guards from Phase A. Copy the shipped Lua entry files and modules unchanged into isolated projects. Enumerate all default plugins, map source references to the coverage register and identify the first observed limit for each load, startup or primary command. Keep static use, live-service requests and runtime evidence distinct. No user settings, live services, remote accounts or automatic discovery of user plugins.
+
+This slice compares BufferPicker and ThemeBrowser. Use the original plugin fixture twice in both profiles. Compare modal titles, marked item, query or placeholder, preview, count, active file, resulting text, revision and dismissal. Check on-disk bytes. Ignore absolute roots, geometry, icons and styling. Check actual color preview, cancellation, canonical dispatch, authorization, callback actions, splits, dirty buffers and reload separately in the native terminal. K1 offers its two built-in themes for this session only. Other themes, persistence, arbitrary disk previews, other key chords, ranking parity and the remaining plugins stay open.
+
+Freeze visible and fresh reserved cases before translation. Reject altered outputs, errors, omissions, permutations and a disposable wrong-row mutant. Use all four editor builds, both worker profiles, earlier public regressions and 320 events at 60 Hz after 20 warmups with ordered callbacks and p95 below 16 ms. No skipped comparisons. Run the reserved cohort only on a frozen candidate. Preserve the Phase F pair for rollback.
+
+The coordinator owns the Lua/Rust boundary, inventory, fixtures, integration, builds, Git and evidence. One translator owns K1 and two independent readers challenge the draft. See [run 7](../migration/phase95/runs/7.md) for limits. Keep compatibility open until the full [roadmap](../ROADMAP.md) has evidence.

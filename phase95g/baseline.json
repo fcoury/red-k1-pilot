@@ -1,0 +1,272 @@
+{
+  "cohort": "bundles-hvtdmpuu",
+  "protected": {
+    "original": {
+      "source": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+      "binaries": {
+        "debug": "5db264782971b0b1d282aace66817af0de2159a6919ffdd9a3e99ce97c9d7ad4",
+        "release": "81f765af99299e652580a57679dec4a802440aa014912e68633a47e1a4216702"
+      },
+      "inputs": {
+        "reference/src/plugin/lua/templates/edit.lua": "b00318b75f80e70d2ed04c031bed7c8938a4039275fb1e2eaba86b96ab7f7931",
+        "phase8/terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b",
+        "phase9/terminal_checks.py": "a5ae8e16230f7b07fa18b62be5d1ddd92a3c7e68e4aad0b150b46c876f58aae6",
+        "phase95/baseline.py": "4952d6fdaecdc6e2d046709e6472372206a815353af18b8e504e03f63557f072",
+        "phase95/fixtures.py": "5bbcc0953dbc06c6602a6c798fd6154567ec772422a6b9f555e983066e02d940",
+        "phase95/contract.md": "480c290618e4ef2d54749f6a2d94f8a977792399f140967cc598e958bceae64d",
+        "phase95/abi.md": "d82f84af3c1d4e10a5a543a725b86e109e512bba6896982a1250aa0d6c7b5e5a"
+      }
+    },
+    "extra": {
+      "phase95g/cases_g.py": "5100d9ff06fdeebb92d7b859ed36d514bfb784db0fba167d4e3b755e5b174f1a",
+      "phase95g/reference_g.py": "c47b20b8d000dd25de9cae167655716491479f32f1ce0032a35fd005c23e003c",
+      "phase95g/contract.md": "0e87b03eb84e39578df1742fca29704ce0afa2ca9162a2fbfcfc7907f3f7c131",
+      "phase95g/abi.md": "a4565ffc15de46fd3a83c81547a66ee1f453917a247ad8dab606f5a87bc55163",
+      "phase95/baseline.py": "4952d6fdaecdc6e2d046709e6472372206a815353af18b8e504e03f63557f072",
+      "reference/default_config.toml": "3b147dd583a12163958e836772d4272f733e7619143970c82683e4da9a9e93c2",
+      "reference/plugins/agent/activity.lua": "c9076a0dc2f0a63cd8dd862b9b27e1a1c2fba1a0174ccb7136cf1454258c4ba8",
+      "reference/plugins/agent/changes.lua": "2e94d07cb84a66323fae7d5a615637a76ad30eeb4e483d5e84aa5b3432d8ae76",
+      "reference/plugins/agent/controller.lua": "40a50634f3c56593c40e5e1b07abf7c6f2030f1838f36f13b38f547a323e22dd",
+      "reference/plugins/agent/history.lua": "25fbd33597794e2aefadbe63e663744364696bd179c128d28c954d9d600fd219",
+      "reference/plugins/agent/models.lua": "0feaad65f702af9e1bea0fb3fcc0770e98ca055088cadef4f2f4655adccd1f73",
+      "reference/plugins/agent/pane.lua": "0f227ea44b33a3964a41a4b6a36b624e645bbd5f6f190cedd7d72222375f1d03",
+      "reference/plugins/agent/permissions.lua": "b54f0a9a76c1a5d2459e618aa56ce4c3dd7e609dffe30f12ac1a98f3657befc4",
+      "reference/plugins/agent/recovery.lua": "1f6063e2fa7fc423964573b986e94cee9f7cdc6c6b34175cf53b563c8c06163c",
+      "reference/plugins/agent/sessions.lua": "3f3e62c12f70bff00e541ffdbb7f7037a6280b336555cdd0242eaae6b25769df",
+      "reference/plugins/agent/tests/editor.lua": "30c1a0fc42c79b805e826cd0e73d9ea90a204bac180e686b2bb0a87023822c66",
+      "reference/plugins/agent/transcript.lua": "9d6aaadba013ecff385ab0027514ad0d39565fff0124cdfb6fd7b0a9ed285259",
+      "reference/plugins/agent/turns.lua": "a01f38976f775f2009793a0fdb79a612117d0d72ccef339d9029dd76a62ff20f",
+      "reference/plugins/agent.lua": "553bf8732e14ce81e3b2a2d5ab4e6f0108c3a270c9a4d6c3c81ae83202dcb261",
+      "reference/plugins/barbecue/tests/editor.lua": "7f5cca150363898f74742853303e5e0473da7933c98bcfead51843ad43ddb87e",
+      "reference/plugins/barbecue.lua": "b61210fc1c6638f7d9706a41e011e209eadc4b20230b4ba54f7ee006c9074b3d",
+      "reference/plugins/buffer_picker/tests/editor.lua": "09ef1363dd5c6a9049c62762706bb1d6417d624b8ec66b888b0b7ce64393f563",
+      "reference/plugins/buffer_picker.lua": "8e57e5b3f88a03c7c6ff674358fed545d08a7bca7b656bac617913cbc4d986ef",
+      "reference/plugins/cool_search/tests/editor.lua": "2e38b193682aa70dec5f9a1030bc41ce1493f6c297f8ca18792b43596d14dddc",
+      "reference/plugins/cool_search.lua": "a9abbdc7aed821626f7287b63072fb8a16fefefc394c9a05688706c19d0d837a",
+      "reference/plugins/fidget/tests/editor.lua": "d69ef2a751e212383eac47e8f63e1bce9f40c4a21c3fc66d157d1d1487426044",
+      "reference/plugins/fidget.lua": "d379c93c17a93438f73c7c75d82e692176e71b9a825849e29b355c66c3093f8a",
+      "reference/plugins/git/commands.lua": "43252a499f45c8f4d14e2bdf41164805e10f9abbc01a14563ade20e72657651e",
+      "reference/plugins/git/commit.lua": "1998ea43b23782e20c5137774b95c84e1bd5df52d52cdac5d9771cbfcc7dc91c",
+      "reference/plugins/git/commit_view.lua": "aaae6b2e7327bdf0dd379f9f1c71067180ad20d58d63931e9c6d2c93b54fe2b9",
+      "reference/plugins/git/controller.lua": "389ab31adc4df65629bef09a728585f989c38e47db368377b0d0b36083045ace",
+      "reference/plugins/git/dashboard.lua": "db1c3ca8799672da88e57ade11a32fb5fc5922e37aa45f86926d71a8c712a398",
+      "reference/plugins/git/detail.lua": "5de5f01c2dcc2bcf3f8402c671980be4ab912e13d11c5892ec6a019ffe23a960",
+      "reference/plugins/git/hunks.lua": "6141b3f4c5ab96cd372415e8eefdc2d2ba01293fdb5bfe0b61ed335e126f3653",
+      "reference/plugins/git/menus.lua": "166b3d362c39d5461da26c78a03ef14d0512988d6190faa9e3a82241d64267f9",
+      "reference/plugins/git/operations.lua": "ec8e0f2653db1fa26f866f9d236726fef086ec0f749cc99a009345aec290e4b7",
+      "reference/plugins/git/patch.lua": "b5d075ce350d85adf850041c7219ab35c3ac204747a93849a08bd2dcea15bf56",
+      "reference/plugins/git/push.lua": "c84ee36cdb1d1f5bd23196982e9bcff29729e943ed234e240178834aa6fb40f5",
+      "reference/plugins/git/range.lua": "c9dfac69bcf809053a13be99e92998fa6aebba829582ec2baa2fa4ef24f16d7c",
+      "reference/plugins/git/range_diff.lua": "6d2354156fd6fee2e7554b20d496121916f49dafd6065c1385fe818af78dc168",
+      "reference/plugins/git/refresh.lua": "7fd490999f5430418cf9a03618572d6aae39a5294aa5595e9ec7e83578631d7b",
+      "reference/plugins/git/repository.lua": "46d067c3a2ce1351c8896ceb866c9c6c6f62831701266833981d33a4ea4c3d55",
+      "reference/plugins/git/signs.lua": "e38233f48f0495b687b1c08ecea5628c1f86df125c8f614ea55fe269c56ff0ab",
+      "reference/plugins/git/status.lua": "cc29bb63d7fee85ed0ff3b0cd01fa3467e28cea2bba50f7153ddc0cd46b92871",
+      "reference/plugins/git/tests/commands.lua": "236c5fc2c7dbca2ba3aed09938eebfeb76435667f76c90ce7d78870ec90b3b68",
+      "reference/plugins/git/tests/patch.lua": "326c43d59c7401ce741637fa6c67e3d238af0d2f5b4f5d9c40096a46a5168916",
+      "reference/plugins/git/tests/range.lua": "9d4c5201cda3407411585af422281365154e148ebbd9be7db58828b1eaa0842c",
+      "reference/plugins/git/tests/refresh.lua": "94a7d4a374b62475ff256edd313d7f45b885a1ab3744f7c4b7ad83cd0ec0a03e",
+      "reference/plugins/git/tests/status.lua": "351a646b1659add690c20e21aa068fb9f3bb6b9a02c27000a707c2d9715c7e27",
+      "reference/plugins/git.lua": "1f17bcae3f2863fc4ec0fcf3a4a0c140b8045dcddc3ef1d0a49b637fe448e8ce",
+      "reference/plugins/indent_guides/tests/editor.lua": "6211c52c24f01b91c9c4cfdb633ba4a1496eeeb99fe584992d63794bdab6daf0",
+      "reference/plugins/indent_guides.lua": "e81d5ad0a99b583e3a027e6e490138e6697e0eccb39be75c981ebeec34064c19",
+      "reference/plugins/inlay_hints/tests/editor.lua": "12e5589c8d2f200ab2bdf514120a47481f781a40cf14c39a0fed2e7432a801cf",
+      "reference/plugins/inlay_hints.lua": "5074d36b39799955a42bc62eb25a655e7aa1964ecf67a8db281f99b75f931869",
+      "reference/plugins/lsp_symbols/tests/editor.lua": "77fe95f17f5365f56ddb0aee7bee7fe1eceecb9398a474d637155015cf612800",
+      "reference/plugins/lsp_symbols.lua": "5818caa746859e95ba3b8696893ef924c8a8c5fc4f77ec889739830f2e771700",
+      "reference/plugins/neotree/controller.lua": "2a011d7b965d34871ca3f7d934c9ca573b9301ee8b2ee5afbb032db9e409cbb2",
+      "reference/plugins/neotree/files.lua": "c8334eff03112c5dbb27a2cc4ee05b39cc03535addea70c810f2592b4b6dd379",
+      "reference/plugins/neotree/navigation.lua": "3d0241c7820010f60b48ede8f00c01aec7c4501f1a0c37bc82aae34930fea6ce",
+      "reference/plugins/neotree/panel.lua": "4fe241f60b510ec041e1fcda3ce189dd7cbb747d1dae1a4600d126a3f97f7a62",
+      "reference/plugins/neotree/path.lua": "7e703de7e02bdad5e9377f5ab88e06ac7028398fb79c4dd9eaff3670a8a157d4",
+      "reference/plugins/neotree/search.lua": "6e387b4949185fc7c46ff0ed2f8ce9e370f3765b1f467eac9cf1f5ce50a2a54e",
+      "reference/plugins/neotree/tests/document_root.lua": "4de0528268aba0720428d10b3adb5fbf34406e7d5a6990ada6d084109a90edf7",
+      "reference/plugins/neotree/tests/path.lua": "0b4507bc941569bdaaee419025dc0509c2f6a6d23a005115237bd7f7b29b5335",
+      "reference/plugins/neotree.lua": "e2224d62763d0aef1abd766eeac661d71e306f1c293626a51e9a1695cf2f07ea",
+      "reference/plugins/project_search/tests/editor.lua": "912e6604072f0864e6709c2dbb1eadafa72caa053dd37ceeb24801a5f6e2b850",
+      "reference/plugins/project_search.lua": "2728356e4e146a7d5baca79b579be5e04c6bee6011fb98439428e4dfb292b1c3",
+      "reference/plugins/session_restore/tests/editor.lua": "7a332444b6463c3949d5095c596770a79eebda5c98cbd52497d88656e793d72f",
+      "reference/plugins/session_restore.lua": "fc7c72fc3ba4035618cf3645e2fe92fb688246025c90dd4135c63012759361bd",
+      "reference/plugins/theme_browser/tests/editor.lua": "f68282fefafc07875e350a11a890a9a421fd3b01fb1ce51c11b221257dbba81d",
+      "reference/plugins/theme_browser.lua": "a2383f6ff111fa2ed4bb59ca50f2610f43648e532d76896e334dc8ec08b0aa11",
+      "reference/src/editor/plugin_fixture.rs": "f45eb25cdbccebd05e688f2306f40dd18d79208520fd4985939790f1c0d90f4b",
+      "reference/src/plugin/host_api.json": "02f6fb83dbd25f1c9efd88aafbb472343e4683fa1a58517cf06e8cbd12c2fbbb"
+    }
+  },
+  "public": [
+    {
+      "name": "filter",
+      "input": "be8adbc8864df1b9594b8d8e6908cb2a3e35f851896d460cb89221c13ec7dbf9",
+      "output": "808f62d65e834bac48333130cbfe26282f2be61824e8ad2ae622d77de0fc3b7d"
+    },
+    {
+      "name": "next",
+      "input": "2bedb13faf71481a5004d275f313441c64a5e76c6f095e8df2e2237322cd757f",
+      "output": "7e5373bbe21d06e9d6444b9a7db21741919f81996933226aec0b96540af4e252"
+    },
+    {
+      "name": "cancel",
+      "input": "0658498b7e28abe132525a8b4fd27ac54fda68d187760277281025592d4a69cb",
+      "output": "e9ee9e66c16eef059bc212cef9f1b23a36153895a40ac7a768dfacce113e79fd"
+    },
+    {
+      "name": "back",
+      "input": "4506427a5a8f4fd1c465ddb81870e2d89f301d08c6f78ad7da38a633fa2264b8",
+      "output": "5115666034a379478c62dc7dff39559b69aa413596c922c8b457ed62ad426742"
+    },
+    {
+      "name": "empty",
+      "input": "9b1565d55fd4a5746524cafada470792197e72721941a9da0277c8c255a0c877",
+      "output": "4f79632f4aeed4e263c238a8dfe98abae7a5090ab0005780154455eb3e4bfd2d"
+    },
+    {
+      "name": "retype",
+      "input": "ee566c380569231b8b49d6e9b2a6e011cc42e4180cd7447d6acaf48ebda18089",
+      "output": "15901adc7bee87b6a72c194719e827cf6fa742ccc4811d096af382acd8060792"
+    },
+    {
+      "name": "unicode",
+      "input": "195eec4925c376a80bab83f21cf97b1d511a51bf997fe14f3742cfd945ce7950",
+      "output": "ada4d8f45e137f6bbb273281c9664e69072115b8007ed04ff31426fd59edf567"
+    },
+    {
+      "name": "theme-preview",
+      "input": "84cda54fd6e9140256e142a4d48dac64345a60828f1ff8e59b37ed5aca41a72a",
+      "output": "b7f1761479298194639f26b02b3f8feb388ea22dcb1f082042c79d93537617d8"
+    },
+    {
+      "name": "theme-commit",
+      "input": "1da4dd816988fd717de58cde1ebb1a860d2d9d3f66a53617443003f97bf953c5",
+      "output": "9ec068515e93f6fdb561a45aa2a2bacf4e32fe35949dd7a005f4506bc741c55c"
+    },
+    {
+      "name": "theme-restore",
+      "input": "7083302d61e3dbccdeb17120e33378b546be72eda53b55c153034aa67a71da4a",
+      "output": "eacb457329fac34e51ffb66934c256d19307f2084a0853c6999000580d74624d"
+    }
+  ],
+  "faults": 10,
+  "trace": "fe8dff0465abcf5b8a240046a91d789675a3c9c754cbd929a3cbbeb4a5e7d9d6",
+  "reserved": [
+    {
+      "name": "bundle-0",
+      "input": "3eaa392979881bd9b15d0bbd44b656743ef3e6e4d01beb194f98e107775093f7",
+      "output": "df0160f79f1e87ba80daef5c2f7de381a07b32ea3f6f51b6175975f4f96427f8"
+    },
+    {
+      "name": "bundle-1",
+      "input": "3c35545c59c837e1c36c16ca583ff0ed53a73d9692227efaf9060d5589920e4b",
+      "output": "de0bf2dac6d3e37e788051a1b7ff6c7634d9e2e0c940c0ce05cee7a78afdc09d"
+    },
+    {
+      "name": "bundle-2",
+      "input": "c85b44a0c174afa72637f07392c7a26c26412cf093962d802681cc2be2b7ad53",
+      "output": "586e1c160917c5950c978de048fecf6f9ca3f915403135e9ded678bf6786189d"
+    },
+    {
+      "name": "bundle-3",
+      "input": "5c4c967ebbbbe0a490ae1d352b0b1da1134cf60f32e39e72300bb986e2a47ab0",
+      "output": "f12163c9a9f6e8ae4a805639e3f3e1ac56f647a4cbe9167d931c33633e193fbe"
+    },
+    {
+      "name": "bundle-4",
+      "input": "85fdd00ca40da118e0e904af40ae78eb6fad1f44efa6f8fa9edc7729d7637d39",
+      "output": "7bc5246f63bebc81be1ff85145944e89b218d190dd61c8987e35ecccfe10e379"
+    },
+    {
+      "name": "bundle-5",
+      "input": "526bd6d77645255ac94a9ae17f32dfafd163ed6e6fc65751860edfb86a62f252",
+      "output": "3703746b6d4a5b43c24ca315b45bac1fc115ff25934b42300aa699110cbeeb88"
+    },
+    {
+      "name": "bundle-6",
+      "input": "f05227daabf058a510b5bc2d55365ecbcb7c14a6692b4409d2f48ea444114caa",
+      "output": "7324be84edbda02bdcb873236de2bc5354bb2832530dd086cc20ba4d4b866277"
+    },
+    {
+      "name": "bundle-7",
+      "input": "9bf0237a12580a96ce35f58fdeac73a0471596b20aaaebea46b6ccfe65747e8a",
+      "output": "e059d337f33707198ef92b2e2da6f9ad9567f6ebacc91f166bef1cb57ab360b2"
+    },
+    {
+      "name": "bundle-8",
+      "input": "4dfddcc4249f1ff2ed2ff3c3df0ca88589fafa26e069075f7e70f197cf4d3403",
+      "output": "d623004dcd61d82f1b72fbd922c828f65fa06a29e9c90b47b78966d0b90790a5"
+    },
+    {
+      "name": "bundle-9",
+      "input": "fb51cb65352caef2c475fa5f1a111f05aa5b723b27cdf647b6a2233391df8e6a",
+      "output": "634bf90c6e18a496b69a2d78b34142689d0050337961e2780a278fc8b9568bfc"
+    },
+    {
+      "name": "bundle-10",
+      "input": "531bcb0cd21e333cebb63d3192d6c6ef9a80fa44993075a3d0ff8e5e9b70de50",
+      "output": "471cf1f773a872731173ba42c2f677cac053abb838338154704bac605d6adba6"
+    },
+    {
+      "name": "bundle-11",
+      "input": "bce13780f117b35320f2f1eeb615da2dfdc4bcf3c26835a652b9d064c8041a50",
+      "output": "1a58a234800d7647ec94ac123f6ba00731347562160b3284c51750460b5358f8"
+    },
+    {
+      "name": "bundle-12",
+      "input": "a5401b223d29727aacacd745ca9912abf98518abbb3217b4081c56a158b47212",
+      "output": "71ad2280fa85cb067cbf60b018aa538ee3faa292f84ef189b85f18fd1cf05bd6"
+    },
+    {
+      "name": "bundle-13",
+      "input": "7a9c6aae7637c06473e8d82f4f0f36ec6ea748282bde8174fd6026389fe4efc4",
+      "output": "cec61a40e3b8e077cec65774aa49afbbd82ae953aadb99e53451c250cea3e05f"
+    },
+    {
+      "name": "bundle-14",
+      "input": "d7629eeb0ad3ad6498b79d53debf448dfaea5b1bbf1a5e26b5ced998c77fb49e",
+      "output": "21793d697115a18d0aa9567bcf99c633829a05fb583b0692e0a2e1bb995d6632"
+    },
+    {
+      "name": "bundle-15",
+      "input": "2daaf58e7a2e2a2ab684f00884b8cb85828b363fd353cc86f08332ab471fac21",
+      "output": "5439bfd63b57abe38b6407be6cbfa5967bff0bc8805ec3d6d4cdcb33f7c8a6c0"
+    },
+    {
+      "name": "bundle-16",
+      "input": "8d87d61c9a6b40ebe265b76259f5aa3488bee019afa23e8d5be9ff45846b8029",
+      "output": "21bd0b8aa0b54934e5ac502b016b692bd1eadded3166a7f3ad0869f6847d437e"
+    },
+    {
+      "name": "bundle-17",
+      "input": "d54b6dd353f4c0ab7b8a3197c5db1c68565b3136bbf9e6bbb0b78b39917a25f2",
+      "output": "b696bbaecc70c8617e92b38167a1107a704ea99b88127c0a18d47e044069a3d8"
+    },
+    {
+      "name": "bundle-18",
+      "input": "d1ce99f78af98e83bfcf85ac62ae2f5929484ebbd95d57a871b1dc4cd9bfa85a",
+      "output": "2e7e8fd3d6934e186bcfea23e6ed84d96bacb18dd12e28c4ac23ee50d5d42221"
+    },
+    {
+      "name": "bundle-19",
+      "input": "188f9e0ca87818d338489c79e2f970f1397474ae4389c52bb4737cb7d7ae29a3",
+      "output": "3088a87518f840a51324237d98df9226e93650d953c82156cb23ba5067ac7170"
+    },
+    {
+      "name": "bundle-20",
+      "input": "06ac9b151cf1cce504cee62ce2a39ba7d86f6bb2e577fbc2ac1b0a7609657578",
+      "output": "0237e64d8603e3bef9f4a25324140f9c7da91fa8de1fa3b07c96cd68ab9931d1"
+    },
+    {
+      "name": "bundle-21",
+      "input": "f32aaf6efb00571b81766ffad9444d919dc6a997a12893d2f8185d1fc7947b78",
+      "output": "68857685dcfa0f8587b211c51c6a5c71ddf4db74da91b7576872b48c45c9ab90"
+    },
+    {
+      "name": "bundle-22",
+      "input": "572b1e71c6cdaed09139eb1b39d718273b07fdf437d14456ddccc79860cc8e84",
+      "output": "550085faa3423c7ace2589c7a22b4b5315fc8b76e3b651e472603a95a74e31eb"
+    },
+    {
+      "name": "bundle-23",
+      "input": "a73f76181100b77c9a71dfe7fdfdc3f5fa60d970676145e26225e6255ca779b5",
+      "output": "e24382adc31a7b19b063e4956b200e89d6af8ec21823d747eccc00ef6dcc1b6d"
+    }
+  ]
+}
