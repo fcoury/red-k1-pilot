@@ -106,7 +106,7 @@ fn callback_dialog_rejected_before_registration_never_becomes_visible() {
         r#"ctx.ui.open_confirm("Title","Message",{selected=true})"#,
         r#"ctx.ui.open_picker("Title",{{id="bad",label="Row",preview={path="file"}}},{},{selected=function()end})"#,
         r#"ctx.ui.open_picker("Title",{{id="bad",label="Row",preview={path="file",line=0,column=0,raw=true}}},{},{selected=function()end})"#,
-        r#"ctx.ui.picker{title="Choose",items={},options={actions={{action="new",key="Ctrl-s",label="New"}}},selected=function()end}"#,
+        r#"ctx.ui.picker{title="Choose",items={},options={actions={action="new",key="Ctrl-s",label="New"}},selected=function()end}"#,
         r#"ctx.ui.picker{title="Choose",items={},query=function()end}"#,
     ] {
         let source =

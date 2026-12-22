@@ -1,6 +1,9 @@
 ns for plugin-host {
-  fn dismiss-dialog(*self) {
+  fn dismiss-dialog(*self) { self._release-dialog(false) }
+
+  fn _release-dialog(*self, resumed: bool) {
     if self.dialog is :some prompt {
+      if prompt.submitted and not resumed { self.discard-picker-input = true }
       self.dialog = :none
       prompt.storage.release()
     }
@@ -10,25 +13,37 @@ ns for plugin-host {
 ns for workspace {
   fn _open-dialog(*self, item: plugin, batch: *plugin-batch,
                   kind: dialog-kind, params: rpc-value): status {
-    if self.agent.modal() or self.plugins.dialog.is-some() { return :err COMMAND_FAILED }
+    if self.agent.modal() { return :err COMMAND_FAILED }
+    if self.plugins.dialog is :some previous and not previous.submitted { return :err COMMAND_FAILED }
+    // A failed replacement must retire the old typeahead, even if this
+    // command recovers from the correlated error with another dialog.
+    let installed = false
+    defer { if not installed { self.plugins.dismiss-dialog() } }
     let prompt = plugin-dialog/new(kind, params).try
+    defer { if not installed { prompt.storage.release() } }
     prompt.generation = item.generation
     prompt.request = item.last-id
     prompt.call = batch.documents.calls
-    if not self._owns-dialog(prompt, item, batch) {
-      prompt.storage.release()
-      return :err DOCUMENT_CHANGED
-    }
-    if self._validate-previews(prompt, batch.documents.&) is :err reason {
-      prompt.storage.release()
-      return :err reason
-    }
+    if not self._owns-dialog(prompt, item, batch) { return :err DOCUMENT_CHANGED }
+    self._validate-previews(prompt, batch.documents.&).try
     if kind is :themes and self.config.light { prompt.row = 1 }
+    if prompt.continuation is :some call {
+      require self.plugins.dialog is :some previous and previous.submitted and
+          previous.generation == prompt.generation and previous.request == prompt.request and
+          previous.call == call and call < prompt.call else {
+        return :err INVALID_DIALOG
+      }
+      prompt.resume-input(previous)
+    }
     let now = host/millis()
-    if now >= item.deadline { prompt.storage.release(); return :err COMMAND_FAILED }
+    if now >= item.deadline { return :err COMMAND_FAILED }
     prompt.remaining = item.deadline - now
+    let overflow = prompt.queued.overflow
+    if overflow { prompt.queued = .0 }
+    self.plugins._release-dialog(prompt.continuation.is-some() and not overflow)
     self.plugins.dialog = :some prompt
-    self.notice = ""
+    installed = true
+    self.notice = if overflow "Picker input too large" else ""
     :ok
   }
 
@@ -44,7 +59,8 @@ ns for workspace {
   // or the paused budget, even when its owner has the same name.
   fn _submit-dialog(*self, prompt: *plugin-dialog, value: string): status {
     let plugins = self.plugins.&
-    defer plugins.dismiss-dialog()
+    let retained = false
+    defer { if not retained { plugins.dismiss-dialog() } }
     require plugins.locate(prompt.generation) is :some index else { return :err COMMAND_FAILED }
     let item = plugins.active.[index].&
     if plugins.queue.non-empty() and self._owns-dialog(prompt, item.*, plugins.queue.[0].&) and
@@ -52,6 +68,7 @@ ns for workspace {
       item.deadline = host/millis() + prompt.remaining
       if item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`) is :ok {
         if value == "true" and prompt.preview-light() is :some light { self.config.light = light }
+        retained = prompt.submitted
         self.notice = "Running..."
         return :ok
       }

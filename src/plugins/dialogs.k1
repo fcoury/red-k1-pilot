@@ -36,6 +36,9 @@ type plugin-dialog = {
   accepting: bool,
   items: span[dialog-item],
   actions: span[picker-action],
+  continuation: ?size,
+  submitted: bool,
+  queued: picker-input,
   matches: list[dialog-match],
   row: size,
   placeholder: string,
@@ -94,6 +97,11 @@ ns for plugin-dialog {
   }
 
   fn _picker-options(*self, params: rpc-value): status {
+    if params.get("continuation").is-some() {
+      require _unsigned(params.get("continuation")) is :some previous and
+          previous > 0 and previous < MAX_DOCUMENT_CALLS else { return :err INVALID_DIALOG }
+      self.continuation = :some previous
+    }
     if params.get("item_layout") is :some layout and not (layout is :str "label_first") {
       return :err INVALID_DIALOG
     }
@@ -158,7 +166,7 @@ ns for plugin-dialog {
     if picker {
       let keys: span[string] = [
         "title", "items", "query", "selection", "selection_set", "status", "placeholder",
-        "item_layout", "actions",
+        "item_layout", "actions", "continuation",
       ]
       require _only-fields(params, keys) and
           params.get("items") is :some :array values and values.len() <= MAX_DIALOG_ROWS else {
@@ -208,6 +216,7 @@ ns for plugin-dialog {
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
       items = .0, actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
+      continuation = :none, submitted = false, queued = .0,
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,
       recall = .0, depth = 0, draft = .0, draft-byte = 0,
     })

@@ -9,7 +9,6 @@ WORK = ROOT / ".work/phase95g"
 sys.path.insert(0, str(ROOT / "phase95d"))
 from latency import measure, picker
 
-
 if __name__ == "__main__":
     info = json.loads((WORK / "verified.json").read_bytes())
     stats = measure(info["host"], listen=True, package=ROOT / "examples/packages/visits")

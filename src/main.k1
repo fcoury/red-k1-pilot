@@ -62,6 +62,11 @@ fn _viewport(): ?dimensions {
 }
 
 fn _dispatch-input(session: *workspace, action: terminal-input) {
+  let quitting = action is :key code and code == CTRL_Q
+  if session.plugins.dialog is :some prompt and prompt.submitted and not quitting {
+    prompt.queue-input(action)
+    return
+  }
   if action is {
     :warning message -> {
       if session.command-line.non-empty() { session.invalid-command = true }
@@ -73,6 +78,7 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     :picker-action key -> {
       if session.agent.modal() { return }
       if session.plugins.dialog is :some prompt and prompt.action-answer(key) is :some answer {
+        prompt.submitted = true
         if session._submit-dialog(prompt, answer) is :err message { session.notice = message }
       }
     },
@@ -128,16 +134,32 @@ fn _interact(session: *workspace): status {
       }
     }
     let waiting = session.agent.approval.is-some()
-    if session.poll() or redraw {
+    if session.poll() or redraw or session.plugins.discard-picker-input {
       // Never let a key queued before the question was visible serve
       // as consent. Preserve the original event for its normal owner.
       if (not waiting) and session.agent.approval is :some plan and input.queued() {
         if session._answer-agent(plan, false) is :err { session._fail-agent(AGENT_FAILED) }
       }
+      // A fast callback may replace the picker before the next terminal
+      // read. Drain only input already queued for that retired picker,
+      // preserving resize and EOF before the next owner becomes visible.
+      if session.plugins.discard-picker-input {
+        let stale = input.next(0, []).try
+        if stale is :closed { break }
+        if stale is :resize { resize = true }
+        if stale is :key key and key == CTRL_Q {
+          if session.request-quit(false) is :err message { session.notice = message }
+          else { break }
+        }
+        if not (stale is :idle) { continue }
+        session.plugins.discard-picker-input = false
+      }
       screen.draw(session, small).try
     }
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.actions else []
-    let action = input.next(session.timeout(), actions).try
+    let action = if (not small) and session.plugins.dialog is :some prompt and
+        prompt.next-queued() is :some event event
+    else input.next(session.timeout(), actions).try
     redraw = not (action is :idle)
     if action is :closed { break }
     if action is :resize { resize = true; continue }

@@ -128,6 +128,7 @@ type plugin-host = {
   receive: buffer[u8],
   queue: list[plugin-batch],
   dialog: ?*plugin-dialog,
+  discard-picker-input: bool,
   queued-bytes: size,
   messages: list[u8],
   log: list[u8],

@@ -268,7 +268,16 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             .map_err(mlua::Error::external)?
             .ok_or_else(|| mlua::Error::runtime("document channel closed"))?;
         let response = document_response(&reply, id, call).map_err(mlua::Error::external)?;
-        lua.to_value(response)
+        let result = lua.to_value(response)?;
+        if method == "OpenPicker" {
+            // Correlate a later re-presentation with this checked action
+            // reply. Only the private dialog adapter sees the call number.
+            result
+                .as_table()
+                .ok_or_else(|| mlua::Error::runtime(INVALID))?
+                .raw_set("call", call)?;
+        }
+        Ok(result)
     })
 }
 

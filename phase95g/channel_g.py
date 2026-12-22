@@ -83,7 +83,9 @@ def check(exe):
     )
     require(all("data" not in row for row in first["items"]), "private data crossed boundary")
     require(
-        on == dict(first, query="same") and not any("preview" in r for r in off["items"]),
+        on == dict(first, query="same", continuation=3)
+        and off["continuation"] == 2
+        and not any("preview" in r for r in off["items"]),
         "preview toggle",
     )
     require(
@@ -130,10 +132,21 @@ def check(exe):
             "theme prompt",
         )
     # Every update consumes a new request number. A long chain cannot bypass the turn cap.
-    result = long_chain(exe, [*setup, *(reply(i, toggle) for i in range(2, 33))])
+    result = long_chain(
+        exe,
+        [
+            *setup,
+            *(reply(i, toggle) for i in range(2, 33)),
+            dict(setup[1], id=3),
+            dict(setup[2], id=3),
+            dict(reply(2, None), id=3),
+        ],
+    )
     require(
-        [r["call"] for r in result[1:-1]] == list(range(1, 33))
-        and result[-1].get("error") == "Plugin command failed",
+        [r["call"] for r in result[1:33]] == list(range(1, 33))
+        and result[33].get("error") == "Plugin command failed"
+        and [r["method"] for r in result[34:-1]] == ["GetEditorInfo", "OpenPicker"]
+        and result[-1] == dict(id=3, effects=[]),
         "call cap",
     )
 

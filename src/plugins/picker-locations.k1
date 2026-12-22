@@ -66,7 +66,8 @@ ns for workspace {
   }
 
   fn _open-location(*self, binding: *document-binding, params: rpc-value): status {
-    if self.agent.modal() or self.plugins.dialog.is-some() { return :err COMMAND_FAILED }
+    if self.agent.modal() { return :err COMMAND_FAILED }
+    if self.plugins.dialog is :some prompt and not prompt.submitted { return :err COMMAND_FAILED }
     require _only-fields(params, ["location", "direction"]) and
         params.get("direction") is :some :str direction and
         params.get("location") is :some value and

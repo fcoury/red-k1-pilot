@@ -6,12 +6,13 @@ import csv
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases_g import PLUGINS, ENTRIES, install
-from reference_g import ROOT, WORK, PROFILES, fixed, original, digest
+from reference_g import ROOT, WORK, PROFILES, fixed, original, digest, red, environment
 from diagnostics import inputs
 from verify_g import (
     host,
@@ -86,6 +87,16 @@ def reference_probe(owner, mode):
         for name, text in FILES.items():
             (root / name).write_text(text)
         commands = [c["name"] for c in original(root, mode, entry)["commands"]]
+        test = subprocess.run(
+            [red(mode), "plugin", "test", entry, "--json"],
+            cwd=root,
+            env=environment(root),
+            capture_output=True,
+            timeout=30,
+            check=True,
+        )
+        suite = json.loads(test.stdout)["data"]
+        require(suite["passed"] == len(suite["tests"]) > 0, "original plugin test failed")
         primary = commands[0] if commands else ""
         steps = []
         if owner == "cool_search":
@@ -93,7 +104,13 @@ def reference_probe(owner, mode):
                 dict(event="search:highlighted", payload={}),
                 dict(event="mode:changed", payload={"to": "Insert"}),
             ]
-        result = dict(check="accepted", commands=commands, primary=primary, events=steps)
+        result = dict(
+            check="accepted",
+            tests=sorted(suite["tests"]),
+            commands=commands,
+            primary=primary,
+            events=steps,
+        )
         try:
             d = original(root, mode, entry, primary, steps=steps, files=FILES)
             result.update(calls=d["calls"], dialog=d["dialog"])

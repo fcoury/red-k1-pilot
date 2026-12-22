@@ -130,12 +130,13 @@ ns for plugin-dialog {
 
   // Send the original index, never the filtered row or opaque Lua item.
   fn action-answer(self: *plugin-dialog, key: picker-key): ?string {
-    require self.kind is :picker and self.marked() is :some index else { return :none }
+    if not (self.kind is :picker) { return :none }
     for action in self.actions {
       if action.key == key {
         let name = json/to-string(action.name)
         let query = json/to-string(self.as-text())
-        return :some `{"action":$name,"index":${index + 1},"query":$query}`
+        let index = if self.marked() is :some original "${original + 1}" else "null"
+        return :some `{"action":$name,"index":$index,"query":$query}`
       }
     }
     :none
@@ -198,6 +199,7 @@ ns for plugin-dialog {
     else if key == BACKSPACE or (key == CTRL_W and self.selected) {
       if self.selected { self._replace(0, []).try }
       else if self.caret-byte > 0 { self._replace(self._neighbor(false), []).try }
+      else if self.kind is :picker { self._filter() }
     } else if key >= 32 { self.insert(_input(key)).try }
     :ok :none
   }

@@ -108,6 +108,41 @@ def dirty(run):
     wait(run, lambda s: "[+]" not in s[-2] and "first sample" in s[0] and "雪" not in s[0])
 
 
+def queued(run):
+    open_picker(run)
+    # The callback cannot consume paste bytes after the decoder reuses its buffer.
+    run("send-keys", "-t", "pilot", "F4", "Escape", "[200~two", "Escape", "[201~")
+    wait(run, lambda s: marked(s, "two.lua") and "/ two" in "\n".join(s))
+    run("send-keys", "-t", "pilot", "F4", "Escape")
+    dismissed(run)
+    open_picker(run)
+    run("send-keys", "-t", "pilot", "F4", "Down", "Enter")
+    wait(run, lambda s: "two.lua" in s[-2] and "[+]" not in s[-2] and "second sample" in s[0])
+
+
+def replace(run):
+    command(run, "Replace")
+    wait(run, lambda s: showing(s, "Original"))
+    run("send-keys", "-t", "pilot", "C-s", "y")
+    wait(run, lambda s: showing(s, "Separate"))
+    keys(run, ["Escape"])
+    wait(run, lambda s: s[-1].strip() == "declined")
+
+
+REPLACE = """local red=require("red")
+red.command{name="Replace",run=function(ctx)
+    local p
+    p=ctx.ui.picker{title="Original",items={{id="a",label="item"}},
+        options={actions={{action="replace",key="Ctrl-s",label="Other"}}},
+        action=function()
+            p:close()
+            local yes=ctx.ui.confirm{title="Separate",message="Accept?"}
+            ctx.ui.message(yes and "accepted" or "declined")
+        end}
+end}
+"""
+
+
 def theme(run):
     def color(expected):
         wait(run, lambda _: expected in rows(run, True)[0])
@@ -147,7 +182,8 @@ def run_case(exe, worker, name):
         for owner in ("theme_browser", "buffer_picker"):
             install(root, owner)
         (root / "read.lua").write_text(
-            'require("red").command{name="CurrentTheme",run=function(ctx) ctx.ui.message(ctx.config.get("theme")) end}'
+            REPLACE
+            + 'require("red").command{name="CurrentTheme",run=function(ctx) ctx.ui.message(ctx.config.get("theme")) end}'
         )
         args = [
             "--plugin-host",
@@ -164,7 +200,14 @@ def run_case(exe, worker, name):
             if name in ("horizontal", "vertical"):
                 split(run, name == "vertical")
             else:
-                {"theme": theme, "toggle": toggle, "dirty": dirty, "denied": denied}[name](run)
+                {
+                    "theme": theme,
+                    "toggle": toggle,
+                    "dirty": dirty,
+                    "denied": denied,
+                    "queued": queued,
+                    "replace": replace,
+                }[name](run)
             end(run)
         require({p: p.read_bytes() for p in root.rglob("*.toml")} == configs, "settings changed")
         require(
@@ -174,7 +217,7 @@ def run_case(exe, worker, name):
     return name
 
 
-CHECKS = ["theme", "toggle", "dirty", "denied", "horizontal", "vertical"]
+CHECKS = ["theme", "toggle", "dirty", "denied", "horizontal", "vertical", "queued", "replace"]
 
 if __name__ == "__main__":
     fixed()

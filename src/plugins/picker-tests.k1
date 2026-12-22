@@ -64,7 +64,10 @@ fn(test-runtime) submits-an-action-by-original-index-with-a-copied-name-and-curr
   assert(_unsigned(reply.get("index")) is :some 3)
   assert(prompt.key(ENTER, 80) is :ok :some "3")
   prompt.insert("x".span-bytes()).!
-  assert(prompt.action-answer(:ctrl-v) is :none)
+  let without-row = _json(prompt.action-answer(:ctrl-v).!)
+  assert(without-row.get("index") is :some :null)
+  assert(without-row.get("query") is :some :str "雪bx")
+  assert(without-row.get("action") is :some :str "two")
   assert(prompt.key(ENTER, 80) is :ok :none)
   assert(prompt.key(ESCAPE, 80) is :ok :some "null")
 }
@@ -312,4 +315,116 @@ fn(test-runtime) keeps-canonical-commands-and-grants-in-startup-and-reload-order
   assert-equals(plugins.active.[0].owner, "themes")
   assert-equals(plugins.active.[1].owner, "buffers")
   assert-equals(plugins.describe(), "buffers/BufferPicker themes/ThemeBrowser")
+}
+
+// Start just after the action reply has been written. The worker can
+// make additional calls, refresh this picker, replace it, or return.
+fn _submitted-picker(): workspace {
+  let session = _state-session(.0)
+  session.invoke-plugin("Mark", false).!
+  let params = _with-field(_json(PICKER_PARAMS), "actions", _json(PICKER_ACTIONS))
+  _pending-picker(session.&, :picker, params).!
+  session.plugins.dialog.!.submitted = true
+  session
+}
+
+fn _resume-picker(session: *workspace, call: size): status {
+  let plugins = session.plugins.&
+  let next = _with-field(_json(PICKER_PARAMS), "continuation", :uint call.u())
+  let batch = plugins.queue.[0].&
+  batch.documents.calls = batch.documents.calls + 1
+  session._open-dialog(plugins.active.[0], batch, :picker, next)
+}
+
+fn(test-runtime) replays-only-same-picker-input-after-intermediate-calls-and-frame-reset() {
+  let session = _submitted-picker()
+  defer session.release()
+  let frame = arena/init(32 * arena/kb)
+  defer frame.release()
+  _dispatch-input(session.&, :key 105)
+  _dispatch-input(session.&, :key 120)
+  _dispatch-input(session.&, :key BACKSPACE)
+  _dispatch-input(session.&, :key BACKSPACE)
+  _dispatch-input(session.&, :arrow 106)
+  _dispatch-input(session.&, :paste "雪b".span-bytes().copied-in(frame))
+  _dispatch-input(session.&, :key ESCAPE)
+  frame.reset()
+  frame.alloc-buffer[u8](4096).fill(0)
+  assert(session.current().mode is :normal)
+  assert-equals(session.current().file.revision(), 0)
+  assert(session.plugins.dialog.!.next-queued() is :none)
+  session.plugins.queue.[0].documents.calls = 2
+  _resume-picker(session.&, 1).!
+  let prompt = session.plugins.dialog.!
+  assert(not session.plugins.discard-picker-input)
+  _dispatch-input(session.&, prompt.next-queued().!)
+  _dispatch-input(session.&, prompt.next-queued().!)
+  assert-equals(prompt.as-text(), "ix")
+  _dispatch-input(session.&, prompt.next-queued().!)
+  _dispatch-input(session.&, prompt.next-queued().!)
+  _dispatch-input(session.&, prompt.next-queued().!)
+  assert-equals(prompt.row, 1)
+  _dispatch-input(session.&, prompt.next-queued().!)
+  assert-equals(prompt.as-text(), "雪b")
+  assert(prompt.marked() is :some 2)
+  assert(prompt.next-queued() is :some :key 27)
+  assert(prompt.next-queued() is :none)
+  assert-equals(session.current().file.revision(), 0)
+}
+
+fn(test-runtime) drops-action-typeahead-before-confirmations-completion-and-reload() {
+  let session = _submitted-picker()
+  defer session.release()
+  let plugins = session.plugins.&
+  _dispatch-input(session.&, :key 121)
+  assert(_resume-picker(session.&, 2) is :err)
+  assert(plugins.dialog is :none)
+  assert(plugins.discard-picker-input)
+  assert(_resume-picker(session.&, 0) is :err)
+  assert(_resume-picker(session.&, 1) is :err)
+  _pending-picker(session.&, :picker, _json(PICKER_PARAMS)).!
+  plugins.dialog.!.submitted = true
+  _dispatch-input(session.&, :key 121)
+  plugins.queue.[0].documents.calls = 4
+  session._open-dialog(plugins.active.[0], plugins.queue.[0].&, :confirm, _json(CONFIRM_PARAMS)).!
+  assert(plugins.discard-picker-input)
+  let confirm = plugins.dialog.!
+  assert(confirm.next-queued() is :none)
+  assert(not confirm.accepting)
+  let retired = _submitted-picker()
+  defer retired.release()
+  _dispatch-input(retired.&, :key 120)
+  retired.plugins.activate(_example-plugin("one", "Mark")).!
+  assert(retired.plugins.dialog is :none)
+  assert(retired.plugins.discard-picker-input)
+  let finished = _submitted-picker()
+  defer finished.release()
+  _dispatch-input(finished.&, :key 105)
+  finished.plugins.remove-first()
+  assert(finished.plugins.dialog is :none)
+  assert(finished.plugins.discard-picker-input)
+  assert(finished.current().mode is :normal)
+}
+
+fn(test-runtime) drops-the-whole-overflowed-sequence-and-recovers-on-fresh-input() {
+  let session = _submitted-picker()
+  defer session.release()
+  for _ in 0.until(MAX_PICKER_EVENTS) { _dispatch-input(session.&, :key 120) }
+  _dispatch-input(session.&, :key ENTER)
+  assert(session.plugins.dialog.!.queued.overflow)
+  _resume-picker(session.&, 1).!
+  let prompt = session.plugins.dialog.!
+  assert(session.plugins.discard-picker-input)
+  assert(prompt.next-queued() is :none)
+  assert-equals(prompt.as-text(), "")
+  assert(prompt.key(BACKSPACE, 80) is :ok :none)
+  assert(prompt.marked() is :some 0)
+  prompt.submitted = true
+  let bytes = buffer/filled[u8](MAX_PROMPT_BYTES, 97)
+  _dispatch-input(session.&, :paste bytes.as-span())
+  assert(not prompt.queued.overflow)
+  _dispatch-input(session.&, :paste [98])
+  assert(prompt.queued.overflow)
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert(session.quit)
 }

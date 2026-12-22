@@ -25,10 +25,10 @@ local function answer(method, params)
     if method == "OpenPicker" then
         if type(value) == "table" then
             fields(value, {action=true,index=true,query=true})
-            assert(math.type(value.index) == "integer" and params.items[value.index])
+            assert(value.index == null or (math.type(value.index) == "integer" and params.items[value.index]))
             string_arg(value.query)
             for _, binding in ipairs(params.actions or {}) do
-                if binding.action == value.action then return value end
+                if binding.action == value.action then return value, reply.call end
             end
             error("unregistered picker action")
         end
@@ -55,9 +55,12 @@ local function picker(title, options)
                       item_layout=true, actions=true })
     assert(options.item_layout == nil or options.item_layout == "label_first")
     local actions
-    if options.actions then
+    if options.actions ~= nil then
+        local bindings = freeze(options.actions)
+        assert(type(bindings) == "table" and getmetatable(bindings) == getmetatable(array()),
+               "expected a sequence of picker actions")
         actions = array()
-        for i, binding in ipairs(freeze(options.actions)) do
+        for i, binding in ipairs(bindings) do
             fields(binding, { action=true, key=true, label=true })
             actions[i] = {
                 action = string_arg(binding.action), key = string_arg(binding.key),
@@ -126,29 +129,31 @@ local function schedule(dialog, handlers, picker)
     local submit, cancel = handlers[success], handlers.cancelled
     local action = handlers.action
     assert(action == nil or type(action) == "function")
-    assert(not dialog.params.actions or action, "missing picker action callback")
     assert(submit == nil or type(submit) == "function")
     assert(cancel == nil or type(cancel) == "function")
-    assert(submit or cancel, "expected a dialog callback")
+    assert(submit or cancel or action, "expected a dialog callback")
     local work = assert(current(), "dialog requires a command")
     next_handle = next_handle + 1
     local handle = next_handle
     dialog.handle = handle
     work.dialog = dialog
     local function deliver()
-        local value = answer(dialog.method, dialog.params)
+        local value, call = answer(dialog.method, dialog.params)
         if value == nil then
             if cancel then cancel({}) end
         elseif dialog.method == "OpenPicker" and type(value) == "table" then
-            local item = assert(dialog.rows[value.index])
+            -- Red serializes each event independently. Edits to the event
+            -- must not alter the stored row or any later selection.
+            local item = value.index == null and null or freeze(dialog.rows[value.index])
+            dialog.params.continuation = call
             dialog.params.query = value.query
-            dialog.params.selection = item.id
-            dialog.params.selection_set = item.id == "" or nil
+            dialog.params.selection = item ~= null and item.id or ""
+            dialog.params.selection_set = item ~= null and item.id == "" or nil
             -- Queue a fresh continuation before invoking Lua. A close or
             -- replacement in the handler cancels it, even across a yield.
             dialog.task = create(deliver)
             work.dialog = dialog
-            action({action=value.action, query=value.query, item=item})
+            if action then action({action=value.action, query=value.query, item=item}) end
         elseif submit then
             if dialog.method == "OpenPicker" then
                 value = assert(dialog.rows[value])
@@ -219,8 +224,13 @@ local function pending(id)
 end
 
 function ui.close_picker(id)
-    pending(id)
-    current().dialog = nil
+    -- Closing a retired handle is harmless. The caller may be cleaning
+    -- up after a failed request. Never dismiss a newer picker by mistake.
+    local work = assert(current())
+    local dialog = work.dialog
+    if dialog and dialog.handle == id and dialog.method == "OpenPicker" then
+        work.dialog = nil
+    end
 end
 
 function ui.update_picker_items(id, items) set_items(pending(id), items) end
