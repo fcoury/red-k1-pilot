@@ -1,4 +1,5 @@
-//! Static Unicode data for the application. Keep the Phase 2 adapter intact.
+//! Temporary text primitives for the application. Keep the Phase 2 adapter intact.
+mod search;
 #[path = "../phase2/unicode.rs"]
 mod segmentation;
 

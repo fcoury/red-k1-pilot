@@ -31,6 +31,7 @@ def inputs():
             yield path
     yield ROOT / "phase2/unicode.rs"
     yield ROOT / "native/unicode.rs"
+    yield ROOT / "native/search.rs"
     yield ROOT / "scripts/build.sh"
     yield ROOT / "native/Cargo.toml"
     yield ROOT / "native/Cargo.lock"

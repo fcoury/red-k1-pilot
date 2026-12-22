@@ -10,7 +10,7 @@ case "${1-}" in
   *) echo "usage: scripts/build.sh [--release | --debug]" >&2; exit 2 ;;
 esac
 
-# Only the three pinned Unicode crates are needed from Cargo.
+# The temporary text bridge links the pinned Unicode and regex libraries.
 export CARGO_TARGET_DIR="$PWD/.work/phase7/unicode"
 cargo build --release --locked --manifest-path native/Cargo.toml
 mkdir -p src/text/libs bin

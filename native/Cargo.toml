@@ -9,6 +9,7 @@ path = "unicode.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+regex = "=1.12.3"
 unicode-linebreak = "=0.1.5"
 unicode-segmentation = "=1.13.3"
 unicode-width = "=0.2.1"

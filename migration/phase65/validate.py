@@ -117,6 +117,7 @@ def snapshot():
         ROOT / "phase95/history.json",
         ROOT / "phase95b/history.json",
         ROOT / "native/unicode.rs",
+        ROOT / "native/search.rs",
         ROOT / "native/Cargo.toml",
         ROOT / "native/Cargo.lock",
         ROOT / "phase2/unicode.rs",
