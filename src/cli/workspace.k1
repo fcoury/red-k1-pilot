@@ -35,15 +35,18 @@ ns for workspace {
 
   fn close(*self, accepted: bool): status {
     self.quit = true
+    let saving = accepted and self.plugins.save.owner.non-empty()
+    if saving { self.plugins.limit-shutdown(host/millis() + PLUGIN_TIMEOUT) }
     self.agent.release()
     self.cancel-format()
     self.search.release()
-    let result: status = if accepted and self.plugins.save.owner.non-empty() {
+    let result: status = if saving {
       self.save-session()
     } else {
       self.finish-plugins()
       :ok
     }
+    if saving and host/interrupted() != 0 { self.plugins.limit-shutdown(host/millis()) }
     self.find.release()
     self.plugins.release()
     if self.server.running() {

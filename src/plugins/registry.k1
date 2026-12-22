@@ -129,6 +129,7 @@ type plugin-host = {
   startup: span[plugin-source],
   restore: startup-restore,
   save: session-save,
+  close-deadline: u64,
   data: plugin-data,
   active: list[plugin],
   staging: ?plugin-load,

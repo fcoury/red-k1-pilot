@@ -39,6 +39,8 @@ import preview
 GUEST = "session_restore"
 FLAGS = ["--grant-session-save", GUEST]
 PEERS = [
+    "many-workers",
+    "signal",
     "ack",
     "legacy",
     "save-order",
@@ -84,7 +86,15 @@ NORMAL = [
     "ctrl-q",
     "fast",
 ]
-ALL = [*PEERS, *DENY, *CONFLICT, *NORMAL]
+REVIEW = [
+    "wide-integer",
+    "small-integer",
+    "numeric-control",
+    "abandoned",
+    "saved-name",
+    "early-quit",
+]
+ALL = [*PEERS, *DENY, *CONFLICT, *NORMAL, *REVIEW]
 
 
 def seed(path, entries=None):
@@ -141,31 +151,51 @@ def peer(root, exe, name):
     flags = arguments(program, True)
     if name == "legacy":
         flags = flags[:-2]
+    if name == "many-workers":
+        for i in range(15):
+            (root / f"other{i}.lua").write_text("-- test peer")
+            flags.extend(["--plugin", f"other{i}.lua"])
     success = name in ("ack", "save-order", "legacy", "reject")
     with launch(exe, root, [*flags, "a.txt", "b.txt"]) as run:
-        ready(run)
+        if name == "many-workers":
+            start(run)
+            wait(run, lambda s: "Loaded other14" in s[-1])
+        else:
+            ready(run)
         send(run, "iUNSAVED<Esc>")
         wait(run, lambda s: "[+]" in s[-2])
         if name == "reject":
             command(run, "q")
             wait(run, lambda s: "Unwritten changes" in s[-1])
             require(state.read_bytes() == before, "rejected quit wrote state")
-        elapsed = finish(run, not success, "wq" if name in ("save-order", "slow-save") else "qa!")
+        if name == "signal":
+            pid = int(run("display-message", "-p", "-t", "pilot", "#{pane_pid}"))
+            command(run, "qa!")
+            wait(run, lambda _: (root / "capturing").exists())
+            os.kill(pid, signal.SIGTERM)
+            elapsed = finish(run, True, None)
+        else:
+            elapsed = finish(
+                run, not success, "wq" if name in ("save-order", "slow-save") else "qa!"
+            )
     log = list(map(json.loads, (root / "log").read_text().splitlines()))
     if name == "legacy":
         require(
             [m["op"] for m in log] == ["load", "exit"] and "snapshot" not in log[-1], "legacy exit"
         )
     else:
+        captures = [m for m in log if m["op"] == "capture"]
         require(
-            log[-1]["op"] == "capture" and len([m for m in log if m["op"] == "capture"]) == 1,
+            len(captures) == 1 and (name == "many-workers" or log[-1] == captures[0]),
             "duplicate hook",
         )
         require(
-            "UNSAVED" not in str(log[-1]) and "first value" not in str(log[-1]), "document leaked"
+            "UNSAVED" not in str(captures[0]) and "first value" not in str(captures[0]),
+            "document leaked",
         )
         require(
-            log[-1]["snapshot"]["buffers"][0]["dirty"] == (name not in ("save-order", "slow-save")),
+            captures[0]["snapshot"]["buffers"][0]["dirty"]
+            == (name not in ("save-order", "slow-save")),
             "dirty bit",
         )
     if name == "save-order":
@@ -174,9 +204,9 @@ def peer(root, exe, name):
             == [("load", None), ("event", "file:saved"), ("capture", None)],
             "save ordering",
         )
-    if name in ("hang", "slow-save"):
-        require(2.5 < elapsed < 4.5, "wrong total deadline")
-    if name == "orphan":
+    if name in ("hang", "slow-save", "many-workers"):
+        require(2.5 < elapsed < 3.95, "wrong total deadline")
+    if name in ("orphan", "signal"):
         time.sleep(0.8)
         require(not (root / "survived").exists(), "orphan outlived editor")
     if success and name != "legacy":
@@ -400,6 +430,62 @@ def demo(exe, vm, root):
     require((root / "session.json").read_bytes() == before, "restore changed demo")
 
 
+def review(root, exe, vm, name):
+    state = root / "state.json"
+    if name in ("abandoned", "early-quit"):
+        saved = snapshot(root, case("saved", [entry(0, "b.txt")], 0))
+        if name == "abandoned":
+            saved["buffers"][0]["path"] = "missing.txt"
+        seed(state, {"latest:" + str(root): saved})
+        before = state.read_bytes()
+        flags = arguments(vm, False) + FLAGS
+        if name == "early-quit":
+            # Make the quit request win the race against startup.
+            slow = root / "slow"
+            slow.write_text(
+                f"#!{sys.executable} -ISB\nimport time,os\ntime.sleep(.35)\nos.execv({str(vm)!r},[{str(vm)!r}])\n"
+            )
+            slow.chmod(0o700)
+            flags[1] = str(slow)
+        with launch(exe, root, flags) as run:
+            start(run)
+            if name == "abandoned":
+                wait(run, lambda s: "Warning" in s[-1])
+            finish(run, cmd="q")
+        require(state.read_bytes() == before, "scratch replaced previous saved session")
+        return
+    if name == "saved-name":
+        with launch(exe, root, arguments(vm, True)) as run:
+            ready(run)
+            send(run, "ihello<Esc>")
+            command(run, "w fresh.txt")
+            wait(run, lambda s: "Written" in s[-1])
+            finish(run, cmd="q")
+        require(
+            saved_session(root, True)["buffers"][0]["path"] == str(root / "fresh.txt"),
+            "save as lost",
+        )
+        return
+    values = {
+        "wide-integer": [2**64 + 1],
+        "small-integer": [-(2**63) - 1],
+        "numeric-control": [0, -(2**63), 2**64 - 1, 1.25, 1e-12, 'a"18446744073709551617'],
+    }[name]
+    data = seed(state)
+    data["owners"]["other"]["values"] = values
+    before = encode(data)
+    state.write_bytes(before)
+    with launch(exe, root, [*arguments(vm, True), "a.txt"]) as run:
+        ready(run)
+        finish(run, fail=name != "numeric-control")
+    require(
+        json.loads(state.read_bytes())["owners"]["other"] == data["owners"]["other"],
+        "other owner lost precision",
+    )
+    if name != "numeric-control":
+        require(state.read_bytes() == before, "lossy serialization")
+
+
 def check(exe, vm, name):
     with tempfile.TemporaryDirectory(dir=WORK) as d:
         root = Path(d).resolve()
@@ -407,7 +493,9 @@ def check(exe, vm, name):
             demo(exe, vm, root)
         else:
             prepare(root)
-            if name in PEERS:
+            if name in REVIEW:
+                review(root, exe, vm, name)
+            elif name in PEERS:
                 peer(root, exe, name)
             elif name in DENY:
                 deny(root, exe, vm, name)

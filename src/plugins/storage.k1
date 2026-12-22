@@ -37,6 +37,26 @@ fn _decode-owners(text: string): result[rpc-value, string] {
   :ok :object owners
 }
 
+// The JSON reader can decode an oversized integer as a rounded float.
+// Check literal bounds in the already-validated storage image before a
+// capture re-encodes other owners. Quoted numbers and floats are distinct.
+fn _storage-integers-fit(text: string): bool {
+  let i: size = 0
+  while i < text.len() {
+    let c = text.[i]
+    if c == '"' { i = language/_string-end(text, i, c); continue }
+    if c != '-' and not c.is-ascii-digit() { i = i + 1; continue }
+    let start = i
+    i = language/_number-end(text, i)
+    let digits = text.slice(if c == '-' start + 1 else start, i)
+    let limit = if c == '-' "9223372036854775808" else "18446744073709551615"
+    if digits.len() < limit.len() or digits.contains-string(".") or
+        digits.contains-string("e") or digits.contains-string("E") { continue }
+    if digits.len() > limit.len() or digits.compare(limit) is :greater { return false }
+  }
+  true
+}
+
 fn _with-field(object: rpc-value, key: string, value: rpc-value): rpc-value {
   let entries: list[{ key: string, value: rpc-value }] = .0
   if object is :object fields {

@@ -101,13 +101,16 @@ ns for workspace {
     :ok input
   }
 
+  fn _unedited-scratch(self: *workspace): bool {
+    self.plugins.restore.file-count == 0 and self.commits == 0 and
+      self.files.len() == 1 and (not self.files.[0].exists) and self.files.[0].path().is-empty() and
+      self.current().windows.split is :single and (not self.current().file.dirty()) and
+      self.current().file.session.tree.next-revision == 1
+  }
+
   fn _startup-scratch(self: *workspace): bool {
-    let startup = self.plugins.restore
-    startup.file-count == 0 and (not startup.cancelled) and self.document-epoch == 0 and
-      self.commits == 0 and self.files.len() == 1 and (not self.files.[0].exists) and
-      self.files.[0].path().is-empty() and
-      self._active-document(0, 0) and self.current().windows.split is :single and
-      (not self.current().file.dirty()) and self.current().file.session.tree.next-revision == 1
+    self._unedited-scratch() and self.document-epoch == 0 and
+      (not self.plugins.restore.cancelled) and self._active-document(0, 0)
   }
 
   // Leave any queued byte in the decoder for normal dispatch. A slow

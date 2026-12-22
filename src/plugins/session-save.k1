@@ -29,6 +29,16 @@ fn _capture-ack(reply: rpc-value, id: size): bool {
     reply.get("capture") is :some :bool true
 }
 
+ns for plugin-host {
+  // A worker may be retired during a callback, a staged load or final
+  // release. None of these paths gets a fresh grace period after timeout.
+  fn limit-shutdown(*self, deadline: u64) {
+    self.close-deadline = deadline
+    for item in self.active { host/child-shutdown-deadline(item.child, deadline) }
+    if self.staging is :some load { host/child-shutdown-deadline(load.candidate.child, deadline) }
+  }
+}
+
 ns for workspace {
   // Poll only work already owed at quit. Don't start new timers, jobs
   // or agent turns. Startup and queued deliveries share capture's deadline.
@@ -64,17 +74,32 @@ ns for workspace {
       host/child-current(item.child) == 1 and host/interrupted() == 0 and host/millis() < deadline
   }
 
+  // Typing :q changes the input epoch without editing the document.
+  // If startup left its placeholder open, preserve prior data unless
+  // it represents a valid empty session for this directory.
+  fn _cancelled-reopen(self: *workspace, entries: rpc-value): bool {
+    let startup = self.plugins.restore
+    require self.quit and startup.owner.non-empty() and startup.owner == self.plugins.save.owner and
+        self._unedited-scratch() and startup.latest(entries) is :some latest else { return false }
+    require _restore-snapshot(latest, startup.cwd) is :ok prior else { return true }
+    prior.buffers.non-empty()
+  }
+
   fn save-session(*self): status {
-    let deadline = host/millis() + PLUGIN_TIMEOUT
-    self._drain-for-save(deadline).try
     let plugins = self.plugins.&
+    let deadline = plugins.close-deadline
+    self._drain-for-save(deadline).try
     let grant = plugins.save
     require plugins.locate(grant.generation) is :some index and
         self._capture-current(plugins.active.[index], deadline) else { return :err SAVE_FAILED }
     let item = plugins.active.[index].&
-    let snapshot = self._capture-snapshot(deadline).try
     let owners = plugins.data.owners().try
     let entries = owners.get(grant.owner) ? :object .0
+    if self._cancelled-reopen(entries) { return :ok }
+    if not _storage-integers-fit(string/wrap-bytes(plugins.data.bytes.as-span())) {
+      return :err "$SAVE_FAILED. Plugin state contains an out-of-range integer"
+    }
+    let snapshot = self._capture-snapshot(deadline).try
     let updated = _with-field(entries, "latest:${plugins.restore.cwd}", snapshot.clean)
     let next = _with-field(owners, grant.owner, updated)
 

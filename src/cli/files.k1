@@ -4,6 +4,7 @@ type file-identity = { device: u64, inode: u64 }
 
 ns(lib("redhost")) host {
   fn(extern("red_enter")) enter(): i32
+  fn(extern("red_leave_terminal")) leave-terminal(): i32
   fn(extern("red_leave")) leave(): i32
   fn(extern("red_size")) dimensions(): i32
   fn(extern("red_next")) next(timeout: i32): i32

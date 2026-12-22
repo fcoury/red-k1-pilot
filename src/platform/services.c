@@ -28,6 +28,7 @@ struct bytes { unsigned char *data; size_t len, cap; };
 struct child {
     pid_t pid;
     int input, output, server, sent, eof, status, provider, ready_owner;
+    uint64_t shutdown_deadline;
     struct bytes pending, received;
 };
 
@@ -297,10 +298,21 @@ int red_child_read(struct child *c, unsigned char *out, size_t capacity) {
     return (int)b->len;
 }
 
+// The editor shares one absolute deadline across all of its plugins.
+// Unrelated services keep their ordinary per-child shutdown behavior.
+void red_child_shutdown_deadline(struct child *c, uint64_t deadline) {
+    if (c && (!c->shutdown_deadline || deadline < c->shutdown_deadline))
+        c->shutdown_deadline = deadline;
+}
+
+static int may_wait(const struct child *c) {
+    return !c->shutdown_deadline || red_millis() < c->shutdown_deadline;
+}
+
 void red_child_stop(struct child *c) {
     if (!c) return;
     if (c->server && c->input >= 0) {
-        for (int i = 0; i < 10 && c->pending.len; i++) {
+        for (int i = 0; i < 10 && c->pending.len && may_wait(c); i++) {
             if (pump(c)) break;
             if (c->pending.len) usleep(1000);
         }
@@ -309,7 +321,8 @@ void red_child_stop(struct child *c) {
     close(c->output);
     // The child's process group is created above, never shared with Red.
     if (c->pid && !c->server) kill(-c->pid,SIGTERM);
-    for (int i = 0; i < (c->server ? 24 : 4) && !reaped(c); i++) usleep(5000);
+    for (int i = 0; i < (c->server ? 24 : 4) && may_wait(c) && !reaped(c); i++)
+        usleep(5000);
     if (c->pid) {
         kill(-c->pid,SIGKILL);
         while (waitpid(c->pid,NULL,0) < 0 && errno == EINTR) {}

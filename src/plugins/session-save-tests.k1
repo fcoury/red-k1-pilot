@@ -165,3 +165,62 @@ fn(test-runtime) bounds-the-table-and-never-publishes-an-unnamed-document() {
   session.files.append-in(heap, extra)
   assert(session._capture-snapshot(u64/max-value) is :err "Session save failed. Too many buffers")
 }
+
+fn(test-runtime) keeps-prior-files-on-early-quit-without-suppressing-fresh-scratch() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let _ = session.open("").!
+  session.plugins.save.owner = "one"
+  session.plugins.restore = .0 | .{ owner = "one", cwd = "/project" }
+  let prior = _with-field(_json("{}"), "latest:/project", _saved-session(_saved-entry(0)))
+  assert(not session._cancelled-reopen(prior))
+  session.key(CTRL_Q).!
+  assert(session._cancelled-reopen(prior))
+  assert(not session._cancelled-reopen(_json("{}")))
+  let empty = _with-field(prior, "latest:/project", _saved-session(""))
+  assert(not session._cancelled-reopen(empty))
+  session.plugins.restore.owner = ""
+  assert(not session._cancelled-reopen(prior))
+  session.plugins.restore.owner = "one"
+  session.quit = false
+  session.key(105).!
+  session.key(88).!
+  session.key(ESCAPE).!
+  session.request-quit(true).!
+  assert(not session._cancelled-reopen(prior))
+}
+
+fn(test) rejects-rounded-integers-before-replacing-plugin-state() {
+  let valid = `{"a":[0,-1,9223372036854775808,-9223372036854775808,18446744073709551615]}`
+  assert(_storage-integers-fit(valid))
+  assert(_storage-integers-fit(`{"a":[-9223372036854775809.5,18446744073709551616e-3,12E+30]}`))
+  assert(_storage-integers-fit(`{"-9223372036854775809":"18446744073709551616"}`))
+  assert(not _storage-integers-fit(`{"other":{"n":-9223372036854775809}}`))
+  assert(not _storage-integers-fit(`{"other":{"n":18446744073709551616}}`))
+  assert(not _storage-integers-fit(`{"other":[1e-2,0,100000000000000000000]}`))
+}
+
+fn(test-runtime) preserves-unopened-sessions-after-typing-colon-quit() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let _ = session.open("").!
+  session.plugins.save.owner = "one"
+  session.plugins.restore = .0 | .{ owner = "one", cwd = "/project" }
+  assert(session._startup-scratch())
+  session.key(58).!
+  session.key(113).!
+  session.key(ENTER).!
+  assert(session.quit and session.document-epoch > 0)
+  assert(not session._startup-scratch())
+  assert(session._unedited-scratch())
+  let saved = _saved-session(_saved-entry(0))
+  let prior: span[rpc-value] = [
+    saved, _with-field(saved, "cwd", :str "/foreign"),
+    _with-field(saved, "version", :uint 99), _json(`{"buffers":"broken"}`), :str "old",
+  ]
+  for entry in prior {
+    assert(session._cancelled-reopen(_with-field(_json("{}"), "latest:/project", entry)))
+  }
+  assert(not session._cancelled-reopen(_with-field(_json("{}"), "latest:/other", saved)))
+  assert(not session._cancelled-reopen(_with-field(_json("{}"), "latest:/project", _saved-session(""))))
+}

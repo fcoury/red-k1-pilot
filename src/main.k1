@@ -116,7 +116,7 @@ fn _interact(session: *workspace): status {
   if host/enter() != 0 { return :err "Open Red K1 in a terminal" }
   let run = _terminal-loop(session)
   let closed = _send(CLOSE_SCREEN)
-  let left = host/leave()
+  let left = host/leave-terminal()
   run.try
   if session.quit and session.plugins.save.owner.non-empty() {
     closed.try
@@ -382,8 +382,15 @@ fn _run(args: span[string]): status {
     dimensions = .{ width = 80, height = 24 },
   }
   let run = _launch(session.&, settings, config-path, state-path, paths.as-span(), server)
-  let closed = session.close(run is :ok and session.quit and host/interrupted() == 0)
+  let accepted = run is :ok and session.quit
+  let closed = session.close(accepted)
+  // Restore the signal handlers only after reaping every child, even
+  // when terminal setup, the event loop or a save failed.
+  let _ = host/leave()
   run.try
+  if accepted and save-owner.non-empty() and host/interrupted() != 0 {
+    return :err "Session save failed. Interrupted during shutdown"
+  }
   closed
 }
 

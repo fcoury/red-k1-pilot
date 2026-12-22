@@ -214,6 +214,7 @@ ns for plugin-host {
     if (not previous.is-some()) and self.active.len() >= MAX_PLUGINS { return :err LOAD_FAILED }
     let child = host/child-start(self.executable.to-c(), root.to-c(), 1)
     if child.is-null() { return :err LOAD_FAILED }
+    if self.close-deadline != 0 { host/child-shutdown-deadline(child, self.close-deadline) }
     if self.receive.len() == 0 { self.receive = buffer/allocate-in(heap, PLUGIN_REPLY_BYTES) }
     let load = plugin-load/new(plugin/new(owner, path, child), config, previous)
     load.candidate.discovered = origin.discovered

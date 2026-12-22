@@ -23,7 +23,7 @@ enum { IO_ERROR = -1, MISSING = -2, LARGE = -3, SPECIAL = -4, LINK = -5,
        LOCKED = -6, DENIED = -7, CHANGED = -8, EXISTS = -9 };
 
 static struct termios saved;
-static int active;
+static int active, terminal_changed;
 static volatile sig_atomic_t resized, stopped;
 
 // Session snapshots use Unix seconds. Deadlines still use red_millis.
@@ -35,6 +35,7 @@ uint64_t red_epoch_seconds(void) {
 int red_interrupted(void) {
     return stopped != 0;
 }
+
 static const int signals[] = { SIGWINCH, SIGINT, SIGHUP, SIGTERM, SIGQUIT, SIGPIPE, SIGXFSZ };
 static struct sigaction previous[sizeof signals / sizeof *signals];
 
@@ -43,11 +44,20 @@ static void notify(int signo) {
     else stopped = 1;
 }
 
-int red_leave(void) {
-    if (!active) return 0;
+// Return terminal input immediately. Keep the signal handlers installed
+// until the editor has retired the children that can still own callbacks.
+int red_leave_terminal(void) {
+    if (!terminal_changed) return 0;
     int result;
     do result = tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved);
     while (result < 0 && errno == EINTR);
+    if (!result) terminal_changed = 0;
+    return result;
+}
+
+int red_leave(void) {
+    if (!active) return 0;
+    int result = red_leave_terminal();
     for (size_t i = 0; i < sizeof signals / sizeof *signals; ++i)
         sigaction(signals[i], &previous[i], NULL);
     active = 0;
@@ -77,7 +87,7 @@ int red_enter(void) {
             return -1;
         }
     }
-    active = 1;
+    active = terminal_changed = 1;
     if (tcsetattr(STDIN_FILENO, TCSANOW, &raw)) {
         red_leave();
         return -1;
@@ -335,9 +345,11 @@ static int store_regular(const char *path, const unsigned char *bytes, size_t le
             current.st_ino != original.st_ino || current.st_nlink != 1 ||
             current.st_mode != original.st_mode || current.st_uid != original.st_uid ||
             current.st_gid != original.st_gid) { rc = CHANGED; goto done; }
+        if (private_file && stopped) { rc = IO_ERROR; goto done; }
         if (renameat(dir, temporary, dir, leaf)) { rc = file_error(); goto done; }
         created = 0;
     } else {
+        if (private_file && stopped) { rc = IO_ERROR; goto done; }
         if (linkat(dir, temporary, dir, leaf, 0)) { rc = file_error(); goto done; }
     }
     rc = 0;

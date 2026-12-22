@@ -35,7 +35,12 @@ while line := stream.readline():
         write(frame(dict(id=tag, effects=[])))
     elif msg["op"] == "capture":
         answer = dict(id=tag, capture=True)
-        if mode in ("hang", "slow-save"):
+        if mode == "signal":
+            (root / "capturing").touch()
+            time.sleep(0.7)
+            (root / "survived").touch()
+            break
+        if mode in ("hang", "slow-save", "many-workers"):
             time.sleep(8)
         elif mode == "no":
             answer["capture"] = False
@@ -65,6 +70,8 @@ while line := stream.readline():
             time.sleep(0.65)
             (root / "survived").touch()
     elif msg["op"] == "exit":
+        if mode == "many-workers":
+            time.sleep(8)
         break
     else:
         raise ValueError("unexpected operation")
