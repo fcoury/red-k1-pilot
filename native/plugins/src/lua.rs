@@ -13,6 +13,10 @@ use std::sync::{
 // Decode the full table, not just Lua's sequence prefix. A table with
 // integer keys must be a dense sequence. Charge repeated references too.
 fn decode(lua: &Lua, value: mlua::Value) -> Reply {
+    decode_bounded(lua, value, LIMIT)
+}
+
+fn decode_bounded(lua: &Lua, value: mlua::Value, budget: usize) -> Reply {
     fn read(lua: &Lua, value: mlua::Value, remaining: &mut usize, depth: u8) -> Option<Value> {
         use mlua::Value as V;
         if depth >= 64 {
@@ -67,7 +71,7 @@ fn decode(lua: &Lua, value: mlua::Value) -> Reply {
             _ => None,
         }
     }
-    let mut budget = LIMIT;
+    let mut budget = budget;
     read(lua, value, &mut budget, 0).ok_or("Invalid result")
 }
 
@@ -177,9 +181,61 @@ struct Turn {
     effects: Effects,
     snapshot: Option<Value>,
     violation: bool,
+    command_id: Option<u64>,
+    calls: u32,
 }
 
 type State = Arc<Mutex<Turn>>;
+
+// Only this worker waits for the response. Editor input and the request
+// deadline belong to K1. Never hold a Turn lock across I/O or Lua calls.
+fn document_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Function> {
+    lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
+        let (id, call) = {
+            let mut turn = state.lock().unwrap();
+            if readonly {
+                turn.violation = true;
+                return Err(mlua::Error::runtime(READONLY));
+            }
+            let Some(id) = turn.command_id else {
+                return Err(mlua::Error::runtime("documents require a command"));
+            };
+            if turn.calls >= 32 {
+                return Err(mlua::Error::runtime("too many document calls"));
+            }
+            (id, turn.calls + 1)
+        };
+        let params = decode_bounded(lua, params, 512 * 1024).map_err(mlua::Error::runtime)?;
+        if !params.is_object()
+            || !matches!(
+                method.as_str(),
+                "DocumentSnapshot" | "DocumentApply" | "DocumentUndo"
+            )
+        {
+            return Err(mlua::Error::runtime(INVALID));
+        }
+        let request = json!({"id":id,"call":call,"method":method,"params":params});
+        send(&mut io::stdout().lock(), &request).map_err(mlua::Error::external)?;
+        state.lock().unwrap().calls = call;
+        let reply = receive(&mut io::stdin().lock())
+            .map_err(mlua::Error::external)?
+            .ok_or_else(|| mlua::Error::runtime("document channel closed"))?;
+        let response = document_response(&reply, id, call).map_err(mlua::Error::external)?;
+        lua.to_value(response)
+    })
+}
+
+pub(super) fn document_response(reply: &Value, id: u64, call: u32) -> Result<&Value> {
+    let response = &reply["response"];
+    ensure!(
+        reply.as_object().is_some_and(|obj| obj.len() == 3)
+            && reply["id"] == id
+            && reply["call"] == call
+            && (response["ok"] == true || response["ok"] == false && response["error"].is_string()),
+        "unexpected document response"
+    );
+    Ok(response)
+}
 
 fn emit(lua: &Lua, state: State, op: &'static str, readonly: bool) -> mlua::Result<Function> {
     lua.create_function(move |_, text: String| {
@@ -235,6 +291,15 @@ impl Plugin {
                 emit(&lua, state.clone(), "Print", readonly)?,
                 emit(&lua, state.clone(), "PrintWarning", readonly)?,
                 info,
+                document_request(&lua, state.clone(), readonly)?,
+                lua.create_function(|lua, table: Option<Table>| {
+                    let array = match table {
+                        Some(t) => t,
+                        None => lua.create_table()?,
+                    };
+                    array.set_metatable(Some(lua.array_metatable()))?;
+                    Ok(array)
+                })?,
             ))?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
@@ -325,7 +390,14 @@ impl Plugin {
         cmd.validate_result(&result)
     }
 
-    pub(super) fn run(&self, name: &str, event: bool, raw: &str, value: &Value) -> Reply {
+    pub(super) fn run(
+        &self,
+        name: &str,
+        event: bool,
+        raw: &str,
+        value: &Value,
+        id: Option<u64>,
+    ) -> Reply {
         if event {
             self.begin(&Value::Null);
             for callback in self.events.get(name).into_iter().flatten() {
@@ -344,6 +416,7 @@ impl Plugin {
         }
         let cmd = self.commands.get(name).ok_or("Unknown plugin command")?;
         self.begin(value);
+        self.state.lock().unwrap().command_id = id;
         let outcome = self.command(name, raw, cmd);
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         let mut result = json!({"effects":turn.effects.messages});

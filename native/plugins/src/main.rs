@@ -88,6 +88,7 @@ impl Guest {
                 event,
                 args,
                 if event { &msg["payload"] } else { &msg["info"] },
+                msg["id"].as_u64(),
             ),
             Self::Husk(vm) => vm.run(name, event, args, &msg["payload"]),
         }
@@ -143,15 +144,25 @@ fn receive(input: &mut impl BufRead) -> Result<Option<Value>> {
     Ok(Some(msg))
 }
 
+fn send(out: &mut impl Write, value: &Value) -> Result<()> {
+    let body = serde_json::to_vec(value)?;
+    ensure!(body.len() <= 512 * 1024, "reply too large");
+    write!(out, "Content-Length: {}\r\n\r\n", body.len())?;
+    out.write_all(&body)?;
+    out.flush()?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
-    let mut input = io::stdin().lock();
-    let mut out = io::stdout().lock();
     let mut slot = None;
-    while let Some(msg) = receive(&mut input)? {
-        let body = serde_json::to_vec(&dispatch(&mut slot, &msg))?;
-        write!(out, "Content-Length: {}\r\n\r\n", body.len())?;
-        out.write_all(&body)?;
-        out.flush()?;
+    // Release the input lock before invoking the callback. A command can
+    // exchange document requests on this same stream before returning.
+    loop {
+        let Some(msg) = receive(&mut io::stdin().lock())? else {
+            break;
+        };
+        let response = dispatch(&mut slot, &msg);
+        send(&mut io::stdout().lock(), &response)?;
     }
     Ok(())
 }

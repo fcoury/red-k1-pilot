@@ -1,5 +1,58 @@
 use super::*;
 
+#[test]
+fn nested_responses_match_both_command_and_call() {
+    let success = json!({"id":7,"call":1,"response":{"ok":true,"revision":2}});
+    let denied = json!({"id":7,"call":1,"response":{"ok":false,"error":"Document access denied"}});
+    for message in [success, denied] {
+        assert_eq!(
+            lua::document_response(&message, 7, 1).unwrap(),
+            &message["response"]
+        );
+        assert!(lua::document_response(&message, 8, 1).is_err());
+        assert!(lua::document_response(&message, 7, 2).is_err());
+    }
+    for body in [json!(null), json!({"ok":"true"}), json!({"ok":false})] {
+        assert!(lua::document_response(&json!({"id":7,"call":1,"response":body}), 7, 1).is_err());
+    }
+}
+
+#[test]
+fn document_requests_stay_out_of_agents_and_listeners() {
+    for method in ["snapshot", "apply", "undo"] {
+        let script = format!(
+            r#"local r=require("red")
+            local function call(ctx) ctx.documents.{method}(); return 1 end
+            r.command{{name="Read",run=call,agent=true,result="integer"}}
+            r.on("file:saved",call)"#
+        );
+        let mut vm = loaded("lua", &script);
+        assert_eq!(
+            vm.dispatch(&json!({"id":2,"op":"agent","name":"Read"})),
+            Err(READONLY)
+        );
+        assert_eq!(
+            vm.dispatch(&json!({"id":3,"op":"event","name":"file:saved"}))
+                .unwrap(),
+            json!({"effects":[["ListenerFailed",""]]})
+        );
+    }
+}
+
+#[test]
+fn empty_red_array_keeps_its_shape() {
+    let mut vm = loaded(
+        "lua",
+        r#"local r=require("red")
+        r.command{name="Empty",agent=true,result="array",run=function() return r.array() end}"#,
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":2,"op":"agent","name":"Empty"}))
+            .unwrap(),
+        json!({"result":[]})
+    );
+}
+
 fn loaded(language: &str, source: &str) -> Guest {
     Guest::load(&json!({"source":source,"language":language}))
         .unwrap()

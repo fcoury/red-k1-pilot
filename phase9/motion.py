@@ -12,13 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ROOT, WORK
 
 
-def measure():
+def measure(verified=None):
     # Phase 7's PTY utilities import their own check and terminal modules.
     sys.path.insert(0, str(ROOT / "phase7"))
     from pty_checks import terminal, END
     import tempfile
 
-    verified = json.loads((WORK / "verified.json").read_bytes())
+    if verified is None:
+        verified = json.loads((WORK / "verified.json").read_bytes())
     binary = WORK / "release/red-k1"
     worker = WORK / "release/red-k1-plugins"
     editor_hash = sha256(binary.read_bytes()).hexdigest()

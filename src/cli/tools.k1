@@ -37,6 +37,7 @@ ns for workspace {
   }
 
   fn leave-document(*self) {
+    self.document-epoch = self.document-epoch + 1
     self.cancel-format()
     if self.search.pending() { self.search.release() }
     if self.server.close-document() is :err reason { self.disconnect-server(reason) }
@@ -86,8 +87,7 @@ ns for workspace {
 
   fn _stale(*self, job: format-job): bool {
     let state = self.current()
-    self.active != job.file or state.file.revision() != job.revision or
-      state.mode != :normal or state.file.editing() or state.pending()
+    self.active != job.file or state.file.revision() != job.revision or not state.accepts-external-edit()
   }
 
   fn _finish-format(*self, bytes: span[u8]) {

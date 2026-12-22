@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -61,6 +62,18 @@ static int nonblocking(int fd) {
            fcntl(fd, F_SETFD, FD_CLOEXEC) < 0;
 }
 
+// On macOS an anonymous pipe under pressure can accept only 512 bytes
+// per nonblocking poll. Size each local stream for a full transfer tick
+// so large snapshots can finish without spinning or extending deadlines.
+static int channel(int ends[2]) {
+    int size = TICK_BYTES;
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) return -1;
+    if (setsockopt(ends[0], SOL_SOCKET, SO_RCVBUF, &size, sizeof size) ||
+        setsockopt(ends[1], SOL_SOCKET, SO_SNDBUF, &size, sizeof size) ||
+        shutdown(ends[0], SHUT_WR)) return -1;
+    return 0;
+}
+
 struct child *red_child_start(const char *path, const char *directory, int server) {
     struct stat st;
     if (!path || *path != '/' || !directory || *directory != '/' ||
@@ -70,9 +83,10 @@ struct child *red_child_start(const char *path, const char *directory, int serve
     if (!c) return NULL;
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attr;
-    if (pipe(in) || pipe(out) || in[0] <= STDERR_FILENO ||
+    if (channel(in) || channel(out) || in[0] <= STDERR_FILENO ||
         nonblocking(in[1]) || nonblocking(out[0])) goto fail;
-    if (fcntl(in[1], F_SETNOSIGPIPE, 1) < 0) goto fail;
+    int yes = 1;
+    if (setsockopt(in[1], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes)) goto fail;
     if (posix_spawn_file_actions_init(&actions)) goto fail;
     if (posix_spawnattr_init(&attr)) {
         posix_spawn_file_actions_destroy(&actions);

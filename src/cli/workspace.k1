@@ -5,6 +5,7 @@ type workspace = {
   dimensions,
   files: list[opened-file],
   active: size,
+  document-epoch: u64,
   command-line: list[u8],
   invalid-command: bool,
   chord: bool,
@@ -23,6 +24,7 @@ type workspace = {
 
 ns for workspace {
   fn release(*self) {
+    self.quit = true
     self.cancel-format()
     self.search.release()
     self.finish-plugins()

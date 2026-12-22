@@ -4,6 +4,8 @@ type event = either {
   key(u32),
   paste(span[u8]),
   formatted(span[u8]),
+  document-apply(document-transaction),
+  document-undo,
   insert-arrow(char),
   resize(dimensions),
   split-vertical,
@@ -61,7 +63,7 @@ ns for editor {
     defer scratch.pop-to-mark(mark)
     self.file.changes.clear()
     if event is {
-      :key or :paste or :formatted -> {
+      :key or :paste or :formatted or :document-apply or :document-undo -> {
         if event is :key key { self._before-key(key) }
         if self.windows.split is :single { self._dispatch-edit(event) }
         else { self._dispatch-shared(event) }

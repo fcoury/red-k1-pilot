@@ -91,6 +91,7 @@ ns for plugin {
 type plugin-host = {
   executable: string,
   grants: span[string],
+  document-grants: span[string],
   startup: span[string],
   active: list[plugin],
   staging: ?plugin,
@@ -164,7 +165,7 @@ ns for plugin-host {
   }
 
   fn resolve(self: *plugin-host, token: string, args: string, agent: bool):
-      result[{ generation: u64, name: string }, string] {
+      result[{ generation: u64, name: string, documents: bool }, string] {
     if agent {
       if not self.grants.position(token).is-some() { return :err "No user grant" }
       let parts = token.split-once("/")
@@ -173,14 +174,16 @@ ns for plugin-host {
       }
       let item = self.active.[index]
       if item.command(name) is :some command and command.agent {
-        return :ok .{ generation = item.generation, name }
+        return :ok .{ generation = item.generation, name, documents = false }
       }
       return :err NO_DECLARATION
     }
     for item in self.active {
       if item.command(token) is :some command {
         if args.non-empty() and not command.arguments { return :err UNKNOWN_PLUGIN_COMMAND }
-        return :ok .{ generation = item.generation, name = token }
+        let documents = item.path.ends-with(".lua") and
+          self.document-grants.position("${item.owner}/$token").is-some()
+        return :ok .{ generation = item.generation, name = token, documents }
       }
     }
     :err UNKNOWN_PLUGIN_COMMAND

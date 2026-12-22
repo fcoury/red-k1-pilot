@@ -1,0 +1,75 @@
+// Bound the work per input frame as well as the bytes on the wire.
+let MAX_DOCUMENT_EDITS: size = 256
+let INVALID_DOCUMENT_OPTIONS: string = "Invalid arguments"
+let OUT_OF_BOUNDS: string = "document edit range is out of bounds"
+
+fn _only-fields(value: rpc-value, names: span[string]): bool {
+  require value is :object fields and fields.len() <= names.len() else { return false }
+  for field in fields {
+    if not names.position(field.key).is-some() { return false }
+    for earlier in fields.take(it-index) { if earlier.key == field.key { return false } }
+  }
+  true
+}
+
+fn _document-revision(value: ?rpc-value): ?u64 {
+  if value is :some :uint n { return :some n }
+  if value is :some :int n and n >= 0 { return :some n.u() }
+  :none
+}
+
+fn _document-edge(file: *file-buffer, input: ?rpc-value): result[edge, string] {
+  require input is :some point and _only-fields(point, ["line", "character"]) and
+      _unsigned(point.get("line")) is :some line and
+      _unsigned(point.get("character")) is :some column and
+      file.scalar-edge(line, column) is :some result else { return :err OUT_OF_BOUNDS }
+  :ok result
+}
+
+// Resolve and validate against one revision before touching history.
+// The ordered edits borrow the request frame only through editor.update.
+fn _prepare-edits(file: *file-buffer, edits: span[rpc-value]): result[span[document-edit], string] {
+  if edits.len() > MAX_DOCUMENT_EDITS { return :err "Too many document edits" }
+  let prepared = mem/current-arena().alloc-buffer[document-edit](edits.len())
+  for edit in edits {
+    require _only-fields(edit, ["range", "text", "expected_text"]) and
+        edit.get("range") is :some range and _only-fields(range, ["start", "end"]) and
+        edit.get("text") is :some :str text else { return :err INVALID_DOCUMENT_OPTIONS }
+    let start = _document-edge(file, range.get("start")).try
+    let end = _document-edge(file, range.get("end")).try
+    if start.scalar > end.scalar { return :err "document edit range is reversed" }
+    if edit.get("expected_text") is :some preimage and not (preimage is :null) {
+      require preimage is :str expected else { return :err INVALID_DOCUMENT_OPTIONS }
+      if file.map.bytes.slice(start.byte, end.byte) != expected.span-bytes() {
+        return :err "document edit preimage no longer matches"
+      }
+    }
+    prepared.[it-index] = .{ start, end, order = it-index, bytes = text.span-bytes() }
+  }
+  prepared.sort-with(fn(a, b) {
+    if a.start.scalar != b.start.scalar { return a.start.scalar.compare(b.start.scalar) }
+    if a.end.scalar != b.end.scalar { return a.end.scalar.compare(b.end.scalar) }
+    a.order.compare(b.order)
+  })
+  let previous: size = 0
+  let changed: size = 0
+  for edit in prepared {
+    if edit.start.byte < previous { return :err "document transaction contains overlapping edits" }
+    previous = edit.end.byte
+    if file.map.bytes.slice(edit.start.byte, edit.end.byte) == edit.bytes { continue }
+    prepared.[changed] = edit
+    changed = changed + 1
+  }
+  if changed == 0 { return :err "document transaction made no changes" }
+
+  // Preflight every intermediate size in execution order. A deletion
+  // on the left cannot rescue an oversized insertion on the right.
+  let total = file.map.bytes.len()
+  for i in 0.until(changed) {
+    let edit = prepared.[changed - 1 - i]
+    total = total - (edit.end.byte - edit.start.byte)
+    if edit.bytes.len() > MAX_BYTES - total { return :err "document too large" }
+    total = total + edit.bytes.len()
+  }
+  :ok prepared.take(changed).as-span()
+}

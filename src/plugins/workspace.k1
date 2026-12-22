@@ -21,6 +21,12 @@ ns for workspace {
     let name = json/to-string(target.name)
     let fields = `"op":"$operation","name":$name,"args":${json/to-string(args)},"info":${self.plugin-info()}`
     self.plugins.enqueue(if agent :agent else :command, [target.generation], fields).try
+    if target.documents and self.files.non-empty() {
+      self.plugins.queue.[self.plugins.queue.len() - 1].documents = .0 | .{
+        granted = true, file = self.active, epoch = self.document-epoch,
+        revision = self.current().file.revision(),
+      }
+    }
     self.notice = "Running..."
     :ok
   }
@@ -58,6 +64,7 @@ ns for workspace {
     let state = self.current()
     let before = state.file.revision()
     let _ = state.update(event)
+    if not state.accepts-external-edit() { self.document-epoch = self.document-epoch + 1 }
     if state.file.revision() == before { return false }
     if self.plugins.notify(false, "", self.active) is :err reason { self.notice = reason }
     true
@@ -67,7 +74,8 @@ ns for workspace {
     let plugins = self.plugins.&
     plugins.reap-idle()
     if not plugins.pending() { return false }
-    let message = plugins.poll-callback()
+    let revision = if self.files.non-empty() self.current().file.revision() else 0
+    let message = self.poll-callback()
     if plugins.poll-load() is :some notice { message = :some notice }
     if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
       let path = plugins.startup.[0]
@@ -80,7 +88,7 @@ ns for workspace {
     // Keep a typed command visible. The callback log remains available.
     if self.command-line.non-empty() { return false }
     if message is :some text { self.set-notice(text); return true }
-    false
+    self.files.non-empty() and self.current().file.revision() != revision
   }
 
   // A fast :wq still owes its listeners a save. Use a shared deadline
@@ -96,7 +104,7 @@ ns for workspace {
       if not saved { break }
       let mark = scratch.mark()
       defer scratch.pop-to-mark(mark)
-      let _ = plugins.poll-callback()
+      let _ = self.poll-callback()
       if plugins.queue.non-empty() { thread/sleep-ms(2) }
     }
   }

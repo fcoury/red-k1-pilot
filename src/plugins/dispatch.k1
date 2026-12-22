@@ -8,6 +8,7 @@ type plugin-batch = {
   fields: string,
   index: size,
   sent: bool,
+  documents: document-binding,
 }
 
 ns for plugin-batch {
@@ -57,64 +58,10 @@ ns for plugin-host {
     self.enqueue(if saved :saved else :changed, recipients.as-span(), fields)
   }
 
-  // Forbid unsolicited output before sending a request. Any protocol
-  // failure, timeout or EOF retires just this generation.
-  fn _deliver(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
-    if not batch.sent {
-      if host/child-read(item.child, self.receive.data-ptr(), self.receive.len()) != 0 {
-        return :err COMMAND_FAILED
-      }
-      item.send(batch.fields).try
-      batch.sent = true
-    }
-    require item.*.read(self.receive).try is :some reply else { return :ok :none }
-    if batch.operation is :agent { return :ok :some _agent-result(reply).try }
-    let listener = batch.operation is :changed or batch.operation is :saved
-    :ok :some _callback-messages(reply, item.owner, listener).try
-  }
-
   fn _append-message(*self, text: string) {
     if text.is-empty() { return }
     if self.messages.non-empty() { self.messages.append-span-in(heap, " | ".span-bytes()) }
     self.messages.append-span-in(heap, text.span-bytes())
-  }
-
-  // Finish at most one batch per input frame. No later callback may
-  // overtake an earlier change or save, even if another owner is ready.
-  fn poll-callback(*self): ?string {
-    if self.queue.len() == 0 { return :none }
-    let batch = self.queue.[0].&
-    let delivered = false
-    while batch.index < batch.generations.len() {
-      let generation = batch.generations.[batch.index]
-      if self.locate(generation) is :some index {
-        delivered = true
-        let item = self.active.[index].&
-        if self._deliver(item, batch) is {
-          :ok :none -> return :none,
-          :ok :some message -> self._append-message(message),
-          :err reason -> {
-            if batch.operation is :changed or batch.operation is :saved {
-              self._append-message("Failed: ${item.owner}")
-            } else { self._append-message(reason) }
-            self.remove(index)
-          },
-        }
-      }
-      batch.sent = false
-      batch.index = batch.index + 1
-    }
-    let op = batch.operation
-    self.remove-first()
-    let text = string/wrap-bytes(self.messages.as-span())
-    self.messages.clear()
-    if text.non-empty() and not (op is :agent) {
-      self.log.clear()
-      self.log.append-span-in(heap, text.span-bytes())
-    }
-    // The message view expires on the next delivery. The caller copies
-    // it into notice storage before any further plugin work.
-    if text.non-empty() or (delivered and op is :command) :some text else :none
   }
 
   // Between batches no active generation can have a reply. Retire
@@ -143,5 +90,70 @@ ns for plugin-host {
     self.messages.inner-buffer().free-in(heap)
     self.log.inner-buffer().free-in(heap)
     self.* = .0
+  }
+}
+
+ns for workspace {
+  // Forbid unsolicited output before sending a request. Any protocol
+  // failure, timeout or EOF retires just this generation.
+  fn _deliver(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
+    if not batch.sent {
+      if host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
+        return :err COMMAND_FAILED
+      }
+      item.send(batch.fields).try
+      batch.sent = true
+    }
+    require item.*.read(self.plugins.receive).try is :some reply else { return :ok :none }
+    if reply.get("call").is-some() {
+      self._answer-document(item.*, batch, reply).try
+      return :ok :none
+    }
+    if batch.operation is :agent { return :ok :some _agent-result(reply).try }
+    let listener = batch.operation is :changed or batch.operation is :saved
+    let message = _callback-messages(reply, item.owner, listener).try
+    if message.is-empty() and batch.documents.updated { return :ok :some "Document updated" }
+    :ok :some message
+  }
+
+  // Finish at most one batch per input frame. No later callback may
+  // overtake an earlier change or save, even if another owner is ready.
+  fn poll-callback(*self): ?string {
+    let plugins = self.plugins.&
+    if plugins.queue.len() == 0 { return :none }
+    // A nested edit may enqueue callbacks and move the queue. Keep the
+    // header on the stack, then copy it back by index on a partial read.
+    let batch = plugins.queue.[0]
+    let delivered = false
+    while batch.index < batch.generations.len() {
+      let generation = batch.generations.[batch.index]
+      if plugins.locate(generation) is :some index {
+        delivered = true
+        let item = plugins.active.[index].&
+        if self._deliver(item, batch.&) is {
+          :ok :none -> { plugins.queue.[0] = batch; return :none },
+          :ok :some message -> plugins._append-message(message),
+          :err reason -> {
+            if batch.operation is :changed or batch.operation is :saved {
+              plugins._append-message("Failed: ${item.owner}")
+            } else { plugins._append-message(reason) }
+            plugins.remove(index)
+          },
+        }
+      }
+      batch.sent = false
+      batch.index = batch.index + 1
+    }
+    let op = batch.operation
+    plugins.remove-first()
+    let text = string/wrap-bytes(plugins.messages.as-span())
+    plugins.messages.clear()
+    if text.non-empty() and not (op is :agent) {
+      plugins.log.clear()
+      plugins.log.append-span-in(heap, text.span-bytes())
+    }
+    // The message view expires on the next delivery. The caller copies
+    // it into notice storage before any further plugin work.
+    if text.non-empty() or (delivered and op is :command) :some text else :none
   }
 }

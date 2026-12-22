@@ -1,8 +1,34 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, info = ...
+local message, warning, info, request, array = ...
 local commands, events, loading = {}, {}, true
 local red = { ui = { message = message, warn = warning }, snapshot = { info = info } }
+red.array = array
+red.documents = {}
+
+local function document(method, params)
+    local reply = request(method, params)
+    if reply.ok then
+        return reply
+    end
+    return nil, {
+        message = reply.error,
+        code = reply.code or "host_error",
+        result = reply,
+    }
+end
+
+function red.documents.snapshot(path)
+    return document("DocumentSnapshot", { path = path })
+end
+
+function red.documents.apply(options)
+    return document("DocumentApply", options)
+end
+
+function red.documents.undo(options)
+    return document("DocumentUndo", options)
+end
 
 function red.command(spec)
     assert(loading and #commands < 128 and type(spec) == "table")

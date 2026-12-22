@@ -49,8 +49,10 @@ fn _example-plugin(owner: string, name: string): plugin {
 }
 
 fn(test-runtime) preserves-live-registration-on-conflict-and-skips-stale-recipients() {
-  let plugins: plugin-host = .0 | .{ grants = ["one/Tick", "two/Tick"] }
-  defer plugins.release()
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.grants = ["one/Tick", "two/Tick"]
   plugins.activate(_example-plugin("one", "Tick")).!
   plugins.activate(_example-plugin("two", "Alpha")).!
   assert-equals(plugins.describe(), "two/Alpha one/Tick")
@@ -71,7 +73,7 @@ fn(test-runtime) preserves-live-registration-on-conflict-and-skips-stale-recipie
   assert(plugins.resolve("one/Tick", "", true) is :err "No agent declaration")
   assert(plugins.locate(pending.generations.[0]) is :none)
   plugins.unload("two").!
-  assert(plugins.poll-callback() is :none)
+  assert(session.poll-callback() is :none)
   assert-equals(plugins.queued-bytes, 0)
   assert-equals(plugins.describe(), "one/New")
 }

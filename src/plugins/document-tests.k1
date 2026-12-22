@@ -1,0 +1,190 @@
+fn(test) rejects-mismatched-duplicate-and-excess-document-calls() {
+  let request = json/parse[rpc-value](`{"id":2,"call":1,"method":"DocumentSnapshot","params":{}}`).!
+  assert(_document-call(request, 2, 0).!.method is :snapshot)
+  assert(_document-call(request, 3, 0) is :err)
+  assert(_document-call(request, 2, 1) is :err)
+  let wrong: span[string] = [
+    `{"id":2,"call":1,"method":"DocumentSnapshot","params":[]}`,
+    `{"id":2,"call":1,"method":"DocumentSnapshot","params":{},"owner":"forged"}`,
+    `{"id":2,"call":1,"method":"DocumentApply","call":1}`,
+    `{"id":2,"call":1,"method":"Unknown","params":{}}`,
+  ]
+  for frame in wrong { assert(_document-call(json/parse[rpc-value](frame).!, 2, 0) is :err) }
+  let excess = json/parse[rpc-value](`{"id":2,"call":33,"method":"DocumentUndo","params":{}}`).!
+  assert(_document-call(excess, 2, 32) is :err)
+  let options = json/parse[rpc-value](`{"path":null,"path":"other"}`).!
+  assert(not _only-fields(options, ["path", "edits"]))
+  assert(_document-revision(:some :uint u64/max-value) is :some)
+  assert(_document-revision(:some :int -1) is :none)
+}
+
+fn _document-session(text: string): workspace {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  let file = opened-file/new(.0, session.dimensions, 0, "", :some text.span-bytes())
+  session.files.append-in(heap, file)
+  session.plugins.activate(_example-plugin("one", "Mark")).!
+  session.plugins.active.[0].deadline = u64/max-value
+  session
+}
+
+fn _edit-request(start: size, end: size, text: string, expected: string): string {
+  let lo = `{"line":0,"character":$start}`
+  let hi = `{"line":0,"character":$end}`
+  let change = `"text":${json/to-string(text)},"expected_text":${json/to-string(expected)}`
+  `{"range":{"start":$lo,"end":$hi},$change}`
+}
+
+fn _transaction(edits: string, revision: u64): document-call {
+  let raw = `{"label":"Mark","expected_revision":$revision,"edits":[$edits]}`
+  .{ method = :apply, params = json/parse[rpc-value](raw).! }
+}
+
+fn _undo-request(id: string): document-call {
+  .{ method = :undo, params = json/parse[rpc-value](`{"transaction_id":"$id"}`).! }
+}
+
+fn(test-runtime) restricts-document-access-to-an-explicit-lua-command() {
+  let session = _document-session("hi")
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.grants = ["one/Mark"]
+  plugins.document-grants = ["one/Other", "two/Mark"]
+  assert(not plugins.resolve("Mark", "", false).!.documents)
+  session.invoke-plugin("Mark", false).!
+  let request: document-call = .{ method = :snapshot, params = :object [] }
+  let binding = plugins.queue.[0].documents
+  let item = plugins.active.[0]
+  assert(session._document-request(item, binding.&, request) is :err "Document access denied")
+  plugins.document-grants = ["one/Mark"]
+  assert(not plugins.resolve("one/Mark", "", true).!.documents)
+  session.invoke-plugin("Mark", false).!
+  binding = plugins.queue.[1].documents
+  let response = session._document-request(item, binding.&, request).!
+  assert-equals(response, `{"ok":true,"document":{"buffer_index":0,"path":null,"revision":0,"text":"hi"}}`)
+  let other = json/parse[rpc-value](`{"path":"other"}`).!
+  request.params = other
+  assert(session._document-request(item, binding.&, request) is :err "document is not open in Red: other")
+  assert-equals(plugins.queue.len(), 2)
+}
+
+fn(test-runtime) applies-a-stable-scalar-batch-and-replays-one-attributed-change() {
+  let session = _document-session("é👋b\r\n")
+  defer session.release()
+  let item = session.plugins.active.[0]
+  let binding: document-binding = .0 | .{ granted = true }
+  let mark = _edit-request(1, 2, "", "́")
+  let keep = _edit-request(0, 1, "e", "e")
+  let first = _edit-request(2, 2, "a", "")
+  let second = _edit-request(2, 2, "b", "")
+  let replace = _edit-request(2, 3, "雪", "👋")
+  let batch = _transaction("$first,$mark,$keep,$replace,$second", 0)
+  let _ = session._document-request(item, binding.&, batch).!
+  let file = session.current().file.&
+  _expect(session.current(), "eab雪b\r\n")
+  assert(file.dirty() and binding.updated)
+  assert-equals(binding.revision, 4)
+  assert-equals(file.session.tree.nodes.len(), 1)
+  let origin = file.session.tree.nodes.[0].transaction.plugin.!
+  assert-equals(origin.owner, "one")
+  assert-equals(origin.label, "Mark")
+  assert-equals(session.plugins.queue.len(), 1)
+  let undo = _undo-request(origin.id)
+  let _ = session._document-request(item, binding.&, undo).!
+  _expect(session.current(), "é👋b\r\n")
+  assert(not file.dirty())
+  assert-equals(binding.revision, 8)
+  assert-equals(session.plugins.queue.len(), 2)
+  assert(session._document-request(item, binding.&, undo) is :err "document has no transaction to undo")
+  session.key(REDO).!
+  _expect(session.current(), "eab雪b\r\n")
+  assert-equals(file.revision(), 12)
+  assert(session._document-request(item, binding.&, undo) is :err "Document changed")
+}
+
+fn(test-runtime) preflights-preimages-overlaps-crlf-and-intermediate-sizes-before-editing() {
+  let session = _document-session("ab\r\n")
+  defer session.release()
+  let item = session.plugins.active.[0]
+  let binding: document-binding = .0 | .{ granted = true }
+  let valid = _edit-request(0, 1, "A", "a")
+  let wrong = _edit-request(1, 2, "-", "wrong")
+  let duplicate = _edit-request(0, 1, "a", "a")
+  let split = _edit-request(2, 3, "", "\r")
+  let remove = _edit-request(0, 1, "", "a")
+  let bytes = buffer/filled[u8](MAX_BYTES - 3, 65)
+  let oversized = _edit-request(1, 1, string/wrap-byte-buffer(bytes), "")
+  let requests: span[document-call] = [
+    _transaction("$valid,$wrong", 0),
+    _transaction("$valid,$duplicate", 0),
+    _transaction("$valid,$split", 0),
+    _transaction("$remove,$oversized", 0),
+    _transaction(duplicate, 0),
+    _transaction(valid, 1),
+    _transaction("", 0),
+  ]
+  for request in requests {
+    assert(session._document-request(item, binding.&, request) is :err)
+    _expect(session.current(), "ab\r\n")
+    assert-equals(session.current().file.revision(), 0)
+    assert(not binding.updated)
+    assert(not session.current().file.editing())
+    assert-equals(session.plugins.queue.len(), 0)
+  }
+  let _ = session._document-request(item, binding.&, _transaction(valid, 0)).!
+  _expect(session.current(), "Ab\r\n")
+}
+
+fn(test-runtime) retains-owner-and-opaque-id-through-pruning-without-rebinding() {
+  let session = _document-session("a")
+  defer session.release()
+  let item = session.plugins.active.[0]
+  let binding: document-binding = .0 | .{ granted = true }
+  let file = session.current().file.&
+  file.session.tree.set-cap(1).!
+  let change = _edit-request(0, 0, "✓", "")
+  let _ = session._document-request(item, binding.&, _transaction(change, 0)).!
+  let first-id = file.session.tree.nodes.[0].transaction.plugin.!.id.copied()
+  let _ = session._document-request(item, binding.&, _transaction(change, 1)).!
+  assert-equals(file.session.tree.nodes.len(), 1)
+  let latest = file.session.tree.nodes.[0].transaction.plugin.!.id.copied()
+  assert(first-id != latest)
+  assert(file.check-plugin-undo("one", 1, first-id) is :err)
+  assert(file.check-plugin-undo("two", 1, latest) is :err)
+  file.check-plugin-undo("one", 1, latest).!
+  let copy = file.session.tree.copied()
+  defer copy.release()
+  session.plugins.activate(_example-plugin("one", "Mark")).!
+  let generation = session.plugins.active.[0].generation
+  assert(file.check-plugin-undo("one", generation, latest) is :err)
+  session.key(120).!
+  assert(file.check-plugin-undo("one", 1, latest) is :err)
+  assert-equals(copy.nodes.[0].transaction.plugin.!.id, latest)
+  assert-equals(copy.nodes.[0].transaction.plugin.!.owner, "one")
+  assert-equals(copy.nodes.[0].transaction.plugin.!.label, "Mark")
+}
+
+fn(test-runtime) invalidates-delayed-calls-on-switch-return-input-timeout-and-shutdown() {
+  let session = _document-session("a")
+  defer session.release()
+  let item = session.plugins.active.[0]
+  let binding: document-binding = .0 | .{ granted = true }
+  let change = _transaction(_edit-request(0, 0, "!", ""), 0)
+  let other = opened-file/new(.0, session.dimensions, 1, "other", :some "b".span-bytes())
+  session.files.append-in(heap, other)
+  session.select(1)
+  assert(session._document-request(item, binding.&, change) is :err "Document changed")
+  session.select(0)
+  assert(session._document-request(item, binding.&, change) is :err "Document changed")
+  binding.epoch = session.document-epoch
+  session.key(105).!
+  session.key(ESCAPE).!
+  assert(session._document-request(item, binding.&, change) is :err "Document changed")
+  binding.epoch = session.document-epoch
+  item.deadline = 0
+  assert(session._document-request(item, binding.&, change) is :err "Document changed")
+  item.deadline = u64/max-value
+  session.request-quit(false).!
+  assert(session._document-request(item, binding.&, change) is :err "Document changed")
+  _expect(session.current(), "a")
+  assert-equals(session.plugins.queue.len(), 0)
+}

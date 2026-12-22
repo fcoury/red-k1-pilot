@@ -1,27 +1,38 @@
 use paste/normalize-in
 
 ns for editor {
+  fn accepts-external-edit(self: *editor): bool {
+    self.mode == :normal and (not self.file.editing()) and not self.pending()
+  }
+
   // An entire paste is one edit in the current Insert transaction. Never
   // send its control bytes through key handling, including during dot-repeat.
   fn _dispatch-edit(*self, event) {
     if event is :key key { return self._dispatch-key(key) }
-    if event is :formatted bytes { return self._apply-format(bytes) }
-    require event is :paste bytes else { return }
-    if self.mode != :insert or bytes.len() == 0 { return }
-    self.error = ""
-    self._insert-paste(normalize-in(mem/current-arena(), bytes), true)
-  }
-
-  // A formatter supplies one complete image. The ordinary transaction
-  // path still owns revision changes, undo, and shared pane anchors.
-  fn _apply-format(*self, bytes: span[u8]) {
-    if self.mode != :normal or self.file.editing() or self.pending() { return }
-    if bytes.len() > MAX_BYTES or (not utf8/is-valid(bytes)) or bytes == self.file.map.bytes { return }
+    if event is :paste bytes {
+      if self.mode != :insert or bytes.len() == 0 { return }
+      self.error = ""
+      return self._insert-paste(normalize-in(mem/current-arena(), bytes), true)
+    }
+    if not self.accepts-external-edit() { return }
+    if event is :document-undo {
+      self.error = ""
+      return self.replay(:undo, 1)
+    }
+    if event is :formatted bytes {
+      if bytes.len() > MAX_BYTES or (not utf8/is-valid(bytes)) or bytes == self.file.map.bytes { return }
+    }
+    // The editor owns one transaction for an external edit, whether
+    // supplied as a complete image or as a validated scalar batch.
     self.error = ""
     let pos = self.cursor()
     self.begin()
     defer self.commit()
-    require self.replace(0, self.file.map.len(), bytes) is :some else { return }
+    if event is :document-apply transaction {
+      self.file.replace-batch(transaction)
+    } else if event is :formatted bytes {
+      require self.replace(0, self.file.map.len(), bytes) is :some else { return }
+    }
     let map = self.file.map
     let row = map.lines.[pos.line.as-size().min(map.last-vim-line())]
     let at = (row.start + pos.grapheme.as-size()).min(row.last())

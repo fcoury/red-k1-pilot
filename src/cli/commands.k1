@@ -155,6 +155,7 @@ ns for workspace {
     } else {
       let state = self.current()
       if state.mode == :normal and not state.pending() {
+        if key == 58 or key == CTRL_W { self.document-epoch = self.document-epoch + 1 }
         if key == 58 { self.command-line.append-in(heap, 58); return :ok }
         if key == CTRL_W { self.chord = true; return :ok }
       }

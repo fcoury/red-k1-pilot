@@ -4,7 +4,8 @@ let HELP: string = `Red K1 terminal editor
 
 Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--formatter PATH] [--lsp PATH] [--plugin-host PATH]
-              [--plugin PATH]... [--grant OWNER/COMMAND]... [--] [FILE ...]
+              [--plugin PATH]... [--grant OWNER/COMMAND]...
+              [--grant-documents OWNER/COMMAND]... [--] [FILE ...]
        red-k1 --check-config [--config PATH]
        red-k1 --help | --version
 
@@ -23,6 +24,8 @@ Set --plugin-host to a trusted absolute executable to enable Lua and Husk.
 Load local files with --plugin or :plugin-load PATH. List commands with :plugins.
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
+Use --grant-documents OWNER/COMMAND to let a Lua command read and edit the
+active buffer or undo its plugin’s latest change. Agent calls have no document access.
 
 Reads supported root settings from red/config.toml in XDG_CONFIG_HOME or ~/.config.
 `
@@ -119,6 +122,7 @@ fn _run(args: span[string]): status {
   let plugin-host = ""
   let plugins: list[string] = .0
   let grants: list[string] = .0
+  let document-grants: list[string] = .0
   let option = ""
   for arg in args {
     if not utf8/is-valid(arg.span-bytes()) { return :err "Invalid UTF-8 argument" }
@@ -129,10 +133,11 @@ fn _run(args: span[string]): status {
         if not _valid-path(arg) { return :err "Invalid plugin path" }
         if plugins.len() >= MAX_PLUGINS { return :err "Too many plugins" }
         plugins.append(arg)
-      } else if option == "--grant" {
-        if not _valid-grant(arg) { return :err "--grant requires OWNER/COMMAND" }
-        if grants.len() >= 64 { return :err "Too many grants" }
-        grants.append(arg)
+      } else if option == "--grant" or option == "--grant-documents" {
+        if not _valid-grant(arg) { return :err "$option requires OWNER/COMMAND" }
+        let target = if option == "--grant" grants.& else document-grants.&
+        if target.len() >= 64 { return :err "Too many grants" }
+        target.append(arg)
       } else {
         if (not _valid-path(arg)) or not arg.starts-with("/") {
           return :err "$option requires an absolute executable path"
@@ -147,11 +152,11 @@ fn _run(args: span[string]): status {
     if literal { paths.append(arg); continue }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5A)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
-      "--plugin-host" or "--plugin" or "--grant" -> { option = arg },
+      "--plugin-host" or "--plugin" or "--grant" or "--grant-documents" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
       _ -> {
@@ -160,8 +165,11 @@ fn _run(args: span[string]): status {
       },
     }
   }
-  if option == "--grant" { return :err "--grant requires OWNER/COMMAND" }
+  if option == "--grant" or option == "--grant-documents" { return :err "$option requires OWNER/COMMAND" }
   if option.non-empty() { return :err "$option requires a path" }
+  if plugin-host.is-empty() and document-grants.non-empty() {
+    return :err "--grant-documents requires --plugin-host"
+  }
   if plugin-host.is-empty() and (plugins.non-empty() or grants.non-empty()) {
     return :err "--plugin and --grant require --plugin-host"
   }
@@ -171,7 +179,10 @@ fn _run(args: span[string]): status {
     config = settings.finish(),
     root = resolve-root(root).try,
     formatter,
-    plugins = .0 | .{ executable = plugin-host, startup = plugins.as-span(), grants = grants.as-span() },
+    plugins = .0 | .{
+      executable = plugin-host, startup = plugins.as-span(),
+      grants = grants.as-span(), document-grants = document-grants.as-span(),
+    },
     dimensions = .{ width = 80, height = 24 },
   }
   defer session.release()

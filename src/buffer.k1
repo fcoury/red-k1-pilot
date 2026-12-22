@@ -3,6 +3,7 @@ use history/direction
 use history/applied
 use history/cursor
 use history/replacement
+use history/plugin-origin
 
 // A view keeps an editor-local identity, never a pointer into the owner.
 type buffer-id = { number: size }
@@ -76,13 +77,53 @@ ns for file-buffer {
     let lo = self.map.edges.[start].scalar
     let hi = self.map.edges.[end].scalar
     let after = lo + utf8/count-code-points(string/wrap-bytes(bytes))
+    self._replace-scalars(lo, hi, bytes).try
+    self._reindex()
+    :ok self.map.from-scalar(after)
+  }
+
+  fn _replace-scalars(*self, lo: size, hi: size, bytes: span[u8]): history/outcome {
     self.session.replace(lo, hi, bytes, self.changes.&).try
     if hi > lo and bytes.non-empty() {
       let edits = self.session.tree.pending.edits.as-span()
       self.changes.[self.changes.len() - 1] = _changed-span(edits.[edits.len() - 1], false)
     }
+    :ok
+  }
+
+  // Column counts Unicode scalars, including scalars within a grapheme.
+  // The row ends before its terminator, so CRLF has no interior position.
+  fn scalar-edge(self: *file-buffer, line: size, column: size): ?edge {
+    if line >= self.map.lines.len() { return :none }
+    let row = self.map.lines.[line]
+    let start = self.map.edges.[row.start].scalar
+    if column > self.map.edges.[row.end].scalar - start { return :none }
+    let scalar = start + column
+    :some .{ scalar, byte = self.session.document.live.scalar-to-byte(scalar) }
+  }
+
+  fn check-plugin-undo(self: *file-buffer, owner: string, generation: u64, id: string): result[empty, string] {
+    let tree = self.session.tree.&
+    if tree.current == 0 { return :err "document has no transaction to undo" }
+    require tree.nodes.[tree.current - 1].transaction.plugin is :some origin and origin.id == id else {
+      return :err "plugin transaction is no longer the document's latest change"
+    }
+    if origin.generation != generation or origin.owner != owner {
+      return :err "plugin cannot undo a transaction owned by another actor"
+    }
+    :ok
+  }
+
+  // Earlier scalar ranges remain valid as the prepared replacements
+  // run from right to left. Rebuild the grapheme index just once.
+  fn replace-batch(*self, batch: document-transaction) {
+    self.session.tree.pending.plugin = :some batch.origin.copied()
+    let edits = batch.edits
+    for i in 0.until(edits.len()) {
+      let edit = edits.[edits.len() - 1 - i]
+      self._replace-scalars(edit.start.scalar, edit.end.scalar, edit.bytes).!
+    }
     self._reindex()
-    :ok self.map.from-scalar(after)
   }
 
   // Rebuild the index once after a counted replay, even at the end
@@ -120,3 +161,8 @@ ns for file-buffer {
 }
 
 type replay-result = { steps: size, cursor, selected: ?selection }
+
+// The request arena and incoming frame own a validated transaction until
+// dispatch returns. Only non-identical replacements reach the buffer.
+type document-edit = { start: edge, end: edge, order: size, bytes: span[u8] }
+type document-transaction = { origin: plugin-origin, edits: span[document-edit] }

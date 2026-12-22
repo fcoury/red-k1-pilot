@@ -95,8 +95,30 @@ ns for replacement {
   }
 }
 
+// Identity travels with its node through branch selection, pruning and
+// checkpoint copies. The plugin generation can disappear before the node.
+type plugin-origin = { generation: u64, owner: string, id: string, label: string }
+
+ns for plugin-origin {
+  fn copied(self): plugin-origin {
+    .{
+      generation = self.generation,
+      owner = self.owner.copied-in(heap),
+      id = self.id.copied-in(heap),
+      label = self.label.copied-in(heap),
+    }
+  }
+
+  fn release(self) {
+    self.owner.span-bytes().inner-buffer().free-in(heap)
+    self.id.span-bytes().inner-buffer().free-in(heap)
+    self.label.span-bytes().inner-buffer().free-in(heap)
+  }
+}
+
 type transaction = {
   label: u32,
+  plugin: ?plugin-origin,
   before: cursor,
   after: cursor,
   before-revision: u32,
@@ -106,6 +128,7 @@ type transaction = {
 
 ns for transaction {
   fn release(*self) {
+    if self.plugin is :some origin { origin.release() }
     for i in 0.until(self.edits.len()) { self.edits.[i].release() }
     self.edits.inner-buffer().free-in(heap)
     self.* = .0
@@ -116,6 +139,7 @@ ns for transaction {
     for change in self.edits { edits.append-in(heap, change.copied()) }
     .{
       label = self.label,
+      plugin = if self.plugin is :some origin :some origin.copied() else :none,
       before = self.before,
       after = self.after,
       before-revision = self.before-revision,
@@ -126,6 +150,9 @@ ns for transaction {
 
   fn retained-bytes(self): size {
     let total = self.edits.inner-buffer().size-bytes()
+    if self.plugin is :some origin {
+      total = total + origin.owner.len() + origin.id.len() + origin.label.len()
+    }
     for change in self.edits {
       total = total + change.before.len() + change.after.cap()
     }
