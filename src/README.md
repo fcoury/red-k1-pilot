@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L364). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L387). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow session startup
+
+1. [The CLI](main.k1) records the file argument count and restore grant before creating a scratch buffer. The editor tracks the device and inode of the settings and private state files when reading them.
+2. [The registry](plugins/registry.k1) queues `editor:ready` for one generation. [The guest](../native/plugins/src/bindings.lua) runs its ready handler in a task, so a configuration read can yield and callbacks can run. [Storage](plugins/storage.k1) resolves the owner from the live registration.
+3. [The worker](../native/plugins/src/lua.rs) checks the submitted snapshot against the one read in this ready turn. The editor receives only the entry key. [Restore](plugins/restore.k1) reads the stored data again, [validates its shape](plugins/restore-snapshot.k1) and checks the startup grant, scratch state and pending input.
+4. [The native reader](platform/walk.c) opens eligible direct children. K1 constructs ordinary file buffers and views off to the side. If the worker is still current and the initial buffer is still unused, the workspace takes ownership of the staged editors. Otherwise the stage releases them.
 
 ## Follow a search
 

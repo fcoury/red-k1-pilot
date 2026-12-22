@@ -2,6 +2,29 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.3 checks
+
+Read the [startup contract](../phase95g3/contract.md), [initial protocol](../phase95g3/abi.md) and [review changes](../phase95g3/review.md). The [frozen comparison](../phase95g3/baseline.json) needs both original Red CLI profiles. Work in the pilot root and keep Cargo builds serial.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g3/inventory_r.py --diagnose
+env -u NO_COLOR python3 -B phase95g3/channel_r.py
+env -u NO_COLOR python3 -B phase95g3/port.py
+env -u NO_COLOR python3 -B phase95g3/verify_r.py
+env -u NO_COLOR python3 -B phase95g3/regressions_r.py
+env -u NO_COLOR python3 -B phase95g3/live_r.py
+env -u NO_COLOR python3 -B phase95g3/inventory_r.py
+```
+
+Use the latest inventory for the current candidate. The G.2 check expected a failed session ready callback. The G.3 version requires clean-file restoration and preserves the other 12 plugin outcomes. For the [reviewed decision](../reports/phase-9.5-g-3/README.md), the coordinator runs `verify_r.py --score` once on frozen inputs, follows with `--scored` on the last three scripts and runs the latency check after other tests finish. Include the fixture directory in the Python import path.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g3" python3 -B phase95g3/latency.py
+```
+
 ## Phase 9.5G.2 checks
 
 Read [the search agreement](../phase95g2/contract.md), [adapter contract](../phase95g2/abi.md) and [review adjustments](../phase95g2/review.md). The original Red profiles and reference checkout must match the [frozen baseline](../phase95g2/baseline.json). Run from the repository root, one Cargo build at a time.

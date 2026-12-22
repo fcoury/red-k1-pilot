@@ -1,0 +1,56 @@
+{
+  "resumed": [
+    "GetConfig"
+  ],
+  "explicit": [
+    "GetConfig",
+    "GetConfig"
+  ],
+  "empty": [
+    "GetConfig",
+    "GetConfig",
+    "GetStorage"
+  ],
+  "unsupported": [
+    "GetConfig",
+    "GetConfig",
+    "GetStorage"
+  ],
+  "stale": [
+    "GetConfig",
+    "GetConfig",
+    "GetStorage",
+    "GetConfig",
+    "log"
+  ],
+  "v1": [
+    "GetConfig",
+    "GetConfig",
+    "GetStorage",
+    "GetConfig",
+    "RestoreEditorState"
+  ],
+  "v2": [
+    "GetConfig",
+    "GetConfig",
+    "GetStorage",
+    "GetConfig",
+    "RestoreEditorState"
+  ],
+  "skipped": [
+    "GetConfig",
+    "GetConfig",
+    "GetStorage",
+    "GetConfig",
+    "RestoreEditorState",
+    "log"
+  ],
+  "unavailable": [
+    "GetConfig",
+    "GetConfig",
+    "GetStorage",
+    "GetConfig",
+    "RestoreEditorState",
+    "log"
+  ]
+}

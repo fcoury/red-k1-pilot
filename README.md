@@ -31,6 +31,18 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Try session restore
+
+With the pinned Red checkout and both executables built, run the [disposable session demo](examples/session/preview.py) from the repository root.
+
+```fish
+env -u NO_COLOR python3 -B examples/session/preview.py
+```
+
+The demo opens Red K1 with no file arguments. The original `session_restore.lua` plugin reads a prepared private snapshot. You should land on line 3, column 12 of `welcome.md`. Type `:bn` to visit `notes.txt` at line 4, column 6. Use `:bp` to return and `:qa!` to quit. The demo removes its temporary directory on exit.
+
+[Restoration is opt-in](src/cli/README.md#session-restore). Supplying any file at startup takes priority. This batch reads a saved session and leaves it unchanged. Saving sessions automatically on exit remains open.
+
 ## Search inside a buffer
 
 Press `/` or `?` in Vim Normal mode. Type a case-sensitive regular expression. Enter commits the preview and Escape restores your original position. Use `n` to repeat, `N` to reverse or `*` to find the word under the cursor. These commands work with plugins off. Use `:noh` to hide the highlights and `n` to show them again.
@@ -177,7 +189,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L364) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L387) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -220,6 +232,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-f` | [Controlled local agent turns, file tools and approval](reports/phase-9.5-f/README.md) |
 | `phase-9.5-g-1` | [Unchanged buffer and theme pickers, first blockers for all bundled plugins](reports/phase-9.5-g-1/README.md) |
 | `phase-9.5-g-2` | [Vim document search and the unchanged cool_search plugin](reports/phase-9.5-g-2/README.md) |
+| `phase-9.5-g-3` | [Session readiness and guarded startup restore](reports/phase-9.5-g-3/README.md) |
 
 ## Earlier in-memory preview
 

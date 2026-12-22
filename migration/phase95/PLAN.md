@@ -2,7 +2,7 @@
 
 [Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
 
-**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added workspace queries, history, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction. [Batch E](../../reports/phase-9.5-e/README.md) added timers, exact tool grants, streamed output and read-only file queries. [Batch F](../../reports/phase-9.5-f/README.md) added controlled local agent conversations and reviewed file tools. [Batch G.1](../../reports/phase-9.5-g-1/README.md) started compatibility with the unchanged buffer and theme pickers. [Batch G.2](../../reports/phase-9.5-g-2/README.md) added document search and the unchanged cool_search plugin. The compatibility unit remains open.
+**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added workspace queries, history, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction. [Batch E](../../reports/phase-9.5-e/README.md) added timers, exact tool grants, streamed output and read-only file queries. [Batch F](../../reports/phase-9.5-f/README.md) added controlled local agent conversations and reviewed file tools. [Batch G.1](../../reports/phase-9.5-g-1/README.md) started compatibility with the unchanged buffer and theme pickers. [Batch G.2](../../reports/phase-9.5-g-2/README.md) added document search and the unchanged cool_search plugin. [Batch G.3](../../reports/phase-9.5-g-3/README.md) runs the session plugin's ready handler and restores a saved single-pane workspace. The compatibility unit remains open.
 
 | Batch | Ledger units | Required work |
 | --- | --- | --- |
@@ -15,6 +15,14 @@
 | G | compatibility | Run the shipped plugins unchanged. Verify all host entries, helper semantics, error paths, resource limits and simultaneous services. Record remaining gaps and require a final phase decision. |
 
 Split these groups further as needed. [The coverage register](coverage.tsv) lists each contract item and its initial batch. Run `env -u NO_COLOR python3 -B migration/phase95/inventory.py` to verify it. Enabling an item for only one engine or command type keeps it partial. Use a new held-out cohort for each changed candidate. The [ledger](PROGRESS.json) records the active units and the [run notes](runs/1.md) record exact scope and budget.
+
+### Follow-up from [run 9](runs/9.md)
+
+The [current inventory](../../reports/phase-9.5-g-3/inventory.json) covers the two pickers, search and the startup side of session restoration. Nine bundled plugins still need additional event subscriptions and the related operations.
+
+For G.4, complete the clean-session round trip. Compare the original `before_exit` snapshot and filter, then support narrowly authorized writes to the owner’s private `latest` entry. Define the capture permission separately from permission to restore. Check workspace scoping, conflicts with external updates, unsaved buffers, interrupted shutdown and deadline handling. Prove that a clean quit followed by startup restores only eligible files. Never replay a write against real preferences.
+
+The [G.2 follow-up](#follow-up-from-run-8) covers startup priorities. Splits, panels, native recovery, broader paths, the remaining plugins and the final API and live provider checks stay open.
 
 ### Follow-up from [run 8](runs/8.md)
 

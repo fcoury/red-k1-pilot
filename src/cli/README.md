@@ -104,6 +104,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
 | `--plugin-state FILE` | Persist owner data in a private file. The default is session-only. |
+| `--grant-restore OWNER` | Permit one explicitly selected startup Lua plugin to restore saved files from the current directory. |
 | `:plugin-load path` | Load a script or package at runtime. A loose script uses its filename stem as owner. |
 | `:plugins` | List commands with owners, sorted by command name. |
 | `:plugin SayHello name=Felipe` | Run a command with named arguments. You can also use `:SayHello name=Felipe` unless a built-in command owns the name. |
@@ -126,6 +127,21 @@ Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup dir
 Lua listeners can subscribe to `search:highlighted` and `search:cleared`. A highlight includes the stored direction and source action. By default neither event includes the term. The optional search grant applies to one exact owner across reloads. It does not confer document or file access. The bundled plugin works without this grant.
 
 An ordinary command or event listener can call `ctx.editor.clear_search_highlight()`. The host checks that the callback still refers to the current search. Read-only agent tools cannot issue this call.
+
+## Session restore
+
+Start with the [two-file example](../../README.md#try-session-restore). Its [fixture](../../examples/session/preview.py) shows how the private K1 storage file encodes a Red snapshot. When using your own snapshot, select the trusted worker and plugin explicitly from the saved directory.
+
+```fish
+env -u NO_COLOR /path/to/red-k1 --plugin-host /path/to/red-k1-plugins \
+    --plugin /path/to/session_restore.lua --plugin-state session.json \
+    --grant-restore session_restore
+```
+
+- The state file must be private to your account. The editor reads the designated owner's `latest` entry. Use a separate state file per workspace. The editor never imports the original Red preferences file directly.
+- Startup file arguments take priority. Typing or pasting before the restore finishes preserves the scratch buffer and cancels the pending restore. A reload, runtime load, discovered plugin, ordinary command or agent call cannot claim startup authority.
+- The working directory, workspace root and snapshot directory must agree. A snapshot can list up to 16 files. The editor considers only clean, existing UTF-8 text files directly inside the directory, up to 512 KiB each. It skips links, special files, ignored, hidden and sensitive names under the pilot rules, binary data, settings and plugin storage. Check `:plugin-log` for warnings.
+- Versions 1 and 2 with one editor pane are supported. Changing the window's saved wrap flag does not rewrite your settings. Nonempty panel layouts, split restoration, crash recovery and automatic capture on exit remain open. See [the report](../../reports/phase-9.5-g-3/README.md) for limits.
 
 ## Local agent permissions
 
@@ -196,7 +212,7 @@ Use a trusted directory. Discovery reads local manifests and prepares their entr
 - **Manifest.** Use [the sample](../../examples/packages/visits/red-plugin.toml) with a lowercase ID of up to 64 ASCII letters, digits, underscores or hyphens. Lua packages target Red 0.23.0. A single Husk script can also serve as an entry. The worker checks the version range and declared commands.
 - **Modules.** Import during initialization. For example, `require("lib.message")` reads `lib/message.lua` under the package root. A loose `foo.lua` uses `foo/`. A loose `init.lua` uses its parent. The loader rejects symlinks within packages, cycles and missing return values. Imports are cached per generation. Reload to pick up disk changes.
 - **Limits.** A manifest can use 64 KiB. Entry and module sources share 8 MiB, with up to 256 modules, 32 nested imports and a three-second load deadline. Exported reload state is limited to 64 KiB.
-- **Settings.** Lua commands can read `theme`, `relative_line_numbers` and `scrolloff` from the load snapshot. Use `red.configure` for initial values. A blocking read during activation fails. A callback can run after the hook returns.
+- **Settings.** Lua commands can read `theme`, `relative_line_numbers`, `scrolloff`, `startup_file_count` and `startup_session_resumed`. The ready callback also gets owner-local storage reads. Only the authorized startup owner receives `cwd` during readiness. Use `red.configure` for initial values. A blocking read during activation fails. A callback can run after the hook returns.
 - **Storage.** Ordinary Lua commands can use `ctx.storage.get` and `ctx.storage.set` under their owner ID. Treat that ID as a trust boundary when reusing a state file. The 512 KiB total includes all owners. K1 creates a private JSON file on the first successful write. Use an existing directory and a separate path from config and editor files. Conflicting disk edits, links or malformed state prevent writes. Keep secrets out of this file.
 
 Try [the counter](../../README.md#try-a-local-package) to see which data survives a reload or a restart.

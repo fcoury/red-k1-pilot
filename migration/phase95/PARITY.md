@@ -2,6 +2,14 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.3 startup sessions
+
+The [comparison](../../phase95g3/contract.md) starts real terminals with a byte-identical copy of the bundled Lua. It seeds the same logical session in temporary Red preferences and the K1 private owner store. The Red trial uses the local plugin ID `trial` to keep the installed bundled defaults disabled. K1 uses `session_restore`. The [channel suite](../../phase95g3/channel_r.py) tests the original ready handler with deferred config and storage replies, including the native-resume branch. K1 itself never advertises a core resume.
+
+Each ready turn permits a read of the current owner's storage. Settings are supplied at load and the optional working directory is visible only to the granted ready callback. K1 limits restoration to an explicit startup source, a matching working directory and workspace root, and a pristine buffer before input. Its [file restrictions](../../phase95g3/abi.md) are narrower than unrestricted Rust restoration. The initial file boundary gained protected descriptor identities during [review](../../phase95g3/review.md). Logs use the pilot's bounded warning channel and omit extra diagnostic objects.
+
+The editor emits no panel intents or state-restored notification in this batch. The shutdown callback still has no session snapshot. Neither a restore nor this trial's exit sequence automatically updates the saved state.
+
 ## Batch G.2 search
 
 [The contract](../../phase95g2/contract.md) covers Vim mode in the native terminal. [The observer](../../phase95g2/reference_s.py) captures real colored cell runs in both editors. It compares current and other match backgrounds, visible document text, active file, dirty flag, cursor, mode, query and error class. A cursor block hides the underlying match on one cell. The additional [review controls](../../phase95g2/review.md) cover rapid input and trailing terminal erase cells.

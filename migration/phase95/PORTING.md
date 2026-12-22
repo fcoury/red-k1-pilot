@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.3.** Keep explicit file arguments separate from opened buffers. Give a startup plugin one typed ready invocation tied to a live generation. The only additional reads during readiness are its scoped settings and owner data. The worker checks that a restore refers to its saved value. The editor independently validates the entry key and reads the authoritative snapshot from its own storage.
+
+Stage clean editors and retain their paths independently of the request and reusable read buffer. Validate each path against the working directory without following aliases. Record the loaded settings and state identities from the actual descriptors. A path check alone misses a rename. Recheck worker liveness, input and scratch eligibility before handing ownership to the workspace. See [the boundary revision](../../phase95g3/review.md).
+
 **Batch G.2.** Document search belongs to the workspace. The draft holds an original view and a byte caret. The [cache](../../src/editor/search.k1) copies the term and stores match offsets, never a borrowed document. A replacement buffer can reuse both the ID and the revision, so discard the cache explicitly on reload. Recheck byte positions against the current grapheme map. Keep rendering read-only and paint only the focused pane.
 
 A search event has a public payload and, when required, an owner-authorized copy containing the term. Select the payload at delivery after resolving the generation. A clear request belongs to the committed search that produced the callback. Opening a draft does not supersede the old term. Cancelling a draft can restore it. Committing a new term invalidates the old request. [The review notes](../../phase95g2/review.md) record the timing and count limits.

@@ -1,5 +1,15 @@
 # Findings
 
+## Batch G.3
+
+The two reviewers challenged `91865dd` and repeated the material cases on both native profiles. [The repair](../../phase95g3/review.md) at `0d3381f` preserves the original startup comparisons.
+
+- **Renamed private data.** An authorized snapshot named a file that did not yet exist. While a test launcher paused, the fixture moved the private state file there. The original name no longer identified the protected file. K1 displayed a test value belonging to another owner. Renaming the settings file or installing a replacement reproduced the problem. Record both identities directly from the descriptors that supply startup bytes, then compare those identities and the current protected targets against each actual open file. [The tests](../../phase95g3/live_r.py) include five rename, replacement and settings-link cases.
+- **Process lifetime.** A simulated worker exited after a storage read. Its descendant returned a restore request followed by a partial frame. The draft rejected the request, but a marker proved the descendant survived shutdown. Supervise the private process group from the start of the ready call. Stop it before the leader can be reaped and its process ID reused.
+- **Restored views.** Red preserves a saved wrap flag and defaults to wrapping when it is absent. The first draft used the startup config instead. Preserve the window override across buffer switches. Reset horizontal offsets on selection, even for a one-file cycle. Clamp oversized coordinates and apply the original row's column bounds before lifting the cursor to the saved top row.
+- **Fallback.** If a saved window target is skipped, prefer a surviving saved current buffer. Otherwise use the first clean buffer. The [extra comparisons](../../phase95g3/regressions_r.py) cover missing or dirty targets, sparse indices, duplicate paths, long lines and near-end viewports.
+- **Fixture corrections.** Early configuration tests caught newly synthesized defaults on older load messages. The worker now adds only the fields K1 supplied. The delayed paste check initially used Normal mode. It now explicitly enters Insert and checks the visible pasted text and unchanged disk bytes. The latency runner needed the session fixture directory on the import path. The [reproduction command](../README.md#phase-95g3-checks) includes it.
+
 ## Batch G.2
 
 Both readers independently checked `0121721` against native debug and optimized Rust Red, then challenged each other's findings. The coordinator reproduced additional timing and count cases. One repair round led to `1681eab`. The [additional journey suite](../../phase95g2/regressions_s.py) and [event traces](../../phase95g2/events_s.py) retain the reproductions.

@@ -47,3 +47,8 @@ compatibility	regex_matches	reference/src/buffer.rs	Use the pinned regex engine 
 compatibility	notify_search_highlighted	reference/src/editor.rs	Publish source and stored direction before the movement and include term only for granted owners	partial
 compatibility	ClearSearchHighlight	reference/src/editor.rs	Keep the previous term available for repeats and reject stale clears without disturbing a draft	review-1
 compatibility	SearchWordUnderCursor	reference/src/editor.rs	Resolve the current keyword again on each bounded counted step	review-1
+compatibility	PluginRequest::GetConfig	reference/src/editor.rs	Capture explicit file count at launch and expose cwd only during the authorized ready turn	partial
+compatibility	session_restore	reference/plugins/session_restore.lua	Permit owner reads during ready and restore by stored entry key rather than by guest path	partial
+compatibility	restore_editor_state	reference/src/editor.rs	Stage clean local buffers and transfer only in a live initial callback before input	partial
+compatibility	BufferStateSnapshot::restore_view	reference/src/editor.rs	Clamp the saved column before lifting the row to the viewport and preserve source IDs	review-1
+compatibility	WindowManager::from_snapshot	reference/src/window.rs	Retain one window's wrap flag and reset horizontal offsets when cycling	review-1
