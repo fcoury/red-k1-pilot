@@ -145,9 +145,9 @@ call	SearchWorkspacePaths	workspace.search_paths	E	open	-
 call	GetGitStatus	workspace.git_status	E	open	-
 call	FileOperation	workspace.file_operation	E	open	-
 call	CompanionCall	process.companion	E	open	-
-call	DocumentSnapshot	documents.snapshot	A+B	open	-
-call	DocumentApply	documents.apply	A+B	open	-
-call	DocumentUndo	documents.undo	A+B	open	-
+call	DocumentSnapshot	documents.snapshot	A+B	partial	reports/phase-9.5-a/README.md
+call	DocumentApply	documents.apply	A+B	partial	reports/phase-9.5-a/README.md
+call	DocumentUndo	documents.undo	A+B	partial	reports/phase-9.5-a/README.md
 event	agent:activity	agent:activity	F	open	-
 event	agent:backend_ready	agent:backend_ready	F	open	-
 event	agent:cancel_failed	agent:cancel_failed	F	open	-
@@ -207,7 +207,7 @@ helper	on	on	C	partial	reports/phase-9/README.md
 helper	lifecycle	lifecycle	C	open	-
 helper	configure	configure	C	open	-
 helper	test	test	C	open	-
-helper	array	array	C	open	-
+helper	array	array	C	partial	reports/phase-9.5-a/README.md
 helper	log	log	C	open	-
 helper	json.encode	json.encode	C	open	-
 helper	json.decode	json.decode	C	open	-

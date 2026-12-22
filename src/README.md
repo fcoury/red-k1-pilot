@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L187). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L198). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -39,7 +39,13 @@ flowchart TD
 1. [The workspace](plugins/workspace.k1) resolves the command against [active registrations](plugins/registry.k1). Agent invocations also require a matching grant. The workspace takes a copy of buffer IDs and dirty flags at request time.
 2. [Dispatch](plugins/dispatch.k1) queues each call for the exact plugin generation that accepted it. Unloading or replacing that generation invalidates queued calls for it. The main loop continues handling input.
 3. [The protocol](plugins/protocol.k1) sends a framed message to a separate [worker](../native/plugins/src/main.rs). The [Lua](../native/plugins/src/lua.rs) and [Husk](../native/plugins/src/script.rs) adapters run the callback. An agent invocation uses a fresh Lua VM.
-4. K1 checks the reply ID and validates every effect before updating the message log and notice. Failure markers get their owner from the registry. Script code cannot select another owner or invoke document edits through this API.
+4. K1 checks the reply ID and validates every effect before updating the message log and notice. Failure markers get their owner from the registry.
+
+## Follow a document edit
+
+An explicitly authorized Lua command can make nested [document requests](plugins/documents.k1). Its worker waits for each answer while the terminal loop continues processing keys. K1 checks the originating command, plugin generation and active document before accepting an edit. An agent tool cannot use this channel.
+
+[Range validation](plugins/edit-requests.k1) resolves every endpoint in Unicode scalars against one revision. [The editor](editor/input.k1) wraps the replacements in one transaction. [The file buffer](buffer.k1) applies them from right to left and rebuilds its display index once. The [history node](history/edits.k1) owns copies of the plugin name, generation, transaction ID and label. A plugin can request undo only for its own latest transaction.
 
 ## Lifetimes
 

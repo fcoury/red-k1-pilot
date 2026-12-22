@@ -1,5 +1,7 @@
 unit	symbol	source_evidence	target_rule	status
-snapshot	DocumentSnapshot	reference/src/plugin/document.rs	Copy the editor's unsaved active text and version into the response	planned
-transactions	TextPosition	reference/src/undo.rs	Use zero-based line and Unicode scalar positions	planned
-transactions	apply_plugin_document_transaction	reference/src/editor.rs	Validate every preimage and range then commit one attributed transaction	planned
-owned-undo	undo_plugin_document_transaction	reference/src/editor.rs	Require the latest transaction id and matching owner	planned
+snapshot	DocumentSnapshot	reference/src/plugin/document.rs	Copy the editor's unsaved active text and version into the response	implemented
+transactions	TextPosition	reference/src/undo.rs	Use zero-based line and Unicode scalar positions	implemented
+transactions	apply_plugin_document_transaction	reference/src/editor.rs	Validate every preimage and range then commit one attributed transaction	implemented
+owned-undo	undo_plugin_document_transaction	reference/src/editor.rs	Require the latest transaction id and matching owner and generation	implemented
+transactions	replace_range_tracking	reference/src/editor.rs	Recheck boundaries when a replacement creates CRLF	review-1
+snapshot	plugin_document_index	reference/src/editor.rs	Match already open paths lexically without opening a file	review-1

@@ -36,18 +36,31 @@
       "owned-undo"
     ]
   },
-  "done": [],
-  "active": {
-    "id": 1,
-    "mode": "pilot",
-    "units": [
-      "snapshot",
-      "transactions",
-      "owned-undo"
-    ],
-    "minutes": 480,
-    "started": "2026-12-22T01:34:36.133555+00:00"
-  },
+  "done": [
+    "snapshot",
+    "transactions",
+    "owned-undo"
+  ],
+  "active": null,
   "verified": null,
-  "history": []
+  "history": [
+    {
+      "id": 1,
+      "mode": "pilot",
+      "units": [
+        "snapshot",
+        "transactions",
+        "owned-undo"
+      ],
+      "minutes": 480,
+      "started": "2026-12-22T01:34:36.133555+00:00",
+      "result": "pass",
+      "candidate": "086d920de50f59f67041f0f9cfa67eb7c46ccfae",
+      "report": {
+        "file": "runs/1.md",
+        "sha256": "ebfa75268e2e62a0010017dbbdb7cd196d79483cffce30eb389b9c14c3255b16"
+      },
+      "ended": "2026-12-22T01:47:24.588278+00:00"
+    }
+  ]
 }

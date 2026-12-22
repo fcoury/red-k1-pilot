@@ -98,6 +98,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `:plugin-unload owner` | Drop registrations and stop the worker for that owner. |
 | `:plugin-log` | Show the last nonempty batch of command or event messages. |
 | `--grant buffers/CountBuffers` | Allow one declared local Lua agent command. Repeat for more grants. |
+| `--grant-documents edit/MarkDocument` | Give this ordinary Lua command access to the active document. Repeat for more commands. |
 | `:agent buffers/CountBuffers dirty=true` | Run the example tool in a fresh VM and show its JSON result. |
 
 Choose trusted scripts and a trusted worker. The editor starts a separate process per plugin without an OS sandbox. Lua agent tools require both a literal `agent = true` and an exact user grant. Their snapshot contains buffer IDs and dirty flags only. The worker rejects editor effects during tool calls. No live model or account is involved.
@@ -105,6 +106,16 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning`, `buffer:changed` and `file:saved`. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Owner names can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Modules, discovery, process access, write tools and custom UI resources remain outside this trial.
+
+### Document permissions
+
+Use the [scratch example](../../README.md#try-a-document-edit) first. A document grant lets an ordinary Lua command read the active file's unsaved text and path, apply revision-checked edits and undo its own latest transaction. The grant names the file stem and command, so only reload scripts you trust. Agent grants are separate and remain read-only. This batch does not grant document access to agent calls or event listeners.
+
+- `ctx.documents.snapshot()` returns the active buffer index, path, revision and text. An explicit path must identify the active file.
+- `ctx.documents.apply(options)` checks the revision and all ranges and optional expected text before editing. Ranges are half-open and use zero-based lines and Unicode scalar indices. A successful batch is one undo step. Use `:w` to save.
+- `ctx.documents.undo(options)` requires the transaction ID returned by apply. An intervening user edit or a plugin reload prevents that plugin from undoing the old transaction. Ordinary editor undo remains available.
+
+Each command may issue up to 32 requests within three seconds. Each apply has a limit of 256 edits. Each intermediate document and each incoming worker frame must fit within 512 KiB. Escaping text for JSON adds to the frame size. Up to 64 document grants are supported.
 
 ## Where the work happens
 

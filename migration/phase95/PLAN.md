@@ -2,6 +2,8 @@
 
 [Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
 
+**December 22, 2026.** [Batch A passed](../../reports/phase-9.5-a/README.md) for ordinary Lua commands on the active document. Batch B is next. Start with document identity and snapshots across multiple open buffers, then verify history queries, selection, window state and event payloads.
+
 | Batch | Ledger units | Required work |
 | --- | --- | --- |
 | A | snapshot, transactions, owned-undo | Run Red's unchanged Lua edit template. Verify scalar ranges, atomic edits, revision checks, owner-specific undo, permissions and no implicit saves. |

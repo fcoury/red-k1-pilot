@@ -2,6 +2,27 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5A checks
+
+See the [active roadmap](../ROADMAP.md), [compatibility register](phase95/coverage.tsv) and [batch agreement](../phase95/contract.md). This batch uses the original debug and optimized Red binaries from Phase 0. The Rust witness is the built-in `red plugin try --fixture ... --json` command. The K1 comparison uses actual terminal commands, checks unsaved state, reads the revision through another command and compares explicitly saved bytes.
+
+Run these from the checkout root after staging the original [Red reference](../README.md#reproduce-on-this-mac) and building the [Phase 9 observer](#phase-9-checks).
+
+```fish
+env -u NO_COLOR python3 -B migration/phase95/inventory.py
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase95/wire.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95/verify.py
+env -u NO_COLOR python3 -B phase95/regressions.py
+env -u NO_COLOR python3 -B phase95/live.py
+```
+
+Only the coordinator runs `phase95/verify.py --score` after freezing the candidate. Use `--scored` for the following regression and live runs. Finish with `phase95/latency.py`. Keep the reserved seed outside Git. An altered scored candidate requires a new cohort. See [the run record](phase95/runs/1.md).
+
+The [transaction source mapping](../phase95/history.json) checks both the original Phase 4 hash and the version carrying plugin attribution. The historical test inputs and expected keyboard and rendering observations remain fixed. Recheck `phase4/check.py` and `phase4/lifetime.py` alongside the later suites when that dependency changes.
+
 ## Phase 9 checks
 
 The [contract](../phase9/contract.md) covers the supported part of the Red 0.23.0 plugin API. See the [run ledger](phase9/PROGRESS.json) and [comparison supplement](phase9/PARITY.md). Use Apple Silicon macOS, the prerequisites below and the pristine Red reference. Run from the repository root in fish.
