@@ -1,0 +1,62 @@
+{
+  "debug": [
+    "startup, direct invocation, count, undo",
+    "edits and saves in order",
+    "bad load, symlink and rollback",
+    "grants and filtered snapshot",
+    "write and quit flushes save",
+    "reload discards pending reply",
+    "WrongId",
+    "Unexpected",
+    "Impure",
+    "Crash",
+    "Wait",
+    "Late",
+    "Timeout"
+  ],
+  "release": [
+    "startup, direct invocation, count, undo",
+    "edits and saves in order",
+    "bad load, symlink and rollback",
+    "grants and filtered snapshot",
+    "write and quit flushes save",
+    "reload discards pending reply",
+    "WrongId",
+    "Unexpected",
+    "Impure",
+    "Crash",
+    "Wait",
+    "Late",
+    "Timeout"
+  ],
+  "sanitize": [
+    "startup, direct invocation, count, undo",
+    "edits and saves in order",
+    "bad load, symlink and rollback",
+    "grants and filtered snapshot",
+    "write and quit flushes save",
+    "reload discards pending reply",
+    "WrongId",
+    "Unexpected",
+    "Impure",
+    "Crash",
+    "Wait",
+    "Late",
+    "Timeout"
+  ],
+  "asan": [
+    "startup, direct invocation, count, undo",
+    "edits and saves in order",
+    "bad load, symlink and rollback",
+    "grants and filtered snapshot",
+    "write and quit flushes save",
+    "reload discards pending reply",
+    "WrongId",
+    "Unexpected",
+    "Impure",
+    "Crash",
+    "Wait",
+    "Late",
+    "Timeout"
+  ]
+}

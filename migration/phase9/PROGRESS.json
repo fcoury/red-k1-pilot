@@ -19,18 +19,31 @@
       "agent-tools"
     ]
   },
-  "done": [],
-  "active": {
-    "id": 1,
-    "mode": "pilot",
-    "units": [
-      "registry",
-      "callbacks",
-      "agent-tools"
-    ],
-    "minutes": 480,
-    "started": "2026-12-22T01:09:06.633399+00:00"
-  },
+  "done": [
+    "registry",
+    "callbacks",
+    "agent-tools"
+  ],
+  "active": null,
   "verified": null,
-  "history": []
+  "history": [
+    {
+      "id": 1,
+      "mode": "pilot",
+      "units": [
+        "registry",
+        "callbacks",
+        "agent-tools"
+      ],
+      "minutes": 480,
+      "started": "2026-12-22T01:09:06.633399+00:00",
+      "result": "pass",
+      "candidate": "97cc68e71d343ee00684c16e770395872d64a6b8",
+      "report": {
+        "file": "runs/1.md",
+        "sha256": "22627680d702a511d369f00de43b5bf515f269b27ca2c6d4d637ff654613043c"
+      },
+      "ended": "2026-12-22T01:23:50.512916+00:00"
+    }
+  ]
 }

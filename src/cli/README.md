@@ -83,6 +83,29 @@ The formatter reads UTF-8 from stdin and writes the formatted document to stdout
 
 Press Escape in Normal mode or use `:cancel` to stop pending work. Formatting and server startup each have a four-second timeout. Saving while the server starts queues a notification. If you quit immediately after saving, Red can wait for the rest of that startup window to deliver it. The write to disk completes independently.
 
+## Plugins
+
+Use [the example invocation](../../README.md#try-a-plugin) to enable the optional worker. Its [build script](../../scripts/build-plugins.sh) expects the pinned `reference/` tree to compile the Husk engine. The worker uses vendored Lua 5.5. Both engines are independent of the installed Red application.
+
+| Input | Behavior |
+| --- | --- |
+| `--plugin-host /absolute/path` | Choose a trusted worker executable. Without it the editor starts no plugins. |
+| `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
+| `:plugin-load path` | Load a plugin at runtime. The file stem is the owner. |
+| `:plugins` | List commands with owners, sorted by command name. |
+| `:plugin SayHello name=Felipe` | Run a command with named arguments. You can also use `:SayHello name=Felipe` unless a built-in command owns the name. |
+| `:plugin-reload owner` | Stage a replacement. If it fails, the old commands remain available. |
+| `:plugin-unload owner` | Drop registrations and stop the worker for that owner. |
+| `:plugin-log` | Show the last nonempty batch of command or event messages. |
+| `--grant buffers/CountBuffers` | Allow one declared local Lua agent command. Repeat for more grants. |
+| `:agent buffers/CountBuffers dirty=true` | Run the example tool in a fresh VM and show its JSON result. |
+
+Choose trusted scripts and a trusted worker. The editor starts a separate process per plugin without an OS sandbox. Lua agent tools require both a literal `agent = true` and an exact user grant. Their snapshot contains buffer IDs and dirty flags only. The worker rejects editor effects during tool calls. No live model or account is involved.
+
+The pilot supports `Print`, `PrintWarning`, `buffer:changed` and `file:saved`. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
+
+Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Owner names can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Modules, discovery, process access, write tools and custom UI resources remain outside this trial.
+
 ## Where the work happens
 
 - [Input](input.k1) decodes the terminal byte stream. [Commands](commands.k1) handles command-line editing, save requests and view shortcuts.

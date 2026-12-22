@@ -2,6 +2,23 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9 checks
+
+The [contract](../phase9/contract.md) covers the supported part of the Red 0.23.0 plugin API. See the [run ledger](phase9/PROGRESS.json) and [comparison supplement](phase9/PARITY.md). Use Apple Silicon macOS, the prerequisites below and the pristine Red reference. Run from the repository root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/build.py
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase9/regressions.py
+env -u NO_COLOR python3 -B phase9/live.py
+```
+
+The first command builds two disposable Rust observers. The second builds and tests the separate [Lua and Husk VM executable](../native/plugins/). The Phase 7 check builds the native editors. The Phase 9 checks exercise their real terminal commands, grants, ordered delivery, reload and failure recovery. The additional review cases use the observers directly.
+
+Only the coordinator runs `phase9/check.py --score` on the reviewed source, followed by `phase9/regressions.py --scored`, `phase9/live.py --scored` and `phase9/motion.py`. The held-out seed lives outside Git. A changed candidate needs a fresh cohort. The [report](../reports/phase-9/README.md) identifies the exact build and results.
+
 ## Phase 8 checks
 
 Start with the [Phase 0 reference](../README.md#reproduce-on-this-mac), the [Phase 7 toolchain](../src/cli/README.md#build-and-run), tmux and Python 3.11 or later. The [contract](../phase8/contract.md) defines the subset. The language adapter imports the application's K1 source. Red runs in separate temporary workspaces. Use the following from the repository root.

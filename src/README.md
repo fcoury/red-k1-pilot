@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L162). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L187). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -33,6 +33,13 @@ flowchart TD
 - [Syntax](language/syntax.k1) stores token tags in the file's revision arena. Changing the filename can change the language even when the document stays the same.
 - [The process adapter](platform/services.c) owns the pipes and queues bytes. [The language server client](language/server.k1) owns requests and diagnostics. [Document notifications](language/notifications.k1) copy document images until the server announces its sync and save settings.
 - [Edit validation](language/edits.k1) checks the entire UTF-16 range list against the same revision. The editor applies the resulting text through the existing buffer and history in one operation.
+
+## Follow a plugin command
+
+1. [The workspace](plugins/workspace.k1) resolves the command against [active registrations](plugins/registry.k1). Agent invocations also require a matching grant. The workspace takes a copy of buffer IDs and dirty flags at request time.
+2. [Dispatch](plugins/dispatch.k1) queues each call for the exact plugin generation that accepted it. Unloading or replacing that generation invalidates queued calls for it. The main loop continues handling input.
+3. [The protocol](plugins/protocol.k1) sends a framed message to a separate [worker](../native/plugins/src/main.rs). The [Lua](../native/plugins/src/lua.rs) and [Husk](../native/plugins/src/script.rs) adapters run the callback. An agent invocation uses a fresh Lua VM.
+4. K1 checks the reply ID and validates every effect before updating the message log and notice. Failure markers get their owner from the registry. Script code cannot select another owner or invoke document edits through this API.
 
 ## Lifetimes
 

@@ -16,9 +16,22 @@ env -u NO_COLOR ./scripts/build.sh
 
 Use `--formatter` or `--lsp` with an absolute executable path to enable `:format`. With a language server, `:diagnostics` shows messages for the active document. Press Escape or enter `:cancel` to stop a search or formatting request. See the [native guide](src/cli/README.md) for settings, the 512 KiB per-file limit and save restrictions.
 
+## Try a plugin
+
+The editor starts with plugins off. The optional [VM worker](native/plugins/) uses Lua 5.5 and the Husk runtime from the pinned Rust checkout. To try the [two examples](examples/plugins/) on this Mac, run the following in fish from the repository root.
+
+```fish
+env -u NO_COLOR ./scripts/build-plugins.sh
+env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin examples/plugins/buffers.lua --plugin examples/plugins/greeting.hk \
+    --grant buffers/CountBuffers src/editor.k1 src/app.k1
+```
+
+Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
+
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L162) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L187) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -27,6 +40,7 @@ Start at [main.k1](src/main.k1#L162) for the process entry point, [workspace.k1]
 | Where do split cursors and scroll positions live? | [Windows](src/window.k1) and [wrapping](src/wrap.k1) |
 | How is a screen drawn? | [Display](src/app.k1), [renderer](src/ui/render.k1) and [grid](src/ui/grid.k1) |
 | Where are the language tools? | [Workspace commands](src/cli/tools.k1), [highlighting](src/language/syntax.k1), [search](src/language/search.k1) and [LSP](src/language/server.k1) |
+| How does a plugin run? | [Registry](src/plugins/registry.k1), [callbacks](src/plugins/dispatch.k1) and [the VM boundary](src/plugins/protocol.k1) |
 | Where are the Rust comparison drivers? | [Migration guide](migration/README.md) |
 
 ## Branches
@@ -45,6 +59,8 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-6.5` | [Editor architecture and keyboard corrections](reports/phase-6.5/README.md) |
 | `phase-7` | [Native terminal, buffers and file operations](reports/phase-7/README.md) |
 | `phase-8` | [Workspace search, syntax colors, formatting and language servers](reports/phase-8/README.md) |
+| `phase-8.1` | [Read symlinked settings](src/cli/README.md#settings) while preserving file protections |
+| `phase-9` | [Opt-in Lua and Husk plugins and read-only agent commands](reports/phase-9/README.md) |
 
 ## Earlier in-memory preview
 

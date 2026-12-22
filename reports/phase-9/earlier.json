@@ -1,0 +1,754 @@
+{
+  "rust": {
+    "debug-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 4.55
+    },
+    "debug-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 4.54
+    },
+    "release-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 2.23
+    },
+    "release-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 1.92
+    }
+  },
+  "phase-5": {
+    "visible": {
+      "debug": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "review": {
+      "debug": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "corrections": {
+      "debug": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "architecture": {
+      "debug": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "malformed": {
+      "debug": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "release": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "sanitize": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "asan": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "rust-debug": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "rust-release": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ]
+    }
+  },
+  "phase-6": {
+    "visible": {
+      "rust-debug": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "review": {
+      "rust-debug": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "corrections": {
+      "rust-debug": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "architecture": {
+      "rust-debug": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "malformed": {
+      "debug": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "release": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "sanitize": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "asan": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "rust-debug": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "rust-release": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ]
+    }
+  },
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "unicode": "1f40aca008a2dc371f13c667867cf38f398fd0322217263631a920539e12c366",
+  "phase-7": {
+    "public": {
+      "debug": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "regressions": {
+      "debug": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      },
+      "release": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      },
+      "sanitize": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      },
+      "asan": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      }
+    },
+    "port": [
+      "Creation, byte comparison, size, permissions, links, special files and locks passed",
+      "Injected short write preserved the old bytes",
+      "Replacement, metadata, empty content and deleted-file conflict passed"
+    ]
+  },
+  "phase-8": {
+    "public": {
+      "debug": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "regressions": {
+      "debug": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ],
+      "release": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ],
+      "sanitize": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ],
+      "asan": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ]
+    }
+  }
+}
