@@ -48,7 +48,7 @@ ns for editor {
       matches = .0,
       label = string/wrap-bytes(self.file.label),
       dirty = self.file.dirty(),
-      config = self.config,
+      config = self.view-config(),
       mode = self.mode,
       selected = if self.hx.present :some self.hx.range else :none,
       pending = self.pending(),

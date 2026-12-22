@@ -80,6 +80,9 @@ ns for view {
 }
 
 type window-manager = {
+  // Restoring a single window keeps its own wrap mode across buffer
+  // changes without changing the user's settings or future load config.
+  wrap-override: ?bool,
   dimensions,
   split,
   active: size,
@@ -168,7 +171,8 @@ ns for window-manager {
     }
     self.cursor-column = column
     if config.wrap {
-      pane.reveal-wrap(map, config.helix, width, area.height, column)
+      let restored = self.wrap-override.is-some() and self.split is :single and mode is :normal
+      pane.reveal-wrap(map, config.helix, width, area.height, column, restored)
       // Preserve the logical source column across a reflow, including
       // when a resize changes the width of the inactive pane.
       for i in 0.until(self.count()) {
@@ -215,7 +219,7 @@ ns for editor {
   // A short horizontal split may have overlapping scroll margins. Red
   // checks them both before a motion or insertion and after the event.
   fn _before-key(*self, key: u32) {
-    if self.windows.split != :horizontal or self.config.wrap { return }
+    if self.windows.split != :horizontal or self.wrap() { return }
     let height = self.windows.bounds-at(self.windows.active).height
     if height > 2 * self.windows.current().margin() { return }
     let inserting = self.mode == :insert
@@ -232,7 +236,7 @@ ns for editor {
   // the next bounds check. Atomic edits and exiting insert also finish
   // a Normal-mode update before the final viewport preparation.
   fn _reveal-vim-destination(*self, vim-destination) {
-    if self.windows.split != :horizontal or self.config.wrap { return }
+    if self.windows.split != :horizontal or self.wrap() { return }
     let height = self.windows.bounds-at(self.windows.active).height
     if height > 2 * self.windows.current().margin() { return }
     let line = self.cursor().line.as-size()
@@ -242,7 +246,27 @@ ns for editor {
     if vim-destination is :finish-edit { pane.reveal-line(line, last, height, false) }
   }
 
+  // A buffer carries its logical position between visits. Horizontal
+  // offsets belong to the window and are recomputed even on :bn to self.
+  fn cycle-view(*self, layout: window-manager) {
+    let pane = self.windows.current()
+    pane.left = 0
+    pane.skip = 0
+    pane.skip-column = 0
+    // Red scrolls at most one viewport to reveal an inactive cursor
+    // before starting at its row. Bound the work on very stale positions.
+    let line = pane.cursor.line.as-size()
+    let height = layout.bounds-at(layout.active).height
+    if layout.wrap-override is :some true and line >= pane.top + 2 * height {
+      pane.top = line
+    }
+  }
+
+  fn wrap(self: *editor): bool { self.windows.wrap-override ? self.config.wrap }
+
+  fn view-config(self: *editor): config { self.config | .{ wrap = self.wrap() } }
+
   fn prepare(*self) {
-    self.windows.prepare(self.file.map, self.config, self.mode)
+    self.windows.prepare(self.file.map, self.view-config(), self.mode)
   }
 }

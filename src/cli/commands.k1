@@ -66,7 +66,14 @@ ns for workspace {
         let n = self.files.len()
         let step = if name.starts-with("bp") n - 1 else 1
         let cause = if name.starts-with("bp") "PreviousBuffer" else "NextBuffer"
-        self.select-with-cause((self.active + step) % n, cause)
+        let target = (self.active + step) % n
+        let layout = self.current().windows
+        if layout.wrap-override.is-some() and layout.split is :single {
+          let state = self.files.[target].editor.&
+          state.cycle-view(layout)
+          if target == self.active { state.prepare() }
+        }
+        self.select-with-cause(target, cause)
       },
       "close" or "clo" -> {
         if path.non-empty() { return :err "Unexpected argument" }

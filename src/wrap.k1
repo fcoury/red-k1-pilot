@@ -103,7 +103,8 @@ ns for view {
 
   // Scroll in individual screen rows without losing the logical line
   // number. Measure at most one viewport of preceding logical lines.
-  fn reveal-wrap(*self, map: positions, helix: bool, width: size, height: size, column: size) {
+  fn reveal-wrap(*self, map: positions, helix: bool, width: size, height: size, column: size,
+                 restored: bool) {
     let target = self.cursor.line.as-size()
     self.left = 0
     self.top = self.top.max(_back(target + 1, height)).min(target)
@@ -129,6 +130,22 @@ ns for view {
     }
     let margin = self.margin().min((height - 1) / 2)
     let visible-row = _back(cursor-row, self.skip)
+    // Red's viewport_cursor_row_bounds keeps the saved top when no
+    // source row remains inside the preferred scroll margin. Count just
+    // enough continuation rows past the cursor to decide that case.
+    let preferred = margin.min(self.top)
+    if restored and visible-row < preferred and total <= self.skip + preferred {
+      let available = total - self.skip
+      for line in (target + 1).until(map.last-vim-line() + 1) {
+        let rows = segments/new(map, line, width, helix)
+        while available <= preferred {
+          available = available + 1
+          if rows.next(map).end == rows.source.end { break }
+        }
+        if available > preferred { break }
+      }
+      if available <= preferred { margin = 0 }
+    }
     if visible-row < margin.min(self.top) or visible-row + margin >= height {
       let original = self.top
       self.reveal-line(target, map.last-vim-line().max(target), height, true)

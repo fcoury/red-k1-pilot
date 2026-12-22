@@ -220,3 +220,60 @@ fn(test-runtime) collapses-duplicate-files-and-keeps-result-arrays-and-graphemes
   assert-equals(state.cursor().line, 0)
   assert-equals(state.cursor().grapheme, 5)
 }
+
+fn(test) bounds-saved-coordinates-and-defaults-to-wrapped-windows() {
+  assert-equals(types/size[file-identity], 2 * types/size[u64])
+  assert-equals(_saved-coordinate(:some :uint u64/max-value).!, MAX_BYTES)
+  assert(_saved-coordinate(:some :int -1) is :none)
+  let root = `"kind":"window","buffer_index":3,"vtop":4,"vleft":0,"cx":2147483648,"cy":2147483648,"vx":0`
+  let layout = _json(`{"active_window_id":0,"root":{$root}}`)
+  let saved = _restore-window(layout).!
+  assert(saved.wrap)
+  assert-equals(saved.window.grapheme, MAX_BYTES)
+  assert-equals(saved.window.line, MAX_BYTES + 4)
+  let flat = _with-field(layout.get("root").!, "wrap", :bool false)
+  assert(not _restore-window(_with-field(layout, "root", flat)).!.wrap)
+}
+
+fn(test-runtime) keeps-window-wrap-and-recomputes-horizontal-scroll-on-cycling() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let label = string-builder/new()
+  label.repeat("abcdefgh", 20)
+  let text = label.build()
+  let first = opened-file/new(.0, session.dimensions, 0, "/project/doc", :some text.span-bytes())
+  session.files.append-in(heap, first)
+  let start: saved-view = .0 | .{ grapheme = 95, left = 40 }
+  start.restore(session.current())
+  session.current().windows.wrap-override = :some false
+  session.current().prepare()
+  assert-equals(session.current().windows.current().left, 40)
+  session.execute("bn").!
+  assert-equals(session.current().windows.current().left, 20)
+  session.current().windows.wrap-override = :some true
+  session.current().prepare()
+  let next = opened-file/new(.0, session.dimensions, 1, "/project/other", :some text.span-bytes())
+  session.files.append-in(heap, next)
+  for cmd in ["bn", "bp"] {
+    session.execute(cmd).!
+    assert(session.current().as-display().config.wrap)
+    assert(_json(session.plugin-viewport()).get("wrap") is :some :bool true)
+    assert-equals(session.current().windows.current().left, 0)
+    assert(not session.config.wrap)
+  }
+}
+
+fn(test-runtime) clamps-on-the-saved-row-before-lifting-an-inactive-cursor() {
+  let state = editor/new(.0, .{ width = 80, height = 24 }, "doc", "a\nother sentence\n".span-bytes())
+  defer state.release()
+  let point: saved-view = .0 | .{ line = 0, grapheme = 5, top = 1 }
+  point.restore(state.&)
+  state.windows.wrap-override = :some true
+  state.prepare()
+  assert-equals(state.cursor().line, 1)
+  assert-equals(state.cursor().grapheme, 1)
+  assert-equals(state.windows.current().top, 1)
+  state.windows.wrap-override = :some false
+  state.prepare()
+  assert-equals(state.windows.current().top, 0)
+}

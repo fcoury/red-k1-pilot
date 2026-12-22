@@ -27,7 +27,7 @@ enum {
 struct bytes { unsigned char *data; size_t len, cap; };
 struct child {
     pid_t pid;
-    int input, output, server, sent, eof, status, provider;
+    int input, output, server, sent, eof, status, provider, ready_owner;
     struct bytes pending, received;
 };
 
@@ -221,13 +221,16 @@ static int frame(struct bytes *b, unsigned char *out, size_t capacity) {
 
 static int reaped(struct child *c) {
     if (!c->pid) return 1;
-    if (c->provider) {
-        // A disconnected provider can have children even after its
-        // leader exits. Stop the group before the PID can be recycled.
+    if (c->provider || c->ready_owner) {
+        // A descendant can retain a worker socket even after its leader
+        // exits. Stop this private group before the PID can be recycled.
         siginfo_t info = {0};
-        if (waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOHANG | WNOWAIT)) {
-            if (errno == ECHILD) { c->pid = 0; return -1; }
-            return 0;
+        int rc;
+        do rc = waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOHANG | WNOWAIT);
+        while (rc && errno == EINTR);
+        if (rc) {
+            if (errno == ECHILD) c->pid = 0;
+            return -1;
         }
         if (!info.si_pid) return 0;
         kill(-c->pid, SIGKILL);
@@ -252,19 +255,12 @@ int red_child_quiet(struct child *c) {
 }
 
 // A ready callback can replace the initial buffer. A child holding a
-// departed worker's pipes is not the owner. Leave reaping to shutdown.
+// departed worker's pipes is not the owner. Keep tracking the process
+// group through shutdown, even after a later malformed reply.
 int red_child_current(struct child *c) {
-    if (!red_child_quiet(c) || !c->pid || c->pending.len) return 0;
-    siginfo_t info = {0};
-    int rc;
-    do rc = waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOHANG | WNOWAIT);
-    while (rc && errno == EINTR);
-    if (rc) return 0;
-    if (!info.si_pid) return 1;
-    // The leader is still waitable. Its process group cannot have been
-    // recycled since we created it for this worker.
-    kill(-c->pid, SIGKILL);
-    return 0;
+    if (!c || !c->server) return 0;
+    c->ready_owner = 1;
+    return !reaped(c) && !c->pending.len && red_child_quiet(c);
 }
 
 int red_child_read(struct child *c, unsigned char *out, size_t capacity) {

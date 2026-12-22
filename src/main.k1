@@ -364,8 +364,12 @@ fn _run(args: span[string]): status {
     let config-name = settings/config-name(config-path)
     session.plugins.data.init(state-path, config-name).try
     if restore-owner.non-empty() {
-      session.plugins.restore.cwd = resolve-root(".").try
-      session.plugins.restore.config-path = if _resolve(config-name) is :ok path path else config-name
+      let startup = session.plugins.restore.&
+      let cwd = resolve-root(".").try
+      if session.root == cwd { startup.cwd = cwd }
+      startup.config-path = if _resolve(config-name) is :ok path path else config-name
+      startup.config-id = settings.identity
+      startup.state-id = session.plugins.data.identity
     }
   }
   if paths.len() == 0 { let _ = session.open("").try }

@@ -77,7 +77,7 @@ ns for workspace {
     let cy = _back(pane.cursor.line.as-size(), pane.top)
     out.write(`],"cx":${pane.cursor.grapheme},"cy":$cy,"vx":${windows.gutter}`)
     out.write(`,"size":[${self.dimensions.width},${self.dimensions.height}]`)
-    out.write(`,"vtop":${pane.top},"vleft":${pane.left},"skipcol":${pane.skip-column},"wrap":${self.config.wrap}}`)
+    out.write(`,"vtop":${pane.top},"vleft":${pane.left},"skipcol":${pane.skip-column},"wrap":${self.current().wrap()}}`)
     :ok out.build()
   }
 
@@ -144,14 +144,14 @@ ns for workspace {
     out.write(`,"width":${area.width},"height":${area.height},"content_start":${windows.gutter}`)
     out.write(`,"content_width":$width,"content_top":0,"line_count":$count,"revision":${source.editor.file.revision()}`)
     out.write(`,"cursor":${source.json-cursor(pane, true)},"vtop":${pane.top},"vleft":${pane.left}`)
-    out.write(`,"skipcol":${pane.skip-column},"wrap":${self.config.wrap},"rows":[`)
+    out.write(`,"skipcol":${pane.skip-column},"wrap":${self.current().wrap()},"rows":[`)
     let row: size = 0
     for y in pane.top.until(count) {
       if row >= area.height { break }
       let runs = segments/new(map, y, width, self.config.helix)
       let skip = if y == pane.top pane.skip else 0
       loop {
-        let part = if self.config.wrap runs.next(map) else {
+        let part = if source.editor.wrap() runs.next(map) else {
           run.{ start = runs.source.start, end = runs.source.end, column = 0, limit = 0, indent = 0 }
         }
         let final = part.end == runs.source.end

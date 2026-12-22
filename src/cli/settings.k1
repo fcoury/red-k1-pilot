@@ -4,6 +4,7 @@ use std/sys
 // unrelated keys (including disabled_plugins) remain outside the pilot.
 type settings = {
   config,
+  identity: file-identity,
   model: ?bool,
   wrap: ?bool,
 }
@@ -93,7 +94,7 @@ ns for settings {
   fn read(*self, path: ?string): status {
     let name = config-name(path)
     if name.is-empty() and not path.is-some() { return :ok }
-    if _read-file(name, :settings) is {
+    if _read-file(name, :settings self.identity.&) is {
       :err reason -> return :err "Cannot read config $name ($reason)",
       :ok :some bytes -> self.parse(string/wrap-bytes(bytes)).try,
       :ok :none -> if path.is-some() { return :err "Config file not found" },

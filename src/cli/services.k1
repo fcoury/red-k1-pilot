@@ -20,14 +20,15 @@ ns(lib("redhost")) host {
   fn(extern("red_child_quiet")) child-quiet(child: ptr): i32
   fn(extern("red_child_current")) child-current(child: ptr): i32
   fn(extern("red_restore_read")) restore-read(root: *u8, leaf: *u8, config-path: *u8,
-                                            state-path: *u8, out: ptr, capacity: size): i32
+                                            state-path: *u8, out: ptr, capacity: size,
+                                            config-id: *file-identity, state-id: *file-identity): i32
   fn(extern("red_child_stop")) child-stop(child: ptr)
   fn(extern("red_millis")) millis(): u64
   fn(extern("red_package_open")) package-open(path: *u8): ptr
   fn(extern("red_package_read")) package-read(dir: ptr, path: *u8, out: ptr, cap: size): i32
   fn(extern("red_package_close")) package-close(dir: ptr)
   fn(extern("red_package_discover")) package-discover(path: *u8, out: ptr, cap: size): i32
-  fn(extern("red_load_private")) load-private(path: *u8, out: ptr, cap: size): i32
+  fn(extern("red_load_private_tracked")) load-private(path: *u8, out: ptr, cap: size, id: *file-identity): i32
   fn(extern("red_store_private")) store-private(path: *u8, bytes: ptr, count: size,
                                                expected: ptr, length: size, policy: i32): i32
 }

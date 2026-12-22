@@ -157,6 +157,9 @@ ns for workspace {
       if item.lua and not (batch.operation is :agent) {
         fields = `$fields,"theme":"${_theme-name(self.config)}"`
       }
+      if item.lua and batch.operation is :ready and host/child-current(item.child) != 1 {
+        return :err COMMAND_FAILED
+      }
       item.send(fields).try
       batch.sent = true
     }

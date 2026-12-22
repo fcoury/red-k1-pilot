@@ -4,14 +4,21 @@ let MAX_RESTORE_FILES: size = 16
 let INVALID_RESTORE: string = "Invalid session snapshot"
 type saved-view = { grapheme: size, line: size, top: size, left: size, skip-column: size }
 type saved-buffer = { index: u64, path: string, dirty: bool, view: saved-view }
-type saved-session = { buffers: span[saved-buffer], target: u64, window: saved-view }
+type saved-session = { buffers: span[saved-buffer], current: u64, target: u64, window: saved-view, wrap: bool }
+
+// Red accepts usize coordinates. Bound the unsigned input before adding
+// a window-relative row or converting to K1's signed indexes.
+fn _saved-coordinate(value: ?rpc-value): ?size {
+  require _document-revision(value) is :some n else { return :none }
+  :some n.min(MAX_BYTES.u()).i()
+}
 
 fn _empty-panels(value: rpc-value): bool {
   _only-fields(value, ["panels", "focused"]) and value.get("panels") is :some :array panels and
     panels.len() == 0 and value.get("focused") is :some :null
 }
 
-fn _restore-window(layout: rpc-value): result[{ target: u64, window: saved-view }, string] {
+fn _restore-window(layout: rpc-value): result[{ target: u64, window: saved-view, wrap: bool }, string] {
   let fields: span[string] = [
     "kind", "buffer_index", "cx", "cy", "vtop", "vleft", "vx", "wrap",
     "skipcol", "scroll_lines", "scroll_height",
@@ -21,12 +28,16 @@ fn _restore-window(layout: rpc-value): result[{ target: u64, window: saved-view 
       layout.get("root") is :some root and _only-fields(root, fields) and
       root.get("kind") is :some :str "window" and
       _document-revision(root.get("buffer_index")) is :some target and
-      _unsigned(root.get("vtop")) is :some top and
+      _saved-coordinate(root.get("vtop")) is :some top and
       _unsigned(root.get("vleft")) is :some left and
       _unsigned(root.get("vx")).is-some() and
-      _unsigned(root.get("cx")) is :some grapheme and
-      _unsigned(root.get("cy")) is :some relative else { return :err INVALID_RESTORE }
-  if root.get("wrap") is :some wrapping and not (wrapping is :bool) { return :err INVALID_RESTORE }
+      _saved-coordinate(root.get("cx")) is :some grapheme and
+      _saved-coordinate(root.get("cy")) is :some relative else { return :err INVALID_RESTORE }
+  let wrap = true
+  if root.get("wrap") is :some wrapping {
+    require wrapping is :bool enabled else { return :err INVALID_RESTORE }
+    wrap = enabled
+  }
   for key in ["scroll_lines", "scroll_height"] {
     if root.get(key) is :some value {
       if key == "scroll_lines" and value is :null { continue }
@@ -38,8 +49,7 @@ fn _restore-window(layout: rpc-value): result[{ target: u64, window: saved-view 
     require _unsigned(:some value) is :some n else { return :err INVALID_RESTORE }
     skip-column = n
   }
-  // Both operands fit 31 bits. Clamp to navigable rows after the read.
-  :ok .{ target, window = .{ grapheme, line = top + relative, top, left, skip-column } }
+  :ok .{ target, wrap, window = .{ grapheme, line = top + relative, top, left, skip-column } }
 }
 
 fn _restore-snapshot(value: rpc-value, cwd: string): result[saved-session, string] {
@@ -49,7 +59,7 @@ fn _restore-snapshot(value: rpc-value, cwd: string): result[saved-session, strin
   require _only-fields(value, fields) and _unsigned(value.get("version")) is :some version and
       version >= 1 and version <= 2 and value.get("cwd") is :some :str path and
       path.starts-with("/") and path == cwd and _document-revision(value.get("saved_at")).is-some() and
-      _document-revision(value.get("current_buffer_index")).is-some() and
+      _document-revision(value.get("current_buffer_index")) is :some current and
       value.get("buffers") is :some :array entries and entries.len() <= MAX_RESTORE_FILES and
       value.get("window_layout") is :some layout else { return :err INVALID_RESTORE }
   if value.get("panels") is :some panels and not _empty-panels(panels) { return :err INVALID_RESTORE }
@@ -58,14 +68,14 @@ fn _restore-snapshot(value: rpc-value, cwd: string): result[saved-session, strin
   for entry in entries {
     require _only-fields(entry, ["index", "path", "dirty", "cursor", "viewport_top"]) and
         _document-revision(entry.get("index")) is :some index and entry.get("path") is :some :str name and
-        entry.get("dirty") is :some :bool dirty and _unsigned(entry.get("viewport_top")) is :some top and
+        entry.get("dirty") is :some :bool dirty and _saved-coordinate(entry.get("viewport_top")) is :some top and
         entry.get("cursor") is :some point and _only-fields(point, ["x", "y"]) and
-        _unsigned(point.get("x")) is :some grapheme and
-        _unsigned(point.get("y")) is :some line else { return :err INVALID_RESTORE }
+        _saved-coordinate(point.get("x")) is :some grapheme and
+        _saved-coordinate(point.get("y")) is :some line else { return :err INVALID_RESTORE }
     for prior in buffers { if prior.index == index { return :err INVALID_RESTORE } }
-    buffers.append(.{ index, path = name, dirty, view = .0 | .{ grapheme, line = line.max(top), top } })
+    buffers.append(.{ index, path = name, dirty, view = .0 | .{ grapheme, line, top } })
   }
-  :ok .{ buffers = buffers.as-span(), target = root.target, window = root.window }
+  :ok .{ buffers = buffers.as-span(), current, target = root.target, window = root.window, wrap = root.wrap }
 }
 
 // Never normalize components from stored names. The result is a view of
@@ -84,15 +94,27 @@ fn _restore-leaf(root: string, name: string): ?string {
 }
 
 ns for saved-view {
+  // Apply window bounds only when this buffer becomes visible.
   fn restore(self, state: *editor) {
     let map = state.file.map
-    let line = self.line.min(map.last-vim-line())
+    let source = self.line.min(map.last-vim-line())
+    let line = source.max(self.top.min(map.last-vim-line()))
+    let grapheme = self.grapheme
+    // BufferStateSnapshot::restore_view clamps the column against the
+    // original row's scalar count before lifting a cursor above vtop.
+    if source != line {
+      let original = map.lines.[source]
+      let scalars = map.edges.[original.end].scalar - map.edges.[original.start].scalar
+      if original.end < original.next and map.clusters.[original.end].text.[0] == '\r' {
+        scalars = scalars + 1
+      }
+      grapheme = grapheme.min(scalars)
+    }
     let row = map.lines.[line]
-    state.jump((row.start + self.grapheme).min(map.horizontal-last(row)))
+    state.jump((row.start + grapheme).min(map.horizontal-last(row)))
     let pane = state.windows.current()
     pane.top = self.top.min(line)
     pane.left = self.left
-    pane.skip-column = self.skip-column
-    state.prepare()
+    pane.skip-column = if state.wrap() self.skip-column else 0
   }
 }

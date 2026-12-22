@@ -6,6 +6,7 @@
 #include <fts.h>
 #include <limits.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -199,8 +200,9 @@ int red_agent_writable(const char *root, const char *name) {
 
 // Only the trusted configuration and state paths come from startup.
 // Settings may be a symlink, so compare their target with the open file.
-static int protected_file(const char *path, const struct stat *file) {
-    if (!path) return 1;
+static int protected_file(const char *path, const uint64_t *loaded, const struct stat *file) {
+    if (!path || !loaded) return 1;
+    if (loaded[0] == (uint64_t)file->st_dev && loaded[1] == (uint64_t)file->st_ino) return 1;
     if (!*path) return 0;
     struct stat target;
     if (stat(path, &target)) return errno != ENOENT && errno != ENOTDIR;
@@ -211,7 +213,8 @@ static int protected_file(const char *path, const struct stat *file) {
 // opened descriptor, not just the path that was validated by the caller.
 int red_restore_read(const char *root, const char *name,
                      const char *config_path, const char *state_path,
-                     unsigned char *out, size_t cap) {
+                     unsigned char *out, size_t cap,
+                     const uint64_t *config_id, const uint64_t *state_id) {
     struct stat expected, cwd, directory, file, last;
     int parent = -1, fd = -1, rc = -1;
     if (!out || cap > 512 * 1024 || !root || !name) return -1;
@@ -221,8 +224,8 @@ int red_restore_read(const char *root, const char *name,
     fd = openat(parent, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY);
     if (fd < 0 || fstat(fd, &file) || !S_ISREG(file.st_mode) || file.st_nlink != 1 ||
         !(file.st_mode & 0444) || file.st_dev != expected.st_dev ||
-        file.st_ino != expected.st_ino || protected_file(config_path, &file) ||
-        protected_file(state_path, &file)) goto done;
+        file.st_ino != expected.st_ino || protected_file(config_path, config_id, &file) ||
+        protected_file(state_path, state_id, &file)) goto done;
 #ifdef F_GETPATH
     // On a case-insensitive volume an alternate spelling can bypass a
     // case-sensitive ignore rule. Accept only the directory entry's name.

@@ -164,7 +164,8 @@ int red_same(const char *a, const char *b) {
 }
 
 static int load_regular(int dir, const char *path, unsigned char *out, size_t capacity,
-                        int flags, int private_file) {
+                        int flags, int private_file, uint64_t *identity) {
+    if (identity) identity[0] = identity[1] = 0;
     int fd = openat(dir, path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY | flags);
     if (fd < 0) return file_error();
     struct stat st;
@@ -182,7 +183,16 @@ static int load_regular(int dir, const char *path, unsigned char *out, size_t ca
         ssize_t n = used == capacity ? read(fd, &extra, 1) : read(fd, out + used, capacity - used);
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) goto done;
-        if (!n) { rc = (int)used; break; }
+        if (!n) {
+            // Record the descriptor that supplied the bytes. Looking up
+            // the name later could describe a replacement instead.
+            if (identity) {
+                identity[0] = (uint64_t)st.st_dev;
+                identity[1] = (uint64_t)st.st_ino;
+            }
+            rc = (int)used;
+            break;
+        }
         if (used == capacity || (size_t)n > (size_t)INT_MAX - used) { rc = LARGE; break; }
         used += (size_t)n;
     }
@@ -192,25 +202,35 @@ done:
 }
 
 int red_load(const char *path, unsigned char *out, size_t capacity) {
-    return load_regular(AT_FDCWD, path, out, capacity, O_NOFOLLOW, 0);
+    return load_regular(AT_FDCWD, path, out, capacity, O_NOFOLLOW, 0, NULL);
 }
 
-int red_load_private(const char *path, unsigned char *out, size_t capacity) {
+int red_load_private_tracked(const char *path, unsigned char *out, size_t capacity,
+                             uint64_t *identity) {
     int flags = O_NOFOLLOW;
 #ifdef O_NOFOLLOW_ANY
     flags = O_NOFOLLOW_ANY;
 #endif
-    return load_regular(AT_FDCWD, path, out, capacity, flags, 1);
+    return load_regular(AT_FDCWD, path, out, capacity, flags, 1, identity);
+}
+
+int red_load_private(const char *path, unsigned char *out, size_t capacity) {
+    return red_load_private_tracked(path, out, capacity, NULL);
 }
 
 // The package walker holds the parent open and passes only a leaf.
 int red_load_leaf(int parent, const char *leaf, unsigned char *out, size_t capacity) {
-    return load_regular(parent, leaf, out, capacity, O_NOFOLLOW, 0);
+    return load_regular(parent, leaf, out, capacity, O_NOFOLLOW, 0, NULL);
 }
 
 // A config file is read once and never becomes a save destination.
+int red_load_config_tracked(const char *path, unsigned char *out, size_t capacity,
+                            uint64_t *identity) {
+    return load_regular(AT_FDCWD, path, out, capacity, 0, 0, identity);
+}
+
 int red_load_config(const char *path, unsigned char *out, size_t capacity) {
-    return load_regular(AT_FDCWD, path, out, capacity, 0, 0);
+    return red_load_config_tracked(path, out, capacity, NULL);
 }
 
 static int compare_bytes(int fd, const unsigned char *expected, size_t length) {

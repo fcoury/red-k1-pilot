@@ -31,7 +31,7 @@ def snapshot():
         **previous_snapshot(),
         **{
             str(p.relative_to(ROOT)): digest(p.read_bytes())
-            for folder in (HERE,)
+            for folder in (HERE, ROOT / "examples/session")
             for p in sorted(folder.rglob("*"))
             if p.is_file() and not any(part.startswith(".") for part in p.relative_to(ROOT).parts)
         },

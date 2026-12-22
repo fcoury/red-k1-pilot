@@ -26,6 +26,7 @@ if __name__ == "__main__":
             "protected",
         ):
             (root / n).write_text("text")
+        (root / "protected").chmod(0o600)
         (root / "unreadable").chmod(0)
         (root / "empty").touch()
         (root / "sub").mkdir()
@@ -50,6 +51,7 @@ if __name__ == "__main__":
                 "-fsanitize=address,undefined",
                 "-fno-sanitize-recover=all",
                 ROOT / "src/platform/walk.c",
+                ROOT / "src/platform/host.c",
                 HERE / "port_test.c",
                 "-o",
                 test,

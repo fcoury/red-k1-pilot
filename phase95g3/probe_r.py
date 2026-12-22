@@ -1,6 +1,7 @@
 """Disposable peer used to hold and corrupt editor:ready requests."""
 
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -33,6 +34,20 @@ while header := stream.readline():
         while not (root / "release").exists():
             assert time.monotonic() < until
             time.sleep(0.005)
+        if mode == "departed":
+            # Leave an inherited output descriptor and malformed suffix.
+            # The editor must retire the entire worker group.
+            if os.fork():
+                os._exit(0)
+            time.sleep(0.08)
+            body = json.dumps(
+                dict(id=key, call=2, method="RestoreEditorState", params={"key": "latest"})
+            ).encode()
+            sys.stdout.buffer.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body + b"C")
+            sys.stdout.buffer.flush()
+            time.sleep(0.6)
+            (root / "survived").touch()
+            os._exit(0)
         params = dict(key="latest")
         if mode == "forge":
             params["owner"] = "other"

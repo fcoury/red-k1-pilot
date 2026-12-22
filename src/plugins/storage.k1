@@ -49,7 +49,7 @@ fn _with-field(object: rpc-value, key: string, value: rpc-value): rpc-value {
 // Keep only the exact last committed bytes on the heap. Decoded trees
 // never survive an invocation. A missing path means session-only storage.
 // The resolved path borrows the startup arena until workspace shutdown.
-type plugin-data = { path: string, bytes: list[u8] }
+type plugin-data = { path: string, identity: file-identity, bytes: list[u8] }
 
 ns for plugin-data {
   fn release(*self) {
@@ -71,7 +71,7 @@ ns for plugin-data {
     let mark = frame.mark()
     defer frame.pop-to-mark(mark)
     let out = frame.alloc-buffer[u8](MAX_BYTES)
-    let n = host/load-private(name.to-c(), out.data-ptr(), out.len())
+    let n = host/load-private(name.to-c(), out.data-ptr(), out.len(), self.identity.&)
     if n == -2 { return :ok }
     if n < 0 { return :err "Cannot read private plugin state (${_file-error(n)})" }
     let bytes = out.take(n.as-size()).as-span()
