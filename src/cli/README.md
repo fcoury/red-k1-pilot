@@ -111,6 +111,31 @@ The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
 
+## Local agent permissions
+
+Use [the disposable demo](../../README.md#try-a-local-agent) first. The provider is a **trusted executable**. It runs in its own process group with a minimal environment and working directory `/`. It runs without an OS sandbox. A program you launch can independently access resources with your OS privileges. The included script uses no network, model or account.
+
+| Flag | What it permits |
+| --- | --- |
+| `--agent-provider /absolute/path` | Start one local provider on the first prompt. The editor sends prompt text and session identifiers, with no automatic transcript or file context. |
+| `--agent-read doc.md` | Ask to share an explicitly selected page of the active file, including unsaved text. |
+| `--agent-write doc.md` | Ask to edit and save that same file after a successful read in this turn. Requires a matching read grant. |
+| `--grant-agent OWNER/COMMAND` | Allow an ordinary Lua command to start or control its owner's session. Requires the plugin worker. A plugin cannot authorize file tools on your behalf. |
+
+Select an existing regular file directly under the resolved root. Open it first. Its name can have up to 31 ASCII letters, digits, dots, underscores or hyphens. Hidden names, links, sensitive names, ignored entries and private state files are restricted. The editor refuses automated writes to `red.toml`. Use only disposable roots with trusted path and ignore configuration.
+
+| Command | Behavior |
+| --- | --- |
+| `:ask TEXT` or `:ask` | Send text or open the composer. Wait for completion before submitting another turn. |
+| `:agent-last` | Redisplay the last response in the status line. Long answers are clipped to fit. |
+| `:agent-stop` | Stop the active turn and close the provider. Escape in Normal mode also stops a pending turn outside a decision. |
+| `:agent-reset` | Close the session and clear the answer before starting a fresh one. |
+| `:agent-revoke` | Disable the provider and its grants until the editor exits. |
+
+**Review each request.** The dialog starts on Cancel. Press lowercase `y` to approve. Enter, Escape and `n` decline. Use arrows to review long changes before saving. A declined tool cannot prompt again in the same turn. Editing, reloading or leaving a document invalidates its prior read. Unsaved changes can be read with approval, but prevent an agent write.
+
+The file tools accept one-based pages of at most 1,000 lines and 256 KiB. A batch can contain up to 128 edits in zero-based UTF-16 coordinates. A turn permits 32 calls and 64 KiB of reply text, with a 30-second execution budget excluding user decisions. If a save fails after approval, check the dirty indicator and use undo to restore the prior buffer. See [the local wire format](../../phase95f/abi.md) and [the limits of the trial](../../reports/phase-9.5-f/README.md).
+
 ## Local plugin services
 
 Start with [the disposable examples](../../README.md#try-local-plugin-services). These flags require `--plugin-host`. Only load trusted tools. The editor does not provide an OS sandbox.

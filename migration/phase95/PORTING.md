@@ -1,5 +1,9 @@
 # Porting
 
+**Batch F.** Tie the session to either the user or the exact initiating plugin generation. Reject stale session, turn and call IDs before decoding tools. An approval retains its own copy of the offered bytes. Check the provider process, active file, revision, path policy and on-disk preimage again before accepting. The typed command epoch and the active file lifetime serve different purposes. Completing a command can leave a read valid, while leaving the file invalidates it even after returning.
+
+Read pages use one-based lines and preserve terminators. Tool positions use zero-based UTF-16. Resolve edits against one immutable source. Reject coincident insertions for agent edits and keep LSP's separate rule. Record changed line runs in one editor transaction and remap the cursor and viewport through those runs. A failed final save may leave an undoable dirty edit. Keep that outcome visible.
+
 **Batch E.** Bind timers, process streams and file queries to the originating generation. Look up the owner again on delivery. A name can be reused after reload. Queue due timers without making them irrevocable until the callback reaches the head. Drain output under backpressure and account for bytes at the transport before discarding oversized lines. Retain the process group ID until the leader is waitable and its group is stopped.
 
 Pass only an exact startup-approved argument vector. Keep a separate file grant per command. Traverse relative names through open directories. A denied request is distinct from a failed listing of an allowed path. Preserve UTF-8 byte columns in file locations and scalar offsets in previews. See [service details](PARITY.md#batch-e-services).

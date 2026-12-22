@@ -2,6 +2,14 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch F agent tools
+
+The [agreement](../../phase95f/contract.md) and [local transport](../../phase95f/abi.md) separate three checks. The [Rust observer](../../phase95f/oracle.rs) drives the original tool parser and editor dispatcher. The [channel test](../../phase95f/channel_f.py) replays the same agent notifications in the Red CLI and both workers. The [terminal suite](../../phase95f/live_f.py) exercises K1 decisions and an external, controlled process. This transport is specific to the trial. Live provider protocol compatibility remains open.
+
+The observer uses a marked temporary root and only doc.md. Compare all read page fields, write flags, relative destination, content, clean/dirty state and disk bytes. Group failures by cause, excluding machine-specific paths and prose. Every successful write receipt must match the independently observed live revision. The public and reserved cases use zero or one write. [Additional sequences](../../phase95f/regressions_f.py) record each disk image and revision before the next step. After an error the editor's final snapshot and last successful revision must still agree.
+
+The local editor requires separate read and write grants and a fresh human decision on each call. A page of unsaved text can be shared after approval. This batch refuses dirty writes. A changed save consumes the read. An unchanged save preserves the revision and allows a later request for a separate decision. Refusal suppresses further file prompts for that turn. The editor checks that the provider itself is still alive even if another process retains its socket.
+
 ## Batch E services
 
 The [comparison agreement](../../phase95e/contract.md) and [initial interface](../../phase95e/abi.md) are frozen. The Rust authoring worker simulates time and processes. For file queries the fixture receives explicit replies modeled on Red's directory and workspace-search payloads. These comparisons test script behavior and callback identity. The K1 checks run native scans and tools in isolated roots. [Independent terminal checks](../../phase95e/live_e.py) verify the resulting file locations, displayed text, cancellation, protected paths and process cleanup.

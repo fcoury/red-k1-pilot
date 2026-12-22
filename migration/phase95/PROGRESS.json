@@ -43,17 +43,10 @@
     "state-events",
     "packages",
     "ui",
-    "services"
+    "services",
+    "agent-tools"
   ],
-  "active": {
-    "id": 6,
-    "mode": "expand",
-    "units": [
-      "agent-tools"
-    ],
-    "minutes": 480,
-    "started": "2026-12-22T16:39:55.457516+00:00"
-  },
+  "active": null,
   "verified": null,
   "history": [
     {
@@ -137,6 +130,22 @@
         "sha256": "9659ff1e8caa54e8d47c3ec6c9ae26204abbd8b69e73d921105b9bc52b4289c0"
       },
       "ended": "2026-12-22T16:31:50.201470+00:00"
+    },
+    {
+      "id": 6,
+      "mode": "expand",
+      "units": [
+        "agent-tools"
+      ],
+      "minutes": 480,
+      "started": "2026-12-22T16:39:55.457516+00:00",
+      "result": "pass",
+      "candidate": "0e76566e7dea216e43a5afe2aff9a2a6395043b1",
+      "report": {
+        "file": "runs/6.md",
+        "sha256": "de09e79ef928526cb5bd573a5d2a136ce2f2d49a8164f1c4285b5df1bf490825"
+      },
+      "ended": "2026-12-22T17:05:21.802754+00:00"
     }
   ]
 }

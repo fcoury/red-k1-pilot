@@ -30,3 +30,10 @@ services	spawn_process_supervisor	reference/src/plugin/process.rs	Drain both str
 services	scan	reference/src/buffer/directory.rs	Carry authorized metadata errors in directory results and reject unsafe paths	review-1
 services	picker_item	reference/src/editor/workspace_search.rs	Distinguish UTF-8 file locations from scalar preview highlights	implemented
 services	bind	reference/src/plugin/lua/sdk.lua	Return one successful request value and preserve error pairs	review-1
+agent-tools	admit_turn	reference/src/agent_backend/ledger.rs	Correlate every operation with the live session and turn and retire stale connections	implemented
+agent-tools	turn_event_payload	reference/src/editor/agent_payloads.rs	Deliver updates and closing events to the initiating generation only	implemented
+agent-tools	agent_file_page	reference/src/editor.rs	Use one-based line pages and bound unsigned indices without narrowing	review-1
+agent-tools	apply_text_edits	reference/src/agent_tools.rs	Resolve one atomic UTF-16 batch and reject ambiguous insertions	implemented
+agent-tools	ensure_agent_writable_path	reference/src/workspace_access.rs	Recheck ignored and protected names before saving	review-1
+agent-tools	apply_agent_contents	reference/src/editor.rs	Check the live owner and revision and require a host decision before saving	review-1
+agent-tools	map_line	reference/src/editing/line_hunks.rs	Preserve the current text position through an approved change and undo	review-1

@@ -2,6 +2,23 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5F checks
+
+Read the [controlled agent contract](../phase95f/contract.md) and [provider interface](../phase95f/abi.md). The [observer builder](../phase95f/build_f.py) exports the pinned Rust tree to temporary storage and adds a small binary that calls the public editor test entry point. The original checkout stays pristine. Use the recorded observer binaries for the frozen comparison. Rebuilding in a new directory may change debug hashes and requires a new reference receipt if they differ.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95f/channel_f.py
+env -u NO_COLOR python3 -B phase95f/port.py
+env -u NO_COLOR python3 -B phase95f/verify_f.py
+env -u NO_COLOR python3 -B phase95f/regressions_f.py
+env -u NO_COLOR python3 -B phase95f/live_f.py
+```
+
+Only the coordinator runs `phase95f/verify_f.py --score` on frozen inputs. Follow with `--scored` on the two additional suites and then `phase95f/latency.py` on an idle host. The [report](../reports/phase-9.5-f/README.md) distinguishes Rust tool comparisons, notification replay and terminal-only checks. No test contacts a live provider.
+
 ## Phase 9.5E checks
 
 Read the [local service contract](../phase95e/contract.md) and [wire agreement](../phase95e/abi.md). The pinned CLI simulates clock advances and process events. Directory and search requests use explicit fixture replies. K1 runs real timers, disposable executables and temporary workspace queries. The [terminal checks](../phase95e/live_e.py) also run the unchanged Red templates.

@@ -1,5 +1,18 @@
 # Findings
 
+## Batch F
+
+Two independent readers challenged `41e9b5c` using disposable local workspaces. They repeated the cursor, paging and provider lifetime findings across profiles. The [regression suite](../../phase95f/regressions_f.py) and [terminal probes](../../phase95f/live_f.py) preserve the controls and reproductions.
+
+- **Provider loss.** A provider exited after requesting a save and left a child holding its socket. The draft kept the prompt open. The adapter now checks the group leader while polling and before a decision. The new test requires dismissal, child cleanup and unchanged disk bytes.
+- **Path policy.** The initial matcher missed a root-level document for `**/*.md` and `**/doc.md`. The pinned editor denied both. A leading globstar may match zero directories. The file policy also checks the original prohibition on writing `red.toml` without regard to case. Permission is rechecked when the user answers.
+- **Cursor and viewport.** Red's existing test inserts two lines above line 25 and edits line 30. The draft kept the cursor on the old row. The new path maps the original text from zero-based 25:8 to 27:8. It restores the viewport and cursor on undo and redo. Large diffs have a bounded fallback.
+- **Read pages.** The draft used the LSP integer bounds for line numbers. Red accepts larger unsigned start lines and returns an empty page past the end. The fix caps the index before converting to platform size.
+- **Turn ownership.** An unchanged approved save cleared the preceding read, and even cancelling a colon prompt permanently invalidated it. File binding now survives unrelated finished commands. A switch, reload, changed revision or a declined decision still invalidates authority.
+- **Comparison fixtures.** The first file-policy probe exposed incompatible no-follow flags on macOS. The native adapter now selects the same flag as the checked writer. The history probe initially requested only a document grant, while history requires workspace access. A first sequence comparator compared earlier writes to the final revision and treated an error as revision zero. The corrected observer checks each step and preserves the last reported token on failure. The original frozen outcomes stayed fixed.
+
+The ownership reader's final follow-up ended before the additional multi-call cross-check. The coordinator repeated that check directly against both native Red and K1 profiles. This is reduced independent coverage for that one follow-up.
+
 ## Batch E
 
 Two independent readers challenged `2b395d1` and repeated each other's reproductions with debug and optimized builds. [Service comparisons](../../phase95e/regressions_e.py), [native tests](../../phase95e/port_test.c) and [interactive probes](../../phase95e/live_e.py) preserve the cases.

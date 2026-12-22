@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L266). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L313). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -33,6 +33,13 @@ flowchart TD
 - [Syntax](language/syntax.k1) stores token tags in the file's revision arena. Changing the filename can change the language even when the document stays the same.
 - [The process adapter](platform/services.c) owns the pipes and queues bytes. [The language server client](language/server.k1) owns requests and diagnostics. [Document notifications](language/notifications.k1) copy document images until the server announces its sync and save settings.
 - [Edit validation](language/edits.k1) checks the entire UTF-16 range list against the same revision. The editor applies the resulting text through the existing buffer and history in one operation.
+
+## Follow an agent edit
+
+1. [Agent commands](agent/commands.k1) distinguish the user from a granted Lua command. [Session dispatch](agent/session.k1) checks the session, turn, request order and live owner. The [transport](platform/services.c) starts a trusted provider only on demand.
+2. [The approval path](agent/approval.k1) checks the granted target, live revision, file permissions and previous read. [The tool parser](agent/files.k1) converts zero-based UTF-16 ranges into byte ranges on a single input. A write is still only a proposal at this point.
+3. [The preview](agent/preview.k1) quotes the changed bytes and divides long proposals into pages. A decision belongs to one session, turn and tool request. K1 rechecks the provider and document before returning text or applying an edit.
+4. [Line changes](editor/line-hunks.k1) preserve the visible text position. One [editor transaction](editor/input.k1) records the session and turn in [history](plugins/history.k1). The normal [workspace save](cli/workspace.k1) checks disk bytes. Undo uses the same history as a keyboard edit.
 
 ## Follow a local service
 

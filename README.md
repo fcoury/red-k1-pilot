@@ -122,9 +122,33 @@ env -u NO_COLOR ./bin/red-k1 --root "$service_dir" --plugin-host "$PWD/bin/red-k
 
 Only use trusted workers, scripts and executables. See [service permissions](src/cli/README.md#local-plugin-services) before granting access to a project.
 
+## Try a local agent
+
+The [scripted provider](examples/agent/provider.py) runs offline. It demonstrates streaming, file permissions, a reviewed edit and cancellation without a model or account. **Approving a save writes the file.** Run these fish commands from the checkout to create a disposable copy.
+
+```fish
+env -u NO_COLOR ./scripts/build.sh
+env -u NO_COLOR ./scripts/build-plugins.sh
+set agent_dir (mktemp -d)
+printf '# Release note / draft\n\nTry :ask edit\n' > "$agent_dir/doc.md"
+env -u NO_COLOR ./bin/red-k1 --root "$agent_dir" \
+    --agent-provider "$PWD/examples/agent/provider.py" \
+    --agent-read doc.md --agent-write doc.md \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin examples/agent/assistant.lua \
+    --grant-agent assistant/AskLocal "$agent_dir/doc.md"
+```
+
+1. Run `:ask hello` twice. The reply streams in two parts and the turn number advances.
+2. Run `:ask edit`. Press `y` to share the first line. Check the proposed change from `draft` to `ready`. Press `y` again to apply it and save the copy. Enter or Escape declines the current request.
+3. Press `u` to undo the edit in memory. Use `:w` to save the restored text.
+4. Run `:ask slow` and press Escape in Normal mode to stop it. Use `:agent-reset` before switching between a user session and a plugin session.
+5. Run `:AskLocal` and press Enter. The [Lua command](examples/agent/assistant.lua) starts a session of its own. Run `:ShowTurn` to inspect its events.
+
+See [local agent permissions](src/cli/README.md#local-agent-permissions). Existing `:agent OWNER/COMMAND` calls still use the read-only plugin tool path.
+
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L266) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L313) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -137,6 +161,7 @@ Start at [main.k1](src/main.k1#L266) for the process entry point, [workspace.k1]
 | How does a package reload? | [Package paths](src/plugins/packages.k1), [lifecycle](src/plugins/lifecycle.k1) and [owner storage](src/plugins/storage.k1) |
 | How does a plugin receive a selection? | [Dialog ownership](src/plugins/dialog-host.k1), [input](src/plugins/dialog-input.k1) and [rendering](src/ui/dialog.k1) |
 | Where do timers and jobs run? | [Service scheduler](src/plugins/services.k1), [file queries](src/plugins/file-queries.k1) and [process transport](src/platform/jobs.c) |
+| Who authorizes an agent edit? | [Session](src/agent/session.k1), [approval](src/agent/approval.k1), [tool arguments](src/agent/files.k1) and [line changes](src/editor/line-hunks.k1) |
 | Where are the Rust comparison drivers? | [Migration guide](migration/README.md) |
 
 ## Branches
@@ -163,6 +188,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-c` | [Local packages, module loading, configuration, storage and reload](reports/phase-9.5-c/README.md) |
 | `phase-9.5-d` | [Interactive Lua pickers, text input, confirmations and composers](reports/phase-9.5-d/README.md) |
 | `phase-9.5-e` | [Plugin timers, local process streams and file queries](reports/phase-9.5-e/README.md) |
+| `phase-9.5-f` | [Controlled local agent turns, file tools and approval](reports/phase-9.5-f/README.md) |
 
 ## Earlier in-memory preview
 

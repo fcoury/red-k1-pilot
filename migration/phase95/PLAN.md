@@ -2,7 +2,7 @@
 
 [Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
 
-**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added an explicitly granted workspace API, history queries, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added explicit local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction for ordinary Lua commands. [Batch E](../../reports/phase-9.5-e/README.md) added timers, exact tool grants, streamed output and read-only file queries. The next ledger unit is agent tools.
+**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added workspace queries, history, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction. [Batch E](../../reports/phase-9.5-e/README.md) added timers, exact tool grants, streamed output and read-only file queries. [Batch F](../../reports/phase-9.5-f/README.md) added controlled local agent conversations and reviewed file tools. The next unit is compatibility.
 
 | Batch | Ledger units | Required work |
 | --- | --- | --- |
@@ -16,9 +16,15 @@
 
 Split these groups further as needed. [The coverage register](coverage.tsv) lists each contract item and its initial batch. Run `env -u NO_COLOR python3 -B migration/phase95/inventory.py` to verify it. Enabling an item for only one engine or command type keeps it partial. Use a new held-out cohort for each changed candidate. The [ledger](PROGRESS.json) records the active units and the [run notes](runs/1.md) record exact scope and budget.
 
+### Follow-up from [run 6](runs/6.md)
+
+Start G by mapping the pinned bundled plugins to the remaining rows in [the register](coverage.tsv). Run unchanged plugins in disposable homes and capture the first unsupported operation in each workflow. Prioritize shared dependencies, including persistent UI and focus, service lifetime, and provider bindings. Keep the compatibility unit open until the full gates have evidence.
+
+The local provider trial does not cover production provider adapters, session persistence, automatic context, model selection, queued follow-ups, all agent tools or the complete pane. A live smoke test still needs separate authorization and disposable data. Never infer a full pass or an authorization to publish from a local trial.
+
 ### Follow-up from [run 5](runs/5.md)
 
-Begin the agent trial with a controlled local provider and disposable documents. Verify prompt ownership, permission decisions, cancellation and tool results. Never carry ordinary plugin grants into a read-only agent invocation. Compare actual requested changes, revision checks and accepted edits before any separate live-provider decision.
+The agent trial exercised a controlled local provider and disposable documents. Preserve prompt ownership, permission decisions, cancellation and revision checks. Never carry ordinary plugin grants into a read-only agent invocation.
 
 The service trial leaves file mutation, watches, indexed path search, regex and first-match notifications, guest cancellation by search ID, companion RPC, Git status and language-service bindings open. The fixed executable grant does not cover custom process input, raw streams, environment overrides or arbitrary working directories. The [register](coverage.tsv) keeps these limits visible. Exercise these APIs, the remaining UI cases and unmodified plugins before considering full-phase verification.
 
