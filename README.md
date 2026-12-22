@@ -43,9 +43,26 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Press `i`, type `雪`, then press Escape. Run `:MarkDocument` to insert `✓ ` and `:UnmarkDocument` to undo just that change. Use `:q!` to discard the scratch buffer. See [document permissions](src/cli/README.md#document-permissions) before using this with a file.
 
+## Inspect open buffers
+
+The [workspace example](examples/plugins/workspace.lua) shows how an authorized Lua command can inspect unsaved text without switching buffers. Rebuild the editor and the optional worker together. Use disposable files while trying a new plugin. **A workspace grant permits edits to any open buffer.**
+
+```fish
+env -u NO_COLOR ./scripts/build.sh
+env -u NO_COLOR ./scripts/build-plugins.sh
+env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin examples/plugins/workspace.lua \
+    --grant-workspace workspace/PeekBuffer \
+    --grant-workspace workspace/OtherBuffer \
+    --grant-workspace workspace/WorkspaceSummary \
+    src/editor.k1 src/app.k1
+```
+
+Use `:PeekBuffer` to see the other file's status, byte count and revision. Use `:OtherBuffer` to switch, then `:WorkspaceSummary` to count open and modified files and history entries. The [workspace API](src/cli/README.md#workspace-permissions) describes the data these commands receive.
+
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L198) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L213) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -77,6 +94,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9` | [Opt-in Lua and Husk plugins and read-only agent commands](reports/phase-9/README.md) |
 | `phase-9.5-plan` | [Revised roadmap](ROADMAP.md) and [API inventory](migration/phase95/coverage.tsv) |
 | `phase-9.5-a` | [First batch of Phase 9.5](reports/phase-9.5-a/README.md) covering active document requests |
+| `phase-9.5-b` | [Editor state, open buffers and event delivery](reports/phase-9.5-b/README.md) |
 
 ## Earlier in-memory preview
 

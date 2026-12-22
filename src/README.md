@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L198). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L213). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -46,6 +46,13 @@ flowchart TD
 An explicitly authorized Lua command can make nested [document requests](plugins/documents.k1). Its worker waits for each answer while the terminal loop continues processing keys. K1 checks the originating command, plugin generation and active document before accepting an edit. An agent tool cannot use this channel.
 
 [Range validation](plugins/edit-requests.k1) resolves every endpoint in Unicode scalars against one revision. [The editor](editor/input.k1) wraps the replacements in one transaction. [The file buffer](buffer.k1) applies them from right to left and rebuilds its display index once. The [history node](history/edits.k1) owns copies of the plugin name, generation, transaction ID and label. A plugin can request undo only for its own latest transaction.
+
+## Follow a workspace query
+
+1. [The registry](plugins/registry.k1) checks the exact command grant. [The workspace](plugins/workspace.k1) attaches [captured views](plugins/snapshots.k1) only for an authorized Lua invocation. Agent requests retain the earlier restricted snapshot.
+2. [The worker](../native/plugins/src/bindings.lua) exposes that capture through `ctx.snapshot`. A live query such as `ctx.editor.info()` crosses the channel and reads [current K1 state](plugins/queries.k1). Earlier callbacks run before the waiting command resumes. Each callback gets a payload and matching numeric request ID.
+3. [Document resolution](plugins/documents.k1) matches open paths lexically. A snapshot of another buffer leaves focus alone. Selection by ID and targeted edits use the same switch path as the native commands. An unrelated switch invalidates the pending request.
+4. [Event delivery](plugins/events.k1) captures payloads at dispatch and queues them by generation. [History](plugins/history.k1) reads the existing trees. A workspace-wide sequence number preserves commit order when edits alternate between files.
 
 ## Lifetimes
 

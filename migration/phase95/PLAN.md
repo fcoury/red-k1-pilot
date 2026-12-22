@@ -2,7 +2,7 @@
 
 [Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
 
-**December 22, 2026.** [Batch A passed](../../reports/phase-9.5-a/README.md) for ordinary Lua commands on the active document. Batch B is next. Start with document identity and snapshots across multiple open buffers, then verify history queries, selection, window state and event payloads.
+**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added an explicitly granted workspace API, history queries, view state and ordered events. Batch C is next. Start with local manifests, package entry points and module resolution using disposable packages. Preserve registration, reload rollback and the three grant types.
 
 | Batch | Ledger units | Required work |
 | --- | --- | --- |
@@ -15,5 +15,9 @@
 | G | compatibility | Run the shipped plugins unchanged. Verify all host entries, helper semantics, error paths, resource limits and simultaneous services. Record remaining gaps and require a final phase decision. |
 
 Split these groups further as needed. [The coverage register](coverage.tsv) lists each contract item and its initial batch. Run `env -u NO_COLOR python3 -B migration/phase95/inventory.py` to verify it. Enabling an item for only one engine or command type keeps it partial. Use a new held-out cohort for each changed candidate. The [ledger](PROGRESS.json) records the active units and the [run notes](runs/1.md) record exact scope and budget.
+
+### Follow-up from [run 2](runs/2.md)
+
+The ledger counts bounded batches. A passing batch does not mean every API in that group is complete. Keep the remaining B items in the register. Address scratch creation and closing, read-only splits, open-by-name and location, viewport and focus events, editor restoration, history reversion and search notifications alongside their dependencies. Before the Phase 9.5 gate, reconcile partial fields, timing, jump-list behavior, all guest bindings and the unmodified plugin suite.
 
 Recover progress with `env -u NO_COLOR python3 -B ~/.codex/skills/migration/scripts/progress.py --dir migration/phase95 status`. Reconcile source, receipts and pinned tool versions before proceeding. Resume only the active batch. Keep the last compatible worker and editor together for rollback. Do not move the Phase 9 branch.

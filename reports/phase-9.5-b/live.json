@@ -1,0 +1,54 @@
+{
+  "debug": [
+    "permissions",
+    "inactive",
+    "cross_undo",
+    "panes",
+    "selection",
+    "callbacks",
+    "lifecycle",
+    "example",
+    "switch-back",
+    "reload",
+    "edit"
+  ],
+  "release": [
+    "permissions",
+    "inactive",
+    "cross_undo",
+    "panes",
+    "selection",
+    "callbacks",
+    "lifecycle",
+    "example",
+    "switch-back",
+    "reload",
+    "edit"
+  ],
+  "sanitize": [
+    "permissions",
+    "inactive",
+    "cross_undo",
+    "panes",
+    "selection",
+    "callbacks",
+    "lifecycle",
+    "example",
+    "switch-back",
+    "reload",
+    "edit"
+  ],
+  "asan": [
+    "permissions",
+    "inactive",
+    "cross_undo",
+    "panes",
+    "selection",
+    "callbacks",
+    "lifecycle",
+    "example",
+    "switch-back",
+    "reload",
+    "edit"
+  ]
+}

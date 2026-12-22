@@ -99,11 +99,12 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `:plugin-log` | Show the last nonempty batch of command or event messages. |
 | `--grant buffers/CountBuffers` | Allow one declared local Lua agent command. Repeat for more grants. |
 | `--grant-documents edit/MarkDocument` | Give this ordinary Lua command access to the active document. Repeat for more commands. |
+| `--grant-workspace workspace/PeekBuffer` | Give this ordinary Lua command access to editor state and all open documents, including unsaved text and edits. |
 | `:agent buffers/CountBuffers dirty=true` | Run the example tool in a fresh VM and show its JSON result. |
 
 Choose trusted scripts and a trusted worker. The editor starts a separate process per plugin without an OS sandbox. Lua agent tools require both a literal `agent = true` and an exact user grant. Their snapshot contains buffer IDs and dirty flags only. The worker rejects editor effects during tool calls. No live model or account is involved.
 
-The pilot supports `Print`, `PrintWarning`, `buffer:changed` and `file:saved`. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
+The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Owner names can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Modules, discovery, process access, write tools and custom UI resources remain outside this trial.
 
@@ -116,6 +117,18 @@ Use the [scratch example](../../README.md#try-a-document-edit) first. A document
 - `ctx.documents.undo(options)` requires the transaction ID returned by apply. An intervening user edit or a plugin reload prevents that plugin from undoing the old transaction. Ordinary editor undo remains available.
 
 Each command may issue up to 32 requests within three seconds. Each apply has a limit of 256 edits. Each intermediate document and each incoming worker frame must fit within 512 KiB. Escaping text for JSON adds to the frame size. Up to 64 document grants are supported.
+
+### Workspace permissions
+
+The [workspace example](../../README.md#inspect-open-buffers) uses one grant per command. A workspace grant allows a Lua command to read and edit every open buffer, switch files, move the cursor and inspect editor state. It applies to the owner and command names, including after reload. Only load scripts you trust. Neither this grant nor a document grant enables these methods during an agent call. Existing document-only grants stay confined to the active file.
+
+- `ctx.buffers.list()` returns buffers in recent-use order. `ctx.buffers.open(id)` selects by stable, one-based ID. Use the separate zero-based index for document and window fields.
+- `ctx.documents.snapshot(path)` reads the current contents even when the file is hidden. A targeted apply or undo selects the open file. Missing paths do not open files. Saving still requires an explicit write.
+- `ctx.buffers.text(start_line, end_line)` reads active text with an exclusive end line. `ctx.editor.cursor()` uses grapheme positions. `ctx.editor.display_column()` counts cells. Use the [coordinate functions](../plugins/queries.k1) for Unicode scalar conversion.
+- `ctx.snapshot.info()`, `ctx.snapshot.windows()` and `ctx.snapshot.viewport()` describe the start of the command. The corresponding `ctx.editor` methods query the live editor. `ctx.editor.selection()` supports Helix selection state.
+- `ctx.documents.history()` exposes buffer history in node order. The `"workspace"` scope returns up to 500 recent entries across named files. User labels are approximate. Plugin labels and transaction ownership come from the actual history node.
+
+The [supported fields](../../phase95b/abi.md) cover a subset of the Red API. The worker accepts callback-style requests inside ordinary commands. They share the command's time and request budget. Event listeners receive metadata without a copy of the document text.
 
 ## Where the work happens
 

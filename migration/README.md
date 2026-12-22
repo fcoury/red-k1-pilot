@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5B checks
+
+Use the previous batches' dependencies, including the pinned Red CLI pair. The [state contract](../phase95b/contract.md) defines the compared fields. Red runs a local Lua fixture in a fresh home per process. K1 runs that script in a terminal, selects a file by its stable identity and checks the visible result, current document revision and saved bytes.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95b/channel.py
+env -u NO_COLOR python3 -B phase95b/verify_b.py
+env -u NO_COLOR python3 -B phase95b/regressions_b.py
+env -u NO_COLOR python3 -B phase95b/events_b.py
+env -u NO_COLOR python3 -B phase95b/live_b.py
+```
+
+The coordinator alone runs `phase95b/verify_b.py --score` on the frozen source. Follow with `--scored` on the regression, event and live checks and then `phase95b/latency.py`. The movement check requires one ordered callback per motion as well as the existing latency budget. [The report](../reports/phase-9.5-b/README.md) records coverage and exclusions.
+
+The [new history pin](../phase95b/history.json) versions only the transaction implementation for cross-file ordering. The original expected values remain fixed. The [application Unicode adapter](../native/unicode.rs) adds whole-string width to the unchanged Phase 2 segmentation source. The keyboard and screen checks use this same archive.
+
 ## Phase 9.5A checks
 
 See the [active roadmap](../ROADMAP.md), [compatibility register](phase95/coverage.tsv) and [batch agreement](../phase95/contract.md). This batch uses the original debug and optimized Red binaries from Phase 0. The Rust witness is the built-in `red plugin try --fixture ... --json` command. The K1 comparison uses actual terminal commands, checks unsaved state, reads the revision through another command and compares explicitly saved bytes.

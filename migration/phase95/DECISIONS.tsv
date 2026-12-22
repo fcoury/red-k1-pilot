@@ -5,3 +5,8 @@ transactions	apply_plugin_document_transaction	reference/src/editor.rs	Validate 
 owned-undo	undo_plugin_document_transaction	reference/src/editor.rs	Require the latest transaction id and matching owner and generation	implemented
 transactions	replace_range_tracking	reference/src/editor.rs	Recheck boundaries when a replacement creates CRLF	review-1
 snapshot	plugin_document_index	reference/src/editor.rs	Match already open paths lexically without opening a file	review-1
+state-events	EditorInfo::in_directory	reference/src/editor.rs	Sort by recency and keep stable identity independent of order	implemented
+state-events	edit_history_payload	reference/src/editor/edit_history.rs	Keep per-buffer tree order and rank workspace commits newest first	implemented
+state-events	resolve_request	reference/src/plugin/runtime.rs	Resume callbacks with payload and request ID before the waiting query resumes	review-1
+state-events	display_width	reference/src/unicode_utils.rs	Measure whole strings and use the separate rule for controls	review-1
+state-events	SetCursorPosition	reference/src/editor.rs	Scroll minimally for moves and center explicit jumps	review-1

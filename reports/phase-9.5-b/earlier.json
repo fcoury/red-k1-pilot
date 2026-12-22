@@ -1,0 +1,1323 @@
+{
+  "rust": {
+    "debug-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 9.61
+    },
+    "debug-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 8.12
+    },
+    "release-1": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 5.1
+    },
+    "release-2": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 4.77
+    }
+  },
+  "history": {
+    "visible": {
+      "histories": 35,
+      "steps": 3377,
+      "failed": 0,
+      "skipped": 0
+    },
+    "malformed": {
+      "rust-debug": [
+        "empty",
+        "mode",
+        "no-reset",
+        "zero",
+        "excess-count",
+        "short",
+        "trailing",
+        "oversize",
+        "cap",
+        "slot",
+        "affinity",
+        "bad-op",
+        "resize",
+        "save-text",
+        "truncated",
+        "bad-utf8",
+        "surrogate"
+      ],
+      "rust-release": [
+        "empty",
+        "mode",
+        "no-reset",
+        "zero",
+        "excess-count",
+        "short",
+        "trailing",
+        "oversize",
+        "cap",
+        "slot",
+        "affinity",
+        "bad-op",
+        "resize",
+        "save-text",
+        "truncated",
+        "bad-utf8",
+        "surrogate"
+      ],
+      "debug": [
+        "empty",
+        "mode",
+        "no-reset",
+        "zero",
+        "excess-count",
+        "short",
+        "trailing",
+        "oversize",
+        "cap",
+        "slot",
+        "affinity",
+        "bad-op",
+        "resize",
+        "save-text",
+        "truncated",
+        "bad-utf8",
+        "surrogate"
+      ],
+      "release": [
+        "empty",
+        "mode",
+        "no-reset",
+        "zero",
+        "excess-count",
+        "short",
+        "trailing",
+        "oversize",
+        "cap",
+        "slot",
+        "affinity",
+        "bad-op",
+        "resize",
+        "save-text",
+        "truncated",
+        "bad-utf8",
+        "surrogate"
+      ],
+      "sanitize": [
+        "empty",
+        "mode",
+        "no-reset",
+        "zero",
+        "excess-count",
+        "short",
+        "trailing",
+        "oversize",
+        "cap",
+        "slot",
+        "affinity",
+        "bad-op",
+        "resize",
+        "save-text",
+        "truncated",
+        "bad-utf8",
+        "surrogate"
+      ],
+      "asan": [
+        "empty",
+        "mode",
+        "no-reset",
+        "zero",
+        "excess-count",
+        "short",
+        "trailing",
+        "oversize",
+        "cap",
+        "slot",
+        "affinity",
+        "bad-op",
+        "resize",
+        "save-text",
+        "truncated",
+        "bad-utf8",
+        "surrogate"
+      ]
+    }
+  },
+  "history-lifetime": {
+    "rust-debug": {
+      "steps": 3840,
+      "cycles": 128,
+      "resets": 256,
+      "failures": 0
+    },
+    "rust-release": {
+      "steps": 3840,
+      "cycles": 128,
+      "resets": 256,
+      "failures": 0
+    },
+    "debug": {
+      "steps": 3840,
+      "cycles": 128,
+      "resets": 256,
+      "failures": 0,
+      "dynamic_history_peak_bytes": 1799
+    },
+    "release": {
+      "steps": 3840,
+      "cycles": 128,
+      "resets": 256,
+      "failures": 0,
+      "dynamic_history_peak_bytes": 1799
+    },
+    "sanitize": {
+      "steps": 3840,
+      "cycles": 128,
+      "resets": 256,
+      "failures": 0,
+      "dynamic_history_peak_bytes": 1799
+    },
+    "asan": {
+      "steps": 3840,
+      "cycles": 128,
+      "resets": 256,
+      "failures": 0,
+      "dynamic_history_peak_bytes": 1799
+    }
+  },
+  "phase-5": {
+    "visible": {
+      "debug": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 95,
+        "keys": 583,
+        "states": 678,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "review": {
+      "debug": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 627,
+        "keys": 3888,
+        "states": 4515,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "corrections": {
+      "debug": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 12,
+        "keys": 41,
+        "states": 53,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "architecture": {
+      "debug": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 81,
+        "keys": 375,
+        "states": 456,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "malformed": {
+      "debug": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "release": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "sanitize": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "asan": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "rust-debug": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ],
+      "rust-release": [
+        "empty",
+        "bad-count",
+        "too-many",
+        "bad-model",
+        "big-doc",
+        "big-keys",
+        "short-word",
+        "short-body",
+        "trailing",
+        "bad-utf8",
+        "surrogate",
+        "out-of-range",
+        "control",
+        "late-failure"
+      ]
+    }
+  },
+  "phase-6": {
+    "visible": {
+      "rust-debug": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 47,
+        "frames": 367,
+        "cells": 479623,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "review": {
+      "rust-debug": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 112,
+        "frames": 827,
+        "cells": 1593485,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "corrections": {
+      "rust-debug": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 12,
+        "frames": 53,
+        "cells": 101760,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "architecture": {
+      "rust-debug": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "rust-release": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "debug": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 119,
+        "frames": 662,
+        "cells": 1184028,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "malformed": {
+      "debug": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "release": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "sanitize": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "asan": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "rust-debug": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ],
+      "rust-release": [
+        "empty",
+        "zero-count",
+        "too-many",
+        "narrow",
+        "tall",
+        "wide",
+        "short",
+        "model",
+        "oversized",
+        "utf8",
+        "short-header",
+        "short-text",
+        "partial-key",
+        "surrogate",
+        "unknown-event",
+        "control",
+        "resize",
+        "trailing",
+        "late"
+      ]
+    }
+  },
+  "tools": {
+    "k1_sha256": "d32fb3e380c9d54c8c2887f626c9332e32d7d08738e82cac6c031e9c283012fa",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+    "sdk": "27.3",
+    "python": "3.13.16"
+  },
+  "unicode": "a8e5b67908bc4537830d5d4002be4bcb8d0736f4b7f69f9419a0a2c2ef8ce084",
+  "phase-7": {
+    "public": {
+      "debug": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 24,
+        "states": 95,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "regressions": {
+      "debug": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      },
+      "release": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      },
+      "sanitize": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      },
+      "asan": {
+        "matched": 13,
+        "paths": {
+          "alias": "A.txt",
+          "open_buffer": "B.txt",
+          "redirected_parent": "refused"
+        },
+        "interruptions": [
+          "fragmented paste",
+          "failed write, clean exit and terminal restoration"
+        ]
+      }
+    },
+    "port": [
+      "Creation, byte comparison, size, permissions, links, special files and locks passed",
+      "Injected short write preserved the old bytes",
+      "Replacement, metadata, empty content and deleted-file conflict passed"
+    ]
+  },
+  "phase-8": {
+    "public": {
+      "debug": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "passed": 26,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "regressions": {
+      "debug": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ],
+      "release": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ],
+      "sanitize": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ],
+      "asan": [
+        "ignore-bom",
+        "json-number",
+        "json-escape",
+        "stale-navigation",
+        "bom-jump",
+        "quick-save",
+        "edit",
+        "switch",
+        "twice",
+        "no-save",
+        "omitted",
+        "boolean",
+        "empty",
+        "text",
+        "ready",
+        "full",
+        "disabled",
+        "bad-output",
+        "wait-format"
+      ]
+    },
+    "shutdown_repeats": {
+      "test": "twice",
+      "initial": "missing exit in release",
+      "phase-9.5-a": 12,
+      "phase-9.5-b": 12,
+      "rerun": "four profiles passed"
+    }
+  },
+  "phase-9": {
+    "public": {
+      "debug": {
+        "cases": 24,
+        "steps": 61,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "cases": 24,
+        "steps": 61,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "cases": 24,
+        "steps": 61,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "cases": 24,
+        "steps": 61,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "regressions": {
+      "debug": [
+        "string-flag",
+        "zero-flag",
+        "table-flag",
+        "F\u00e9e",
+        "Send.Note",
+        "warning",
+        "typed",
+        "error",
+        "mixed",
+        "null",
+        "absent",
+        "raw",
+        "returned",
+        "repeated",
+        "last",
+        "middle",
+        "husk",
+        "rollback",
+        "subscription-order"
+      ],
+      "release": [
+        "string-flag",
+        "zero-flag",
+        "table-flag",
+        "F\u00e9e",
+        "Send.Note",
+        "warning",
+        "typed",
+        "error",
+        "mixed",
+        "null",
+        "absent",
+        "raw",
+        "returned",
+        "repeated",
+        "last",
+        "middle",
+        "husk",
+        "rollback",
+        "subscription-order"
+      ],
+      "sanitize": [
+        "string-flag",
+        "zero-flag",
+        "table-flag",
+        "F\u00e9e",
+        "Send.Note",
+        "warning",
+        "typed",
+        "error",
+        "mixed",
+        "null",
+        "absent",
+        "raw",
+        "returned",
+        "repeated",
+        "last",
+        "middle",
+        "husk",
+        "rollback",
+        "subscription-order"
+      ],
+      "asan": [
+        "string-flag",
+        "zero-flag",
+        "table-flag",
+        "F\u00e9e",
+        "Send.Note",
+        "warning",
+        "typed",
+        "error",
+        "mixed",
+        "null",
+        "absent",
+        "raw",
+        "returned",
+        "repeated",
+        "last",
+        "middle",
+        "husk",
+        "rollback",
+        "subscription-order"
+      ]
+    },
+    "live": {
+      "debug": [
+        "startup, direct invocation, count, undo",
+        "edits and saves in order",
+        "bad load, symlink and rollback",
+        "grants and filtered snapshot",
+        "write and quit flushes save",
+        "reload discards pending reply",
+        "WrongId",
+        "Unexpected",
+        "Impure",
+        "Crash",
+        "Wait",
+        "Late",
+        "Timeout"
+      ],
+      "release": [
+        "startup, direct invocation, count, undo",
+        "edits and saves in order",
+        "bad load, symlink and rollback",
+        "grants and filtered snapshot",
+        "write and quit flushes save",
+        "reload discards pending reply",
+        "WrongId",
+        "Unexpected",
+        "Impure",
+        "Crash",
+        "Wait",
+        "Late",
+        "Timeout"
+      ],
+      "sanitize": [
+        "startup, direct invocation, count, undo",
+        "edits and saves in order",
+        "bad load, symlink and rollback",
+        "grants and filtered snapshot",
+        "write and quit flushes save",
+        "reload discards pending reply",
+        "WrongId",
+        "Unexpected",
+        "Impure",
+        "Crash",
+        "Wait",
+        "Late",
+        "Timeout"
+      ],
+      "asan": [
+        "startup, direct invocation, count, undo",
+        "edits and saves in order",
+        "bad load, symlink and rollback",
+        "grants and filtered snapshot",
+        "write and quit flushes save",
+        "reload discards pending reply",
+        "WrongId",
+        "Unexpected",
+        "Impure",
+        "Crash",
+        "Wait",
+        "Late",
+        "Timeout"
+      ]
+    }
+  },
+  "phase-9.5-a": {
+    "public": {
+      "debug": {
+        "passed": 21,
+        "failed": 0,
+        "skipped": 0
+      },
+      "release": {
+        "passed": 21,
+        "failed": 0,
+        "skipped": 0
+      },
+      "sanitize": {
+        "passed": 21,
+        "failed": 0,
+        "skipped": 0
+      },
+      "asan": {
+        "passed": 21,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "regressions": {
+      "debug": [
+        "end-join",
+        "end-join-undo",
+        "end-now-identical",
+        "end-now-identical-undo",
+        "end-join-delete",
+        "end-join-delete-undo",
+        "initial-noop",
+        "initial-noop-undo",
+        "final-noop",
+        "final-noop-undo",
+        "start-join",
+        "start-join-undo",
+        "start-join-delete",
+        "start-join-delete-undo",
+        "same-start-control",
+        "same-start-control-undo",
+        "repeated-start",
+        "repeated-start-undo",
+        "zero-net",
+        "zero-net-undo",
+        "alias-snapshot",
+        "alias-apply",
+        "alias-undo",
+        "relative-snapshot",
+        "relative-apply",
+        "relative-undo",
+        "missing-snapshot",
+        "missing-apply",
+        "missing-undo"
+      ],
+      "release": [
+        "end-join",
+        "end-join-undo",
+        "end-now-identical",
+        "end-now-identical-undo",
+        "end-join-delete",
+        "end-join-delete-undo",
+        "initial-noop",
+        "initial-noop-undo",
+        "final-noop",
+        "final-noop-undo",
+        "start-join",
+        "start-join-undo",
+        "start-join-delete",
+        "start-join-delete-undo",
+        "same-start-control",
+        "same-start-control-undo",
+        "repeated-start",
+        "repeated-start-undo",
+        "zero-net",
+        "zero-net-undo",
+        "alias-snapshot",
+        "alias-apply",
+        "alias-undo",
+        "relative-snapshot",
+        "relative-apply",
+        "relative-undo",
+        "missing-snapshot",
+        "missing-apply",
+        "missing-undo"
+      ],
+      "sanitize": [
+        "end-join",
+        "end-join-undo",
+        "end-now-identical",
+        "end-now-identical-undo",
+        "end-join-delete",
+        "end-join-delete-undo",
+        "initial-noop",
+        "initial-noop-undo",
+        "final-noop",
+        "final-noop-undo",
+        "start-join",
+        "start-join-undo",
+        "start-join-delete",
+        "start-join-delete-undo",
+        "same-start-control",
+        "same-start-control-undo",
+        "repeated-start",
+        "repeated-start-undo",
+        "zero-net",
+        "zero-net-undo",
+        "alias-snapshot",
+        "alias-apply",
+        "alias-undo",
+        "relative-snapshot",
+        "relative-apply",
+        "relative-undo",
+        "missing-snapshot",
+        "missing-apply",
+        "missing-undo"
+      ],
+      "asan": [
+        "end-join",
+        "end-join-undo",
+        "end-now-identical",
+        "end-now-identical-undo",
+        "end-join-delete",
+        "end-join-delete-undo",
+        "initial-noop",
+        "initial-noop-undo",
+        "final-noop",
+        "final-noop-undo",
+        "start-join",
+        "start-join-undo",
+        "start-join-delete",
+        "start-join-delete-undo",
+        "same-start-control",
+        "same-start-control-undo",
+        "repeated-start",
+        "repeated-start-undo",
+        "zero-net",
+        "zero-net-undo",
+        "alias-snapshot",
+        "alias-apply",
+        "alias-undo",
+        "relative-snapshot",
+        "relative-apply",
+        "relative-undo",
+        "missing-snapshot",
+        "missing-apply",
+        "missing-undo"
+      ]
+    },
+    "live": {
+      "debug": [
+        "grants",
+        "history",
+        "unsaved",
+        "superseded",
+        "ownership",
+        "bounds",
+        "observers",
+        "Edit",
+        "Switch",
+        "Return",
+        "Reload",
+        "Unload",
+        "Replace",
+        "BadId",
+        "BadCall"
+      ],
+      "release": [
+        "grants",
+        "history",
+        "unsaved",
+        "superseded",
+        "ownership",
+        "bounds",
+        "observers",
+        "Edit",
+        "Switch",
+        "Return",
+        "Reload",
+        "Unload",
+        "Replace",
+        "BadId",
+        "BadCall"
+      ],
+      "sanitize": [
+        "grants",
+        "history",
+        "unsaved",
+        "superseded",
+        "ownership",
+        "bounds",
+        "observers",
+        "Edit",
+        "Switch",
+        "Return",
+        "Reload",
+        "Unload",
+        "Replace",
+        "BadId",
+        "BadCall"
+      ],
+      "asan": [
+        "grants",
+        "history",
+        "unsaved",
+        "superseded",
+        "ownership",
+        "bounds",
+        "observers",
+        "Edit",
+        "Switch",
+        "Return",
+        "Reload",
+        "Unload",
+        "Replace",
+        "BadId",
+        "BadCall"
+      ]
+    }
+  }
+}

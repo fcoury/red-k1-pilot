@@ -1,0 +1,37 @@
+{
+  "reference": {
+    "switch": "ready|switch1@0:OpenBufferById|move0>0:0:Normal",
+    "move-then-switch": "ready|switch1@0:OpenBufferById|move2>0:0:Normal",
+    "other-apply": "ready|edit1:1:1",
+    "active-apply": "ready|edit0:1:1",
+    "observer-undo": "ready|edit0:1:1|edit0:2:1"
+  },
+  "debug": {
+    "switch": "ready|switch1@0:OpenBufferById|move0>0:0:Normal",
+    "move-then-switch": "ready|switch1@0:OpenBufferById|move2>0:0:Normal",
+    "other-apply": "ready|edit1:1:1",
+    "active-apply": "ready|edit0:1:1",
+    "observer-undo": "ready|edit0:1:1|edit0:2:1"
+  },
+  "release": {
+    "switch": "ready|switch1@0:OpenBufferById|move0>0:0:Normal",
+    "move-then-switch": "ready|switch1@0:OpenBufferById|move2>0:0:Normal",
+    "other-apply": "ready|edit1:1:1",
+    "active-apply": "ready|edit0:1:1",
+    "observer-undo": "ready|edit0:1:1|edit0:2:1"
+  },
+  "sanitize": {
+    "switch": "ready|switch1@0:OpenBufferById|move0>0:0:Normal",
+    "move-then-switch": "ready|switch1@0:OpenBufferById|move2>0:0:Normal",
+    "other-apply": "ready|edit1:1:1",
+    "active-apply": "ready|edit0:1:1",
+    "observer-undo": "ready|edit0:1:1|edit0:2:1"
+  },
+  "asan": {
+    "switch": "ready|switch1@0:OpenBufferById|move0>0:0:Normal",
+    "move-then-switch": "ready|switch1@0:OpenBufferById|move2>0:0:Normal",
+    "other-apply": "ready|edit1:1:1",
+    "active-apply": "ready|edit0:1:1",
+    "observer-undo": "ready|edit0:1:1|edit0:2:1"
+  }
+}
