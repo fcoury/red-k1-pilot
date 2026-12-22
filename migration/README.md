@@ -2,6 +2,22 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5D checks
+
+Use the earlier batches' prerequisites and [the dialog agreement](../phase95d/contract.md). The Rust CLI runs the actual editor against keyboard steps. K1 receives terminal keys in disposable tmux sessions. Compare the visible dialog, submitted result, active file, revision, text and disk contents.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95d/channel_d.py
+env -u NO_COLOR python3 -B phase95d/verify_d.py
+env -u NO_COLOR python3 -B phase95d/regressions_d.py
+env -u NO_COLOR python3 -B phase95d/live_d.py
+```
+
+The coordinator alone runs `phase95d/verify_d.py --score` against frozen inputs. Run the additional comparisons and live checks with `--scored`, then `phase95d/latency.py` on an idle machine. See [the report](../reports/phase-9.5-d/README.md) and [the review findings](phase95/FINDINGS.md#batch-d).
+
 ## Phase 9.5C checks
 
 Use the [local package contract](../phase95c/contract.md), [protocol notes](phase95/PARITY.md) and the earlier batches' pinned tools. The Rust witness runs `plugin check` and `plugin try` in temporary homes. Run the following public checks from the repository root.

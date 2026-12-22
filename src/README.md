@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L236). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L238). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -33,6 +33,13 @@ flowchart TD
 - [Syntax](language/syntax.k1) stores token tags in the file's revision arena. Changing the filename can change the language even when the document stays the same.
 - [The process adapter](platform/services.c) owns the pipes and queues bytes. [The language server client](language/server.k1) owns requests and diagnostics. [Document notifications](language/notifications.k1) copy document images until the server announces its sync and save settings.
 - [Edit validation](language/edits.k1) checks the entire UTF-16 range list against the same revision. The editor applies the resulting text through the existing buffer and history in one operation.
+
+## Follow a dialog
+
+1. [The Lua SDK](../native/plugins/src/dialogs.lua) keeps the original items and handlers. [The worker](../native/plugins/src/bindings.lua) drains ready callbacks and waits for the last requested dialog. A replacement silently releases the earlier continuation.
+2. [K1 dispatch](plugins/dispatch.k1) checks the owning generation and request. [Dialog state](plugins/dialogs.k1) owns copies of the display data. [The host](plugins/dialog-host.k1) saves the remaining execution budget while the user decides.
+3. [Input handling](plugins/dialog-input.k1) consumes keys and paste while the prompt has focus. [The renderer](ui/dialog.k1) paints over the grid and uses the same [wrapped lines](plugins/dialog-layout.k1) as vertical movement. The document remains unchanged.
+4. On dismissal the host checks the owner, call number and current file again. A selected row returns its original index. The command resumes with its existing permissions. For example, [InsertNote](../examples/dialogs/notes.lua) submits a revision-checked edit through the existing document API.
 
 ## Follow a package reload
 

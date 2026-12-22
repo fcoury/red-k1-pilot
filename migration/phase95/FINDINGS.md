@@ -1,5 +1,18 @@
 # Findings
 
+## Batch D
+
+Two readers challenged `d4775f3` independently using the Rust CLI and the native terminal. Each then ran the other's reproductions in isolated scratch directories. The [47 regression journeys](../../phase95d/regressions_d.py) include the findings and control cases.
+
+- **Dialog replacement and ordering.** The ownership reader opened First and then Second. Rust showed Second alone. The draft showed both and invoked both callbacks. Opening a callback dialog followed by a blocking input also resurrected First. An outstanding configuration read must run before submission in either registration order. A read callback may itself replace the pending dialog. Both profiles reproduced the difference. The worker now owns a single pending continuation and drains ready callbacks before dispatch.
+- **Cancellation.** Both readers observed a difference using Lua's `select("#", ...)`. Input cancellation produces zero results and picker cancellation produces two. Treating both as one nil lost observable information.
+- **Selection and filtering.** The behavior reader typed uppercase A on two rows named apple and Apple. Rust chose Apple and the draft chose apple. The fix respects uppercase ASCII, explicit empty IDs and path metadata. Filtering by a parent directory now works when `data.search_path` or a FilePath ID supplies the path. The renderer preserves a separate annotation and detail.
+- **Composer.** A tab was dropped, moving up from the end of a second line stayed on that line, and Escape then `i` inserted at the wrong position. The coordinator repeated all three against the original. Painting and movement now share wrapped lines, and Normal mode positions the caret on a grapheme.
+
+The first terminal comparator sampled a partially painted title and the old status before an asynchronous buffer switch completed. The dialog now shows the regular running notice while the worker resumes. The comparator waits for complete rows and checks the status after a snapshot. An early clipping test expected the single ellipsis glyph while the editor displayed three periods. The terminal check now asserts the actual visible clipping marker. Neither change touched the frozen Rust results.
+
+After the cancellation fix, the dirty-buffer test called `tostring(ctx.ui.input(...))` and failed. Both Rust profiles raised the same Lua error because `tostring` requires one argument and received none. Assigning the return to a variable first converts the absent value to nil. The corrected probe exercises both outcomes and checks that Escape, an error and a reload all preserve the original editing session.
+
 ## Batch C
 
 Two independent readers challenged `0685ddc` and repeated the findings across both profiles. The [review comparisons](../../phase95c/regressions_c.py) cover the Rust CLI observations. The [terminal checks](../../phase95c/live_c.py) cover discovery, failed replacements, isolation and shutdown separately.

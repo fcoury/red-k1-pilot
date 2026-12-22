@@ -78,9 +78,29 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Omit `--plugin-state` to keep all data in memory. See [package loading and limits](src/cli/README.md#local-packages).
 
+## Try plugin dialogs
+
+Use [Red's original picker](examples/dialogs/picker.lua) and [the notes plugin](examples/dialogs/notes.lua) with disposable files. Build both programs as described [above](#try-a-local-package), then run this from the checkout in fish.
+
+```fish
+set dialog_dir (mktemp -d)
+cp examples/dialogs/notes.lua examples/dialogs/picker.lua "$dialog_dir/"
+printf 'Try :InsertNote, :Compose and :JumpBuffer\n' > "$dialog_dir/welcome.md"
+env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin "$dialog_dir/picker.lua" --plugin "$dialog_dir/notes.lua" \
+    --grant-workspace picker/JumpBuffer --grant-documents notes/InsertNote \
+    "$dialog_dir/welcome.md" "$dialog_dir/notes.lua" "$dialog_dir/picker.lua"
+```
+
+1. Run `:InsertNote`. Select **Question**, type a question and press Enter. The confirmation starts on **Cancel**. Press `y` to insert the line. Press `u` to undo it.
+2. Run `:Compose` and type a draft. Enter shows the submitted text in the message area. Escape twice cancels.
+3. Run `:JumpBuffer`, type `notes` and press Enter to open the Lua source. Run `:qa!` to discard unsaved changes and quit.
+
+The workspace grant permits access to every open buffer. Only grant it to trusted plugins. See [dialog keys and limits](src/cli/README.md#plugin-dialogs).
+
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L236) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L238) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -91,6 +111,7 @@ Start at [main.k1](src/main.k1#L236) for the process entry point, [workspace.k1]
 | Where are the language tools? | [Workspace commands](src/cli/tools.k1), [highlighting](src/language/syntax.k1), [search](src/language/search.k1) and [LSP](src/language/server.k1) |
 | How does a plugin run? | [Registry](src/plugins/registry.k1), [callbacks](src/plugins/dispatch.k1) and [the VM boundary](src/plugins/protocol.k1) |
 | How does a package reload? | [Package paths](src/plugins/packages.k1), [lifecycle](src/plugins/lifecycle.k1) and [owner storage](src/plugins/storage.k1) |
+| How does a plugin receive a selection? | [Dialog ownership](src/plugins/dialog-host.k1), [input](src/plugins/dialog-input.k1) and [rendering](src/ui/dialog.k1) |
 | Where are the Rust comparison drivers? | [Migration guide](migration/README.md) |
 
 ## Branches
@@ -115,6 +136,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-a` | [First batch of Phase 9.5](reports/phase-9.5-a/README.md) covering active document requests |
 | `phase-9.5-b` | [Editor state, open buffers and event delivery](reports/phase-9.5-b/README.md) |
 | `phase-9.5-c` | [Local packages, module loading, configuration, storage and reload](reports/phase-9.5-c/README.md) |
+| `phase-9.5-d` | [Interactive Lua pickers, text input, confirmations and composers](reports/phase-9.5-d/README.md) |
 
 ## Earlier in-memory preview
 

@@ -1,5 +1,9 @@
 # Porting
 
+**Batch D.** Keep the dialog arena separate from the request buffer and frame arena. Copy only what the UI needs. Never retain a pointer into the movable registry or dispatch queue across input frames. On dismissal resolve the generation, command ID and call number again. Keep the original grant, document binding and remaining deadline. Discard pending answers on owner retirement.
+
+The worker maps the original row index back to its Lua item. Labels can repeat. A display row may carry a search path, annotation and detail, but arbitrary row data stays in the worker. Render and navigate the composer with the same cell-width layout. Keep byte offsets for the draft and move between grapheme boundaries. On cancellation preserve the exact number of Lua return values. Use the [dialog protocol](PARITY.md#batch-d-dialogs).
+
 **Batch C.** Treat a package root as a handle owned by one staged load. Keep manifest parsing and VM execution in the worker. K1 chooses which files may be read, validates the module name again, caps cumulative source bytes and closes the root even on a rejected candidate. A fresh read-only invocation can only replay already loaded module text.
 
 Use an explicit load step for each stream transition. Never consume an export as an ordinary callback. Keep the old registration until the replacement is ready. Copy owner IDs and paths to the generation arena. The session owns the last committed storage bytes. Decoded values borrow one request frame. Preserve JSON null separately from absent state. See [the revised protocol](PARITY.md#batch-c-protocol-revision-2).

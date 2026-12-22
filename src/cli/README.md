@@ -109,7 +109,22 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
-Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Process access, write tools and custom plugin UI resources remain open.
+Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants. Process access, agent write tools and persistent UI resources remain open.
+
+## Plugin dialogs
+
+Try [the dialog examples](../../README.md#try-plugin-dialogs). Only ordinary Lua commands may open a dialog. A dialog does not grant access to the document. The editor keeps one dialog in focus and suspends the command's remaining timeout while you decide.
+
+| Surface | Keys and behavior |
+| --- | --- |
+| Picker | Type a filter. Uppercase ASCII makes it case-sensitive. Use Up and Down or Ctrl-P and Ctrl-N to move. Enter chooses the highlighted item. With no matches, Enter leaves the picker open. Escape cancels. |
+| Input | Typing replaces the selected initial value. Left and Right move the caret. Enter submits trimmed text. Blank input cancels. |
+| Confirmation | Cancel starts selected. Use Left or Right and Enter, or press Y or N directly. An ellipsis indicates clipped text. |
+| Composer | Enter submits a nonblank draft. Tab inserts a tab. Ctrl-P and Ctrl-N recall history and restore the draft. Escape enters Normal mode, then Escape cancels. Use `i` or `a` to resume typing. |
+
+Ctrl-C cancels the current dialog. Ctrl-Q still checks for unsaved changes. Pasting into a picker or input takes the first line. A composer accepts multiline paste. Keep prompts under 128 KiB. Pickers accept up to 4,096 rows. Labels and row IDs can use up to 4,096 bytes each. The existing 512 KiB incoming frame limit also applies.
+
+The [supported worker interface](../../migration/phase95/PARITY.md#batch-d-dialogs) includes callback forms and picker updates staged before display. Live providers, file previews, mouse selection, all Vim commands inside the composer and exact fuzzy ranking on ambiguous paths remain open.
 
 ## Local packages
 

@@ -16,3 +16,10 @@ packages	activate_prepared_lua	reference/src/plugin/lua/mod.rs	Prepare before ex
 packages	PluginRegistry::notify	reference/src/plugin/registry.rs	Activate on a declared event even when there is no matching listener	review-1
 packages	reload_selected	reference/src/plugin/registry.rs	Explicit reload activates a pending package without importing absent state	review-2
 packages	Plugin::drive	reference/src/plugin/lua/mod.rs	Keep a cancellation key on the suspended task only	review-2
+ui	run	reference/src/editor/plugin_fixture.rs	Exercise real keyboard steps and compare both visible fields and accepted values	implemented
+ui	InputPrompt::handle_event	reference/src/ui/input_prompt.rs	Start with the default selected and cancel blank input after trimming	implemented
+ui	Confirmation::new_callback_with_options	reference/src/ui/confirmation.rs	Default to Cancel and require an affirmative choice for acceptance	implemented
+ui	release_current_dialog_callbacks	reference/src/editor.rs	Keep only the newest pending dialog and release previous callbacks silently	review-1
+ui	Plugin::invoke	reference/src/plugin/lua/mod.rs	Preserve distinct cancellation arities for the picker and input helpers	review-1
+ui	picker_item_search_path	reference/src/ui/picker.rs	Match search paths or file IDs without opening paths and retain original row identity	review-1
+ui	AgentComposer::handle_event	reference/src/ui/agent_composer.rs	Use one layout for vertical movement and rendering while preserving draft bytes	review-1
