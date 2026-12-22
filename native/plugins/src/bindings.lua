@@ -123,7 +123,9 @@ local function call(method, params, callback, document)
     if not execute then
         yield()
     end
-    return value, err
+    -- Lua callers can observe the arity even when the extra value is nil.
+    if err then return nil, err end
+    return value
 end
 
 local function bind(group, field, method, ...)
@@ -164,7 +166,8 @@ function red.storage.set(key, ...)
     local value = ...
     if value == nil then value = null end
     local _, err = call("SetStorage", { key = key, value = value })
-    return nil, err
+    if err then return nil, err end
+    return nil
 end
 
 function red.storage.get(key)
@@ -245,12 +248,14 @@ end
 
 function red.buffers.open(id)
     local _, err = call("OpenBufferById", { id = id })
-    return nil, err
+    if err then return nil, err end
+    return nil
 end
 
 function red.editor.set_cursor_position(x, y, jump)
     local _, err = call("SetCursorPosition", { x = x, y = y, jump = jump })
-    return nil, err
+    if err then return nil, err end
+    return nil
 end
 
 function red.command(spec)

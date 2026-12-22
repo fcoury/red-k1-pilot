@@ -31,14 +31,34 @@ from verify_d import (
     require,
     launch,
     start,
-    expect,
-    invoke,
     command,
     end,
     send,
     wait,
     rows,
 )
+
+SEARCHING = "Searching... (Esc to cancel)"
+
+
+def invoke(run, cmd):
+    command(run, cmd)
+
+    def finished(lines):
+        text = lines[-1].strip()
+        return (
+            text
+            and not text.startswith(":")
+            and text not in ("Working...", "Loading...", "Running...", SEARCHING)
+        )
+
+    return wait(run, finished)[-1].strip()
+
+
+def expect(run, cmd, expected):
+    result = invoke(run, cmd)
+    require(result == expected, f"{cmd}: expected {expected!r}, received {result!r}")
+
 
 INSPECT = """local red=require("red")
 red.command{name="Inspect",run=function(ctx)

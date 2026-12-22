@@ -74,6 +74,13 @@ static int channel(int ends[2]) {
     return 0;
 }
 
+// Captured stdout/stderr and framed replies need the same nonblocking
+// reader. The producer retains blocking writes for backpressure.
+int red_output_channel(int ends[2]) {
+    return channel(ends) || ends[0] <= STDERR_FILENO || nonblocking(ends[0]) ||
+           fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+}
+
 struct child *red_child_start(const char *path, const char *directory, int server) {
     struct stat st;
     if (!path || *path != '/' || !directory || *directory != '/' ||
@@ -83,8 +90,8 @@ struct child *red_child_start(const char *path, const char *directory, int serve
     if (!c) return NULL;
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attr;
-    if (channel(in) || channel(out) || in[0] <= STDERR_FILENO ||
-        nonblocking(in[1]) || nonblocking(out[0])) goto fail;
+    if (channel(in) || red_output_channel(out) || in[0] <= STDERR_FILENO ||
+        nonblocking(in[1])) goto fail;
     int yes = 1;
     if (setsockopt(in[1], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes)) goto fail;
     if (posix_spawn_file_actions_init(&actions)) goto fail;

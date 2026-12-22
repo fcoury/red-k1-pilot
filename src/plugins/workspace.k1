@@ -91,6 +91,17 @@ ns for workspace {
     changed
   }
 
+  fn _searching-files(self: *workspace): bool {
+    self.plugins.query is :some query and query.content
+  }
+
+  fn _show-file-progress(*self, previous: bool): bool {
+    let searching = self._searching-files()
+    if previous == searching or self.command-line.non-empty() { return false }
+    self.notice = if searching "Searching... (Esc to cancel)" else "Running..."
+    true
+  }
+
   fn poll-plugins(*self): bool {
     let plugins = self.plugins.&
     plugins.reap-idle()
@@ -99,6 +110,7 @@ ns for workspace {
     let revision = if self.files.non-empty() self.current().file.revision() else 0
     let before: event-state = if self.files.non-empty() self._event-state() else .0
     let had-dialog = plugins.dialog.is-some()
+    let searching = self._searching-files()
     let message = self.poll-callback()
     // Publish each load result before starting the next path.
     if plugins.poll-load() is :some notice { message = :some notice }
@@ -113,7 +125,7 @@ ns for workspace {
     // Keep a typed command visible. The callback log remains available.
     if self.command-line.non-empty() { return false }
     if message is :some text { self.set-notice(text); return true }
-    had-dialog != plugins.dialog.is-some() or
+    self._show-file-progress(searching) or had-dialog != plugins.dialog.is-some() or
       (self.files.non-empty() and (self.current().file.revision() != revision or before != self._event-state()))
   }
 

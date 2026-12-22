@@ -18,7 +18,9 @@ if sys.argv[1]=="lines":
     os.write(1,"first\r\n\n雪\ntail".encode())
     os.write(2,b"warning\n")
     sys.exit(7)
-if sys.argv[1]=="overflow":
+if sys.argv[1]=="limit":
+    sys.stdout.buffer.write(b"x"*2097153)
+elif sys.argv[1]=="overflow":
     sys.stdout.buffer.write(b"x"*262145+b"\nok\n")
 else:
     os.write(1,b"ready\n")
@@ -52,6 +54,7 @@ def check():
                 "-Werror",
                 "-fsanitize=address,undefined",
                 ROOT / "src/platform/jobs.c",
+                ROOT / "src/platform/services.c",
                 ROOT / "src/platform/walk.c",
                 HERE / "port_test.c",
                 "-o",

@@ -235,3 +235,81 @@ fn(test-runtime) bounds-dense-match-work-and-truncates-after-the-last-allowed-ro
   assert-equals(query.rows.len(), ROW_LIMIT)
   assert(query.bytes <= FILE_REPLY_BYTES)
 }
+
+fn(test) limits-directory-error-payloads-to-trusted-metadata-failures() {
+  let query = file-query/new(1, 2, 3)
+  defer query.storage.release()
+  query.configure("ListDirectory", _json(`{"path":"./doc.md"}`)).!
+  assert(query._scan-status(-1) is :err "File access denied")
+  assert(query._scan-status(-2) is :ok false)
+  assert(query._scan-status(-3) is :ok true)
+  assert(query.issue is :some :regular-file)
+  let common = `"path":"./doc.md","entries":[],"truncated":false`
+  assert-equals(query.response("/root"), `{$common,"error":"path is not a directory"}`)
+  assert(query._scan-status(-4) is :ok true)
+  assert(query.issue is :some :missing)
+  assert-equals(query.response("/root"), `{$common,"error":"No such file or directory (os error 2)"}`)
+  query.content = true
+  assert(query._scan-status(-3) is :err)
+  assert(query._scan-status(-4) is :err)
+}
+
+fn(test-runtime) refuses-directory-probes-of-the-private-state-path() {
+  let session = _document-session("ok")
+  defer session.release()
+  session.root = "/workspace"
+  session.plugins.data.path = "/workspace/sub/state"
+  let binding: document-binding = .0 | .{ files = true }
+  let denied: span[string] = ["./sub/./state", "sub/state/child", "sub//state/./child"]
+  for path in denied {
+    let params = _json(`{"path":"$path"}`)
+    assert(session._start-query(session.plugins.active.[0], binding.&, "ListDirectory", params)
+      is :err "File access denied")
+    assert(session.plugins.query is :none)
+  }
+}
+
+fn(test-runtime) separates-line-overflow-from-total-output-and-event-limits() {
+  let session = _document-session("ok")
+  defer session.release()
+  let plugins = session.plugins.&
+  let job: plugin-job = .0 | .{ generation = 1, id = 7, lines = MAX_JOB_LINES - 1 }
+  let out = buffer/filled[u8](1, 1)
+  assert(job.decode(-2, out) is :warning "process output line exceeds 262144 bytes")
+  assert(job.decode(1, out) is :failure "Process output limit exceeded")
+  assert(job.decode(-3, out) is :exit :some 1)
+  assert(job.decode(-4, out) is :exit :none)
+  job.lines = 0
+  let overflow = job.decode(-5, out)
+  assert(overflow is :failure "Process output limit exceeded")
+  plugins.services.jobs.append-in(heap, job)
+  plugins._report-job(0, "one", overflow)
+  assert-equals(plugins.queue.len(), 2)
+  let error = _fields(plugins.queue.[0]).get("payload").!
+  assert(error.get("type") is :some :str "error")
+  assert(error.get("message") is :some :str "Process output limit exceeded")
+  let exit = _fields(plugins.queue.[1]).get("payload").!
+  assert(exit.get("type") is :some :str "exit")
+  assert(exit.get("code") is :some :null)
+  assert(not plugins.services.busy())
+}
+
+fn(test-runtime) shows-file-progress-only-while-a-search-owns-the-command() {
+  let session = _document-session("ok")
+  defer session.release()
+  let query = file-query/new(1, 1, 1)
+  session.plugins.query = :some query
+  session.notice = "Running..."
+  assert(not session._show-file-progress(false))
+  query.content = true
+  assert(session._show-file-progress(false))
+  assert-equals(session.notice, "Searching... (Esc to cancel)")
+  assert(not session._show-file-progress(true))
+  session.plugins.close-query()
+  assert(session._show-file-progress(true))
+  assert-equals(session.notice, "Running...")
+  session.command-line.append-in(heap, 58)
+  session.notice = "typing"
+  assert(not session._show-file-progress(true))
+  assert-equals(session.notice, "typing")
+}

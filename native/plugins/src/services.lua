@@ -43,6 +43,10 @@ function clock.now()
 end
 
 function clock.set_timeout(delay)
+    -- Red's fixture accepts unsigned decimal strings and truncates
+    -- nonnegative fractions before scheduling integer milliseconds.
+    if type(delay) == "string" and delay:match("^%+?%d+$") then delay = tonumber(delay) end
+    if type(delay) == "number" and delay >= 0 then delay = math.floor(delay) end
     return execute("SetTimeout", { delay_ms = delay })
 end
 
@@ -54,7 +58,7 @@ end
 
 local deferred, listening = {}, false
 function clock.debounce(key, delay, run)
-    assert(type(key) == "string" and type(run) == "function")
+    assert((type(key) == "string" or math.type(key) == "integer") and type(run) == "function")
     if not listening then
         listen("timeout:callback", function(ctx, event)
             for k, entry in pairs(deferred) do
@@ -103,7 +107,7 @@ function process.stream(spec, on_event)
     local id, err = process.spawn(spec)
     if not id then return nil, err end
     listen("process:" .. id, on_event)
-    return { id = id, stop = function() return process.kill(id) end }
+    return { id = id, stop = function() process.kill(id) end }
 end
 
 function workspace.list_directory(path, callback)

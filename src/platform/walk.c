@@ -154,7 +154,7 @@ struct scan_level { DIR *dir; size_t length; };
 struct plugin_scan {
     struct walk *rules;
     struct scan_level levels[MAX_DEPTH];
-    int recursive, depth, readable;
+    int recursive, depth, readable, listing_error;
     size_t base;
     struct stat last;
     char path[PATH_MAX];
@@ -196,7 +196,20 @@ struct plugin_scan *red_scan_open(const char *root, const char *relative, int re
             strcat(s->path, part);
             if (ignored(s->rules, s->path, part, 1)) goto fail;
             int next = openat(fd, part, scan_flags);
-            if (next < 0) goto fail;
+            if (next < 0) {
+                // Expose ordinary listing errors only for allowed paths.
+                // Never follow a symlink to classify its target.
+                struct stat st;
+                if (recursive) goto fail;
+                if (fstatat(fd, part, &st, AT_SYMLINK_NOFOLLOW)) {
+                    if (errno != ENOENT) goto fail;
+                    s->listing_error = -4;
+                } else if (!rest && S_ISREG(st.st_mode) && st.st_nlink == 1) {
+                    s->listing_error = -3;
+                } else goto fail;
+                close(fd);
+                return s;
+            }
             close(fd);
             fd = next;
             strcat(s->path, "/");
@@ -213,6 +226,7 @@ fail:
 
 int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
     if (!s || !out) return -1;
+    if (s->listing_error) return s->listing_error;
     s->readable = 0;
     for (int i = 0; i < 64; i++) {
         if (!s->depth) return 0;

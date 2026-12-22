@@ -11,6 +11,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_e import (
+    SEARCHING,
     WORK,
     ROOT,
     HERE,
@@ -453,7 +454,7 @@ def cancel_search(exe, vm, root):
     # Force many incremental scan steps. Only the in-flight read is
     # cancelled. A later request to the same generation must still work.
     data = b"x" * 400000
-    for i in range(42):
+    for i in range(80):
         (root / "project" / f"input-{i}").write_bytes(data)
     body = cmd(
         "Find",
@@ -468,11 +469,10 @@ ctx.ui.message("entries "..#dir.entries)""",
     with listen(exe, vm, root, body, FILES, "demo/Find", FILES, "demo/Again") as run:
         ready(run)
         command(run, "Find")
-        notice(run, "Running...")
-        time.sleep(0.025)
+        notice(run, SEARCHING)
         keys(run, ["Escape"])
         notice(run, "failed Search cancelled")
-        expect(run, "Again", "entries 43")
+        expect(run, "Again", "entries 81")
         end(run)
 
 
@@ -518,6 +518,64 @@ ctx.ui.message("verified")""",
         end(run)
 
 
+def descendant(exe, vm, root):
+    # The leader closes both streams, leaving a child in the original
+    # process group. Wait for the child to announce itself before exit.
+    path = tool(
+        root,
+        """import os,sys,time
+from pathlib import Path
+if os.fork()==0:
+    os.close(1)
+    os.close(2)
+    Path("child").write_text(str(os.getpid()))
+    time.sleep(1)
+    Path("late").touch()
+    os._exit(0)
+while not Path("child").exists(): time.sleep(.005)
+""",
+    )
+    with listen(exe, vm, root, JOB, PROCESS, "demo/provider=" + str(path)) as run:
+        ready(run)
+        command(run, "Go")
+        notice(run, "exit 0")
+        pid = int((root / "project/child").read_text())
+        expect(run, "plugin-unload demo", "Unloaded demo")
+        end(run)
+    until(lambda: stopped(pid))
+    require(not (root / "project/late").exists(), "provider outlived its process group")
+
+
+def raw_limit(exe, vm, root):
+    path = tool(
+        root,
+        r"""import sys
+sys.stdout.write("x"*3145728+"\nafter\n")
+""",
+    )
+    body = (
+        """local result="pending"
+local log=""
+"""
+        + cmd(
+            "Go",
+            """ctx.process.stream({command="provider"},function(_,e)
+ if e.type=="stdout" then log=log..e.line
+ elseif e.type=="error" then log=log..(e.message=="Process output limit exceeded" and "cap/" or "line/")
+ elseif e.type=="exit" then result=log..red.json.encode(e.code) end
+end)
+ctx.ui.message("started")""",
+        )
+        + cmd("Report", "ctx.ui.message(result)")
+    )
+    with listen(exe, vm, root, body, PROCESS, "demo/provider=" + str(path)) as run:
+        ready(run)
+        expect(run, "Go", "started")
+        value = reported(run)
+        require(value == "line/cap/null", "incorrect raw budget " + value)
+        end(run)
+
+
 CHECKS = [
     templates,
     workspace,
@@ -533,6 +591,8 @@ CHECKS = [
     cancel_search,
     same_name,
     search_payload,
+    descendant,
+    raw_limit,
 ]
 
 

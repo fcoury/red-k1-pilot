@@ -3,6 +3,7 @@ let FILE_REPLY_BYTES: size = 2 * arena/mb
 let MAX_DIRECTORY_ENTRIES: size = 4096
 let MATCH_DETAIL_BYTES: size = 2048
 
+type directory-error = either { regular-file, missing }
 type file-result = { group: size, key: string, line: size, json: string }
 
 // The host owns a single suspended call. Only the query arena retains
@@ -31,6 +32,7 @@ type file-query = {
   total: size,
   truncated: bool,
   cancelled: bool,
+  issue: ?directory-error,
 }
 
 // A returned "./src" can be used for the next listing. Preserve that
@@ -102,7 +104,7 @@ ns for file-query {
     storage.push[file-query](.{
       storage, owner, request, call, scan = ptr/null, path = "", relative = ".", content = false, preview = false,
       generation = 0, matcher = .0, progress = .0, row = .0, entry = storage.alloc-buffer[u8](4096),
-      file = .0, length = 0, rows = .0, bytes = 0, total = 0, truncated = false, cancelled = false,
+      file = .0, length = 0, rows = .0, bytes = 0, total = 0, truncated = false, cancelled = false, issue = :none,
     })
   }
 
@@ -189,6 +191,18 @@ ns for file-query {
     false
   }
 
+  // Only the two ordinary metadata failures become a directory payload.
+  // Permission failures and unsupported requests remain correlated errors.
+  fn _scan-status(*self, code: i32): result[bool, string] {
+    if code == -2 { return :ok false }
+    if code == 0 { return :ok true }
+    if self.content or self.total != 0 { return :err FILE_DENIED }
+    if code == -3 { self.issue = :some :regular-file }
+    else if code == -4 { self.issue = :some :missing }
+    else { return :err FILE_DENIED }
+    :ok true
+  }
+
   // A single regular file or a short group of directory entries per poll.
   // The native scanner reads only from the last entry's pinned parent.
   fn advance(*self, root: string, state: plugin-data): result[bool, string] {
@@ -200,9 +214,12 @@ ns for file-query {
       let mark = frame.mark()
       defer frame.pop-to-mark(mark)
       let n = host/scan-next(self.scan, out.data-ptr(), out.len())
-      if n == -2 { return :ok false }
-      if n < 0 { return :err FILE_DENIED }
-      if n == 0 { return :ok true }
+      if n <= 0 {
+        // Only compare file identity after the scanner has rejected links
+        // and checked each ancestor. This catches filesystem aliases too.
+        if n == -3 and state.matches(workspace-path(root, self.relative)) { return :err FILE_DENIED }
+        return self._scan-status(n)
+      }
       let name = string/wrap-byte-buffer(out.take(n.as-size()).drop(1))
       if not _valid-path(name) { continue }
       let relative = if self.relative == "." name else workspace-path(self.relative, name)
@@ -240,7 +257,12 @@ ns for file-query {
     let rows = string/join(entries, ",")
     let summary = `"truncated":${self.truncated}`
     if not self.content {
-      return `{"path":${json/to-string(self.path)},"entries":[$rows],$summary,"error":null}`
+      let error = if self.issue is {
+        :none -> "null",
+        :some :regular-file -> `"path is not a directory"`,
+        :some :missing -> `"No such file or directory (os error 2)"`,
+      }
+      return `{"path":${json/to-string(self.path)},"entries":[$rows],$summary,"error":$error}`
     }
     let header = `"preview_enabled":${self.preview},"generation":${self.generation},"root":${json/to-string(root)}`
     `{$header,"items":[$rows],"total":${self.total},$summary,"error":""}`
@@ -264,6 +286,12 @@ ns for workspace {
     }
     let query = file-query/new(item.generation, item.last-id, binding.calls)
     if query.configure(name, params) is :err reason { query.storage.release(); return :err reason }
+    let target = workspace-path(self.root, query.relative)
+    let private = self.plugins.data.path
+    if private.non-empty() and (target == private or target.starts-with("$private/")) {
+      query.storage.release()
+      return :err FILE_DENIED
+    }
     query.scan = host/scan-open(self.root.to-c(), query.relative.to-c(), if query.content 1 else 0)
     if query.scan.is-null() { query.storage.release(); return :err FILE_DENIED }
     self.plugins.query = :some query

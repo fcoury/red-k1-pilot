@@ -4,7 +4,7 @@ let PROCESS_FAILED: string = "Process start failed"
 let MAX_TIMERS: size = 256
 let MAX_PLUGIN_JOBS: size = 16
 let MAX_HOST_JOBS: size = 32
-let MAX_JOB_BYTES: size = 2 * arena/mb
+let MAX_JOB_LINES: size = 16384
 let MAX_LINE_BYTES: size = 256 * arena/kb
 let JOB_TIMEOUT: u64 = 30000
 
@@ -54,7 +54,33 @@ ns for tool-grant {
 }
 
 type plugin-timer = { generation: u64, id: u64, deadline: u64 }
-type plugin-job = { generation: u64, id: u64, deadline: u64, handle: ptr, bytes: size, lines: size }
+type plugin-job = { generation: u64, id: u64, deadline: u64, handle: ptr, lines: size }
+
+type job-result = either {
+  line({ stream: string, text: string }),
+  warning(string),
+  failure(string),
+  exit(?u8),
+}
+
+ns for plugin-job {
+  // The native reader counts all raw bytes, including discarded data
+  // and CRLF. Bound callback count separately. A line borrows the poll
+  // buffer only until _report-job encodes and enqueues it.
+  fn decode(*self, code: i32, out: buffer[u8]): job-result {
+    if code == -5 { return :failure "Process output limit exceeded" }
+    if code == -4 { return :exit :none }
+    if code == -3 { return :exit :some out.[0] }
+    if code <= 0 and code != -2 { return :failure "Process transport failed" }
+    if self.lines >= MAX_JOB_LINES { return :failure "Process output limit exceeded" }
+    self.lines = self.lines + 1
+    if code == -2 { return :warning "process output line exceeds 262144 bytes" }
+    let text = string/wrap-byte-buffer(out.take(code.as-size()).drop(1))
+    if not utf8/is-valid(text.span-bytes()) { return :warning "Invalid UTF-8" }
+    let stream = if out.[0] == 1 "stdout" else "stderr"
+    :line .{ stream, text }
+  }
+}
 
 // Only scalar IDs and native job handles survive a turn. A generation
 // owns its jobs and timers, never a name or a position in the registry.
@@ -209,37 +235,37 @@ ns for plugin-host {
     self.enqueue(:event, [job.generation], `"op":"event","name":"process:$id","payload":$payload`).!
   }
 
+  fn _report-job(*self, index: size, owner: string, update: job-result) {
+    let job = self.services.jobs.[index]
+    let code = "null"
+    if update is {
+      :line line -> {
+        self._process-event(job, owner, line.stream, `"line":${json/to-string(line.text)}`)
+        return
+      },
+      :warning message -> {
+        self._process-event(job, owner, "error", `"message":${json/to-string(message)}`)
+        return
+      },
+      :failure message -> self._process-event(job, owner, "error", `"message":${json/to-string(message)}`),
+      :exit status -> { if status is :some value { code = "$value" } },
+    }
+    self._process-event(job, owner, "exit", `"code":$code`)
+    self.services._close(index)
+  }
+
   fn _read-job(*self, index: size, out: buffer[u8]): bool {
     let services = self.services.&
     let job = services.jobs.[index].&
     require self.locate(job.generation) is :some recipient else { services._close(index); return true }
     let owner = self.active.[recipient].owner
-    let expired = job.handle.is-null()
-    let n: i32 = if expired -1 else host/job-next(job.handle, out.data-ptr(), out.len())
-    if n == 0 { return false }
-    if n > 0 or n == -2 {
-      job.bytes = job.bytes + (if n > 0 n.as-size() else MAX_LINE_BYTES + 1)
-      job.lines = job.lines + 1
-      if job.bytes <= MAX_JOB_BYTES and job.lines <= 16384 {
-        if n == -2 {
-          self._process-event(job.*, owner, "error", `"message":"process output line exceeds 262144 bytes"`)
-        } else {
-          let line = string/wrap-byte-buffer(out.take(n.as-size()).drop(1))
-          if utf8/is-valid(line.span-bytes()) {
-            let stream = if out.[0] == 1 "stdout" else "stderr"
-            self._process-event(job.*, owner, stream, `"line":${json/to-string(line)}`)
-          } else { self._process-event(job.*, owner, "error", `"message":"Invalid UTF-8"`) }
-        }
-        return true
-      }
-      self._process-event(job.*, owner, "error", `"message":"Process output limit exceeded"`)
-    } else if n == -1 {
-      let error = if expired "Process timed out" else "Process transport failed"
-      self._process-event(job.*, owner, "error", `"message":"$error"`)
+    if job.handle.is-null() {
+      self._report-job(index, owner, :failure "Process timed out")
+    } else {
+      let code = host/job-next(job.handle, out.data-ptr(), out.len())
+      if code == 0 { return false }
+      self._report-job(index, owner, job.decode(code, out))
     }
-    let code = if n == -3 "${out.[0]}" else "null"
-    self._process-event(job.*, owner, "exit", `"code":$code`)
-    services._close(index)
     true
   }
 

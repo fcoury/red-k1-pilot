@@ -10,7 +10,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-enum { LINE_BYTES = 256 * 1024, ARG_BYTES = 64 * 1024, ARG_COUNT = 64 };
+enum { LINE_BYTES = 256 * 1024, TOTAL_BYTES = 2 * 1024 * 1024,
+       ARG_BYTES = 64 * 1024, ARG_COUNT = 64 };
 
 struct job_stream {
     int fd, skipping;
@@ -20,18 +21,12 @@ struct job_stream {
 
 struct plugin_job {
     pid_t pid;
-    unsigned next;
+    unsigned next, ending;
+    size_t remaining;
     struct job_stream streams[2];
 };
 
-static int output_pipe(int ends[2]) {
-    if (pipe(ends)) return -1;
-    int flags = fcntl(ends[0], F_GETFL);
-    return flags < 0 || ends[0] <= STDERR_FILENO ||
-           fcntl(ends[0], F_SETFL, flags | O_NONBLOCK) ||
-           fcntl(ends[0], F_SETFD, FD_CLOEXEC) ||
-           fcntl(ends[1], F_SETFD, FD_CLOEXEC);
-}
+int red_output_channel(int ends[2]);
 
 // The vector is the exact list authorized at startup. An empty argument
 // occupies one NUL byte. Neither the executable nor argv uses a shell.
@@ -54,7 +49,8 @@ struct plugin_job *red_job_start(const char *exe, const char *root, const char *
     int out[2] = {-1, -1}, err[2] = {-1, -1};
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attr;
-    if (output_pipe(out) || output_pipe(err) || posix_spawn_file_actions_init(&actions)) goto fail;
+    if (red_output_channel(out) || red_output_channel(err) ||
+        posix_spawn_file_actions_init(&actions)) goto fail;
     if (posix_spawnattr_init(&attr)) {
         posix_spawn_file_actions_destroy(&actions);
         goto fail;
@@ -82,6 +78,7 @@ struct plugin_job *red_job_start(const char *exe, const char *root, const char *
     close(err[1]);
     job->streams[0].fd = out[0];
     job->streams[1].fd = err[0];
+    job->remaining = TOTAL_BYTES;
     return job;
 fail:
     for (int i = 0; i < 2; i++) {
@@ -102,10 +99,13 @@ static int emit_line(struct job_stream *s, unsigned char *out) {
 
 // At most one read per stream per poll. Report overflow once and discard
 // through the next newline, preserving later lines in the same chunk.
-static int next_line(struct job_stream *s, unsigned char *out) {
+static int next_line(struct job_stream *s, unsigned char *out, size_t *remaining) {
     if (s->fd < 0) return 0;
     if (s->begin == s->end) {
-        ssize_t n = read(s->fd, s->chunk, sizeof s->chunk);
+        // Charge raw bytes, including delimiters and discarded oversized
+        // lines. At the exact limit read one byte to distinguish EOF.
+        size_t count = *remaining < sizeof s->chunk ? *remaining : sizeof s->chunk;
+        ssize_t n = read(s->fd, s->chunk, count ? count : 1);
         if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
         if (n < 0) return -1;
         if (!n) {
@@ -113,6 +113,8 @@ static int next_line(struct job_stream *s, unsigned char *out) {
             s->fd = -1;
             return s->used ? emit_line(s, out) : 0;
         }
+        if ((size_t)n > *remaining) return -5;
+        *remaining -= (size_t)n;
         s->begin = 0;
         s->end = (size_t)n;
     }
@@ -135,16 +137,30 @@ static int next_line(struct job_stream *s, unsigned char *out) {
 
 int red_job_next(struct plugin_job *job, unsigned char *out, size_t cap) {
     if (!job || job->pid <= 0 || !out || cap <= LINE_BYTES) return -1;
+    // Keep the group leader waitable until the group is stopped. Checking
+    // before EOF covers descendants holding either output pipe open.
+    if (!job->ending) {
+        siginfo_t info = {0};
+        if (waitid(P_PID, (id_t)job->pid, &info, WEXITED | WNOHANG | WNOWAIT)) {
+            if (errno == EINTR) return 0;
+            if (errno == ECHILD) job->pid = 0;
+            return -1;
+        }
+        if (info.si_pid == job->pid) {
+            kill(-job->pid, SIGKILL);
+            job->ending = 1;
+        }
+    }
     for (unsigned i = 0; i < 2; i++) {
         unsigned index = (job->next + i) % 2;
-        int rc = next_line(&job->streams[index], out);
+        int rc = next_line(&job->streams[index], out, &job->remaining);
         if (rc) {
             out[0] = (unsigned char)(index + 1);
             job->next = 1 - index;
             return rc;
         }
     }
-    if (job->streams[0].fd >= 0 || job->streams[1].fd >= 0) return 0;
+    if (!job->ending || job->streams[0].fd >= 0 || job->streams[1].fd >= 0) return 0;
     int status;
     pid_t pid = waitpid(job->pid, &status, WNOHANG);
     if (!pid || (pid < 0 && errno == EINTR)) return 0;

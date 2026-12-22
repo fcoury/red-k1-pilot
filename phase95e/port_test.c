@@ -59,6 +59,10 @@ static void jobs(const char *root, const char *tool) {
     assert(poll_job(job)==3 && out[0]==1 && !memcmp(out+1,"ok",2));
     assert(poll_job(job)==-3 && !out[0]);
     red_job_close(job);
+    job=red_job_start(tool,root,"limit",6);
+    assert(job && poll_job(job)==-2);
+    assert(poll_job(job)==-5);
+    red_job_close(job);
     job=red_job_start(tool,root,"wait",5);
     assert(job && poll_job(job)==6 && !memcmp(out+1,"ready",5));
     red_job_kill(job);
@@ -77,7 +81,14 @@ static void jobs(const char *root, const char *tool) {
 static void scans(const char *root) {
     const char *bad[] = {"", "..", "/tmp", "src/..", "src//dir", "alias", ".hidden", "ignored"};
     for (size_t i=0; i<sizeof bad/sizeof *bad; i++) assert(!red_scan_open(root,bad[i],0));
-    struct plugin_scan *s=red_scan_open(root,".",1);
+    struct plugin_scan *s=red_scan_open(root,"missing",0);
+    assert(s && red_scan_next(s,out,4096)==-4);
+    red_scan_close(s);
+    s=red_scan_open(root,"src/dir/item",0);
+    assert(s && red_scan_next(s,out,4096)==-3);
+    red_scan_close(s);
+    assert(!red_scan_open(root,"src/dir/item/child",0));
+    s=red_scan_open(root,".",1);
     assert(s);
     int files=0,dirs=0;
     for (;;) {
