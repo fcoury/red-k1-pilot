@@ -2,6 +2,14 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.4 session saving
+
+[The two-launch comparison](../../phase95g4/reference_x.py) uses the same Lua script in each real terminal. The isolated Red trial uses `trial:latest` in a fresh preferences file. The K1 grant uses the actual plugin name and a directory-scoped `latest` key in a private owner file. Both must actually quit and reopen. Compare version, working directory, saved indices, paths, dirty flags, window target, wrap and viewport, cursor positions, visible rows, file order and document bytes. Check Unix time against the duration of the run. Exclude only the temporary path prefix, exact timestamp and derived screen column `vx`.
+
+The K1 implementation limits capture to an explicit startup owner, a matching root, one pane, at most 16 buffers and eligible files under the G.3 rules. Red can record a missing path. K1 omits it, as restoration cannot load it. A read-only launch never writes automatically. A user who immediately quits a canceled reopen keeps the previous snapshot. [Review probes](../../phase95g4/review.md) separately verify the inherited viewport behavior and K1's stronger integer protection.
+
+This supersedes the G.3 limitation on the shutdown payload only for granted captures. Other hooks retain their previous exit behavior. Panel intent, full session recovery and delivery of state-restored events remain open.
+
 ## Batch G.3 startup sessions
 
 The [comparison](../../phase95g3/contract.md) starts real terminals with a byte-identical copy of the bundled Lua. It seeds the same logical session in temporary Red preferences and the K1 private owner store. The Red trial uses the local plugin ID `trial` to keep the installed bundled defaults disabled. K1 uses `session_restore`. The [channel suite](../../phase95g3/channel_r.py) tests the original ready handler with deferred config and storage replies, including the native-resume branch. K1 itself never advertises a core resume.

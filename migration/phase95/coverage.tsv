@@ -43,7 +43,7 @@ call	AgentPermissionResponse	agent.permission_response	F	open	-
 call	RevertTransaction	documents.revert	B	open	-
 call	SetCursorPosition	editor.set_cursor_position	B	partial	reports/phase-9.5-b/README.md
 call	CloseScratchBuffer	buffers.close_scratch	B	open	-
-call	SetStorage	storage.set	C	partial	reports/phase-9.5-c/README.md
+call	SetStorage	storage.set	C	partial	reports/phase-9.5-g-4/README.md
 call	SetDecorations	ui.set_decorations	D	open	-
 call	ClearDecorations	ui.clear_decorations	D	open	-
 call	SetGutterSigns	ui.set_gutter_signs	D	open	-
@@ -127,7 +127,7 @@ call	GetAgentContext	agent.context	F	open	-
 call	OpenReadonlySplit	buffers.readonly_split	B	open	-
 call	OpenScratchBuffer	buffers.scratch	B	open	-
 call	GetConfig	config.read	C	partial	reports/phase-9.5-g-3/README.md
-call	GetStorage	storage.read	C	partial	reports/phase-9.5-g-3/README.md
+call	GetStorage	storage.read	C	partial	reports/phase-9.5-g-4/README.md
 call	GetEditorState	editor.state	B	partial	reports/phase-9.5-b/README.md
 call	RestoreEditorState	editor.restore	B	partial	reports/phase-9.5-g-3/README.md
 call	GetWindows	editor.windows	B	partial	reports/phase-9.5-b/README.md
@@ -204,7 +204,7 @@ helper	process.stream	process.stream	E	partial	reports/phase-9.5-e/README.md
 helper	workspace.watch_directory	workspace.watch_directory	E	open	-
 helper	command	command	C	partial	reports/phase-9/README.md
 helper	on	on	C	partial	reports/phase-9/README.md
-helper	lifecycle	lifecycle	C	partial	reports/phase-9.5-c/README.md
+helper	lifecycle	lifecycle	C	partial	reports/phase-9.5-g-4/README.md
 helper	configure	configure	C	partial	reports/phase-9.5-c/README.md
 helper	test	test	C	partial	reports/phase-9.5-c/README.md
 helper	array	array	C	partial	reports/phase-9.5-a/README.md

@@ -1,0 +1,38 @@
+{
+  "debug": [
+    "mixed",
+    "empty",
+    "none-clean",
+    "clean",
+    "unnamed",
+    "dirty",
+    "wrong-key",
+    "rewritten",
+    "different-path",
+    "missing",
+    "duplicate",
+    "after-error",
+    "command",
+    "no-hook",
+    "legacy",
+    "extra"
+  ],
+  "release": [
+    "mixed",
+    "empty",
+    "none-clean",
+    "clean",
+    "unnamed",
+    "dirty",
+    "wrong-key",
+    "rewritten",
+    "different-path",
+    "missing",
+    "duplicate",
+    "after-error",
+    "command",
+    "no-hook",
+    "legacy",
+    "extra"
+  ]
+}

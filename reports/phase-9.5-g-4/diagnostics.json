@@ -1,0 +1,30 @@
+{
+  "sources": {
+    "native/plugins/src/bindings.lua": "1092b44c425b99dd4b95498adde716e434b549c248ebbae9f92d2c0fd04692c2",
+    "native/plugins/src/dialogs.lua": "dac810d0eb169f4073a14d0d372072c8ded5e2d99cb5798f8e5260cdc6c801a4",
+    "native/plugins/src/lua.rs": "f6e3a206effc21f76c9f0a189808583ba8058114528999c3508b6fd0a4b60b0c",
+    "native/plugins/src/main.rs": "48b62cbbe47576017d9bd2d54973b38fbbde89e3bacc5d4982feb5355cbb25ae",
+    "native/plugins/src/modules.rs": "24940922d3cabe6c895a7467c327b30283cb109fb2e0b6e85ad80802642a7a6c",
+    "native/plugins/src/package.rs": "007a9a3d09540cdbd338342c4043b913b34a1c99341e0ff148a59606d405802d",
+    "native/plugins/src/script.rs": "1aeec841d5e113846cddb2864f307291f6df98e2b843cfab6eaaff627e4411ff",
+    "native/plugins/src/sdk.rs": "07513ac7b04bb6cf1a529984a460e9331e064d3c22ed0c5fe0f178f06d9c9749",
+    "native/plugins/src/services.lua": "b81149c837579c9d6895b7044ed4769c75bf00f56136e5f18819230f35d35176",
+    "native/plugins/src/tests.rs": "1f12aa901fc43d5c3822133c213fcce0e931aadbc70d55e71a839ab1b7d98e8e",
+    "native/plugins/src/values.lua": "f20def6a65373f149ce55c384f58ea71aa3e2a74cc2381bbfbc699566d937b6e"
+  },
+  "results": {
+    "agent": "unknown event agent:model_rerouted",
+    "barbecue": "unknown event editor:state_restored",
+    "buffer_picker": "registered",
+    "cool_search": "registered",
+    "fidget": "unknown event lsp:progress",
+    "git": "unknown event filesystem:changed:1502",
+    "indent_guides": "unknown event editor:state_restored",
+    "inlay_hints": "unknown event viewport:changed",
+    "lsp_symbols": "unknown event lsp:progress",
+    "neotree": "unknown event editor:panes_restore",
+    "project_search": "unknown event workspace_search:first_match",
+    "session_restore": "registered",
+    "theme_browser": "registered"
+  }
+}

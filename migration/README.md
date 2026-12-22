@@ -2,6 +2,24 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.4 checks
+
+Read the [comparison contract](../phase95g4/contract.md), [exit protocol](../phase95g4/abi.md) and [review adjustments](../phase95g4/review.md). Run the checks from the pilot root in fish, with both original CLI profiles and one Cargo build at a time.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g4/inventory_x.py --diagnose
+env -u NO_COLOR python3 -B phase95g4/channel_x.py
+env -u NO_COLOR python3 -B phase95g4/verify_x.py
+env -u NO_COLOR python3 -B phase95g4/regressions_x.py
+env -u NO_COLOR python3 -B phase95g4/live_x.py
+env -u NO_COLOR python3 -B phase95g4/inventory_x.py
+```
+
+The current inventory extends G.3's restore check with a save and restart. Keep the G.3 read-only comparisons. The coordinator alone runs `verify_x.py --score` against the frozen candidate and follows with `--scored` on the last three scripts. Run `env -u NO_COLOR PYTHONPATH="$PWD/phase95g4" python3 -B phase95g4/latency.py` on an idle host. See [the batch report](../reports/phase-9.5-g-4/README.md).
+
 ## Phase 9.5G.3 checks
 
 Read the [startup contract](../phase95g3/contract.md), [initial protocol](../phase95g3/abi.md) and [review changes](../phase95g3/review.md). The [frozen comparison](../phase95g3/baseline.json) needs both original Red CLI profiles. Work in the pilot root and keep Cargo builds serial.

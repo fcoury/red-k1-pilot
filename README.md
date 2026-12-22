@@ -31,6 +31,20 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Save and reopen a session
+
+The [two-launch demo](examples/session-save/preview.py) uses the original Red `session_restore.lua` and disposable text files. With both binaries built and the pinned reference available, run the following in fish.
+
+```fish
+env -u NO_COLOR python3 -B examples/session-save/preview.py
+```
+
+1. **Move to a file.** Type `:bn` and press Enter to open `notes.txt`. Type `jjll` to move to line 3, column 3.
+2. **Save the session.** Type `:q` and press Enter. The editor records the clean file positions. The demo starts a second editor with no file arguments.
+3. **Check the result.** You should see `notes.txt` at the same position. Use `:bp` to see `welcome.md`, then `:q` to finish. The temporary directory is removed on exit.
+
+**Session saving never saves document edits.** A forced quit discards unsaved edits and leaves those buffers out of the next session. The [native guide](src/cli/README.md#save-a-session-on-exit) explains the separate save and restore permissions.
+
 ## Try session restore
 
 With the pinned Red checkout and both executables built, run the [disposable session demo](examples/session/preview.py) from the repository root.
@@ -41,7 +55,7 @@ env -u NO_COLOR python3 -B examples/session/preview.py
 
 The demo opens Red K1 with no file arguments. The original `session_restore.lua` plugin reads a prepared private snapshot. You should land on line 3, column 12 of `welcome.md`. Type `:bn` to visit `notes.txt` at line 4, column 6. Use `:bp` to return and `:qa!` to quit. The demo removes its temporary directory on exit.
 
-[Restoration is opt-in](src/cli/README.md#session-restore). Supplying any file at startup takes priority. This batch reads a saved session and leaves it unchanged. Saving sessions automatically on exit remains open.
+[Restoration is opt-in](src/cli/README.md#session-restore). Supplying any file at startup takes priority. This restore-only example reads a prepared session and leaves it unchanged. Saving on exit needs a separate grant.
 
 ## Search inside a buffer
 
@@ -189,7 +203,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L387) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L423) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -233,6 +247,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-1` | [Unchanged buffer and theme pickers, first blockers for all bundled plugins](reports/phase-9.5-g-1/README.md) |
 | `phase-9.5-g-2` | [Vim document search and the unchanged cool_search plugin](reports/phase-9.5-g-2/README.md) |
 | `phase-9.5-g-3` | [Session readiness and guarded startup restore](reports/phase-9.5-g-3/README.md) |
+| `phase-9.5-g-4` | [Save clean sessions on exit and reopen them](reports/phase-9.5-g-4/README.md) |
 
 ## Earlier in-memory preview
 

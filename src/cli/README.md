@@ -105,6 +105,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
 | `--plugin-state FILE` | Persist owner data in a private file. The default is session-only. |
 | `--grant-restore OWNER` | Permit one explicitly selected startup Lua plugin to restore saved files from the current directory. |
+| `--grant-session-save OWNER` | Permit one explicit startup Lua plugin to record clean file positions on an accepted quit. |
 | `:plugin-load path` | Load a script or package at runtime. A loose script uses its filename stem as owner. |
 | `:plugins` | List commands with owners, sorted by command name. |
 | `:plugin SayHello name=Felipe` | Run a command with named arguments. You can also use `:SayHello name=Felipe` unless a built-in command owns the name. |
@@ -138,10 +139,30 @@ env -u NO_COLOR /path/to/red-k1 --plugin-host /path/to/red-k1-plugins \
     --grant-restore session_restore
 ```
 
-- The state file must be private to your account. The editor reads the designated owner's `latest` entry. Use a separate state file per workspace. The editor never imports the original Red preferences file directly.
+- The state file must be private to your account. The editor looks up the owner's `latest:<physical-directory>` entry first. It falls back to the original `latest` key only if no scoped entry exists. A single state file can hold several directories. The editor never imports the original Red preferences file directly.
 - Startup file arguments take priority. Typing or pasting before the restore finishes preserves the scratch buffer and cancels the pending restore. A reload, runtime load, discovered plugin, ordinary command or agent call cannot claim startup authority.
 - The working directory, workspace root and snapshot directory must agree. A snapshot can list up to 16 files. The editor considers only clean, existing UTF-8 text files directly inside the directory, up to 512 KiB each. It skips links, special files, ignored, hidden and sensitive names under the pilot rules, binary data, settings and plugin storage. Check `:plugin-log` for warnings.
-- Versions 1 and 2 with one editor pane are supported. Changing the window's saved wrap flag does not rewrite your settings. Nonempty panel layouts, split restoration, crash recovery and automatic capture on exit remain open. See [the report](../../reports/phase-9.5-g-3/README.md) for limits.
+- Versions 1 and 2 with one editor pane are supported. Changing the window's saved wrap flag does not rewrite settings. Split restoration, panel layouts and crash recovery remain open.
+
+## Save a session on exit
+
+To use both permissions, launch from the directory you want to remember. Set `pilot` to the path of this checkout and choose a private state file. The example uses only explicitly supplied files on the first launch.
+
+```fish
+set pilot /path/to/red-k1-pilot
+set session_args --plugin-host "$pilot/bin/red-k1-plugins" \
+    --plugin "$pilot/reference/plugins/session_restore.lua" \
+    --plugin-state .red-session.json \
+    --grant-session-save session_restore --grant-restore session_restore
+env -u NO_COLOR "$pilot/bin/red-k1" $session_args notes.txt todo.txt
+env -u NO_COLOR "$pilot/bin/red-k1" $session_args
+```
+
+- **Saving** records names, cursor and viewport positions, active buffer and wrapping after an accepted quit. The Lua hook can see paths and dirty flags for eligible files. It receives no document text. Only trusted explicit startup code should have this permission. A reload or unload invalidates the grant for the remainder of the process.
+- **Restoring** requires `--grant-restore` separately. Specifying any file takes priority. A canceled restore that leaves the initial scratch unused preserves an existing nonempty session when both grants name the same owner.
+- **Dirty files** are excluded on `:qa!`. Use `:w` or `:wq` to save document changes you want to keep. A normal quit with dirty buffers stays in the editor.
+- **Storage** uses private permissions and a 512 KiB total size limit. Keys beginning with `latest:/` belong to the host. The supported layout has one pane and up to 16 open buffers. The same file eligibility rules as startup apply. Close other panes before quitting.
+- **Failure** returns a nonzero status after restoring the terminal. A failed hook, stale reply, conflicting file update or interrupted capture leaves the previous session intact. A completed document write survives a later session failure. See [the report](../../reports/phase-9.5-g-4/README.md) for timing and scope.
 
 ## Local agent permissions
 

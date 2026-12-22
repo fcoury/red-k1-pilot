@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L387). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L423). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -33,6 +33,13 @@ flowchart TD
 2. [The registry](plugins/registry.k1) queues `editor:ready` for one generation. [The guest](../native/plugins/src/bindings.lua) runs its ready handler in a task, so a configuration read can yield and callbacks can run. [Storage](plugins/storage.k1) resolves the owner from the live registration.
 3. [The worker](../native/plugins/src/lua.rs) checks the submitted snapshot against the one read in this ready turn. The editor receives only the entry key. [Restore](plugins/restore.k1) reads the stored data again, [validates its shape](plugins/restore-snapshot.k1) and checks the startup grant, scratch state and pending input.
 4. [The native reader](platform/walk.c) opens eligible direct children. K1 constructs ordinary file buffers and views off to the side. If the worker is still current and the initial buffer is still unused, the workspace takes ownership of the staged editors. Otherwise the stage releases them.
+
+## Follow session shutdown
+
+1. [The terminal loop](main.k1) distinguishes an accepted quit from EOF, interruption and failed startup. It restores the screen and terminal settings before any session write. Signal handlers stay active until the editor has reaped its children.
+2. [The shutdown handler](plugins/session-save.k1) drains pending work, including save events, within a shared deadline. The grant belongs to one explicit startup generation. A reload cannot transfer it.
+3. [The snapshot builder](plugins/capture-snapshot.k1) collects eligible metadata and prepares the expected clean subset. The [Lua worker](../native/plugins/src/lua.rs) runs `before_exit` and checks the proposed `latest` write. A successful hook returns an acknowledgement.
+4. K1 checks the generation, response and deadline again. [Private storage](plugins/storage.k1) commits the host's filtered value under the owner and physical directory. A changed state file fails the checked write. [The process adapter](platform/services.c) observes the same deadline while stopping plugin workers.
 
 ## Follow a search
 

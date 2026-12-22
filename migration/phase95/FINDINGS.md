@@ -1,5 +1,16 @@
 # Findings
 
+## Batch G.4
+
+Two independent readers challenged `2302b4c` and cross-checked the material cases in both profiles. One repair round produced `48b57e8`. The [integration tests](../../phase95g4/live_x.py) include delayed, malformed, unauthorized and interrupted shutdown paths. The [extra comparisons](../../phase95g4/regressions_x.py) exercise buffer metadata and the view visible after restart.
+
+- **Serial cleanup.** A stalled capture and 15 peers that slept on exit took 5.3 to 5.5 seconds. Each process had its own grace period after the capture deadline. The editor now passes one absolute deadline to all active, staged and newly started plugin workers. The same probe took about three seconds after the repair and preserved the old bytes.
+- **Interrupted capture.** SIGTERM after returning the terminal killed the editor while a test worker remained alive. The adapter now restores terminal settings first and keeps signal handlers through child cleanup. The probe requires an unchanged state file and no surviving worker marker.
+- **Canceled startup.** Immediately quitting an unopened session with both grants could replace it with an empty session. Typing `:q` advances the input epoch without editing the scratch. Startup still checks that epoch. Shutdown checks whether the placeholder was actually edited and preserves the earlier list if the restore never took effect.
+- **Unrelated owner data.** Both the original and K1 converted integers outside the signed and unsigned 64-bit ranges to floating point. A session commit now rejects an unsafe integer literal instead of rewriting unrelated data. Tests include both exact limits and quoted digits.
+- **Inherited motion differences.** On very long wrapped lines, a counted jump can place the same cursor at a different screen row in the two editors. Both the pre-quit view and the post-restart view agree within each editor. The [viewport record](../../reports/phase-9.5-g-4/viewports.json) preserves the difference. Repeating individual motions matched. Plain Vim `G` was also unsupported in the previous keyboard subset. Neither difference was introduced by session saving. Revisit both with viewport and motion coverage.
+- **Fixture corrections.** A rejected quit can be followed by a valid forced quit. The latter must still commit a filtered session. In tmux the dead-pane footer can push the diagnostic into scrollback, so the exit check includes it. The earlier exploratory Save As probe used an incomplete active-file list. The final test opens and checks the actual saved path.
+
 ## Batch G.3
 
 The two reviewers challenged `91865dd` and repeated the material cases on both native profiles. [The repair](../../phase95g3/review.md) at `0d3381f` preserves the original startup comparisons.

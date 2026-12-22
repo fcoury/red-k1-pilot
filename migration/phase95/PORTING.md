@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.4.** Keep the UI's decision to quit separate from resource release. Once the terminal has been restored, use one deadline for queued notifications, the exit hook and plugin cleanup. Signal handling stays in force through that cleanup. A stopped worker cannot own a write.
+
+Capture metadata from the current workspace, preserving original indices and buffer-relative grapheme positions. K1 constructs both the metadata and the expected clean subset. Only the granted guest generation sees the first. A successful acknowledgement permits K1 to commit its own subset with existing storage checks. Keep the stored key scoped to the physical directory and never grant a command arbitrary access to that namespace. See [the protocol](../../phase95g4/abi.md).
+
 **Batch G.3.** Keep explicit file arguments separate from opened buffers. Give a startup plugin one typed ready invocation tied to a live generation. The only additional reads during readiness are its scoped settings and owner data. The worker checks that a restore refers to its saved value. The editor independently validates the entry key and reads the authoritative snapshot from its own storage.
 
 Stage clean editors and retain their paths independently of the request and reusable read buffer. Validate each path against the working directory without following aliases. Record the loaded settings and state identities from the actual descriptors. A path check alone misses a rename. Recheck worker liveness, input and scratch eligibility before handing ownership to the workspace. See [the boundary revision](../../phase95g3/review.md).

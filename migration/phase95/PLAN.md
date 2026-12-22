@@ -2,7 +2,7 @@
 
 [Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
 
-**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added workspace queries, history, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction. [Batch E](../../reports/phase-9.5-e/README.md) added timers, exact tool grants, streamed output and read-only file queries. [Batch F](../../reports/phase-9.5-f/README.md) added controlled local agent conversations and reviewed file tools. [Batch G.1](../../reports/phase-9.5-g-1/README.md) started compatibility with the unchanged buffer and theme pickers. [Batch G.2](../../reports/phase-9.5-g-2/README.md) added document search and the unchanged cool_search plugin. [Batch G.3](../../reports/phase-9.5-g-3/README.md) runs the session plugin's ready handler and restores a saved single-pane workspace. The compatibility unit remains open.
+**December 22, 2026.** [Batch A](../../reports/phase-9.5-a/README.md) covered active documents. [Batch B](../../reports/phase-9.5-b/README.md) added workspace queries, history, view state and ordered events. [Batch C](../../reports/phase-9.5-c/README.md) added local packages, modules, configuration, owner storage and reload. [Batch D](../../reports/phase-9.5-d/README.md) added modal interaction. [Batch E](../../reports/phase-9.5-e/README.md) added timers, exact tool grants, streamed output and read-only file queries. [Batch F](../../reports/phase-9.5-f/README.md) added controlled local agent conversations and reviewed file tools. [Batch G.1](../../reports/phase-9.5-g-1/README.md) started compatibility with the unchanged buffer and theme pickers. [Batch G.2](../../reports/phase-9.5-g-2/README.md) added document search and the unchanged cool_search plugin. [Batch G.3](../../reports/phase-9.5-g-3/README.md) runs the session plugin's ready handler and restores a saved single-pane workspace. [Batch G.4](../../reports/phase-9.5-g-4/README.md) added the opt-in exit hook and a real save-and-reopen cycle. The compatibility unit remains open.
 
 | Batch | Ledger units | Required work |
 | --- | --- | --- |
@@ -15,6 +15,14 @@
 | G | compatibility | Run the shipped plugins unchanged. Verify all host entries, helper semantics, error paths, resource limits and simultaneous services. Record remaining gaps and require a final phase decision. |
 
 Split these groups further as needed. [The coverage register](coverage.tsv) lists each contract item and its initial batch. Run `env -u NO_COLOR python3 -B migration/phase95/inventory.py` to verify it. Enabling an item for only one engine or command type keeps it partial. Use a new held-out cohort for each changed candidate. The [ledger](PROGRESS.json) records the active units and the [run notes](runs/1.md) record exact scope and budget.
+
+### Follow-up from [run 10](runs/10.md)
+
+The [inventory](../../reports/phase-9.5-g-4/inventory.json) records four working bundled workflows. Nine other plugins still stop at an unsupported subscription. The single-pane session plugin now saves and reopens clean buffers. Keep split and panel persistence, arbitrary paths and native recovery open.
+
+For G.5, tackle the events and viewport data used by the shipped `indent_guides` plugin. Start by comparing the active viewport before and after restore, scrolling, resize and buffer changes. Include the [counted wrapped-motion discrepancy](FINDINGS.md#batch-g4) and distinguish it from saving the current view. Verify the timing of `editor:state_restored`, `viewport:changed` and `theme:changed` with the original. Give any listener that needs visible document text a narrowly scoped permission. Do not silently add document access to ordinary listeners.
+
+Only enable notifications that have real delivery and cleanup. The plugin also needs activation snapshots, theme and indentation fields, color helpers and decoration lifetimes. Keep that remaining work explicit if the next batch covers only its prerequisites. The full phase still requires the [roadmap checks](../../ROADMAP.md#phase-95-acceptance) and separate authorization for live provider testing.
 
 ### Follow-up from [run 9](runs/9.md)
 

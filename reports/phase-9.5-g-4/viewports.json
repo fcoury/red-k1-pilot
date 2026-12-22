@@ -1,0 +1,38 @@
+{
+  "debug": {
+    "vtop": 42,
+    "cy": 8,
+    "skipcol": 222,
+    "cx": 130
+  },
+  "release": {
+    "vtop": 42,
+    "cy": 8,
+    "skipcol": 222,
+    "cx": 130
+  },
+  "k1-debug": {
+    "vtop": 47,
+    "cy": 3,
+    "skipcol": 0,
+    "cx": 130
+  },
+  "k1-release": {
+    "vtop": 47,
+    "cy": 3,
+    "skipcol": 0,
+    "cx": 130
+  },
+  "k1-sanitize": {
+    "vtop": 47,
+    "cy": 3,
+    "skipcol": 0,
+    "cx": 130
+  },
+  "k1-asan": {
+    "vtop": 47,
+    "cy": 3,
+    "skipcol": 0,
+    "cx": 130
+  }
+}
