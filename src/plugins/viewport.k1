@@ -47,10 +47,22 @@ ns for positions {
   }
 }
 
-fn _guide-colors(light: bool): string {
-  let guide = if light `{"r":236,"g":232,"b":233}` else `{"r":28,"g":28,"b":34}`
-  let active = if light `{"r":216,"g":211,"b":214}` else `{"r":42,"g":42,"b":50}`
-  `{"editorIndentGuide.background":{"Rgb":$guide},"editorIndentGuide.activeBackground":{"Rgb":$active}}`
+type guide-palette = { normal: u32, active: u32 }
+
+ns for guide-palette {
+  fn new(light: bool): guide-palette {
+    if light .{ normal = 0xece8e9, active = 0xd8d3d6 } else .{ normal = 0x1c1c22, active = 0x2a2a32 }
+  }
+
+  fn _rgb(color: u32): string {
+    `{"Rgb":{"r":${color >> 16},"g":${(color >> 8).bit-and(255)},"b":${color.bit-and(255)}}}`
+  }
+
+  fn to-json(self): string {
+    let normal = _rgb(self.normal)
+    let active = _rgb(self.active)
+    `{"editorIndentGuide.background":$normal,"editorIndentGuide.activeBackground":$active}`
+  }
 }
 
 // A request retains coordinates only. A new epoch also distinguishes a
@@ -81,7 +93,7 @@ ns for workspace {
 
   fn _view-fields(self: *workspace, light: bool): { fields: string, end-line: size } {
     let data = self._viewport-data(false)
-    let info = `{"theme":{"colors":${_guide-colors(light)}}}`
+    let info = `{"theme":{"colors":${guide-palette/new(light).to-json()}}}`
     let fields = `,"view":{"viewport":${data.json},"info":$info}`
     .{ fields, end-line = data.end-line }
   }
@@ -99,7 +111,10 @@ ns for workspace {
   }
 
   fn _publish-theme(*self, light: bool) {
-    self.plugins.invalidate-view()
+    // The modal command owns the queue until close. Keep its current
+    // geometry drawable, but reject any reply sent before this change.
+    self.plugins.view-epoch = self.plugins.view-epoch + 1
+    self.plugins.guides.binding.epoch = self.plugins.view-epoch
     if not self.plugins.subscribed("theme:changed") { return }
     let name = _theme-name(self.config | .{ light })
     let index = self.plugins.queue.len()

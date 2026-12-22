@@ -90,6 +90,28 @@ ns for segments {
 }
 
 ns for view {
+  // Fill the last screen in visual rows. Count at most one viewport of
+  // logical lines. A partly visible first line retains its source column.
+  fn backfill-last(*self, map: positions, width: size, height: size) {
+    self.top = map.last-vim-line()
+    let remaining = height
+    loop {
+      let rows = segments/new(map, self.top, width, false)
+      let count: size = 0
+      loop {
+        count = count + 1
+        if rows.next(map).end == rows.source.end { break }
+      }
+      if count >= remaining or self.top == 0 {
+        self.skip = _back(count, remaining)
+        self.remember-column(map, width, false)
+        return
+      }
+      remaining = remaining - count
+      self.top = self.top - 1
+    }
+  }
+
   fn remember-column(*self, map: positions, width: size, helix: bool) {
     let rows = segments/new(map, self.top, width, helix)
     for i in 0.until(self.skip + 1) {

@@ -40,7 +40,7 @@ fn _event-cause(action: event, before: mode, helix: bool): string {
       if before != :insert {
         return if _command(code) is {
           'j' -> "MoveDown", 'k' -> "MoveUp", 'h' -> "MoveLeft", 'l' -> "MoveRight",
-          'G' -> "MoveTo",
+          'G' or 'g' -> "GoToLine",
           _ -> "VimletInput",
         }
       }
@@ -164,22 +164,26 @@ ns for workspace {
       let target = `"buffer_index":${self.active},"window_id":${after.window-id},"viewport_top":${after.top}`
       self._publish("cursor:moved", `{$change,$cursor,$target,"mode":"${_mode-name(after.mode)}"}`)
     }
-    if viewport and self.plugins.subscribed("viewport:changed") {
-      let offsets = `"vtop":${after.top},"vleft":${after.left},"skipcol":${after.skip-column}`
-      let size = `"width":${after.area.width},"height":${after.area.height},"wrap":${after.wrap}`
-      let target = `"window_id":${after.window-id},"buffer_index":${after.buffer-index}`
-      let payload = `{$offsets,$size,$target,"cause":"$cause"}`
-      if cause == "Resize" {
-        // A bare resize already has its own event. Only refresh a drawing
-        // owner that listens to viewport changes instead of editor:resize.
-        for item in self.plugins.active {
-          if item.reads-viewport and item.events.position("viewport:changed").is-some() and
-              not item.events.position("editor:resize").is-some() {
-            let fields = `"op":"event","name":"viewport:changed","payload":$payload`
-            if self.plugins.enqueue(:event, [item.generation], fields) is :err reason { self.notice = reason }
-          }
-        }
-      } else { self._publish("viewport:changed", payload) }
+    if viewport { self._publish-viewport(after, cause, if (cause == "Resize") "editor:resize" else "") }
+    else if cause == "ReloadFile" { self._publish-viewport(after, cause, "file:reloaded") }
+    else if focus { self._publish-viewport(after, cause, "window:focused") }
+  }
+
+  // A replacement can invalidate the drawing even at identical coordinates.
+  // Only refresh a granted owner that did not receive the original event.
+  fn _publish-viewport(*self, after: event-state, cause: string, original: string) {
+    if not self.plugins.subscribed("viewport:changed") { return }
+    let offsets = `"vtop":${after.top},"vleft":${after.left},"skipcol":${after.skip-column}`
+    let size = `"width":${after.area.width},"height":${after.area.height},"wrap":${after.wrap}`
+    let target = `"window_id":${after.window-id},"buffer_index":${after.buffer-index}`
+    let payload = `{$offsets,$size,$target,"cause":"$cause"}`
+    if original.is-empty() { return self._publish("viewport:changed", payload) }
+    for item in self.plugins.active {
+      if item.reads-viewport and item.events.position("viewport:changed").is-some() and
+          not item.events.position(original).is-some() {
+        let fields = `"op":"event","name":"viewport:changed","payload":$payload`
+        if self.plugins.enqueue(:event, [item.generation], fields) is :err reason { self.notice = reason }
+      }
     }
   }
 }

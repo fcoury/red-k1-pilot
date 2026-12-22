@@ -218,3 +218,86 @@ fn(test-runtime) keeps-the-cursor-column-on-normal-and-counted-last-line-motions
   assert-equals(state.cursor().grapheme, 2)
   assert-equals(state.file.revision(), 0)
 }
+
+fn(test-runtime) refreshes-only-the-drawing-owner-after-a-reload-or-rename() {
+  let session = _state-session(.0)
+  defer session.release()
+  for name in ["drawing", "peer"] {
+    let item = plugin/new(name, "/$name.lua", ptr/null)
+    item.register(_json(`{"id":1,"commands":[],"events":["viewport:changed"]}`)).!
+    item.reads-viewport = name == "drawing"
+    session.plugins.activate(item).!
+  }
+  let before = session._event-state()
+  session.leave-document()
+  session._publish-changes(before, "ReloadFile")
+  session.leave-document()
+  session._publish-viewport(session._event-state(), "SaveAs", "file:saved")
+  _expect-events(session.plugins.&, ["viewport:changed", "viewport:changed"])
+  for batch in session.plugins.queue { assert-equals(batch.generations, [2]) }
+  let drawing = session.plugins.active.[1]
+  assert(session._delivery-fields(drawing, session.plugins.queue.[0].&).!.contains-string("second"))
+}
+
+fn(test-runtime) projects-standard-guide-colors-during-a-modal-theme-preview() {
+  let session = _state-session(.0)
+  defer session.release()
+  let item = plugin/new("drawing", "/drawing.lua", ptr/null)
+  item.register(_json(`{"id":1,"commands":[],"events":["theme:changed"]}`)).!
+  item.reads-viewport = true
+  session.plugins.activate(item).!
+  let entry: guide = .0 | .{ text = "│", fg = 0x1c1c22 }
+  let before = session._view-binding(2)
+  session.plugins.replace-guides(before, [entry, entry | .{ fg = 0x2a2a32 }, entry | .{ fg = 0x123456 }])
+  session.invoke-plugin("Mark", false).!
+  _pending-picker(session.&, :themes, _json("{}")).!
+  _dispatch-input(session.&, :arrow 106)
+  let light = session.as-guides()
+  assert-equals(light.[0].fg, 0xece8e9)
+  assert-equals(light.[1].fg, 0xd8d3d6)
+  assert-equals(light.[2].fg, 0x123456)
+  assert-equals(session.plugins.queue.len(), 2)
+  assert(session.plugins.queue.[1].theme is :some true)
+  session.plugins.dismiss-dialog()
+  session._theme-transition(:some true)
+  assert-equals(session.as-guides().[0].fg, 0x1c1c22)
+  assert(session.plugins.queue.[2].theme is :some false)
+  assert(session._view-binding(2) != before)
+  session.plugins.unload("drawing").!
+  assert-equals(session.as-guides().len(), 0)
+}
+
+fn(test-runtime) centers-counted-lines-and-preserves-the-column-on-gg() {
+  let text = string-builder/new()
+  for 0.until(84) { text.write("    x\n") }
+  let state = _keyboard(false, text.build().span-bytes())
+  defer state.release()
+  _press(state.&, "ll16G")
+  assert-equals(state.windows.current().top, 4)
+  _press(state.&, "59G")
+  assert-equals(state.windows.current().top, 47)
+  _press(state.&, "G")
+  assert-equals(state.windows.current().top, 62)
+  _press(state.&, "25G")
+  assert-equals(state.windows.current().top, 13)
+  _press(state.&, "gg")
+  assert-equals(state.windows.current().top, 0)
+  assert-equals(state.cursor().line, 0)
+  assert-equals(state.cursor().grapheme, 2)
+}
+
+fn(test-runtime) backfills-partial-wrapped-lines-after-absolute-jumps() {
+  let text = string-builder/new()
+  let wide = string/wrap-byte-buffer(buffer/filled[u8](360, 97))
+  for 0.until(50) { text.write("$wide\nnext\n") }
+  let state = _keyboard(false, text.build().span-bytes())
+  defer state.release()
+  state.config.wrap = true
+  _press(state.&, "51G130l")
+  assert-equals(state.windows.current().top, 42)
+  assert-equals(state.windows.current().skip-column, 222)
+  _press(state.&, "G")
+  assert-equals(state.windows.current().top, 92)
+  assert-equals(state.windows.current().skip-column, 148)
+  assert-equals(state.cursor().grapheme, 3)
+}

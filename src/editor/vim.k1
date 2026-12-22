@@ -1,4 +1,4 @@
-type prefix = either { none, operator, object, record, play }
+type prefix = either { none, operator, object, record, play, go }
 type command = { key: char, motion: char, count: size }
 // Paste bodies own their normalized bytes, independently of the frame,
 // revision, and undo history. Ordinary input keeps its key semantics.
@@ -277,6 +277,23 @@ ns for editor {
     }
   }
 
+  // GoToLine takes one-based counts. Red centers a numbered line, and
+  // reveals the last navigable line for G or an out-of-range count.
+  fn _go-to-line(*self, number: size) {
+    let map = self.file.map
+    let last = map.last-vim-line()
+    let line = if number == 0 last else (number - 1).min(last)
+    let row = map.lines.[line]
+    self.jump((row.start + self.cursor().grapheme.as-size()).min(row.last()))
+    let pane = self.windows.current()
+    let area = self.windows.bounds-at(self.windows.active)
+    pane.skip = 0
+    pane.skip-column = 0
+    if line != last { pane.top = _back(line, area.height / 2) }
+    else if self.wrap() { pane.backfill-last(map, area.width - self.windows.gutter, area.height) }
+    else { pane.reveal-destination(line, last, area.height) }
+  }
+
   fn _continue(*self, c: char) {
     let prefix = self.vim.prefix
     let count = self.vim.multiplier
@@ -289,6 +306,7 @@ ns for editor {
           self.error = "no previously played macro"
         } else if c == 'a' or c == '@' { self._play(count) }
       },
+      :go -> { if c == 'g' { self._go-to-line(count) } },
       :record -> {
         if c == 'a' and self.vim.playing == false {
           self.vim.recorded.clear()
@@ -341,8 +359,8 @@ ns for editor {
     let explicit = self.count
     let count = self.take-count()
     if c != 'j' and c != 'k' { self.windows.current().goal = :none }
-    if c == 'd' or c == 'y' or c == 'c' or c == '@' or c == 'q' {
-      vim.prefix = if c is { '@' -> :play, 'q' -> :record, _ -> :operator }
+    if c == 'd' or c == 'y' or c == 'c' or c == '@' or c == 'q' or c == 'g' {
+      vim.prefix = if c is { '@' -> :play, 'q' -> :record, 'g' -> :go, _ -> :operator }
       vim.operator = c
       vim.multiplier = count
       return
@@ -350,13 +368,7 @@ ns for editor {
     self.error = ""
     if key == REDO { return self.replay(:redo, count) }
     if c is {
-      'G' -> {
-        let last = self.file.map.last-vim-line()
-        let line = if explicit == 0 last else (count - 1).min(last)
-        let row = self.file.map.lines.[line]
-        self.move((row.start + self.cursor().grapheme.as-size()).min(row.last()))
-        self._reveal-vim-destination(:motion)
-      },
+      'G' -> self._go-to-line(explicit),
       'u' -> self.replay(:undo, count),
       '.' -> self._dot(explicit),
       'i' or 'a' or 'A' or 'p' or 'P' or 'x' -> self._change(.{ key = c, motion = 'l', count }, false),

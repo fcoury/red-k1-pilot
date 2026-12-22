@@ -285,6 +285,7 @@ ns for workspace {
     if self.plugins.notify-file("file:saved", path, self.active) is :err reason {
       self.set-notice("Written | $reason")
     }
+    if renamed { self._publish-viewport(self._event-state(), "SaveAs", "file:saved") }
     :ok
   }
 

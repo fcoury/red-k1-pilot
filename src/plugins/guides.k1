@@ -99,6 +99,22 @@ ns for workspace {
 
   fn as-guides(self: *workspace): span[guide] {
     let guides = self.plugins.guides
-    if guides.owner != 0 and guides.binding == self._view-binding(guides.owner) guides.entries else []
+    if guides.owner == 0 { return [] }
+    let binding = self._view-binding(guides.owner)
+    if guides.binding != (binding | .{ light = guides.binding.light }) { return [] }
+    if guides.binding.light == binding.light { return guides.entries }
+    // The serial command queue cannot invoke a listener inside a modal
+    // dialog. Project only the two standard palette roles for this frame
+    // until the queued theme callback supplies authoritative colors.
+    let source = guide-palette/new(guides.binding.light)
+    let target = guide-palette/new(binding.light)
+    let projected = mem/current-arena().alloc-buffer[guide](guides.entries.len())
+    for entry in guides.entries {
+      let fg = entry.fg
+      if fg == source.normal { fg = target.normal }
+      else if fg == source.active { fg = target.active }
+      projected.[it-index] = entry | .{ fg }
+    }
+    projected.as-span()
   }
 }
