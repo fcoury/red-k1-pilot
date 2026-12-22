@@ -1,0 +1,15 @@
+# Phase 9.5D · Interactive plugin dialogs
+
+Start at `84fd758e6fc20bf8faf0e735d709ee5493396d1b`. Red stays at `705bf1bd203f49d99aeedd9468bad19a1ffa54bd`, host 0.23.0. This bounded UI trial covers four modal surfaces. Keep the remaining D rows in [the register](../migration/phase95/coverage.tsv).
+
+- Run the unchanged Red Lua picker template. Open the selected file with its workspace grant. Cancellation must leave selection alone. Validate both what is visible and what the command receives, including duplicate labels, typed filters, Unicode, selection, empty matches, default input, safe confirmation and chained dialogs.
+- Use ordinary Lua commands only. Preserve the owner, generation and existing command grants across a wait. Allow the user to pause beyond the normal worker timeout. Retain bounded execution, memory and frame limits. No new document rights. Handle stale replies, unload, replacement, shutdown, resize, key routing, paste and terminal restoration. Keep the renderer in K1 and prevent raw terminal escapes from plugin text.
+- Support blocking pick, input and confirm and the selected/submitted/cancelled forms of the four opening calls. Include the ordinary static picker builder. Verify the common composer insert/submit and two-step Escape paths. Keep unsupported advanced behavior explicit. Live list providers, mutable open handles, mouse control, full Vim composer editing, exact fuzzy ranking for ambiguous paths, and preview files remain open. Persistent panels, bars, workspaces, signs, overlays and theme resources need further UI work. No live agents or service access.
+
+## Agreement
+
+Use the original CLI's plugin try fixture, keyboard steps and built-in renderer. Run every case twice on both profiles in fresh temporary homes. Match dialog titles and requested screen tokens, completion or cancellation results, the active filename, contents, revision and unchanged disk bytes where applicable. Keep presentation geometry, theme styling, temporary absolute paths and the display of script messages outside byte-for-byte comparison. Verify actual focus, cursor movement, cleanup, grants, timeouts and visible interaction independently through the terminal. Check wrong values, errors, omitted results, wrong screen state and a real faulty script before freezing. Keep reserved inputs outside Git. Hash the candidate and use a fresh cohort for a changed scored candidate.
+
+Run debug, optimized and sanitized K1 plus Clang ASan and both worker builds, and rerun earlier public regressions. Keep the 320-event motion test with 20 warmups, 60 Hz and p95 below 16 ms. Require ordered delivery with both engines active. Do not release or enable the host by default.
+
+Run 4 began at 15:50:19 UTC December 22, 2026. One coordinator owns the fixture, worker, builds and Git. One K1 translator owns K1 code and repairs. Two independent readers challenge the frozen draft. Stop after eight hours, three repair rounds or two rounds without improvement. Retain the paired editor and worker for rollback.

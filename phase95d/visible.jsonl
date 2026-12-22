@@ -1,0 +1,40 @@
+{"active":"snow.lua","dialog":false,"frames":[["Buffers","first.rs","snow.lua"]],"name":"upstream-filter","result":null,"revision":0,"text":"雪"}
+{"active":"first.rs","dialog":false,"frames":[["Buffers","first.rs","snow.lua"]],"name":"upstream-cancel","result":null,"revision":0,"text":"first\n"}
+{"active":"snow.lua","dialog":false,"frames":[["Buffers","first.rs","snow.lua"]],"name":"upstream-down","result":null,"revision":0,"text":"雪"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"first","result":"[Alpha]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"second","result":"[Beta]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"up","result":"[Alpha]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"last","result":"[Gamma]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"previous","result":"[Beta]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"cancel","result":"[nil]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"tab","result":"[Alpha]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"filter","result":"[Gamma]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"subsequence","result":"[Beta]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"empty-matches","result":"[nil]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item","Alpha","Beta"]],"name":"restore","result":"[Gamma]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Lists","Sky","Snow"]],"name":"record-label","result":"[7]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Choose","Same"]],"name":"duplicate","result":"[blue/2]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Choose","Same"]],"name":"builder","result":"[{}]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"initial","result":"[red]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"replace","result":"[ab]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"trim","result":"[x]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"clear","result":"[nil]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"empty","result":"[nil]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"input-cancel","result":"[nil]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"unicode","result":"[雪é]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Field"]],"name":"erase","result":"[雪]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Proceed","Make change?","Accept","Cancel"]],"name":"safe-default","result":"[false]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Proceed","Make change?","Accept","Cancel"]],"name":"decline","result":"[false]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Proceed","Make change?","Accept","Cancel"]],"name":"accept","result":"[true]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Proceed","Make change?","Accept","Cancel"]],"name":"accept-upper","result":"[true]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Proceed","Make change?","Accept","Cancel"]],"name":"cancel-confirm","result":"[false]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Proceed","Make change?","Accept","Cancel"]],"name":"switch","result":"[true]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Proceed","Make change?","Accept","Cancel"]],"name":"switch-back","result":"[false]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Compose","draft"]],"name":"compose","result":"[draftx]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Compose","draft"]],"name":"compose-delete","result":"[draf]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Compose","draft"]],"name":"compose-cancel","result":"[closed]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Compose","draft"]],"name":"compose-space","result":"[draft ]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Text","draft"]],"name":"on-input","result":"[x]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Check","Ready?"]],"name":"on-confirm","result":"[accept]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Text","draft"]],"name":"on-cancel","result":"[{}]","revision":0,"text":"first\n"}
+{"active":"first.rs","dialog":false,"frames":[["Pick item"],["Field"],["Proceed"]],"name":"chain","result":"[Beta/雪/true]","revision":0,"text":"first\n"}

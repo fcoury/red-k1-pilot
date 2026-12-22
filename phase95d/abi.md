@@ -1,0 +1,16 @@
+# Interactive dialog interface
+
+Use the existing nested command envelope. Only an ordinary Lua command may initiate a modal call. K1 validates the 1-based call number, request ID, generation and deadline like a storage request. No workspace grant is needed to show a dialog. The command still needs its original grant to read or edit a file. Reject UI requests from agents and listeners. The four methods and their params are as follows. String fields are UTF-8. Accept only known fields. All fields shown are present.
+
+```json
+{"id":2,"call":1,"method":"OpenPicker","params":{"title":"Choose","items":[{"id":"1","label":"Alpha","detail":"First"},{"id":"2","label":"Beta","detail":""}],"query":"","selection":"","status":"","placeholder":""}}
+{"id":2,"call":2,"method":"OpenInput","params":{"title":"Name","initial":"red"}}
+{"id":2,"call":3,"method":"OpenConfirm","params":{"title":"Proceed","message":"Make change?","accept":"Accept","cancel":"Cancel"}}
+{"id":2,"call":4,"method":"OpenComposer","params":{"title":"Compose","initial":"draft","history":["earlier"]}}
+```
+
+Defer the correlated response until dismissal. Return `{"id":2,"call":1,"response":{"ok":true,"value":2}}` for the second original row even if filtered. Return the original **1-based index**, never the label or visible index. The worker preserves full items and callback functions. Input submits a trimmed string, composer submits verbatim text, confirmation accepts with true. Cancel all four with `{"ok":true,"value":null}`. Invalid parameters use the regular correlated `ok:false` error with readable text. A malformed envelope is a protocol error. Keep the 32-call ceiling, 512 KiB incoming frame and a 128 KiB prompt cap. Bound lists, label lengths and filtering work. Never trust display strings or paste.
+
+K1 owns at most one modal in the active plugin queue. While a modal owns focus its keys, paste and arrows never reach the command line or document. A blank filtered list stays open on Enter. Up and Down clamp, query edits filter and select, Escape cancels. Provide visible row selection (›), query caret, title, and common fuzzy subsequences. Input initial text is selected. Typing replaces it, Backspace clears it, Enter on blank cancels. Confirmation defaults to Cancel, with y/Y, n/N, left or h/k to select Accept, right or j/l or Tab to select Cancel, Enter to submit. Composer starts in Insert at end, retains whitespace, stays open on blank Enter and uses Escape to Normal then Escape to dismiss. Render at 80x24 and smaller supported viewports, preserve cell widths, clip and support both themes. Keep the dialog's title visible, the active file status visible at row height minus two and the selected row marker separate from query content.
+
+Keep the worker CPU deadline separate from human think time. Pause remaining budget only while an authenticated modal owns focus. Continue polling for worker failure and illegal output. On dismissal release retained data and return focus. Never send a stale result to a new owner. Cancel and free on generation retirement, unload and shutdown. K1 owns the lifecycle and terminal. The optional VM owns the Lua SDK, frozen callback closures and original item mapping. This revision adds no automatic file, clipboard or network access.
