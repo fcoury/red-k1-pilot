@@ -1,0 +1,30 @@
+{"active":"a.md","name":"list","result":"2|1|b.rs|false","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"size","result":"80x24 0 0","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"inactive","result":"1 0 hëllo 0","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"alias","result":"b.rs","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"missing","result":"document is not open in Red: missing.md","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"sub/b.rs","name":"recency","result":"2 true 1 true","revision":0,"text":"hëllo\r\nworld\n"}
+{"active":"sub/b.rs","name":"three","result":"2 3 1","revision":0,"text":"hëllo\r\nworld\n"}
+{"active":"a.md","name":"unknown-id","result":"a.md","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"retained","result":"2,1 2,1","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"sub/b.rs","name":"cross-edit","result":"b.rs Xhëllo 1","revision":1,"text":"Xhëllo\r\nworld\n"}
+{"active":"sub/b.rs","name":"cross-undo","result":"b.rs 2","revision":2,"text":"hëllo\r\nworld\n"}
+{"active":"sub/b.rs","name":"cross-stale","result":"document revision changed: expected 1, found 0","revision":0,"text":"hëllo\r\nworld\n"}
+{"active":"a.md","name":"dirty","result":"false true X","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"sub/b.rs","name":"frozen","result":"1 2","revision":0,"text":"hëllo\r\nworld\n"}
+{"active":"a.md","name":"text","result":"second!","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"sub/b.rs","name":"line-ending","result":"hëlloRN","revision":0,"text":"hëllo\r\nworld\n"}
+{"active":"a.md","name":"clamp","result":"0 0 7","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"null-selection","result":"userdata","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"cursor","result":"2,0 3,0","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"wide","result":"4 2","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"column","result":"3 1","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"combining","result":"1 2","revision":0,"text":"éz"}
+{"active":"a.md","name":"beyond","result":"4 3","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"window","result":"0 1 2 3 22","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"viewport","result":"0 0 2 second","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"a.md","name":"snapshot-window","result":"0 0 2","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"sub/b.rs","name":"state","result":"2 1 2 0 b.rs","revision":0,"text":"hëllo\r\nworld\n"}
+{"active":"a.md","name":"empty-history","result":"buffer:0 workspace:0","revision":0,"text":"a👋b\nsecond\n"}
+{"active":"sub/b.rs","name":"history","result":"1 0 Note plugin true","revision":1,"text":"Xhëllo\r\nworld\n"}
+{"active":"a.md","name":"workspace-history","result":"workspace 1 2 b.rs 0","revision":0,"text":"a👋b\nsecond\n"}
