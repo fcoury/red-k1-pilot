@@ -16,7 +16,7 @@ NATIVE = ROOT / "native/plugins"
 
 def inputs():
     paths = [NATIVE / "Cargo.toml", NATIVE / "Cargo.lock", ROOT / "scripts/build-plugins.sh"]
-    paths.extend(sorted((NATIVE / "src").glob("*.rs")))
+    paths.extend(sorted(p for p in (NATIVE / "src").iterdir() if p.suffix in (".rs", ".lua")))
     return {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in paths}
 
 

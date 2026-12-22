@@ -22,6 +22,12 @@ struct Effects {
 }
 
 impl Effects {
+    // Only the VM driver can mark a failed listener. Keep its place in
+    // the effect stream, including failures after an earlier success.
+    fn failed_listener(&mut self) {
+        self.messages.push(("ListenerFailed".into(), String::new()));
+    }
+
     fn push(&mut self, op: &str, text: &str) -> Result<()> {
         ensure!(matches!(op, "Print" | "PrintWarning"), "unsupported action");
         ensure!(
@@ -35,10 +41,7 @@ impl Effects {
 }
 
 fn valid_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() < 128
-        && s.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+    !s.is_empty() && s.len() < 128 && !s.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 enum Guest {

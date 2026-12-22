@@ -10,33 +10,71 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-// Charge every visited value, including repeated references, before asking
-// serde to expand a script-owned graph into a JSON tree.
-fn within_budget(v: &mlua::Value, depth: usize, remaining: &mut usize) -> bool {
-    if depth > 32 || *remaining == 0 {
-        return false;
-    }
-    *remaining -= 1;
-    match v {
-        mlua::Value::String(s) if s.as_bytes().len() <= *remaining => {
-            *remaining -= s.as_bytes().len();
-            true
+// Decode the full table, not just Lua's sequence prefix. A table with
+// integer keys must be a dense sequence. Charge repeated references too.
+fn decode(lua: &Lua, value: mlua::Value) -> Reply {
+    fn read(lua: &Lua, value: mlua::Value, remaining: &mut usize, depth: u8) -> Option<Value> {
+        use mlua::Value as V;
+        if depth >= 64 {
+            return None;
         }
-        mlua::Value::Table(t) => t.clone().pairs::<mlua::Value, mlua::Value>().all(|pair| {
-            pair.is_ok_and(|(key, value)| {
-                within_budget(&key, depth + 1, remaining)
-                    && within_budget(&value, depth + 1, remaining)
-            })
-        }),
-        mlua::Value::Number(n) => n.is_finite(),
-        mlua::Value::Nil | mlua::Value::Boolean(_) | mlua::Value::Integer(_) => true,
-        _ => false,
+        *remaining = remaining.checked_sub(1)?;
+        match value {
+            V::Nil => Some(Value::Null),
+            V::LightUserData(p) if p.0.is_null() => Some(Value::Null),
+            V::Boolean(b) => Some(Value::Bool(b)),
+            V::Number(v) => serde_json::Number::from_f64(v).map(Value::Number),
+            V::Integer(v) => Some(v.into()),
+            V::String(s) => {
+                *remaining = remaining.checked_sub(s.as_bytes().len())?;
+                Some(Value::String(s.to_str().ok()?.to_string()))
+            }
+            V::Table(table) => {
+                let len = table.raw_len();
+                if len != 0 || table.metatable() == Some(lua.array_metatable()) {
+                    if len > *remaining {
+                        return None;
+                    }
+                    let mut data = Vec::new();
+                    for i in 1..=len {
+                        let item = table.raw_get::<V>(i).ok()?;
+                        if item.is_nil() {
+                            return None;
+                        }
+                        data.push(read(lua, item, remaining, depth + 1)?);
+                    }
+                    for pair in table.pairs::<V, V>() {
+                        if !matches!(pair.ok()?.0,V::Integer(i) if i>0 && i as usize<=len) {
+                            return None;
+                        }
+                    }
+                    Some(Value::Array(data))
+                } else {
+                    let mut data = serde_json::Map::new();
+                    for pair in table.pairs::<V, V>() {
+                        let (V::String(k), v) = pair.ok()? else {
+                            return None;
+                        };
+                        *remaining = remaining.checked_sub(k.as_bytes().len())?;
+                        data.insert(
+                            k.to_str().ok()?.to_string(),
+                            read(lua, v, remaining, depth + 1)?,
+                        );
+                    }
+                    Some(Value::Object(data))
+                }
+            }
+            _ => None,
+        }
     }
+    let mut budget = LIMIT;
+    read(lua, value, &mut budget, 0).ok_or("Invalid result")
 }
 
 struct Command {
     run: Function,
     agent: bool,
+    raw_args: bool,
     args: BTreeMap<String, String>,
     result: Option<String>,
 }
@@ -61,29 +99,33 @@ fn valid_type(ty: &str) -> bool {
 }
 
 impl Command {
+    fn validate_result(&self, value: &Value) -> Result<(), &'static str> {
+        if let Some(ty) = &self.result
+            && !((value.is_null() && ty.ends_with('?')) || matches(ty, value))
+        {
+            return Err("Invalid result");
+        }
+        Ok(())
+    }
+
     fn read(lua: &Lua, spec: Table) -> Result<(String, Self)> {
         let name: String = spec.raw_get("name")?;
         ensure!(valid_name(&name), "invalid name");
-        let agent = spec.raw_get::<Option<bool>>("agent")?.unwrap_or(false);
+        // Red requires a literal Boolean opt-in. Lua truthiness would also accept "false".
+        let agent = matches!(spec.raw_get("agent")?, mlua::Value::Boolean(true));
+        let raw_args = matches!(spec.raw_get("arguments")?, mlua::Value::Boolean(true));
         let result: Option<String> = spec.raw_get("result")?;
         ensure!(!agent || result.is_some(), "missing result");
         ensure!(result.as_deref().is_none_or(valid_type), "unknown result");
         let args: BTreeMap<String, String> = match spec.raw_get("args")? {
             mlua::Value::Nil => BTreeMap::new(),
-            value => {
-                let mut available = LIMIT;
-                ensure!(
-                    within_budget(&value, 0, &mut available),
-                    "argument declaration too large"
-                );
-                lua.from_value(value)?
-            }
+            value => serde_json::from_value(decode(lua, value).map_err(anyhow::Error::msg)?)?,
         };
         ensure!(
             args.len() <= 32
-                && args
-                    .iter()
-                    .all(|(k, v)| valid_name(k) && !k.contains('-') && valid_type(v)),
+                && args.iter().all(|(k, v)| !k.is_empty()
+                    && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    && valid_type(v)),
             "invalid argument"
         );
         Ok((
@@ -91,6 +133,7 @@ impl Command {
             Self {
                 run: spec.raw_get("run")?,
                 agent,
+                raw_args,
                 args,
                 result,
             },
@@ -229,7 +272,9 @@ impl Plugin {
     }
 
     pub(super) fn catalog(&self) -> Value {
-        let commands=self.commands.iter().map(|(name,cmd)|json!({"name":name,"arguments":!cmd.args.is_empty(),"agent":cmd.agent})).collect::<Vec<_>>();
+        let commands = self.commands.iter().map(|(name,cmd)| {
+            json!({"name":name,"arguments":cmd.raw_args || !cmd.args.is_empty(),"agent":cmd.agent})
+        }).collect::<Vec<_>>();
         json!({"commands":commands,"events":self.events.keys().collect::<Vec<_>>()})
     }
 
@@ -241,29 +286,69 @@ impl Plugin {
         };
     }
 
+    fn command(&self, name: &str, raw: &str, cmd: &Command) -> Result<(), &'static str> {
+        type Returns = (mlua::Value, mlua::Value);
+        let returned = if cmd.args.is_empty() && !cmd.raw_args {
+            cmd.run.call::<Returns>(self.ctx.clone())
+        } else {
+            let data = if cmd.args.is_empty() {
+                json!({"name":name,"args":raw.split_whitespace().collect::<Vec<_>>(),"raw_args":raw})
+            } else {
+                match cmd.arguments(name, raw) {
+                    Ok(v) => v,
+                    Err(warning) => {
+                        return self
+                            .state
+                            .lock()
+                            .unwrap()
+                            .effects
+                            .push("PrintWarning", &warning)
+                            .map_err(|_| FAILED);
+                    }
+                }
+            };
+            let args = self.lua.to_value(&data).map_err(|_| INVALID)?;
+            cmd.run.call::<Returns>((self.ctx.clone(), args))
+        };
+        let (value, err) = returned.map_err(|_| FAILED)?;
+        let result = decode(&self.lua, value)?;
+        if let mlua::Value::Table(error) = err {
+            let warning = error.get::<String>("message").map_err(|_| FAILED)?;
+            return self
+                .state
+                .lock()
+                .unwrap()
+                .effects
+                .push("PrintWarning", &format!("{name}: {warning}"))
+                .map_err(|_| FAILED);
+        }
+        cmd.validate_result(&result)
+    }
+
     pub(super) fn run(&self, name: &str, event: bool, raw: &str, value: &Value) -> Reply {
-        let mut failed = false;
         if event {
             self.begin(&Value::Null);
             for callback in self.events.get(name).into_iter().flatten() {
                 self.meter.store(0, Ordering::Relaxed);
                 let args = self.lua.to_value(value).map_err(|_| INVALID)?;
-                failed |= callback.call::<()>((self.ctx.clone(), args)).is_err();
+                let result = callback.call::<(mlua::Value, mlua::Value)>((self.ctx.clone(), args));
+                let ok = result.is_ok_and(|(value, err)| {
+                    !(value.is_nil() && err.is_table()) && decode(&self.lua, value).is_ok()
+                });
+                if !ok {
+                    self.state.lock().unwrap().effects.failed_listener();
+                }
             }
-        } else {
-            let cmd = self.commands.get(name).ok_or("Unknown plugin command")?;
-            let args = match cmd.arguments(name, raw) {
-                Ok(args) => args,
-                Err(warning) => return Ok(json!({"effects":[["PrintWarning",warning]]})),
-            };
-            self.begin(value);
-            let args = self.lua.to_value(&args).map_err(|_| INVALID)?;
-            failed = cmd.run.call::<()>((self.ctx.clone(), args)).is_err();
+            let turn = std::mem::take(&mut *self.state.lock().unwrap());
+            return Ok(json!({"effects":turn.effects.messages}));
         }
+        let cmd = self.commands.get(name).ok_or("Unknown plugin command")?;
+        self.begin(value);
+        let outcome = self.command(name, raw, cmd);
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         let mut result = json!({"effects":turn.effects.messages});
-        if failed {
-            result["error"] = json!(FAILED)
+        if let Err(reason) = outcome {
+            result["error"] = json!(reason);
         }
         Ok(result)
     }
@@ -272,34 +357,33 @@ impl Plugin {
         let current = self
             .commands
             .get(name)
-            .filter(|cmd| cmd.agent)
+            .filter(|c| c.agent)
             .ok_or(UNDECLARED)?;
-        let args = current.arguments(name, raw).map_err(|_| INVALID)?;
+        current.arguments(name, raw).map_err(|_| INVALID)?;
         let fresh = Self::new(&self.source, true).map_err(|_| FAILED)?;
         let cmd = fresh
             .commands
             .get(name)
-            .filter(|cmd| cmd.agent)
+            .filter(|c| c.agent)
             .ok_or(UNDECLARED)?;
-        let ty = cmd.result.as_deref().ok_or(UNDECLARED)?;
+        let args = cmd.arguments(name, raw).map_err(|_| INVALID)?;
         fresh.begin(info);
         let args = fresh.lua.to_value(&args).map_err(|_| INVALID)?;
-        let result = cmd.run.call::<mlua::Value>((fresh.ctx.clone(), args));
+        let returned = cmd
+            .run
+            .call::<(mlua::Value, mlua::Value)>((fresh.ctx.clone(), args));
         if fresh.state.lock().unwrap().violation {
             return Err(READONLY);
         }
-        let raw_value = result.map_err(|_| FAILED)?;
-        let mut available = LIMIT;
-        if !within_budget(&raw_value, 0, &mut available) {
+        let (value, error) = returned.map_err(|_| FAILED)?;
+        if value.is_nil() && error.is_table() {
+            return Err(FAILED);
+        }
+        let result = decode(&fresh.lua, value)?;
+        cmd.validate_result(&result)?;
+        if result.to_string().len() > LIMIT {
             return Err("Invalid result");
         }
-        let v: Value = fresh
-            .lua
-            .from_value(raw_value)
-            .map_err(|_| "Invalid result")?;
-        if !(matches(ty, &v) || (v.is_null() && ty.ends_with('?'))) || v.to_string().len() > LIMIT {
-            return Err("Invalid result");
-        }
-        Ok(json!({"result":v}))
+        Ok(json!({"result":result}))
     }
 }

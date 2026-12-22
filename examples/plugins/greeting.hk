@@ -1,0 +1,4 @@
+#[red::command(name = "HelloHusk", title = "Show a greeting")]
+fn hello() {
+    red::execute("Print", "Hello from Husk");
+}

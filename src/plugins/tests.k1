@@ -5,6 +5,8 @@ fn(test) validates-owner-and-exact-grant-spellings() {
   assert(not _valid-owner("漢"))
   assert(not _valid-owner(""))
   assert(_valid-grant("demo/Tick"))
+  assert(_valid-grant("demo/名前.Tick"))
+  assert(not _valid-grant("名前/Tick"))
   assert(not _valid-grant("demo/"))
   assert(not _valid-grant("demo/Tick extra"))
   assert(not _valid-grant("missing"))
@@ -118,4 +120,30 @@ fn(test-runtime) drops-a-stalled-command-without-erasing-the-unload-notice() {
   assert-equals(session.notice, "Unloaded one")
   assert-equals(session.plugins.queue.len(), 0)
   assert-equals(session.plugins.log.len(), 0)
+}
+
+fn(test) preserves-interleaved-listener-failures-and-command-errors() {
+  let failed = `["ListenerFailed",""]`
+  let effects = `[["Print","first"],$failed,["PrintWarning","middle"],$failed,$failed,["Print","last"]]`
+  let reply = json/parse[rpc-value](`{"id":4,"effects":$effects}`).!
+  assert-equals(_callback-messages(reply, "a", true).!,
+    "first | Failed: a | Warning: middle | Failed: a | Failed: a | last")
+  let command = json/parse[rpc-value](`{"id":2,"effects":[["Print","ok"]],"error":"Invalid result"}`).!
+  assert-equals(_callback-messages(command, "a", false).!, "ok | Invalid result")
+}
+
+fn(test) rejects-invalid-failure-markers-and-effectful-agent-replies() {
+  let reply = json/parse[rpc-value](`{"id":4,"effects":[["ListenerFailed",""]]}`).!
+  assert(_callback-messages(reply, "a", false) is :err)
+  assert(_agent-result(reply) is :err "Read-only violation")
+  let invalid: span[string] = [
+    `{"id":4,"effects":[["ListenerFailed","other"]]}`,
+    `{"id":4,"effects":[["ListenerFailed"]]}`,
+    `{"id":4,"effects":[["ListenerFailed",false]]}`,
+    `{"id":4,"effects":[["ListenerFailed",""]],"error":"Plugin command failed"}`,
+    `{"id":4,"effects":[],"error":"Plugin command failed","failures":2}`,
+  ]
+  for input in invalid {
+    assert(_callback-messages(json/parse[rpc-value](input).!, "a", true) is :err)
+  }
 }

@@ -115,9 +115,19 @@ fn _callback-messages(reply: rpc-value, owner: string, listener: bool): result[s
       require value is :array pair and pair.len() == 2 and
         pair.[0] is :str kind and pair.[1] is :str text else { return :err COMMAND_FAILED }
       if emitted { output.write(" | ") }
-      if kind == "PrintWarning" { output.write("Warning: ") }
-      else if kind != "Print" { return :err COMMAND_FAILED }
-      output.write(_safe(text))
+      if kind is {
+        "Print" -> output.write(_safe(text)),
+        "PrintWarning" -> output.write("Warning: ${_safe(text)}"),
+        "ListenerFailed" -> {
+          // The worker supplies the position. Only the registry can
+          // identify the owner, including after a previous reload.
+          if (not listener) or text.non-empty() or reply.get("error").is-some() {
+            return :err COMMAND_FAILED
+          }
+          output.write("Failed: $owner")
+        },
+        _ -> return :err COMMAND_FAILED,
+      }
       emitted = true
     }
   }

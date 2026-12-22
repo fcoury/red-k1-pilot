@@ -27,6 +27,7 @@ impl Plugin {
         let program = engine.compile_source("plugin", "plugin.hk", source)?;
         let mut vm = engine.prepare("plugin", program)?;
         let calls = vm.calls();
+        let mut subscriptions = 0;
         ensure!(
             calls.function("activate").is_none(),
             "unsupported lifecycle hook"
@@ -66,6 +67,8 @@ impl Plugin {
                             && matches!(event, "buffer:changed" | "file:saved"),
                         "bad subscription"
                     );
+                    subscriptions += 1;
+                    ensure!(subscriptions <= 128, "too many listeners");
                     events.entry(event.into()).or_default().push(func.clone());
                 } else if attr.path.first().is_some_and(|key| key.name == "red") {
                     anyhow::bail!("unsupported Red annotation")
@@ -89,24 +92,26 @@ impl Plugin {
     pub(super) fn run(&mut self, name: &str, event: bool, args: &str, payload: &Value) -> Reply {
         let mut out = Effects::default();
         let mut calls = self.vm.calls();
-        let mut failed = false;
         if event {
             for callback in self.events.get(name).into_iter().flatten() {
-                failed |= calls
+                if calls
                     .invoke(
                         &mut out,
                         callback,
                         vec![HostValue::from_json(payload.clone())],
                     )
-                    .is_err();
+                    .is_err()
+                {
+                    out.failed_listener();
+                }
             }
-        } else {
-            if !args.is_empty() {
-                return Err(INVALID);
-            }
-            let cmd = self.commands.get(name).ok_or("Unknown plugin command")?;
-            failed = calls.invoke(&mut out, cmd, vec![]).is_err();
+            return Ok(json!({"effects":out.messages}));
         }
+        if !args.is_empty() {
+            return Err(INVALID);
+        }
+        let cmd = self.commands.get(name).ok_or("Unknown plugin command")?;
+        let failed = calls.invoke(&mut out, cmd, vec![]).is_err();
         let mut result = json!({"effects":out.messages});
         if failed {
             result["error"] = json!(FAILED)

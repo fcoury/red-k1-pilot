@@ -7,6 +7,61 @@ fn loaded(language: &str, source: &str) -> Guest {
 }
 
 #[test]
+fn agent_declaration_requires_explicit_true() {
+    for flag in ["false", "'false'", "'true'", "0", "1", "{}", "nil"] {
+        let code = format!(
+            "require('red').command{{name='A',agent={flag},result='integer',run=function()return 7 end}}"
+        );
+        let mut vm = loaded("lua", &code);
+        assert_eq!(
+            vm.dispatch(&json!({"op":"agent","name":"A"})),
+            Err(UNDECLARED)
+        );
+    }
+}
+
+#[test]
+fn reject_mixed_and_sparse_tables_without_dropping_data() {
+    for data in ["{1,extra=2}", "{[1]=1,[3]=3}", "{[0]=2}", "{{1,extra=2}}"] {
+        let code = format!(
+            "require('red').command{{name='A',agent=true,result='array',run=function() return {data} end}}"
+        );
+        let mut vm = loaded("lua", &code);
+        assert_eq!(
+            vm.dispatch(&json!({"op":"agent","name":"A"})),
+            Err("Invalid result")
+        );
+    }
+}
+
+#[test]
+fn ordinary_callbacks_preserve_errors_after_effects() {
+    let mut vm = loaded(
+        "lua",
+        r#"local r=require("red")
+        r.command{name="Show",result="integer",run=function(ctx)ctx.ui.message("value");return "bad" end}
+        r.command{name="Fail",run=function()return nil,{message="oops"} end}
+        r.on("file:saved",function(ctx)ctx.ui.message("first")end)
+        r.on("file:saved",function()return nil,{message="oops"}end)
+        r.on("file:saved",function()error("second")end)
+        r.on("file:saved",function(ctx)ctx.ui.message("last")end)"#,
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"op":"command","name":"Show"})).unwrap(),
+        json!({"effects":[["Print","value"]],"error":"Invalid result"})
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"op":"command","name":"Fail"})).unwrap(),
+        json!({"effects":[["PrintWarning","Fail: oops"]]})
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"op":"event","name":"file:saved"}))
+            .unwrap(),
+        json!({"effects":[["Print","first"],["ListenerFailed",""],["ListenerFailed",""],["Print","last"]]})
+    );
+}
+
+#[test]
 fn messages_are_metered() {
     let mut m = Effects::default();
     assert!(m.push("Unknown", "x").is_err());
@@ -118,7 +173,7 @@ fn lua_event_failure_keeps_later_handlers_and_editor_available() {
     assert_eq!(
         vm.dispatch(&json!({"op":"event","name":"file:saved","payload":{}}))
             .unwrap(),
-        json!({"error":FAILED,"effects":[["Print","next"]]})
+        json!({"effects":[["ListenerFailed",""],["Print","next"]]})
     );
 }
 

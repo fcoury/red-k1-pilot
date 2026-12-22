@@ -5,3 +5,7 @@ callbacks	Runtime::notify_isolated	reference/src/plugin/runtime.rs	Keep subscrip
 callbacks	notify_plugin_saved	reference/src/editor/save.rs	Publish file:saved after successful writes only	accepted
 agent-tools	agent_invocation	reference/src/plugin/lua/agent.rs	Require exact grants and a fresh read-only VM	accepted
 agent-tools	Command::arguments	reference/src/plugin/lua/command.rs	Validate named values and result types in the VM adapter	accepted
+agent-tools	Command::read	reference/src/plugin/lua/command.rs	Only Boolean true declares a tool	review-1
+agent-tools	Decode::table	reference/src/plugin/lua/value.rs	Validate dense arrays and preserve JSON nulls	review-1
+callbacks	Plugin::drive	reference/src/plugin/lua/mod.rs	Decode value and error separately and retain earlier effects	review-1
+callbacks	deliver_event	reference/src/plugin/runtime.rs	Preserve each failed listener position in the ordered callback batch	review-1
