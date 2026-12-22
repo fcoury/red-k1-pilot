@@ -15,13 +15,13 @@ from reference_e import (
     public,
     hidden,
     challenge,
-    fixed,
     receipts,
     encode,
     digest,
     compare,
     FILES,
 )
+from recheck_e import fixed
 
 sys.path.insert(0, str(ROOT / "phase95d"))
 from verify_d import (

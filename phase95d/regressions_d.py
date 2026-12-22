@@ -18,6 +18,13 @@ HANDLERS = "{selected=show,cancelled=show}"
 
 def examples():
     yield jump("upstream-retype", ["z", "Enter", "Backspace", "s", "n", "Enter"])
+    yield pick(
+        "explicit-parent-match",
+        ["z", "Enter"],
+        'ctx.ui.pick({"alpha/first.rs","zoo/snow.lua"})',
+        "Choose",
+        ("alpha/first.rs", "zoo/snow.lua"),
+    )
     yield jump("upstream-reset", ["Down", "Up", "Enter"])
     yield pick("default-title", ["Enter"], 'ctx.ui.pick({"Alpha","Beta"})', "Choose")
     yield pick("empty-picker", ["Enter", "Escape"], "ctx.ui.pick({})", "Choose", ())

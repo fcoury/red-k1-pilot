@@ -1,10 +1,13 @@
 """Exercise real editor commands against the same dialogs as the Red CLI."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference_d import (
@@ -81,9 +84,25 @@ def dismissed(run):
     )
 
 
+@contextmanager
+def workspace_for(c):
+    if c["command"] != "JumpBuffer":
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            yield Path(folder)
+        return
+    # JumpBuffer displays absolute paths. The retype journey uses "z" to
+    # reach the empty result set before Backspace. Neither the checkout
+    # name nor a random temporary basename may add it to the candidates.
+    root = Path("/private/tmp") / ("red-k1-" + uuid.uuid4().hex)
+    root.mkdir(mode=0o700)
+    try:
+        yield root
+    finally:
+        shutil.rmtree(root)
+
+
 def record(exe, worker, c):
-    with tempfile.TemporaryDirectory(dir=WORK) as d:
-        root = Path(d)
+    with workspace_for(c) as root:
         for path, text in FILES.items():
             (root / path).write_text(text)
         (root / "ui.lua").write_text(c["source"])
