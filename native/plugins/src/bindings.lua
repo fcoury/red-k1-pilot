@@ -106,7 +106,8 @@ local function call(method, params, callback, document)
             payload = reply
         end
         local task = create(function() callback(payload, id) end)
-        tags[task] = tags[coroutine.running()]
+        -- An explicit callback starts an independent task. Only the
+        -- suspended caller participates in tasks.latest cancellation.
         local pending = queue or initializing
         pending[#pending + 1] = task
         return id
@@ -150,7 +151,9 @@ bind(red.editor, "char_index_to_display_column", "CharIndexToDisplayColumn", "x"
 bind(red.editor, "display_column_to_char_index", "DisplayColumnToCharIndex", "column", "y")
 bind(red.buffers, "text", "GetBufferText", "start_line", "end_line")
 
-function red.storage.set(key, value)
+function red.storage.set(key, ...)
+    assert(type(key) == "string" and select("#", ...) == 1)
+    local value = ...
     if value == nil then value = null end
     local _, err = call("SetStorage", { key = key, value = value })
     return nil, err
@@ -211,12 +214,9 @@ end
 function red.tasks.latest(key, fn)
     assert(queue and type(key) == "string" and type(fn) == "function")
     local task = coroutine.running()
-    local old = tags[task]
     local tag = { key = key }
     tags[task], latest[key] = tag, tag
-    local result, err = fn(red)
-    tags[task] = old
-    return result, err
+    return fn(red)
 end
 
 function red.buffers.list()

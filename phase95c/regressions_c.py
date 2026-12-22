@@ -2,8 +2,10 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import json
+from pathlib import Path
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases_c import BASE, package
 from reference_c import PROFILES, observe
 from verify_c import WORK, compare, fixed, host, record, verify
@@ -50,6 +52,23 @@ local function watch(name)
 end
 watch("old")
 watch("new")
+ctx.config.get("theme")
+return s""",
+    )
+    yield probe(
+        "suspended-task",
+        """local s="start"
+local function watch(name)
+    ctx.config.read("theme",function()
+        ctx.tasks.latest("key",function()
+            ctx.config.get("theme")
+            s=s..name
+        end)
+    end)
+end
+watch("old")
+watch("new")
+ctx.config.get("theme")
 ctx.config.get("theme")
 return s""",
     )

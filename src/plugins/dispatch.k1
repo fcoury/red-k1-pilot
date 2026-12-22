@@ -93,6 +93,8 @@ ns for plugin-host {
 
   fn release(*self) {
     for item in self.active {
+      // Legacy workers expect EOF immediately after the last callback.
+      if not item.before-exit { continue }
       if item.child.is-null() or self.in-flight(item.generation) { continue }
       if self.exporting() is :some generation and generation == item.generation { continue }
       let worker = item

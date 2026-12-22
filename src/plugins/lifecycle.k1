@@ -179,7 +179,10 @@ ns for plugin-load {
 
 fn _activation-body(reply: rpc-value): result[string, string] {
   require reply is :object fields and fields.len() == 2 and
-      reply.get("state") is :some value and _valid-data(value, 0) else { return :err LOAD_FAILED }
+      _unsigned(reply.get("id")) is :some id and id > 0 else { return :err LOAD_FAILED }
+  // No export ran for a pending owner. A real JSON null still calls state_import.
+  if reply.get("inactive") is :some :bool true { return :ok `"op":"activate","inactive":true` }
+  require reply.get("state") is :some value and _valid-data(value, 0) else { return :err LOAD_FAILED }
   let state = json/to-string(value)
   if state.len() > 64 * arena/kb { return :err LOAD_FAILED }
   :ok `"op":"activate","state":$state`

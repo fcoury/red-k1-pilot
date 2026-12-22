@@ -336,6 +336,34 @@ red.lifecycle("activate",function()s=s.."A"end)
         end(run)
 
 
+def reload_before_activation(exe, worker, root):
+    plugins = root / "local"
+    plugins.mkdir()
+    for owner in ("Plain", "State"):
+        body = """local s="S"
+red.lifecycle("activate",function()s=s.."A"end)
+red.lifecycle("state_import",function(_,v)s=s.."I"..type(v) end)
+"""
+        if owner == "State":
+            body += 'red.lifecycle("state_export",function()return nil end)\n'
+        pkg(
+            plugins / owner,
+            owner.lower(),
+            body + cmd(owner, "ctx.ui.message(s)"),
+            extra='[activation]\nevents=["cursor:moved"]\n',
+        )
+    with launch(exe, root, inputs(worker, "--plugin-dir", "local")) as run:
+        start(run)
+        wait(run, lambda r: "Loaded state" in r[-1])
+        for command in ["Plain", "State"]:
+            expect(run, "plugin " + command, "Unknown plugin command")
+            expect(run, "plugin-reload " + command.lower(), "Loaded " + command.lower())
+            expect(run, command, "SA")
+        expect(run, "plugin-reload state", "Loaded state")
+        expect(run, "State", "SAIuserdata")
+        end(run)
+
+
 def prepare_before_export(exe, worker, root):
     folder = root / "pkg"
     source = """local n=0
@@ -362,6 +390,28 @@ red.lifecycle("state_import",function(_,v)n=v end)
 
 def restart(exe, worker, root):
     storage(exe, worker, root, True)
+
+
+def exit_after_save(exe, worker, root):
+    probe = root / "probe"
+    probe.write_text(
+        f"#!{sys.executable} -B\n" + Path(__file__).with_name("exit_probe.py").read_text()
+    )
+    probe.chmod(0o700)
+    (root / "finish.lua").write_text("-- fixture")
+    (root / "save.txt").write_text("initial\n")
+    with launch(exe, root, ["--plugin-host", str(probe), "save.txt"]) as run:
+        start(run)
+        expect(run, "plugin-load finish.lua", "Loaded finish")
+        send(run, "iZ<Esc>")
+        wait(run, lambda r: "Zinitial" in r[0])
+        end(run, "wq")
+    require((root / "save.txt").read_bytes() == b"Zinitial\n", "missing saved bytes")
+    records = list(map(json.loads, (root / "trace.jsonl").read_text().splitlines()))
+    require(
+        records == [[1, "load", None], [2, "event", "file:saved"], [3, "exit", None]],
+        f"shutdown order {records}",
+    )
 
 
 def example(exe, worker, root):
@@ -407,7 +457,9 @@ CHECKS = (
     discovery,
     lazy,
     event_triggers,
+    reload_before_activation,
     prepare_before_export,
+    exit_after_save,
     session_only,
     restart,
     conflict,

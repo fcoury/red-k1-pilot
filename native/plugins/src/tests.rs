@@ -76,6 +76,7 @@ red.lifecycle("before_exit",function(ctx)text=text.."X" end)"#;
     )
     .unwrap();
     assert_eq!(decl["exports"], true);
+    assert_eq!(decl["before_exit"], true);
     let export = json!({"op":"export"});
     assert_eq!(guest.dispatch(&export).unwrap()["state"], "AIC");
     if let Guest::Lua(vm) = &guest {
@@ -101,7 +102,14 @@ red.command{name="Check",run=function()end}"#});
         );
     }
     let activate = json!({"id":3,"op":"activate","state":null});
+    for invalid in [
+        json!({"id":3,"op":"activate","inactive":false}),
+        json!({"id":3,"op":"activate","inactive":true,"state":null}),
+    ] {
+        assert_eq!(request(invalid)["error"], LOAD);
+    }
     let reply = request(activate.clone());
+    assert!(reply.get("before_exit").is_none());
     assert_eq!(
         reply["effects"],
         json!([["Print", "started"], ["Print", "null"]])

@@ -39,6 +39,7 @@ type plugin = {
   packaged: bool,
   discovered: bool,
   exports: bool,
+  before-exit: bool,
   commands: span[plugin-command],
   events: span[string],
   last-id: size,
@@ -52,7 +53,8 @@ ns for plugin {
       storage, child,
       path = path.copied-in(storage),
       owner = owner.copied-in(storage),
-      lua = path.ends-with(".lua"), packaged = false, discovered = false, exports = false,
+      lua = path.ends-with(".lua"), packaged = false, discovered = false,
+      exports = false, before-exit = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
@@ -72,16 +74,20 @@ ns for plugin {
     :none
   }
 
+  fn _lua-hook(self, reply: rpc-value, key: string): result[bool, string] {
+    require reply.get(key) is :some value else { return :ok false }
+    require value is :bool enabled else { return :err LOAD_FAILED }
+    if enabled and not self.lua { return :err LOAD_FAILED }
+    :ok enabled
+  }
+
   fn register(*self, reply: rpc-value): status {
-    require _only-fields(reply, ["id", "commands", "events", "exports", "effects"]) and
+    require _only-fields(reply, ["id", "commands", "events", "exports", "effects", "before_exit"]) and
       reply.get("id").is-some() and
       reply.get("commands") is :some :array commands and commands.len() <= 128 and
       reply.get("events") is :some :array events else { return :err LOAD_FAILED }
-    if reply.get("exports") is :some value {
-      require value is :bool enabled else { return :err LOAD_FAILED }
-      if enabled and not self.lua { return :err LOAD_FAILED }
-      self.exports = enabled
-    }
+    self.exports = self.*._lua-hook(reply, "exports").try
+    self.before-exit = self.*._lua-hook(reply, "before_exit").try
     let declarations = self.storage.alloc-list[plugin-command](commands.len())
     for item in commands {
       require item is :object parts and parts.len() == 3 and

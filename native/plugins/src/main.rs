@@ -115,17 +115,21 @@ impl Guest {
         if let Self::Lua(vm) = self
             && vm.awaiting_state()
         {
-            if op != "activate" || msg.get("state").is_none() {
+            let has_state = msg.get("state").is_some();
+            let inactive = msg.get("inactive");
+            if op != "activate"
+                || !matches!(
+                    (has_state, inactive),
+                    (true, None) | (false, Some(Value::Bool(true)))
+                )
+            {
                 return Err(LOAD);
             }
             return vm.stage(msg, None).map_err(|_| LOAD);
         }
         if op == "export" {
             return match self {
-                Self::Lua(vm) => vm
-                    .export()
-                    .map(|state| json!({"state":state}))
-                    .map_err(|_| LOAD),
+                Self::Lua(vm) => vm.export().map_err(|_| LOAD),
                 Self::Husk(_) => Err(LOAD),
             };
         }

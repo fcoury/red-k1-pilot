@@ -1,4 +1,4 @@
-//! Single-file Lua commands. The agent path prepares a fresh instance from
+//! Lua scripts and packages. The agent path prepares a fresh instance from
 //! the active generation's in-memory source and cannot emit editor effects.
 use super::*;
 use mlua::{
@@ -430,6 +430,9 @@ impl Plugin {
         if self.hooks.contains_key("state_export") {
             result["exports"] = json!(true);
         }
+        if self.hooks.contains_key("before_exit") {
+            result["before_exit"] = json!(true);
+        }
         result
     }
 
@@ -511,14 +514,16 @@ impl Plugin {
 
     pub(super) fn export(&self) -> Result<Value> {
         if !self.active {
-            return Ok(Value::Null);
+            // A dormant package has never produced state. An active one
+            // can deliberately export null, which must reach state_import.
+            return Ok(json!({"inactive":true}));
         }
         self.begin(&Value::Null);
         let result = self.hook("state_export", None);
         *self.state.lock().unwrap() = Turn::default();
         let data = result?;
         ensure!(serde_json::to_vec(&data)?.len() <= LIMIT, "state too large");
-        Ok(data)
+        Ok(json!({"state":data}))
     }
 
     pub(super) fn before_exit(&self) {

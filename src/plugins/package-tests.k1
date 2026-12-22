@@ -92,6 +92,56 @@ fn(test-runtime) commits-package-messages-and-authority-only-after-validation() 
   assert-equals(string/wrap-bytes(plugins.log.as-span()), "hello")
 }
 
+fn(test-runtime) requests-exit-only-for-a-declared-lua-hook() {
+  let catalog = `"id":1,"commands":[],"events":[]`
+  let lua = plugin/new("demo", "/demo.lua", ptr/null)
+  defer lua.release()
+  lua.register(_json(`{$catalog}`)).!
+  assert(not lua.before-exit)
+  lua.register(_json(`{$catalog,"exports":true,"before_exit":false}`)).!
+  assert(lua.exports and not lua.before-exit)
+  lua.register(_json(`{$catalog,"before_exit":true}`)).!
+  assert(lua.before-exit and not lua.exports)
+  let invalid: span[string] = [
+    `"before_exit":1`, `"before_exit":"true"`, `"before_exit":null`,
+    `"before_exit":true,"before_exit":false`,
+  ]
+  for field in invalid { assert(lua.register(_json(`{$catalog,$field}`)) is :err) }
+  let husk = plugin/new("demo", "/demo.hk", ptr/null)
+  defer husk.release()
+  husk.register(_json(`{$catalog,"before_exit":false}`)).!
+  assert(not husk.before-exit)
+  assert(husk.register(_json(`{$catalog,"before_exit":true}`)) is :err)
+}
+
+fn(test-runtime) explicitly-reloads-discovered-plugins-eagerly() {
+  let plugins: plugin-host = .0
+  defer plugins.release()
+  let old = _example-plugin("demo", "Tick")
+  old.discovered = true
+  old.packaged = true
+  plugins.activate(old).!
+  for exports in [false, true] {
+    plugins.active.[0].exports = exports
+    let source = plugins.as-reload-source("demo").!
+    assert(source.reload and not source.discovered)
+    assert-equals(source.path, old.path)
+    assert(plugins.active.[0].discovered)
+  }
+  assert(plugins.as-reload-source("unknown") is :err)
+}
+
+fn(test) skips-state-import-only-for-an-explicit-inactive-owner() {
+  let inactive = _activation-body(_json(`{"id":2,"inactive":true}`)).!
+  assert-equals(inactive, `"op":"activate","inactive":true`)
+  let invalid: span[string] = [
+    `{"id":2,"inactive":false}`, `{"id":2,"inactive":1}`, `{"inactive":true}`,
+    `{"invalid":2,"inactive":true}`, `{"id":2,"inactive":true,"state":null}`,
+    `{"id":2,"inactive":true,"inactive":true}`, `{"id":2,"inactive":true,"extra":1}`,
+  ]
+  for text in invalid { assert(_activation-body(_json(text)) is :err) }
+}
+
 fn(test) preserves-explicit-null-and-structured-state-for-activation() {
   assert-equals(_activation-body(_json(`{"id":3,"state":null}`)).!, `"op":"activate","state":null`)
   let state = `{"count":7,"words":["雪",null]}`

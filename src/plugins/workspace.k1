@@ -1,3 +1,12 @@
+ns for plugin-host {
+  // Explicit reload always activates, even for a pending discovery. The
+  // path borrows the active generation until stage copies it.
+  fn as-reload-source(self: *plugin-host, owner: string): result[plugin-source, string] {
+    require self.find(owner) is :some index else { return :err LOAD_FAILED }
+    :ok .{ path = self.active.[index].path, discovered = false, reload = true }
+  }
+}
+
 ns for workspace {
   // Agents and commands without a workspace grant see the same allowlist.
   // Serialize now so an edit during a delayed callback cannot change it.
@@ -43,11 +52,7 @@ ns for workspace {
     if name is {
       "plugin-load" or "plugin-reload" -> {
         let origin: plugin-source = .0 | .{ path = arg }
-        if name == "plugin-reload" {
-          require plugins.find(arg) is :some index else { return :err LOAD_FAILED }
-          let old = plugins.active.[index]
-          origin = .{ path = old.path, discovered = old.discovered, reload = true }
-        }
+        if name == "plugin-reload" { origin = plugins.as-reload-source(arg).try }
         plugins.stage(origin, self.root, self.config).try
         self.notice = "Loading..."
       },
