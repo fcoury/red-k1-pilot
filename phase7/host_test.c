@@ -15,6 +15,7 @@
 
 int red_path(const char *, char *, size_t);
 int red_load(const char *, unsigned char *, size_t);
+int red_load_config(const char *, unsigned char *, size_t);
 int red_store(const char *, const unsigned char *, size_t, const unsigned char *, size_t, int);
 
 static const unsigned char text[] = "first\r\n";
@@ -43,12 +44,18 @@ int main(void) {
     assert(red_store(path, next, 4, text, 7, 1) == -7);
     assert(!chmod(path,0640));
     assert(!symlink(path,"alias"));
+    unsigned char config[7];
+    assert(red_load_config("alias",config,sizeof config) == 7);
+    assert(!memcmp(config,text,sizeof config));
+    assert(red_load_config("alias",byte,1) == -3);
     assert(red_load("alias",byte,1) == -5);
     assert(red_store("alias",next,4,NULL,0,2) == -5);
     assert(!link(path,"hard-link"));
     assert(red_store(path,next,4,NULL,0,2) == -5);
     assert(!unlink("hard-link"));
     assert(!mkfifo("pipe",0600));
+    assert(!symlink("pipe","pipe-link"));
+    assert(red_load_config("pipe-link",byte,1) == -4);
     assert(red_load("pipe",byte,1) == -4);
     assert(red_store("pipe",next,4,NULL,0,2) == -4);
     int fd = open(path,O_RDONLY);

@@ -29,6 +29,11 @@ def cli(program):
         (root / "valid.toml").write_text(
             'editing_model="helix"\nwrap=false\ntheme="red-light.json"\n'
         )
+        (root / "red").mkdir()
+        (root / "red/config.toml").symlink_to("../valid.toml")
+        (root / "linked.toml").symlink_to(root / "red/config.toml")
+        (root / "bad-link.toml").symlink_to("bad-0.toml")
+        (root / "dir-link.toml").symlink_to("red")
         for i, bad in enumerate(
             (
                 "tabstop=0",
@@ -45,6 +50,11 @@ def cli(program):
             (["--misspelled"], False, "option"),
             (["--config"], False, "path"),
             (["--check-config", "--config", "valid.toml"], True, "ok"),
+            (["--check-config"], True, "configuration ok"),
+            (["--check-config", "--config", "linked.toml"], True, "configuration ok"),
+            (["--check-config", "--config", "bad-link.toml"], False, "tabstop"),
+            (["--check-config", "--config", "dir-link.toml"], False, "regular file"),
+            (["linked.toml"], False, "refusing to follow a link"),
             (["bad.txt"], False, "utf-8"),
             (["large.txt"], False, "too large"),
             (["."], False, "file"),

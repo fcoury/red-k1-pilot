@@ -6,6 +6,7 @@ ns(lib("redhost")) host {
   fn(extern("red_path")) path(path: *u8, out: ptr, cap: size): i32
   fn(extern("red_same")) same(a: *u8, b: *u8): i32
   fn(extern("red_load")) load(path: *u8, out: ptr, cap: size): i32
+  fn(extern("red_load_config")) load-config(path: *u8, out: ptr, cap: size): i32
   fn(extern("red_store")) store(path: *u8, bytes: ptr, count: size,
                                expected: ptr, length: size, policy: i32): i32
 }
@@ -43,10 +44,19 @@ fn _resolve(path: string): result[string, string] {
   :ok name
 }
 
+type read-purpose = either { document, settings }
+
 fn _load(path: string): result[?span[u8], string] {
+  _read-file(path, :document)
+}
+
+fn _read-file(path: string, purpose: read-purpose): result[?span[u8], string] {
   if not _valid-path(path) { return :err "Invalid file path" }
   let out = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
-  let n = host/load(path.to-c(), out.data-ptr(), out.len())
+  let n = if purpose is {
+    :document -> host/load(path.to-c(), out.data-ptr(), out.len()),
+    :settings -> host/load-config(path.to-c(), out.data-ptr(), out.len()),
+  }
   if n == -2 { return :ok :none }
   if n < 0 { return :err _file-error(n) }
   let bytes = out.take(n.as-size()).as-span()

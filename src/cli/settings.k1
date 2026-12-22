@@ -88,9 +88,11 @@ ns for settings {
     else if sys/env("XDG_CONFIG_HOME") is :some root and root.non-empty() "$root/red/config.toml"
     else if sys/env("HOME") is :some home and home.non-empty() "$home/.config/red/config.toml"
     else { return :ok }
-    if _load(name).try is :some bytes {
-      self.parse(string/wrap-bytes(bytes)).try
-    } else if path.is-some() { return :err "Config file not found" }
+    if _read-file(name, :settings) is {
+      :err reason -> return :err "Cannot read config $name ($reason)",
+      :ok :some bytes -> self.parse(string/wrap-bytes(bytes)).try,
+      :ok :none -> if path.is-some() { return :err "Config file not found" },
+    }
     :ok
   }
 }

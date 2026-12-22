@@ -42,6 +42,8 @@ Use a terminal at least 48 columns by 10 rows. The grid is capped at 240 × 100.
 
 [Settings](settings.k1) read the supported single-line root values in `$XDG_CONFIG_HOME/red/config.toml`, falling back to `~/.config/red/config.toml` when XDG_CONFIG_HOME is unset. Use `--config PATH` to choose a file. Run `./bin/red-k1 --check-config` to validate the supported settings without opening a terminal. Tables, language-specific overrides, arbitrary theme files and general TOML syntax are outside the pilot.
 
+The default config and `--config` can point through a symbolic link to a regular UTF-8 file up to 512 KiB. Red only reads these settings. Opening a symlink as an editable document or saving to one still fails.
+
 ```toml
 editing_model = "vim"
 theme = "red.json"

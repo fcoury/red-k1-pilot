@@ -163,8 +163,8 @@ int red_same(const char *a, const char *b) {
     return 0;
 }
 
-int red_load(const char *path, unsigned char *out, size_t capacity) {
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+static int load_regular(const char *path, unsigned char *out, size_t capacity, int flags) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY | flags);
     if (fd < 0) return file_error();
     struct stat st;
     int rc = IO_ERROR;
@@ -184,6 +184,15 @@ int red_load(const char *path, unsigned char *out, size_t capacity) {
 done:
     close(fd);
     return rc;
+}
+
+int red_load(const char *path, unsigned char *out, size_t capacity) {
+    return load_regular(path, out, capacity, O_NOFOLLOW);
+}
+
+// A config file is read once and never becomes a save destination.
+int red_load_config(const char *path, unsigned char *out, size_t capacity) {
+    return load_regular(path, out, capacity, 0);
 }
 
 static int compare_bytes(int fd, const unsigned char *expected, size_t length) {
