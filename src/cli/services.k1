@@ -6,6 +6,7 @@ ns(lib("redhost")) host {
   fn(extern("red_child_start")) child-start(exe: *u8, root: *u8, lsp: i32): ptr
   fn(extern("red_child_send")) child-send(child: ptr, bytes: ptr, length: size): i32
   fn(extern("red_child_read")) child-read(child: ptr, out: ptr, cap: size): i32
+  fn(extern("red_child_quiet")) child-quiet(child: ptr): i32
   fn(extern("red_child_stop")) child-stop(child: ptr)
   fn(extern("red_millis")) millis(): u64
   fn(extern("red_package_open")) package-open(path: *u8): ptr

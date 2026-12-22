@@ -23,6 +23,13 @@ type positions = {
   breakindent: bool,
 }
 
+fn _white-space(scalar: u32): bool {
+  (scalar >= 9 and scalar <= 13) or scalar == 32 or
+    scalar == 0x85 or scalar == 0xa0 or scalar == 0x1680 or
+    (scalar >= 0x2000 and scalar <= 0x200a) or scalar == 0x2028 or
+    scalar == 0x2029 or scalar == 0x202f or scalar == 0x205f or scalar == 0x3000
+}
+
 fn _separator(text: string): bool {
   let c = text.[0].as-u8()
   if c < 128 { return c == 11 or c == 12 }
@@ -138,12 +145,7 @@ ns for positions {
     if c.is-ascii() { return :punctuation }
     let points = utf8/code-points(value)
     let scalar = points.next().!
-    // Non-ASCII White_Space code points precede broader symbol ranges.
-    if scalar == 0x85 or scalar == 0xa0 or scalar == 0x1680 or
-        (scalar >= 0x2000 and scalar <= 0x200a) or scalar == 0x2028 or
-        scalar == 0x2029 or scalar == 0x202f or scalar == 0x205f or scalar == 0x3000 {
-      return :space
-    }
+    if _white-space(scalar) { return :space }
     if scalar < 0xc0 {
       if scalar is {
         0xaa or 0xb2 or 0xb3 or 0xb5 or 0xb9 or 0xba or 0xbc or 0xbd or 0xbe -> return :word,

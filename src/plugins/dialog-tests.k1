@@ -1,0 +1,324 @@
+let FIELD_PARAMS: string = `{"title":"Field","initial":"red"}`
+let CONFIRM_PARAMS: string = `{"title":"Proceed","message":"Ready?","accept":"Accept","cancel":"Cancel"}`
+let PICKER_PARAMS: string = `{"title":"Choose","items":[
+  {"id":"red","label":"Same","detail":"One"},
+  {"id":"blue","label":"Same","detail":"Two"},
+  {"id":"snow","label":"雪Beta","detail":"Three"}],
+  "query":"","selection":"blue","status":"Ready","placeholder":"Search"}`
+
+fn(test) checks-dialog-correlation-before-decoding-parameters() {
+  let frame = _json(`{"id":3,"call":32,"method":"OpenInput","params":$FIELD_PARAMS}`)
+  assert(_document-call(frame, 3, 31).!.method is :dialog :input)
+  assert(_document-call(frame, 3, 32) is :err)
+  assert(_document-call(frame, 2, 31) is :err)
+  let overflow = _json(`{"id":3,"call":33,"method":"OpenInput","params":$FIELD_PARAMS}`)
+  assert(_document-call(overflow, 3, 32) is :err)
+  let extra = _json(`{"id":3,"call":1,"method":"OpenConfirm","params":{},"effects":[]}`)
+  assert(_document-call(extra, 3, 0) is :err)
+  let bad = _json(`{"id":3,"call":1,"method":"OpenComposer","params":[]}`)
+  assert(_document-call(bad, 3, 0) is :err)
+}
+
+fn(test) prioritizes-file-names-and-compares-complete-scalars() {
+  let file = _dialog-rank("/snow/first.rs", "sn").!
+  assert(_dialog-rank("/snow/snow.lua", "sn").! < file)
+  assert(_dialog-rank("雪Beta", "雪bT") is :some)
+  assert(_dialog-rank("雪Beta", "雨") is :none)
+  assert-equals(_trim-prompt("　雪  é "), "雪  é")
+  assert-equals(_trim-prompt(" \r\n　"), "")
+}
+
+fn(test-runtime) rejects-extra-duplicate-incorrect-and-oversized-dialog-fields() {
+  let invalid: span[string] = [
+    `{"title":"Name","initial":false}`,
+    `{"title":"Name","initial":"","unknown":0}`,
+    `{"title":"Name","title":"Name","initial":""}`,
+    `{"initial":""}`,
+  ]
+  for value in invalid { assert(plugin-dialog/new(:input, _json(value)) is :err) }
+  let extra = `{"title":"Choose","items":[{"id":"1","label":"a","detail":"","data":{}}],`
+  let fields = `"query":"","selection":"","status":"","placeholder":""}`
+  assert(plugin-dialog/new(:picker, _json("$extra$fields")) is :err)
+  let bad = _json(`{"title":"Text","initial":"","history":[null]}`)
+  assert(plugin-dialog/new(:composer, bad) is :err)
+  let long = buffer/filled[u8](MAX_PROMPT_BYTES + 1, 97)
+  let params = _with-field(_json(FIELD_PARAMS), "initial", :str string/wrap-byte-buffer(long))
+  assert(plugin-dialog/new(:input, params) is :err)
+  let prompt = plugin-dialog/new(:input, _json(FIELD_PARAMS)).!
+  defer prompt.storage.release()
+  assert(prompt.insert(long.as-span()) is :err)
+  assert(prompt.selected)
+  assert-equals(prompt.as-text(), "red")
+  assert(prompt.insert([0xc0, 0x80]) is :err)
+  prompt.insert(long.take(MAX_PROMPT_BYTES).as-span()).!
+  assert(prompt.insert([98]) is :err)
+  assert-equals(prompt.as-text().len(), MAX_PROMPT_BYTES)
+}
+
+fn(test-runtime) keeps-picker-index-and-options-independent-of-the-receive-frame() {
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  mem/push-arena(frame)
+  defer { mem/pop-arena() }
+  let prompt = plugin-dialog/new(:picker, _json(PICKER_PARAMS.copied-in(frame))).!
+  defer prompt.storage.release()
+  frame.reset()
+  frame.alloc-buffer[u8](8192).fill(0)
+  assert-equals(prompt.title, "Choose")
+  assert-equals(prompt.placeholder, "Search")
+  assert-equals(prompt.status-text, "Ready")
+  assert-equals(prompt.items.[1].detail, "Two")
+  assert(prompt.key(ENTER) is :ok :some "2")
+  prompt.arrow(107)
+  prompt.arrow(107)
+  assert(prompt.key(ENTER) is :ok :some "1")
+  prompt.arrow(106)
+  prompt.arrow(106)
+  prompt.arrow(106)
+  assert(prompt.key(ENTER) is :ok :some "3")
+  prompt.insert("z".span-bytes()).!
+  assert(prompt.key(ENTER) is :ok :none)
+  assert(prompt.key(BACKSPACE) is :ok :none)
+  prompt.insert("bt\r\nignored".span-bytes()).!
+  assert-equals(prompt.matches.len(), 1)
+  assert(prompt.key(ENTER) is :ok :some "3")
+  assert(prompt.key(ESCAPE) is :ok :some "null")
+}
+
+fn(test-runtime) edits-a-selected-prompt-by-grapheme-and-trims-only-on-submit() {
+  let prompt = plugin-dialog/new(:input, _json(FIELD_PARAMS)).!
+  defer prompt.storage.release()
+  prompt.arrow(104)
+  assert(prompt.key(BACKSPACE) is :ok :none)
+  assert-equals(prompt.as-text(), "rd")
+  prompt.insert("é👨‍👩‍👧\nignored".span-bytes()).!
+  assert(prompt.key(BACKSPACE) is :ok :none)
+  assert-equals(prompt.as-text(), "réd")
+  assert(prompt.key(BACKSPACE) is :ok :none)
+  assert-equals(prompt.as-text(), "rd")
+  let selected = plugin-dialog/new(:input, _json(FIELD_PARAMS)).!
+  defer selected.storage.release()
+  selected.insert("　雪é \rignored".span-bytes()).!
+  assert-equals(selected.as-text(), "　雪é ")
+  assert-equals(selected.key(ENTER).!.!, `"雪é"`)
+  assert(selected.key(CTRL_C) is :ok :some "null")
+}
+
+fn(test-runtime) defaults-to-cancel-and-keeps-paste-out-of-confirmation-hotkeys() {
+  let prompt = plugin-dialog/new(:confirm, _json(CONFIRM_PARAMS)).!
+  defer prompt.storage.release()
+  prompt.insert("y\n".span-bytes()).!
+  assert(prompt.key(ENTER) is :ok :some "null")
+  prompt.arrow(104)
+  assert(prompt.key(ENTER) is :ok :some "true")
+  assert(prompt.key(9) is :ok :none)
+  assert(prompt.key(ENTER) is :ok :some "null")
+  assert(prompt.key(107) is :ok :none)
+  assert(prompt.key(ENTER) is :ok :some "true")
+  assert(prompt.key(78) is :ok :some "null")
+  assert(prompt.key(89) is :ok :some "true")
+  assert(prompt.key(CTRL_C) is :ok :some "null")
+}
+
+fn(test-runtime) restores-composer-draft-and-caret-and-detaches-history-after-an-edit() {
+  let params = _json(`{"title":"Compose","initial":" unsent ","history":["new\\r\\nline"," ","older","older"]}`)
+  let prompt = plugin-dialog/new(:composer, params).!
+  defer prompt.storage.release()
+  prompt.arrow(104)
+  assert(prompt.key(CTRL_P) is :ok :none)
+  assert-equals(prompt.as-text(), "new\nline")
+  assert(prompt.key(CTRL_P) is :ok :none)
+  assert-equals(prompt.as-text(), "older")
+  assert(prompt.key(CTRL_N) is :ok :none)
+  assert(prompt.key(CTRL_N) is :ok :none)
+  assert-equals(prompt.as-text(), " unsent ")
+  assert-equals(prompt.caret-byte, 7)
+  assert(prompt.key(CTRL_P) is :ok :none)
+  prompt.insert(" x \r".span-bytes()).!
+  assert(prompt.key(CTRL_N) is :ok :none)
+  assert-equals(prompt.key(ENTER).!.!, json/to-string("new\nline x \n"))
+  assert(prompt.key(ESCAPE) is :ok :none)
+  assert(prompt.normal)
+  assert(prompt.key(ESCAPE) is :ok :some "null")
+  let blank = plugin-dialog/new(:composer, _json(`{"title":"Compose","initial":"　","history":[]}`)).!
+  defer blank.storage.release()
+  assert(blank.key(ENTER) is :ok :none)
+  assert(blank.key(CTRL_C) is :ok :some "null")
+}
+
+// Exercise modal lifecycle without spawning a worker. The frame tests
+// above cover decoding. This helper starts at the authenticated call.
+fn _dialog-session(granted: bool): workspace {
+  let session = _document-session("original")
+  if granted { session.plugins.workspace-grants = ["one/Mark"] }
+  session.invoke-plugin("Mark", false).!
+  let batch = session.plugins.queue.[0].&
+  batch.sent = true
+  batch.documents.calls = 1
+  let item = session.plugins.active.[0].&
+  item.last-id = 2
+  item.deadline = host/millis() + 750
+  session._open-dialog(item.*, batch, :input, _json(FIELD_PARAMS)).!
+  session
+}
+
+fn(test-runtime) bounds-wait-to-one-correlation-without-extending-or-granting-access() {
+  let session = _dialog-session(false)
+  defer session.release()
+  let plugins = session.plugins.&
+  let prompt = plugins.dialog.!
+  let batch = plugins.queue.[0].&
+  let item = plugins.active.[0].&
+  assert(prompt.remaining > 0 and prompt.remaining <= 750)
+  // An expired original clock is harmless during the wait.
+  item.deadline = 0
+  assert(session._owns-dialog(prompt, item.*, batch))
+  assert(not batch.documents.granted)
+  assert(not batch.documents.workspace)
+  let changed = batch.*
+  changed.documents.calls = 2
+  assert(not session._owns-dialog(prompt, item.*, changed.&))
+  item.last-id = 3
+  assert(not session._owns-dialog(prompt, item.*, batch))
+  plugins.dismiss-dialog()
+  assert(session._open-dialog(item.*, batch, :input, _json(FIELD_PARAMS)) is :err)
+  item.deadline = u64/max-value
+  session.key(58).!
+  assert(session._open-dialog(item.*, batch, :input, _json(FIELD_PARAMS)) is :err)
+  session.key(ESCAPE).!
+  session.key(105).!
+  assert(session._open-dialog(item.*, batch, :input, _json(FIELD_PARAMS)) is :err)
+}
+
+fn(test-runtime) keeps-dialog-keys-and-paste-out-of-the-editor-across-resize() {
+  let session = _dialog-session(true)
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  _dispatch-input(session.&, :key 58)
+  _dispatch-input(session.&, :key CTRL_W)
+  _dispatch-input(session.&, :paste "雪x\n:qa!".span-bytes())
+  _dispatch-input(session.&, :arrow 104)
+  _dispatch-input(session.&, :key 97)
+  session.resize(.{ width = 48, height = 10 })
+  assert-equals(prompt.as-text(), ":雪ax")
+  assert-equals(session.command-line.len(), 0)
+  assert(not session.chord)
+  assert(not session.quit)
+  _expect(session.current(), "original")
+  assert-equals(session.current().file.revision(), 0)
+  assert(session.plugins.queue.[0].documents.workspace)
+  // The test handle is disconnected. Never send its result elsewhere.
+  assert(session.key(ENTER) is :err)
+  assert(not session.plugins.dialog.is-some())
+  assert(not session.plugins.find("one").is-some())
+  session.key(105).!
+  session.paste("!".span-bytes()).!
+  _expect(session.current(), "!original")
+}
+
+fn(test-runtime) releases-waiting-prompts-on-replacement-unload-and-shutdown() {
+  let session = _dialog-session(true)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_example-plugin("two", "Other")).!
+  plugins.unload("two").!
+  assert(plugins.dialog.is-some())
+  plugins.activate(_example-plugin("one", "Mark")).!
+  assert(not plugins.dialog.is-some())
+  assert(session.poll-callback() is :none)
+  assert-equals(plugins.active.[0].last-id, 0)
+  assert-equals(plugins.queue.len(), 0)
+  let waiting = _dialog-session(false)
+  defer waiting.release()
+  waiting.plugins.unload("one").!
+  assert(not waiting.plugins.dialog.is-some())
+  assert(waiting.poll-callback() is :none)
+  let quitting = _dialog-session(false)
+  quitting.key(CTRL_Q).!
+  assert(quitting.quit)
+  quitting.release()
+  assert(not quitting.plugins.dialog.is-some())
+}
+
+fn(test-runtime) rejects-dialog-requests-from-agents-husk-and-listeners() {
+  let session = _document-session("file")
+  defer session.release()
+  let item = session.plugins.active.[0]
+  let frame = _json(`{"id":0,"call":1,"method":"OpenInput","params":$FIELD_PARAMS}`)
+  let operations: span[plugin-operation] = [:agent, :event, :saved, :command]
+  for operation in operations {
+    if operation is :command { item.lua = false }
+    let batch: plugin-batch = .0 | .{ operation }
+    assert(session._answer-call(item, batch.&, frame) is :err)
+    assert-equals(batch.documents.calls, 0)
+    assert(not session.plugins.dialog.is-some())
+  }
+}
+
+fn(test-runtime) paints-picker-in-both-viewports-without-leaking-controls-or-covering-status() {
+  let session = _document-session("雪")
+  defer session.release()
+  let title = "Choose${CSI}2J"
+  let params = _with-field(_json(PICKER_PARAMS), "title", :str title)
+  let prompt = plugin-dialog/new(:picker, params).!
+  defer prompt.storage.release()
+  let sizes: span[dimensions] = [.{ width = 80, height = 24 }, .{ width = 48, height = 10 }]
+  for d in sizes {
+    session.resize(d)
+    let box = _dialog-area(prompt, d.width, d.height)
+    let image = session.current().as-display().render(mem/current-arena())
+    let status-y = d.height - 2
+    let status = _paint-row(image.row(status-y), status-y, false)
+    image.put(box.x - 1, box.y, "雪", TEXT)
+    assert(image.dialog(prompt))
+    assert-equals(image.row(box.y).[box.x - 1].text, " ")
+    assert-equals(image.row(box.y).[box.x].text, "┌")
+    assert-equals(image.row(box.y).[box.x + box.width - 1].text, "┐")
+    assert-equals(image.row(box.y + 4).[box.x + 2].text, "›")
+    assert-equals(image.row(box.y + 4).[box.x + 4].style.bg, DIALOG_ACTIVE.bg)
+    assert-equals(image.caret.y, box.y + 1)
+    assert-equals(image.caret.x, box.x + 4)
+    let row = image.row(box.y)
+    assert(not _paint-row(row, box.y, false).contains-string("${CSI}2J"))
+    assert(_paint-row(row, box.y, false) != _paint-row(row, box.y, true))
+    assert-equals(_paint-row(image.row(status-y), status-y, false), status)
+    let restored = session.current().as-display().render(mem/current-arena())
+    assert(restored.row(box.y).[box.x].text != "┌")
+  }
+}
+
+fn(test-runtime) wraps-composer-lines-at-whole-glyphs-and-flags-clipped-confirmations() {
+  let state = _example(false, "notes")
+  defer state.release()
+  let image = state.as-display().render(mem/current-arena())
+  let composer = plugin-dialog/new(:composer, _json(`{"title":"Text","initial":"","history":[]}`)).!
+  defer composer.storage.release()
+  composer.insert("012345678901234567890123456789012345678雪".span-bytes()).!
+  assert(image.dialog(composer))
+  assert-equals(image.row(2).[4].text, "雪")
+  assert-equals(image.caret.y, 2)
+  assert-equals(image.caret.x, 6)
+  composer.insert("\r\n👋\r\n".span-bytes()).!
+  assert(image.dialog(composer))
+  assert-equals(image.caret.y, 4)
+  assert-equals(image.caret.x, 4)
+  let message = _with-field(_json(CONFIRM_PARAMS), "message", :str "first\nsecond\nthird\nfourth\nfifth")
+  let confirm = plugin-dialog/new(:confirm, message).!
+  defer confirm.storage.release()
+  assert(not image.dialog(confirm))
+  assert-equals(image.row(2).[4].text, "s")
+  assert-equals(image.row(4).[43].text, ".")
+}
+
+fn(test-runtime) protects-unsaved-changes-on-quit-during-a-dialog() {
+  let session = _document-session("original")
+  defer session.release()
+  session.key(105).!
+  session.paste("!".span-bytes()).!
+  session.key(ESCAPE).!
+  session.plugins.dialog = :some plugin-dialog/new(:input, _json(FIELD_PARAMS)).!
+  assert(session.key(CTRL_Q) is :err)
+  assert(not session.quit)
+  assert(session.plugins.dialog.is-some())
+  _expect(session.current(), "!original")
+}

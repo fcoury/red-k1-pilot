@@ -122,6 +122,7 @@ type plugin-host = {
   generation: u64,
   receive: buffer[u8],
   queue: list[plugin-batch],
+  dialog: ?*plugin-dialog,
   queued-bytes: size,
   messages: list[u8],
   log: list[u8],
@@ -139,6 +140,9 @@ ns for plugin-host {
   }
 
   fn remove(*self, index: size) {
+    if self.dialog is :some prompt and prompt.generation == self.active.[index].generation {
+      self.dismiss-dialog()
+    }
     self.active.[index].release()
     self.active.remove(index)
   }

@@ -1,0 +1,174 @@
+// Only the head command can own a dialog. Its arena contains the copied
+// display values and mutable prompt until dismissal or worker retirement.
+// The Lua worker retains original picker items and callback closures.
+let MAX_PROMPT_BYTES: size = 128 * arena/kb
+let MAX_DIALOG_LABEL: size = 4096
+let MAX_DIALOG_ROWS: size = 4096
+let INVALID_DIALOG: string = "Invalid dialog parameters"
+let CTRL_C: u32 = 3
+let CTRL_N: u32 = 14
+let CTRL_P: u32 = 16
+let PROMPT_HISTORY_LIMIT: size = 50
+
+type dialog-kind = either { picker, input, confirm, composer }
+type dialog-item = { id: string, label: string, detail: string }
+type dialog-match = { index: size, rank: size }
+type plugin-dialog = {
+  storage: *arena,
+  generation: u64,
+  request: size,
+  call: size,
+  remaining: u64,
+  kind: dialog-kind,
+  title: string,
+  message: string,
+  accept: string,
+  cancel: string,
+  accepting: bool,
+  items: span[dialog-item],
+  matches: list[dialog-match],
+  row: size,
+  placeholder: string,
+  status-text: string,
+  bytes: list[u8],
+  caret-byte: size,
+  selected: bool,
+  normal: bool,
+  recall: list[string],
+  depth: size,
+  draft: list[u8],
+  draft-byte: size,
+}
+
+fn _dialog-string(value: rpc-value, key: string, limit: size): result[string, string] {
+  require value.get(key) is :some :str text and text.len() <= limit else {
+    return :err INVALID_DIALOG
+  }
+  :ok text
+}
+
+ns for plugin-dialog {
+  fn _label(self: *plugin-dialog, value: rpc-value, key: string): result[string, string] {
+    :ok _dialog-string(value, key, MAX_DIALOG_LABEL).try.copied-in(self.storage)
+  }
+
+  fn _decode(*self, params: rpc-value): status {
+    self.title = self._label(params, "title").try
+    if self.kind is :confirm {
+      if not _only-fields(params, ["title", "message", "accept", "cancel"]) { return :err INVALID_DIALOG }
+      self.message = _dialog-string(params, "message", MAX_PROMPT_BYTES).try.copied-in(self.storage)
+      self.accept = self._label(params, "accept").try
+      self.cancel = self._label(params, "cancel").try
+      return :ok
+    }
+    let picker = self.kind is :picker
+    let initial = _dialog-string(params, if picker "query" else "initial", MAX_PROMPT_BYTES).try
+    self.bytes = self.storage.alloc-list[u8](MAX_PROMPT_BYTES)
+    self.bytes.append-span-in(self.storage, self._prompt-lines(initial.span-bytes()))
+    self.caret-byte = self.bytes.len()
+    if picker {
+      require _only-fields(params, ["title", "items", "query", "selection", "status", "placeholder"]) and
+          params.get("items") is :some :array values and values.len() <= MAX_DIALOG_ROWS else {
+        return :err INVALID_DIALOG
+      }
+      self.placeholder = self._label(params, "placeholder").try
+      self.status-text = self._label(params, "status").try
+      let selection = _dialog-string(params, "selection", MAX_DIALOG_LABEL).try
+      let rows = self.storage.alloc-buffer[dialog-item](values.len())
+      for value in values {
+        if not _only-fields(value, ["id", "label", "detail"]) { return :err INVALID_DIALOG }
+        rows.[it-index] = .{
+          id = self._label(value, "id").try,
+          label = self._label(value, "label").try,
+          detail = self._label(value, "detail").try,
+        }
+      }
+      self.items = rows.as-span()
+      self.matches = self.storage.alloc-list[dialog-match](values.len())
+      self._filter()
+      if selection.non-empty() {
+        for entry in self.matches {
+          if self.items.[entry.index].id == selection { self.row = it-index; break }
+        }
+      }
+    } else if self.kind is :composer {
+      require _only-fields(params, ["title", "initial", "history"]) and
+          params.get("history") is :some :array entries and entries.len() <= MAX_DIALOG_ROWS else {
+        return :err INVALID_DIALOG
+      }
+      for entry in entries {
+        require entry is :str text and text.len() <= MAX_PROMPT_BYTES else { return :err INVALID_DIALOG }
+        if self.recall.len() == PROMPT_HISTORY_LIMIT { continue }
+        let value = string/wrap-bytes(self._prompt-lines(text.span-bytes()))
+        if _trim-prompt(value).is-empty() or self.recall.as-span().position(value).is-some() { continue }
+        self.recall.append-in(self.storage, value.copied-in(self.storage))
+      }
+    } else {
+      if not _only-fields(params, ["title", "initial"]) { return :err INVALID_DIALOG }
+      self.selected = self.bytes.non-empty()
+    }
+    :ok
+  }
+
+  fn new(kind: dialog-kind, params: rpc-value): result[*plugin-dialog, string] {
+    let storage = arena/init(32 * arena/kb)
+    let prompt = storage.push[plugin-dialog](.{
+      storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
+      title = "", message = "", accept = "", cancel = "", accepting = false,
+      items = .0, matches = .0, row = 0, placeholder = "", status-text = "",
+      bytes = .0, caret-byte = 0, selected = false, normal = false,
+      recall = .0, depth = 0, draft = .0, draft-byte = 0,
+    })
+    if prompt._decode(params) is :err reason { storage.release(); return :err reason }
+    :ok prompt
+  }
+
+  // The view expires on the next edit or when this dialog closes.
+  fn as-text(self: *plugin-dialog): string { string/wrap-bytes(self.bytes.as-span()) }
+
+  fn _filter(*self) {
+    let query = self.as-text()
+    self.row = 0
+    self.matches.clear()
+    for item in self.items {
+      if _dialog-rank(item.label, query) is :some rank {
+        self.matches.append-in(self.storage, .{ index = it-index, rank })
+      }
+    }
+    if query.non-empty() {
+      self.matches.as-buffer().sort-with(fn(a, b) {
+        if a.rank == b.rank a.index.compare(b.index) else a.rank.compare(b.rank)
+      })
+    }
+  }
+}
+
+// Match complete scalars. Scan each label at most twice, first trying
+// the filename so an incidental directory match cannot outrank it.
+fn _dialog-rank(label: string, query: string): ?size {
+  if query.is-empty() or label == query { return :some 0 }
+  if query.len() > label.len() { return :none }
+  let start: size = 0
+  for c in label { if c == '/' { start = it-index + 1 } }
+  if _subsequence(label.drop(start), query) is :some rank { return :some rank }
+  if start > 0 and _subsequence(label, query) is :some rank { return :some (rank + 4) }
+  :none
+}
+
+fn _fold-ascii(cp: u32): u32 { if cp >= 65 and cp <= 90 cp + 32 else cp }
+
+fn _subsequence(label: string, query: string): ?size {
+  let points = utf8/code-points(label)
+  let wanted = utf8/code-points(query)
+  let rank: size = 1
+  let first = true
+  while wanted.next() is :some target {
+    loop {
+      require points.next() is :some cp else { return :none }
+      if _fold-ascii(cp) == _fold-ascii(target) { break }
+      rank = if first 2 else 3
+    }
+    first = false
+  }
+  :some rank
+}

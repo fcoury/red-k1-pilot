@@ -92,6 +92,7 @@ ns for plugin-host {
   }
 
   fn release(*self) {
+    self.dismiss-dialog()
     for item in self.active {
       // Legacy workers expect EOF immediately after the last callback.
       if not item.before-exit { continue }
@@ -117,6 +118,12 @@ ns for workspace {
   // Forbid unsolicited output before sending a request. Any protocol
   // failure, timeout or EOF retires just this generation.
   fn _deliver(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
+    if self.plugins.dialog is :some prompt {
+      if (not self._owns-dialog(prompt, item.*, batch)) or host/child-quiet(item.child) != 1 {
+        return :err COMMAND_FAILED
+      }
+      return :ok :none
+    }
     if not batch.sent {
       if host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
         return :err COMMAND_FAILED

@@ -1,0 +1,152 @@
+// Trim Unicode White_Space for input and blank checks. The returned
+// slice borrows the original bytes and never changes composer content.
+fn _trim-prompt(text: string): string {
+  let points = utf8/code-points(text)
+  let start = text.len()
+  let end: size = 0
+  let before: size = 0
+  while points.next() is :some cp {
+    if not _white-space(cp) {
+      start = start.min(before)
+      end = points.pos
+    }
+    before = points.pos
+  }
+  if end == 0 "" else string/wrap-bytes(text.span-bytes().slice(start, end))
+}
+
+ns for plugin-dialog {
+  // The composer takes normalized multiline text. The picker and input
+  // field take only the first line and never interpret a pasted newline.
+  // This view lasts until the source expires or the frame resets.
+  fn _prompt-lines(self: *plugin-dialog, bytes: span[u8]): span[u8] {
+    if self.kind is :composer {
+      if bytes.position(13).is-some() { return normalize-in(mem/current-arena(), bytes) }
+      return bytes
+    }
+    for b in bytes { if b == 10 or b == 13 { return bytes.take(it-index) } }
+    bytes
+  }
+
+  // Depth zero is the draft. Save it once per traversal, along with
+  // its original cursor position. Any edit detaches the recalled text.
+  fn _recall(*self, older: bool) {
+    if self.recall.len() == 0 or ((not older) and self.depth == 0) { return }
+    if self.depth == 0 {
+      self.draft.clear()
+      self.draft.append-span-in(self.storage, self.bytes.as-span())
+      self.draft-byte = self.caret-byte
+    }
+    self.depth = if older (self.depth + 1).min(self.recall.len()) else self.depth - 1
+    let bytes = if self.depth == 0 self.draft.as-span() else self.recall.[self.depth - 1].span-bytes()
+    self.bytes.clear()
+    self.bytes.append-span-in(self.storage, bytes)
+    self.caret-byte = if self.depth == 0 self.draft-byte else self.bytes.len()
+  }
+
+  // A prompt has one fixed capacity. Only a mid-string edit needs a
+  // scratch copy of the suffix, which expires after this key dispatch.
+  fn _replace(*self, start: size, inserted: span[u8]): status {
+    let end = if self.selected self.bytes.len() else self.caret-byte
+    if inserted.len() > MAX_PROMPT_BYTES - (self.bytes.len() - (end - start)) {
+      return :err "Prompt too large"
+    }
+    let tail = self.bytes.as-span().drop(end).copied-in(mem/current-arena())
+    self.bytes.len = start
+    self.bytes.append-span-in(self.storage, inserted)
+    self.caret-byte = self.bytes.len()
+    self.bytes.append-span-in(self.storage, tail)
+    self.selected = false
+    self.depth = 0
+    if tail.non-empty() {
+      // A combining mark or joiner can merge across the splice.
+      let offset: size = 0
+      for cluster in grapheme/as-clusters-in(mem/current-arena(), self.as-text()).! {
+        if offset >= self.caret-byte { break }
+        offset = offset + cluster.text.len()
+      }
+      self.caret-byte = offset
+    }
+    if self.kind is :picker { self._filter() }
+    :ok
+  }
+
+  fn insert(*self, bytes: span[u8]): status {
+    if self.normal or self.kind is :confirm or bytes.len() == 0 { return :ok }
+    if not utf8/is-valid(bytes) { return :err "Invalid UTF-8 paste" }
+    let lines = self._prompt-lines(bytes)
+    if lines.len() == 0 { return :ok }
+    self._replace(if self.selected 0 else self.caret-byte, lines)
+  }
+
+  fn _neighbor(self: *plugin-dialog, forward: bool): size {
+    let before: size = 0
+    for cluster in grapheme/as-clusters-in(mem/current-arena(), self.as-text()).! {
+      let after = before + cluster.text.len()
+      if forward and before == self.caret-byte { return after }
+      if (not forward) and after == self.caret-byte { return before }
+      before = after
+    }
+    self.caret-byte
+  }
+
+  fn arrow(*self, key: u32) {
+    let direction = _command(key)
+    if self.kind is :confirm {
+      if direction == 'h' or direction == 'l' { self.accepting = direction == 'h' }
+    } else if (direction == 'h' or direction == 'l') and not (self.kind is :picker) {
+      self.selected = false
+      self.caret-byte = self._neighbor(direction == 'l')
+    } else if self.kind is :picker and self.matches.non-empty() {
+      if direction == 'j' { self.row = (self.row + 1).min(self.matches.len() - 1) }
+      if direction == 'k' { self.row = _back(self.row, 1) }
+    }
+  }
+
+  // None keeps focus. A JSON null is a real answer to the waiting task.
+  fn key(*self, key: u32): result[?string, string] {
+    if key == CTRL_C { return :ok :some "null" }
+    if key == ESCAPE {
+      if self.kind is :composer and not self.normal { self.normal = true; return :ok :none }
+      return :ok :some "null"
+    }
+    if self.kind is :confirm {
+      if key == ENTER { return :ok :some (if self.accepting "true" else "null") }
+      if _command(key) is {
+        'y' or 'Y' -> return :ok :some "true",
+        'n' or 'N' -> return :ok :some "null",
+        'h' or 'k' -> { self.accepting = true },
+        'j' or 'l' or '\t' -> { self.accepting = false },
+        _ -> {},
+      }
+      return :ok :none
+    }
+    if key == CTRL_P or key == CTRL_N {
+      if self.kind is :composer { self._recall(key == CTRL_P) }
+      if self.kind is :picker { self.arrow(if key == CTRL_P 107 else 106) }
+      return :ok :none
+    }
+    if key == ENTER {
+      if self.kind is :picker {
+        if self.matches.len() == 0 { return :ok :none }
+        return :ok :some "${self.matches.[self.row].index + 1}"
+      }
+      let trimmed = _trim-prompt(self.as-text())
+      if self.kind is :composer {
+        if trimmed.is-empty() { return :ok :none }
+        return :ok :some json/to-string(self.as-text())
+      }
+      if trimmed.is-empty() { return :ok :some "null" }
+      return :ok :some json/to-string(trimmed)
+    }
+    if self.normal {
+      if _command(key) == 'i' { self.normal = false }
+      else if _command(key) == 'a' { self.arrow(108); self.normal = false }
+      else if _command(key) == 'h' or _command(key) == 'l' { self.arrow(key) }
+    } else if key == BACKSPACE or (key == CTRL_W and self.selected) {
+      if self.selected { self._replace(0, []).try }
+      else if self.caret-byte > 0 { self._replace(self._neighbor(false), []).try }
+    } else if key >= 32 { self.insert(_input(key)).try }
+    :ok :none
+  }
+}

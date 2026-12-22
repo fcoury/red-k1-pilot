@@ -44,6 +44,79 @@ red.command{name="Late",run=function()require("not_loaded")end}"#;
 }
 
 #[test]
+fn agents_and_listeners_cannot_open_interactive_dialogs() {
+    for action in [
+        r#"ctx.ui.pick({"a"})"#,
+        r#"ctx.ui.confirm{title="Yes",message="Really?"}"#,
+        r#"ctx.ui.input{title="Name"}"#,
+        r#"ctx.ui.open_picker("Title",red.array(),{},{selected=function()end})"#,
+        r#"ctx.ui.open_composer("Title","draft",red.array(),{submitted=function()end})"#,
+    ] {
+        let source = format!(
+            r#"local red=require("red")
+local function run(ctx) {action};return 1 end
+red.command{{name="Probe",agent=true,result="integer",run=run}}
+red.on("file:saved",run)"#
+        );
+        let mut vm = loaded("lua", &source);
+        assert_eq!(
+            vm.dispatch(&json!({"op":"agent","name":"Probe"})),
+            Err(READONLY)
+        );
+        assert_eq!(
+            vm.dispatch(&json!({"op":"event","name":"file:saved"}))
+                .unwrap(),
+            json!({"effects":[["ListenerFailed",""]]})
+        );
+    }
+}
+
+#[test]
+fn inactive_picker_handles_cannot_cross_command_boundaries() {
+    let mut vm = loaded(
+        "lua",
+        r#"local red=require("red")
+local last
+red.command{name="Create",run=function(ctx)
+    last=ctx.ui.picker{title="Name",items=red.array(),selected=function()error("late")end}
+    last:close()
+end}
+red.command{name="Stale",run=function(ctx) last:select("A") end}"#,
+    );
+    for id in [2, 4] {
+        assert_eq!(
+            vm.dispatch(&json!({"id":id,"op":"command","name":"Create"}))
+                .unwrap(),
+            json!({"effects":[]})
+        );
+        assert_eq!(
+            vm.dispatch(&json!({"id":id+1,"op":"command","name":"Stale"}))
+                .unwrap()["error"],
+            FAILED
+        );
+    }
+}
+
+#[test]
+fn callback_dialog_rejected_before_registration_never_becomes_visible() {
+    for spec in [
+        r#"ctx.ui.open_input("Field","",{})"#,
+        r#"ctx.ui.open_confirm("Title","Message",{selected=true})"#,
+        r#"ctx.ui.open_picker("Title",{{id="bad",label="Row",preview={path="file"}}},{},{selected=function()end})"#,
+        r#"ctx.ui.picker{title="Choose",items={},query=function()end}"#,
+    ] {
+        let source =
+            format!(r#"require("red").command{{name="Run",run=function(ctx) {spec} end}}"#);
+        let mut vm = loaded("lua", &source);
+        assert_eq!(
+            vm.dispatch(&json!({"id":2,"op":"command","name":"Run"}))
+                .unwrap(),
+            json!({"error":FAILED,"effects":[]})
+        );
+    }
+}
+
+#[test]
 fn config_and_storage_are_unavailable_to_agent_tools() {
     for action in [
         "ctx.config.get('theme')",

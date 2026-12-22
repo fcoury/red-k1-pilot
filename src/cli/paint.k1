@@ -83,24 +83,6 @@ fn _paint-row(row: buffer[cell], y: size, light: bool): string {
   out.build()
 }
 
-// Keep a command's insertion point and a path's suffix visible. The result
-// borrows either the input or scratch storage until the next frame.
-fn _fit-tail(text: string, width: size, prefix: string): string {
-  if text.len() <= width { return text }
-  let clusters = grapheme/as-clusters-in(mem/current-arena(), text).!
-  let used: size = 0
-  let start = text.len()
-  let i = clusters.len()
-  while i > 0 {
-    let item = clusters.[i - 1]
-    if used + item.cells > width - prefix.len() { break }
-    used = used + item.cells
-    start = start - item.text.len()
-    i = i - 1
-  }
-  if start == 0 text else "$prefix${text.drop(start)}"
-}
-
 type painter = { retained: *arena, previous: span[string], width: size }
 
 ns for painter {
@@ -135,6 +117,8 @@ ns for painter {
       let end = image.label(0, height - 1, message, TEXT)
       if typed.non-empty() { image.caret = .{ x = end.min(image.width - 1), y = height - 1 } }
     }
+    let caret = if session.plugins.dialog is :some prompt image.dialog(prompt)
+    else typed.non-empty() or (state.mode == :insert and not state.config.helix)
     let changed = self.previous.len() != height or image.width != self.width
     let out = string-builder/with-capacity(1024)
     out.write(START_FRAME)
@@ -153,7 +137,7 @@ ns for painter {
     self.previous = previous.as-span()
     self.width = image.width
     out.write("${CSI}0m${CSI}${image.caret.y + 1};${image.caret.x + 1}H")
-    if typed.non-empty() or (state.mode == :insert and not state.config.helix) {
+    if caret {
       out.write("${CSI}6 q${CSI}?25h")
     }
     out.write(END_FRAME)

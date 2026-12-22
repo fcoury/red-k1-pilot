@@ -100,9 +100,8 @@ ns for decoder {
     if code == 27 { return :ok self._escape() }
     if code == 127 or code == 8 { return :ok :key BACKSPACE }
     if code == 10 or code == 13 { return :ok :key ENTER }
-    if code < 32 and code != 9 and code != 17 and code != 18 and code != 23 {
-      return :ok :ignored
-    }
+    if code < 32 and code != 3 and code != 9 and code != 14 and code != 16 and
+        code != 17 and code != 18 and code != 23 { return :ok :ignored }
     :ok :key code.low[u8].as[u32]
   }
 }

@@ -68,3 +68,21 @@ ns for grid {
     self.ascii(x + gutter - 1 - label.len(), y, label, if current NUMBER else GUTTER)
   }
 }
+
+// Keep a command's insertion point and a path's suffix visible. The result
+// borrows either the input or scratch storage until the next frame.
+fn _fit-tail(text: string, width: size, prefix: string): string {
+  if text.len() <= width { return text }
+  let clusters = grapheme/as-clusters-in(mem/current-arena(), text).!
+  let used: size = 0
+  let start = text.len()
+  let i = clusters.len()
+  while i > 0 {
+    let item = clusters.[i - 1]
+    if used + item.cells > width - prefix.len() { break }
+    used = used + item.cells
+    start = start - item.text.len()
+    i = i - 1
+  }
+  if start == 0 text else "$prefix${text.drop(start)}"
+}

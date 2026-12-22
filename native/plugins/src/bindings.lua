@@ -1,6 +1,6 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array, setting, null = ...
+local message, warning, captured, request, array, setting, null, dialogs, freeze = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -26,6 +26,7 @@ end
 local create, resume = coroutine.create, coroutine.resume
 local status, yield = coroutine.status, coroutine.yield
 local queue, next_id = nil, 0
+dialogs(red.ui, request, array, null, freeze, function() return queue end)
 local initializing
 local latest, tags = {}, {}
 local function wrap(run)

@@ -206,6 +206,16 @@ static int reaped(struct child *c) {
     return pid < 0 ? -1 : pid > 0;
 }
 
+// During a modal wait the worker owes no output until it receives an
+// answer. Even an incomplete header is unsolicited at this point.
+int red_child_quiet(struct child *c) {
+    if (!c || !c->server || c->eof || c->received.len) return 0;
+    unsigned char byte;
+    ssize_t n;
+    do n = recv(c->output, &byte, 1, MSG_PEEK); while (n < 0 && errno == EINTR);
+    return n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+}
+
 int red_child_read(struct child *c, unsigned char *out, size_t capacity) {
     if (!c || !out || pump(c)) return -1;
     struct bytes *b = &c->received;

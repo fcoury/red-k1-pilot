@@ -1,0 +1,204 @@
+// Dialogs borrow their strings until the next input. Only the painter
+// retains serialized terminal rows across frames.
+let DIALOG_EDGE: style = .{ fg = 0x9a9aa4, bg = 0x16161b, bits = 0 }
+let DIALOG_TITLE: style = .{ fg = 0xf2a4a6, bg = 0x16161b, bits = 1 }
+let DIALOG_ACTIVE: style = .{ fg = 0xe0e0e4, bg = 0x34313d, bits = 1 }
+
+fn _dialog-hint(prompt: *plugin-dialog): string {
+  if prompt.kind is {
+    :picker -> " Enter choose   Esc cancel ",
+    :input -> " Enter submit   Esc cancel ",
+    :confirm -> " Y accept   N cancel   Enter select ",
+    :composer -> if prompt.normal " Enter send   Esc cancel " else " Enter send   Esc normal ",
+  }
+}
+
+fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
+  let rows = if prompt.kind is {
+    :picker -> 4 + prompt.items.len().min(9).max(3),
+    :confirm -> if prompt.message.len() > 40 or prompt.message.contains-string("\n") 8 else 6,
+    :input -> 3,
+    :composer -> 8,
+  }
+  let wide = prompt.kind is :picker or prompt.kind is :composer
+  let w = (width - 4).min(if wide 68 else 52)
+  let h = rows.min(height - 2)
+  .{ x = (width - w) / 2, y = (height - 2 - h) / 2, width = w, height = h }
+}
+
+ns for grid {
+  fn _dialog-line(self, x: size, y: size, width: size, clusters: span[grapheme], style): size {
+    let column = x
+    for cluster in clusters {
+      // Controls and isolated combining marks become one safe cell.
+      let cells = cluster.cells.max(1)
+      if column + cells > x + width { break }
+      self.fill(column, y, cells, style)
+      self.put(column, y, if cluster.cells > 0 cluster.text else "�", style)
+      column = column + cells
+    }
+    column
+  }
+
+  fn _dialog-label(self, x: size, y: size, width: size, text: string, style): size {
+    self._dialog-line(x, y, width, grapheme/as-clusters-in(mem/current-arena(), text).!, style)
+  }
+
+  fn _dialog-frame(self, box: bounds, prompt: *plugin-dialog) {
+    let x = box.x
+    let right = x + box.width - 1
+    let last = box.y + box.height - 1
+    for y in box.y.until(last + 1) {
+      // When the left edge lands on a wide glyph's continuation, erase
+      // its leading cell too. The next document frame restores both.
+      let previous = self.row(y).[x - 1]
+      if previous.text.len() > 1 and
+          grapheme/as-clusters-in(mem/current-arena(), previous.text).!.[0].cells > 1 {
+        self.put(x - 1, y, " ", previous.style)
+      }
+      if y == box.y or y == last {
+        self.row(y).slice(x + 1, right).fill(.{ text = "─", style = DIALOG_EDGE })
+        self.put(x, y, if y == box.y "┌" else "└", DIALOG_EDGE)
+        self.put(right, y, if y == box.y "┐" else "┘", DIALOG_EDGE)
+      } else {
+        self.fill(x + 1, y, box.width - 2, CURRENT)
+        self.put(x, y, "│", DIALOG_EDGE)
+        self.put(right, y, "│", DIALOG_EDGE)
+      }
+    }
+    self.put(x + 2, box.y, " ", CURRENT)
+    let end = self._dialog-label(x + 3, box.y, box.width - 6, prompt.title, DIALOG_TITLE)
+    self.put(end, box.y, " ", CURRENT)
+    let hint = _dialog-hint(prompt)
+    self.ascii(right - hint.len() - 1, last, hint, DIALOG_EDGE)
+  }
+
+  fn _dialog-field(*self, prompt: *plugin-dialog, x: size, y: size, width: size) {
+    let text = prompt.as-text()
+    let before = string/wrap-bytes(text.span-bytes().take(prompt.caret-byte))
+    let left = grapheme/as-clusters-in(mem/current-arena(), before).!
+    let start = left.len()
+    let used: size = 0
+    while start > 0 and used + left.[start - 1].cells.max(1) < width {
+      start = start - 1
+      used = used + left.[start].cells.max(1)
+    }
+    let ink = if prompt.selected DIALOG_ACTIVE else CURRENT
+    let caret = self.*._dialog-line(x, y, width, left.drop(start), ink)
+    self.caret = .{ x = caret, y }
+    if text.is-empty() {
+      let _ = self.*._dialog-label(x, y, width, prompt.placeholder, DIALOG_EDGE)
+    } else {
+      let _ = self.*._dialog-label(caret, y, x + width - caret, text.drop(prompt.caret-byte), ink)
+    }
+  }
+
+  fn _picker(*self, prompt: *plugin-dialog, box: bounds) {
+    let x = box.x + 2
+    let width = box.width - 4
+    self.*.put(x, box.y + 1, "/", DIALOG_TITLE)
+    self._dialog-field(prompt, x + 2, box.y + 1, width - 2)
+    let divider = box.y + 2
+    self.*.row(divider).slice(x, x + width).fill(.{ text = "─", style = DIALOG_EDGE })
+    if prompt.status-text.non-empty() {
+      let _ = self.*._dialog-label(x, divider, width, prompt.status-text, DIALOG_EDGE)
+    }
+    let rows = box.height - 4
+    let start = _back(prompt.row + 1, rows)
+    if prompt.matches.len() == 0 { self.*.ascii(x + 2, divider + 1, "No matches", DIALOG_EDGE) }
+    for i in start.until((start + rows).min(prompt.matches.len())) {
+      let item = prompt.items.[prompt.matches.[i].index]
+      let y = divider + 1 + i - start
+      let active = i == prompt.row
+      let ink = if active DIALOG_ACTIVE else CURRENT
+      if active {
+        self.*.fill(x - 1, y, width + 2, ink)
+        self.*.put(x, y, "›", .{ fg = DIALOG_TITLE.fg, bg = ink.bg, bits = 1 })
+      }
+      let label = _fit-tail(item.label, width - 2, "...")
+      let end = self.*._dialog-label(x + 2, y, width - 2, label, ink)
+      if item.detail.non-empty() and end + 2 < x + width {
+        let detail: style = .{ fg = DIALOG_EDGE.fg, bg = ink.bg, bits = DIALOG_EDGE.bits }
+        let _ = self.*._dialog-label(end + 2, y, x + width - end - 2, item.detail, detail)
+      }
+    }
+  }
+
+  // Wrap before a whole cluster and retain empty lines, including a
+  // final newline. Scroll only the composer, following its byte caret.
+  fn _dialog-body(*self, area: bounds, text: string, caret-byte: ?size) {
+    let clusters = grapheme/as-clusters-in(mem/current-arena(), text).!
+    let lines: list[span[grapheme]] = .0
+    let start: size = 0
+    let column: size = 0
+    let offset: size = 0
+    let cursor: point = .0
+    for cluster in clusters {
+      let cells = cluster.cells.max(1)
+      if (not cluster.newline()) and column + cells > area.width {
+        lines.append(clusters.slice(start, it-index))
+        start = it-index
+        column = 0
+      }
+      if caret-byte is :some at and offset == at { cursor = .{ x = column, y = lines.len() } }
+      if cluster.newline() {
+        lines.append(clusters.slice(start, it-index))
+        start = it-index + 1
+        column = 0
+      } else { column = column + cells }
+      offset = offset + cluster.text.len()
+    }
+    lines.append(clusters.drop(start))
+    if caret-byte is :some at and offset == at {
+      if column == area.width { lines.append([]); column = 0 }
+      cursor = .{ x = column, y = lines.len() - 1 }
+    }
+    let top = _back(cursor.y + 1, area.height)
+    if caret-byte.is-some() {
+      self.caret = .{ x = area.x + cursor.x.min(area.width - 1), y = area.y + cursor.y - top }
+    }
+    for i in top.until((top + area.height).min(lines.len())) {
+      let y = area.y + i - top
+      let truncated = i + 1 == top + area.height and i + 1 < lines.len()
+      let width = if truncated area.width - 3 else area.width
+      let _ = self.*._dialog-line(area.x, y, width, lines.[i], CURRENT)
+      if truncated { self.*.ascii(area.x + width, y, "...", DIALOG_TITLE) }
+    }
+  }
+
+  fn _confirm(*self, prompt: *plugin-dialog, box: bounds) {
+    let x = box.x + 2
+    let width = box.width - 4
+    self._dialog-body(.{ x, y = box.y + 1, width, height = box.height - 4 }, prompt.message, :none)
+    let y = box.y + box.height - 2
+    let button = (width - 2) / 2
+    for i in 0.until(2) {
+      let active = (i == 0) == prompt.accepting
+      let label = if i == 0 prompt.accept else prompt.cancel
+      let left = x + i * (button + 2)
+      let ink = if active DIALOG_ACTIVE else CURRENT
+      if active { self.*.fill(left, y, button, ink); self.*.put(left + 1, y, "›", ink) }
+      let _ = self.*._dialog-label(left + 3, y, button - 4, label, ink)
+    }
+  }
+
+  fn dialog(*self, prompt: *plugin-dialog): bool {
+    let box = _dialog-area(prompt, self.width, self.cells.len() / self.width)
+    self.*._dialog-frame(box, prompt)
+    if prompt.kind is {
+      :picker -> self._picker(prompt, box),
+      :confirm -> { self._confirm(prompt, box); return false },
+      :input -> self._dialog-field(prompt, box.x + 2, box.y + 1, box.width - 4),
+      :composer -> {
+        let area: bounds = .{
+          x = box.x + 2, y = box.y + 1, width = box.width - 4, height = box.height - 3,
+        }
+        self._dialog-body(area, prompt.as-text(), :some prompt.caret-byte)
+        let mode = if prompt.normal "NORMAL" else "INSERT"
+        let hint = if prompt.recall.non-empty() "$mode   Ctrl+P/N recall" else mode
+        self.*.ascii(area.x, area.y + area.height, hint, DIALOG_EDGE)
+      },
+    }
+    true
+  }
+}

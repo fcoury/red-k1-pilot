@@ -212,6 +212,10 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             || !matches!(
                 method.as_str(),
                 "DocumentSnapshot"
+                    | "OpenPicker"
+                    | "OpenInput"
+                    | "OpenConfirm"
+                    | "OpenComposer"
                     | "GetStorage"
                     | "SetStorage"
                     | "DocumentApply"
@@ -346,6 +350,23 @@ impl Plugin {
                 Some(k) => &options[k],
             })
         })?;
+        let dialog_state = state.clone();
+        // Freeze callback data before control returns to the script. No
+        // handles, plugin data or callbacks ever need to cross into K1.
+        let freeze_dialog = lua.create_function(move |lua, input: mlua::Value| {
+            {
+                let mut turn = dialog_state.lock().unwrap();
+                if readonly {
+                    turn.violation = true;
+                    return Err(mlua::Error::runtime(READONLY));
+                }
+                if turn.command_id.is_none() {
+                    return Err(mlua::Error::runtime("dialog requires a command"));
+                }
+            }
+            let data = decode_bounded(lua, input, 512 * 1024).map_err(mlua::Error::runtime)?;
+            lua.to_value(&data)
+        })?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
@@ -362,6 +383,8 @@ impl Plugin {
                 })?,
                 setting,
                 lua.null(),
+                lua.load(include_str!("dialogs.lua")).into_function()?,
+                freeze_dialog,
             ))?;
         sdk::install(&lua, &ctx)?;
         let loader = modules::install(&lua, &env, &ctx, source.len(), fetch, frozen)?;

@@ -17,7 +17,7 @@ let DOCUMENT_CHANGED: string = "Document changed"
 let DOCUMENT_DENIED: string = "Document access denied"
 let MAX_DOCUMENT_CALLS: size = 32
 
-type document-method = either { snapshot, apply, undo, workspace(string), storage(string) }
+type document-method = either { snapshot, apply, undo, workspace(string), storage(string), dialog(dialog-kind) }
 type document-call = { method: document-method, params: rpc-value }
 
 // The parsed options borrow the current receive buffer and frame arena.
@@ -29,6 +29,10 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
       reply.get("params") is :some params and params is :object else { return :err COMMAND_FAILED }
   let method: document-method = if name is {
     "GetStorage" or "SetStorage" -> :storage name,
+    "OpenPicker" -> :dialog :picker,
+    "OpenInput" -> :dialog :input,
+    "OpenConfirm" -> :dialog :confirm,
+    "OpenComposer" -> :dialog :composer,
     "DocumentSnapshot" -> :snapshot,
     "DocumentApply" -> :apply,
     "DocumentUndo" -> :undo,
@@ -91,15 +95,18 @@ ns for workspace {
     :ok
   }
 
+  fn _current-binding(self: *workspace, binding: *document-binding): bool {
+    (not self.quit) and self.files.non-empty() and
+      binding.epoch == self.document-epoch and binding.file == self.active and
+      self.command-line.len() == 0 and (not self.chord) and
+      self.current().accepts-external-edit() and self.current().file.revision() == binding.revision
+  }
+
   fn _document-request(*self, item: plugin, binding: *document-binding,
                        request: document-call): result[string, string] {
     if request.method is :workspace and not binding.workspace { return :err "Workspace access denied" }
     if not binding.granted { return :err DOCUMENT_DENIED }
-    if self.quit or host/millis() >= item.deadline or
-        binding.epoch != self.document-epoch or binding.file != self.active or
-        self.command-line.non-empty() or self.chord or
-        (not self.current().accepts-external-edit()) or
-        self.current().file.revision() != binding.revision { return :err DOCUMENT_CHANGED }
+    if host/millis() >= item.deadline or not self._current-binding(binding) { return :err DOCUMENT_CHANGED }
     let params = request.params
     if request.method is :workspace name {
       let data = self._workspace-request(binding, name, params).try
@@ -170,19 +177,32 @@ ns for workspace {
     let binding = batch.documents.&
     let request = _document-call(reply, item.last-id, binding.calls).try
     binding.calls = binding.calls + 1
+    if request.method is :dialog kind {
+      if host/child-quiet(item.child) != 1 { return :err COMMAND_FAILED }
+      if self._open-dialog(item, batch, kind, request.params) is :err reason {
+        return item.respond(binding.calls, :err reason)
+      }
+      return :ok
+    }
     let result = if request.method is :storage name {
       self._storage-request(item, name, request.params)
     } else { self._document-request(item, binding, request) }
+    item.respond(binding.calls, result)
+  }
+}
+
+ns for plugin {
+  fn respond(self, call: size, result: result[string, string]): status {
     let response = if result is {
       :ok body -> body,
       :err reason -> `{"ok":false,"error":${json/to-string(reason)}}`,
     }
     if response.len() > MAX_PLUGIN_PAYLOAD { response = `{"ok":false,"error":"$PLUGIN_TOO_LARGE"}` }
-    let message = `{"id":${item.last-id},"call":${binding.calls},"response":$response}`
+    let message = `{"id":${self.last-id},"call":$call,"response":$response}`
     // The native queue copies the answer. Keep the original command
     // id and deadline through all nested requests.
-    if host/millis() >= item.deadline or
-        host/child-send(item.child, message.data-ptr(), message.len()) < 0 {
+    if host/millis() >= self.deadline or
+        host/child-send(self.child, message.data-ptr(), message.len()) < 0 {
       return :err COMMAND_FAILED
     }
     :ok

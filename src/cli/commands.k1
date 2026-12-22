@@ -123,6 +123,7 @@ ns for workspace {
 
   fn paste(*self, bytes: span[u8]): status {
     self.notice = ""
+    if self.plugins.dialog is :some prompt { return prompt.insert(bytes) }
     if self.command-line.non-empty() {
       let text = string/wrap-bytes(bytes)
       if self.invalid-command or _safe(text) != text {
@@ -136,8 +137,14 @@ ns for workspace {
   }
 
   fn key(*self, key: u32): status {
-    self.notice = ""
     if key == CTRL_Q { return self.request-quit(false) }
+    if self.plugins.dialog is :some prompt {
+      self.notice = ""
+      if prompt.key(key).try is :some answer { return self._submit-dialog(prompt, answer) }
+      return :ok
+    }
+    if key == CTRL_C or key == CTRL_P or key == CTRL_N { return :ok }
+    self.notice = ""
     if self.command-line.non-empty() { return self._command-key(key) }
     if key == ESCAPE and (self.search.pending() or self.job.is-some()) {
       self.cancel()

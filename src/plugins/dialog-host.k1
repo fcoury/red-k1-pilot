@@ -1,0 +1,56 @@
+ns for plugin-host {
+  fn dismiss-dialog(*self) {
+    if self.dialog is :some prompt {
+      self.dialog = :none
+      prompt.storage.release()
+    }
+  }
+}
+
+ns for workspace {
+  fn _open-dialog(*self, item: plugin, batch: *plugin-batch,
+                  kind: dialog-kind, params: rpc-value): status {
+    if self.plugins.dialog.is-some() { return :err COMMAND_FAILED }
+    let prompt = plugin-dialog/new(kind, params).try
+    prompt.generation = item.generation
+    prompt.request = item.last-id
+    prompt.call = batch.documents.calls
+    if not self._owns-dialog(prompt, item, batch) {
+      prompt.storage.release()
+      return :err DOCUMENT_CHANGED
+    }
+    let now = host/millis()
+    if now >= item.deadline { prompt.storage.release(); return :err COMMAND_FAILED }
+    prompt.remaining = item.deadline - now
+    self.plugins.dialog = :some prompt
+    self.notice = ""
+    :ok
+  }
+
+  fn _owns-dialog(self: *workspace, prompt: *plugin-dialog, item: plugin, batch: *plugin-batch): bool {
+    batch.sent and batch.operation is :command and item.lua and batch.index < batch.generations.len() and
+      batch.generations.[batch.index] == prompt.generation and item.generation == prompt.generation and
+      item.last-id == prompt.request and batch.documents.calls == prompt.call and
+      self._current-binding(batch.documents.&)
+  }
+
+  // Re-resolve the generation after the wait. Never retain a queue or
+  // registry pointer across turns. A new command cannot inherit the reply
+  // or the paused budget, even when its owner has the same name.
+  fn _submit-dialog(*self, prompt: *plugin-dialog, value: string): status {
+    let plugins = self.plugins.&
+    defer plugins.dismiss-dialog()
+    require plugins.locate(prompt.generation) is :some index else { return :err COMMAND_FAILED }
+    let item = plugins.active.[index].&
+    if plugins.queue.non-empty() and self._owns-dialog(prompt, item.*, plugins.queue.[0].&) and
+        host/child-quiet(item.child) == 1 {
+      item.deadline = host/millis() + prompt.remaining
+      if item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`) is :ok {
+        self.notice = "Running..."
+        return :ok
+      }
+    }
+    plugins.remove(index)
+    :err COMMAND_FAILED
+  }
+}

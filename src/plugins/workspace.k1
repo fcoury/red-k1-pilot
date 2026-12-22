@@ -37,9 +37,10 @@ ns for workspace {
     let fields = `"op":"$operation","name":$name,"args":${json/to-string(args)},$snapshot`
     if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     self.plugins.enqueue(if agent :agent else :command, [target.generation], fields).try
-    if target.documents and self.files.non-empty() {
+    // Even an unprivileged command must still own the original view to open a dialog.
+    if (not agent) and self.files.non-empty() {
       self.plugins.queue.[self.plugins.queue.len() - 1].documents = .0 | .{
-        granted = true, workspace = target.workspace, file = self.active, epoch = self.document-epoch,
+        granted = target.documents, workspace = target.workspace, file = self.active, epoch = self.document-epoch,
         revision = self.current().file.revision(),
       }
     }
@@ -95,6 +96,7 @@ ns for workspace {
     if not plugins.pending() { return false }
     let revision = if self.files.non-empty() self.current().file.revision() else 0
     let before: event-state = if self.files.non-empty() self._event-state() else .0
+    let had-dialog = plugins.dialog.is-some()
     let message = self.poll-callback()
     // Publish each load result before starting the next path.
     if plugins.poll-load() is :some notice { message = :some notice }
@@ -109,13 +111,17 @@ ns for workspace {
     // Keep a typed command visible. The callback log remains available.
     if self.command-line.non-empty() { return false }
     if message is :some text { self.set-notice(text); return true }
-    self.files.non-empty() and (self.current().file.revision() != revision or before != self._event-state())
+    had-dialog != plugins.dialog.is-some() or
+      (self.files.non-empty() and (self.current().file.revision() != revision or before != self._event-state()))
   }
 
   // A fast :wq still owes its listeners a save. Use a shared deadline
   // across the queue so a stalled child cannot hold the terminal open.
   fn finish-plugins(*self) {
     let plugins = self.plugins.&
+    if plugins.dialog is :some prompt and plugins.locate(prompt.generation) is :some index {
+      plugins.remove(index)
+    }
     if plugins.queue.len() == 0 { return }
     let deadline = host/millis() + PLUGIN_TIMEOUT
     let scratch = mem/current-arena()
