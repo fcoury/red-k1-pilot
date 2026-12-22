@@ -1,0 +1,39 @@
+{"commands":["Check"],"name":"simple","owner":"sample","result":"ready"}
+{"commands":["Check"],"name":"alias","owner":"other-id","result":"0.23.0"}
+{"commands":["Check"],"name":"exact","owner":"sample","result":"ready"}
+{"commands":["Check"],"name":"compatible","owner":"sample","result":"ready"}
+{"commands":["Check"],"name":"activation","owner":"sample","result":"ready"}
+{"commands":["Check"],"name":"dotted","owner":"sample","result":"hi 雪"}
+{"commands":["Check"],"name":"nested","owner":"sample","result":"AB"}
+{"commands":["Check"],"name":"cache","owner":"sample","result":"4"}
+{"commands":["Check"],"name":"false-module","owner":"sample","result":"false"}
+{"commands":["Check"],"name":"state","owner":"sample","result":"1"}
+{"commands":["Check"],"name":"import","owner":"sample","result":"AIA"}
+{"commands":["Check"],"name":"config-callback","owner":"sample","result":"red.json"}
+{"commands":["Check"],"name":"config","owner":"sample","result":"red.json/3/false"}
+{"commands":["Check"],"name":"missing-config","owner":"sample","result":"userdata"}
+{"commands":["Check"],"name":"store","owner":"sample","result":"7"}
+{"commands":["Check"],"name":"empty-store","owner":"sample","result":"userdata"}
+{"commands":["Check"],"name":"json","owner":"sample","result":"[1,null,\"snow\"]"}
+{"commands":["Check"],"name":"text","owner":"sample","result":"hello|2"}
+{"commands":["Check"],"name":"util","owner":"sample","result":"β雪|message"}
+{"commands":["Check"],"name":"array","owner":"sample","result":"[null]"}
+{"commands":["Check"],"name":"latest","owner":"sample","result":"fresh"}
+{"error":"Plugin load failed","name":"wrong-schema"}
+{"error":"Plugin load failed","name":"blank-name"}
+{"error":"Plugin load failed","name":"bad-id"}
+{"error":"Plugin load failed","name":"invalid-version"}
+{"error":"Plugin load failed","name":"old-api"}
+{"error":"Plugin load failed","name":"future-api"}
+{"error":"Plugin load failed","name":"wildcard"}
+{"error":"Plugin load failed","name":"unknown"}
+{"error":"Plugin load failed","name":"missing-entry"}
+{"error":"Plugin load failed","name":"escape"}
+{"error":"Plugin load failed","name":"dangling-command"}
+{"error":"Plugin load failed","name":"missing-module"}
+{"error":"Plugin load failed","name":"bad-module"}
+{"error":"Plugin load failed","name":"nil-module"}
+{"error":"Plugin load failed","name":"cycle"}
+{"error":"Plugin load failed","name":"bad-hook"}
+{"error":"Plugin load failed","name":"duplicate-hook"}
+{"error":"Plugin load failed","name":"activation-error"}

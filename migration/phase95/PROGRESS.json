@@ -42,7 +42,15 @@
     "owned-undo",
     "state-events"
   ],
-  "active": null,
+  "active": {
+    "id": 3,
+    "mode": "expand",
+    "units": [
+      "packages"
+    ],
+    "minutes": 480,
+    "started": "2026-12-22T15:23:26.398634+00:00"
+  },
   "verified": null,
   "history": [
     {
