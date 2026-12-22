@@ -64,9 +64,9 @@ ns for plugin-host {
   // Once export starts the old generation must stay unchanged until
   // commit or rollback. Only the stage can consume its export reply.
   fn reserved(self: *plugin-host, item: plugin): bool {
-    item.exports and self.staging is :some load and
-      load.previous is :some generation and generation == item.generation and
-      not (load.step is :manifest)
+    require item.exports and self.staging is :some load and
+        load.previous is :some generation and generation == item.generation else { return false }
+    load.step is :export-state or load.step is :catalog
   }
 
   // Between batches no active generation can have a reply. Retire

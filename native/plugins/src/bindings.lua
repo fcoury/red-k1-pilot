@@ -1,6 +1,6 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array, setting = ...
+local message, warning, captured, request, array, setting, null = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -26,6 +26,7 @@ end
 local create, resume = coroutine.create, coroutine.resume
 local status, yield = coroutine.status, coroutine.yield
 local queue, next_id = nil, 0
+local initializing
 local latest, tags = {}, {}
 local function wrap(run)
     return function(...)
@@ -70,7 +71,13 @@ local function wrap(run)
 end
 
 local function call(method, params, callback, document)
-    local reply = request(method, params)
+    local reply
+    if method == "GetConfig" then
+        assert(queue or (initializing and callback), "blocking configuration read outside a task")
+        reply = { ok = true, value = { value = setting(params.key) } }
+    else
+        reply = request(method, params)
+    end
     local execute = method == "OpenBufferById" or method == "SetCursorPosition" or method == "SetStorage"
     if not execute then
         next_id = next_id + 1
@@ -100,7 +107,8 @@ local function call(method, params, callback, document)
         end
         local task = create(function() callback(payload, id) end)
         tags[task] = tags[coroutine.running()]
-        queue[#queue + 1] = task
+        local pending = queue or initializing
+        pending[#pending + 1] = task
         return id
     end
     if not execute then
@@ -143,6 +151,7 @@ bind(red.editor, "display_column_to_char_index", "DisplayColumnToCharIndex", "co
 bind(red.buffers, "text", "GetBufferText", "start_line", "end_line")
 
 function red.storage.set(key, value)
+    if value == nil then value = null end
     local _, err = call("SetStorage", { key = key, value = value })
     return nil, err
 end
@@ -153,18 +162,40 @@ function red.storage.get(key)
     return nil, err
 end
 
-function red.config.read(key)
-    return { value = setting(key) }
+function red.config.read(key, callback)
+    if type(key) == "function" then callback, key = key, nil end
+    assert(key == nil or type(key) == "string")
+    assert(callback == nil or type(callback) == "function")
+    return call("GetConfig", { key = key }, callback)
 end
 
 function red.config.get(key)
-    return setting(key)
+    assert(key == nil or type(key) == "string")
+    return call("GetConfig", { key = key }).value
 end
 
 function red.configure(key, fn)
-    if type(key) == "function" then fn, key = key, "" end
-    assert(loading and type(key) == "string" and type(fn) == "function" and #config < 128)
+    if type(key) == "function" then fn, key = key, nil end
+    assert(loading and (key == nil or type(key) == "string") and type(fn) == "function" and #config < 128)
     config[#config + 1] = { key, fn }
+end
+
+-- Registered reads are due first. Reads requested by activate or state_import
+-- follow them. A blocking read inside a callback yields to both groups.
+local function configure(begin)
+    if begin then
+        initializing = {}
+        for _, pair in ipairs(config) do
+            local fn = pair[2]
+            call("GetConfig", { key = pair[1] }, function(reply) fn(red, reply) end)
+        end
+    else
+        local pending = initializing
+        initializing = nil
+        wrap(function()
+            for _, task in ipairs(pending) do queue[#queue + 1] = task end
+        end)()
+    end
 end
 
 function red.lifecycle(name, fn)
@@ -236,5 +267,5 @@ return env, red, function()
     for _, command in ipairs(commands) do
         command.run = wrap(command.run)
     end
-    return commands, events, hooks, config
+    return commands, events, hooks, configure, #config > 0
 end

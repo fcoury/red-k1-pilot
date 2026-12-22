@@ -74,7 +74,7 @@ impl Guest {
     fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
-        let (mut guest, mut catalog) = match msg["language"].as_str() {
+        let (mut guest, catalog) = match msg["language"].as_str() {
             Some("lua") => {
                 let vm = lua::Plugin::prepare(
                     source,
@@ -96,17 +96,30 @@ impl Guest {
         if let Some(m) = manifest {
             m.check(msg, &catalog)?;
         }
-        if let Self::Lua(vm) = &mut guest {
-            let effects = vm.stage(msg, manifest)?;
-            if !effects.is_empty() {
-                catalog["effects"] = json!(effects);
+        let catalog = match &mut guest {
+            Self::Lua(_) if msg["prepare"] == true => {
+                ensure!(msg.get("state").is_none(), "unexpected state");
+                json!({"prepared":true})
             }
-        }
+            Self::Lua(vm) => vm.stage(msg, manifest)?,
+            Self::Husk(_) => {
+                ensure!(msg["prepare"] != true, "unsupported reload");
+                catalog
+            }
+        };
         Ok((guest, catalog))
     }
 
     fn dispatch(&mut self, msg: &Value) -> Reply {
         let op = msg["op"].as_str().ok_or(FAILED)?;
+        if let Self::Lua(vm) = self
+            && vm.awaiting_state()
+        {
+            if op != "activate" || msg.get("state").is_none() {
+                return Err(LOAD);
+            }
+            return vm.stage(msg, None).map_err(|_| LOAD);
+        }
         if op == "export" {
             return match self {
                 Self::Lua(vm) => vm

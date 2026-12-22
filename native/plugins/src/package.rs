@@ -112,9 +112,6 @@ impl Manifest {
                 "activation command is absent"
             );
         }
-        for event in &self.activation.events {
-            ensure!(supported_event(event), "unsupported activation event");
-        }
         Ok(())
     }
 }

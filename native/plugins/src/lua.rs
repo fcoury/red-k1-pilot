@@ -279,8 +279,7 @@ pub(super) struct Plugin {
     events: BTreeMap<String, Vec<Function>>,
     modules: package::Sources,
     hooks: BTreeMap<String, Function>,
-    configs: Vec<(String, Function)>,
-    config_data: Value,
+    configure: Function,
     active: bool,
     triggers: Option<package::Activation>,
     meter: Arc<AtomicUsize>,
@@ -330,7 +329,12 @@ impl Plugin {
             };
             value.map(|v| lua.to_value(&v)).transpose()
         })?;
-        let options = config.clone();
+        // Only the intersection of Red's public settings and K1's safe snapshot.
+        let options = json!({
+            "theme": config["theme"],
+            "scrolloff": config["scrolloff"],
+            "relative_line_numbers": config["relative_line_numbers"],
+        });
         let config_state = state.clone();
         let setting = lua.create_function(move |lua, key: Option<String>| {
             if readonly {
@@ -338,7 +342,7 @@ impl Plugin {
                 return Err(mlua::Error::runtime(READONLY));
             }
             lua.to_value(match key.as_deref() {
-                None | Some("") => &options,
+                None => &options,
                 Some(k) => &options[k],
             })
         })?;
@@ -357,6 +361,7 @@ impl Plugin {
                     Ok(array)
                 })?,
                 setting,
+                lua.null(),
             ))?;
         sdk::install(&lua, &ctx)?;
         let loader = modules::install(&lua, &env, &ctx, source.len(), fetch, frozen)?;
@@ -365,8 +370,13 @@ impl Plugin {
             .set_environment(env)
             .exec()?;
         let modules = modules::seal(&loader);
-        let (specs, subscriptions, declarations, configured): (Table, Table, Table, Table) =
-            finish.call(())?;
+        let (specs, subscriptions, declarations, configure, configured): (
+            Table,
+            Table,
+            Table,
+            Function,
+            bool,
+        ) = finish.call(())?;
         let mut hooks = BTreeMap::new();
         for pair in declarations.pairs::<String, Function>() {
             let (key, func) = pair?;
@@ -378,11 +388,6 @@ impl Plugin {
                 "unsupported lifecycle hook"
             );
             hooks.insert(key, func);
-        }
-        let mut configs = Vec::new();
-        for pair in configured.sequence_values::<Table>() {
-            let pair = pair?;
-            configs.push((pair.raw_get(1)?, pair.raw_get(2)?));
         }
         let mut commands = BTreeMap::new();
         for spec in specs.sequence_values::<Table>() {
@@ -397,7 +402,7 @@ impl Plugin {
             events.entry(event).or_default().push(pair.raw_get(2)?);
         }
         ensure!(
-            !commands.is_empty() || !events.is_empty() || !hooks.is_empty() || !configs.is_empty(),
+            !commands.is_empty() || !events.is_empty() || !hooks.is_empty() || configured,
             "no declarations"
         );
         Ok(Self {
@@ -407,8 +412,7 @@ impl Plugin {
             events,
             modules,
             hooks,
-            configs,
-            config_data: config.clone(),
+            configure,
             active: false,
             triggers: None,
             source: source.to_owned(),
@@ -456,19 +460,12 @@ impl Plugin {
 
     fn activate(&mut self, state: Option<&Value>) -> Result<Vec<(String, String)>> {
         self.begin(&Value::Null);
+        self.configure.call::<()>(true)?;
         self.hook("activate", None)?;
         if let Some(value) = state {
             self.hook("state_import", Some(value))?;
         }
-        for (key, callback) in &self.configs {
-            let value = if key.is_empty() {
-                &self.config_data
-            } else {
-                &self.config_data[key.as_str()]
-            };
-            let payload = self.lua.to_value(&json!({"value":value}))?;
-            callback.call::<()>((self.ctx.clone(), payload))?;
-        }
+        self.configure.call::<()>(false)?;
         self.active = true;
         self.triggers = None;
         Ok(std::mem::take(&mut *self.state.lock().unwrap())
@@ -476,20 +473,40 @@ impl Plugin {
             .messages)
     }
 
+    pub(super) fn awaiting_state(&self) -> bool {
+        !self.active && self.triggers.is_none()
+    }
+
     pub(super) fn stage(
         &mut self,
         msg: &Value,
         manifest: Option<&package::Manifest>,
-    ) -> Result<Vec<(String, String)>> {
+    ) -> Result<Value> {
+        ensure!(self.awaiting_state(), "already staged");
         if msg["discovered"] == true
             && msg.get("state").is_none()
             && let Some(m) = manifest
             && (!m.activation.commands.is_empty() || !m.activation.events.is_empty())
         {
-            self.triggers = Some(m.activation.clone());
-            return Ok(vec![]);
+            let mut triggers = m.activation.clone();
+            for event in &mut triggers.events {
+                if let Some(name) = event.strip_prefix("onEvent:") {
+                    *event = name.to_owned();
+                }
+                // A manifest trigger can wake a package without a Lua listener.
+                if supported_event(event) {
+                    self.events.entry(event.clone()).or_default();
+                }
+            }
+            self.triggers = Some(triggers);
+            return Ok(self.catalog());
         }
-        self.activate(msg.get("state"))
+        let effects = self.activate(msg.get("state"))?;
+        let mut catalog = self.catalog();
+        if !effects.is_empty() {
+            catalog["effects"] = json!(effects);
+        }
+        Ok(catalog)
     }
 
     pub(super) fn export(&self) -> Result<Value> {

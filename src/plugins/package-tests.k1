@@ -92,6 +92,40 @@ fn(test-runtime) commits-package-messages-and-authority-only-after-validation() 
   assert-equals(string/wrap-bytes(plugins.log.as-span()), "hello")
 }
 
+fn(test) preserves-explicit-null-and-structured-state-for-activation() {
+  assert-equals(_activation-body(_json(`{"id":3,"state":null}`)).!, `"op":"activate","state":null`)
+  let state = `{"count":7,"words":["雪",null]}`
+  assert-equals(_activation-body(_json(`{"id":3,"state":$state}`)).!, `"op":"activate","state":$state`)
+  assert(_activation-body(_json(`{"id":3,"error":"Plugin load failed"}`)) is :err)
+  assert(_activation-body(_json(`{"id":3,"state":{"count":1,"count":2}}`)) is :err)
+}
+
+fn(test-runtime) requires-a-complete-prepare-reply-before-attempting-export() {
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_example-plugin("one", "Tick")).!
+  plugins.active.[0].exports = true
+  session.invoke-plugin("Tick", false).!
+  plugins.queue.[0].sent = true
+  let load = plugin-load/new(_example-plugin("one", "Next"), .0, :some 1)
+  defer load.release()
+  load.step = :prepare
+  let failures: span[string] = [
+    `{"id":1,"error":"Plugin load failed"}`,
+    `{"id":1,"prepared":false}`,
+    `{"id":1,"prepared":true,"effects":[]}`,
+    `{"id":1,"commands":[],"events":[]}`,
+  ]
+  for frame in failures {
+    assert(load._export(plugins, _json(frame)) is :err "Plugin load failed")
+  }
+  assert(load._export(plugins, _json(`{"id":1,"prepared":true}`)) is :err "Plugin busy")
+  assert(load.step is :prepare)
+  assert-equals(plugins.active.[0].last-id, 0)
+  assert-equals(plugins.describe(), "one/Tick")
+}
+
 fn(test-runtime) reserves-only-the-exporting-generation-and-cancels-on-unload() {
   let session: workspace = .0
   defer session.release()
@@ -100,10 +134,19 @@ fn(test-runtime) reserves-only-the-exporting-generation-and-cancels-on-unload() 
   plugins.activate(_example-plugin("two", "Other")).!
   plugins.active.[0].exports = true
   let load = plugin-load/new(_example-plugin("one", "Next"), .0, :some 1)
+  load.step = :prepare
+  plugins.staging = :some load
+  assert(not plugins.reserved(plugins.active.[0]))
+  assert(plugins.exporting() is :none)
   load.step = :export-state
   plugins.staging = :some load
   assert(plugins.reserved(plugins.active.[0]))
+  assert(plugins.exporting() is :some 1)
   assert(not plugins.reserved(plugins.active.[1]))
+  load.step = :catalog
+  plugins.staging = :some load
+  assert(plugins.reserved(plugins.active.[0]))
+  assert(plugins.exporting() is :none)
   session.invoke-plugin("Tick", false).!
   assert(session.poll-callback() is :none)
   assert(not plugins.queue.[0].sent)

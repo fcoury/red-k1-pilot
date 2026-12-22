@@ -1,4 +1,4 @@
-type load-step = either { manifest, export-state, catalog }
+type load-step = either { manifest, load, prepare, export-state, catalog }
 
 // A stage owns the candidate and one pinned source directory. Its entry
 // borrows the candidate arena. A successful commit transfers only the
@@ -67,23 +67,12 @@ ns for plugin-load {
     if item.owner.non-empty() and item.owner != owner { return :err LOAD_FAILED }
     item.owner = owner.copied-in(item.storage)
     item.lua = lua
+    self.step = :load
     if plugins.find(owner) is :some index {
-      let old = plugins.active.[index].&
-      if not old.*.same-source(item.*) { return :err LOAD_FAILED }
-      if old.exports {
-        if plugins.in-flight(old.generation) { return :err "Plugin busy" }
-        if host/child-read(old.child, plugins.receive.data-ptr(), plugins.receive.len()) != 0 {
-          return :err LOAD_FAILED
-        }
-        self.step = :export-state
-        return old.send(`"op":"export"`)
-      }
+      let old = plugins.active.[index]
+      if not old.same-source(item.*) { return :err LOAD_FAILED }
+      if old.exports { self.step = :prepare }
     }
-    self._send-load("")
-  }
-
-  fn _send-load(*self, state: string): status {
-    let item = self.candidate.&
     let source = if self.entry.non-empty() {
       _package-source(self.root, self.entry, MAX_BYTES).try
     } else {
@@ -91,19 +80,41 @@ ns for plugin-load {
       string/wrap-bytes(bytes)
     }
     self.source-bytes = source.len()
-    self.step = :catalog
     let language = if item.lua "lua" else "hk"
     let info = `"owner":"${item.owner}","language":"$language","discovered":${item.discovered}`
     let config = _plugin-config(self.config)
-    item.send(`"op":"load",$info,"config":$config,"source":${json/to-string(source)}$state`)
+    let prepare = if (self.step is :prepare) `,"prepare":true` else ""
+    item.send(`"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare`)
   }
 
-  fn _import(*self, reply: rpc-value): status {
+  // The previous instance can change its own state during export. Wait
+  // until the candidate has validated the entry, modules and manifest.
+  fn _export(*self, plugins: *plugin-host, reply: rpc-value): status {
     require reply is :object fields and fields.len() == 2 and
-        reply.get("state") is :some value and _valid-data(value, 0) else { return :err LOAD_FAILED }
-    let state = json/to-string(value)
-    if state.len() > 64 * arena/kb { return :err LOAD_FAILED }
-    self._send-load(`,"state":$state`)
+        reply.get("prepared") is :some :bool true and
+        self.previous is :some generation and plugins.locate(generation) is :some index else {
+      return :err LOAD_FAILED
+    }
+    let old = plugins.active.[index].&
+    if plugins.in-flight(generation) { return :err "Plugin busy" }
+    if host/millis() >= self.deadline or
+        host/child-read(old.child, plugins.receive.data-ptr(), plugins.receive.len()) != 0 {
+      return :err LOAD_FAILED
+    }
+    host/package-close(self.root)
+    self.root = ptr/null
+    self.step = :export-state
+    old.send(`"op":"export"`)
+  }
+
+  fn _import(*self, plugins: *plugin-host, reply: rpc-value): status {
+    let body = _activation-body(reply).try
+    if host/millis() >= self.deadline or
+        host/child-read(self.candidate.child, plugins.receive.data-ptr(), plugins.receive.len()) != 0 {
+      return :err LOAD_FAILED
+    }
+    self.step = :catalog
+    self.candidate.send(body)
   }
 
   fn _module(*self, reply: rpc-value): status {
@@ -129,8 +140,6 @@ ns for plugin-load {
   }
 
   fn _commit(*self, plugins: *plugin-host, reply: rpc-value): status {
-    if reply is :object fields and fields.len() == 2 and
-        reply.get("error") is :some :str "Plugin command conflict" { return :err COMMAND_CONFLICT }
     self.candidate.register(reply).try
     let text = ""
     if reply.get("effects") is :some effects {
@@ -152,19 +161,28 @@ ns for plugin-load {
       if self.step is :export-state { worker = plugins.active.[index] }
     }
     require worker.read(plugins.receive).try is :some reply else { return :ok false }
+    if reply is :object fields and fields.len() == 2 and
+        reply.get("error") is :some :str "Plugin command conflict" { return :err COMMAND_CONFLICT }
     if self.step is {
       :manifest -> self._manifest(plugins, reply).try,
-      :export-state -> self._import(reply).try,
-      :catalog -> {
+      :load or :prepare -> {
         if reply.get("module").is-some() { self._module(reply).try }
-        else {
-          self._commit(plugins, reply).try
-          return :ok true
-        }
+        else if self.step is :prepare { self._export(plugins, reply).try }
+        else { self._commit(plugins, reply).try; return :ok true }
       },
+      :export-state -> self._import(plugins, reply).try,
+      :catalog -> { self._commit(plugins, reply).try; return :ok true },
     }
     :ok false
   }
+}
+
+fn _activation-body(reply: rpc-value): result[string, string] {
+  require reply is :object fields and fields.len() == 2 and
+      reply.get("state") is :some value and _valid-data(value, 0) else { return :err LOAD_FAILED }
+  let state = json/to-string(value)
+  if state.len() > 64 * arena/kb { return :err LOAD_FAILED }
+  :ok `"op":"activate","state":$state`
 }
 
 fn _load-error(reason: string): string {

@@ -17,6 +17,7 @@ from verify_c import (
     launch,
     start,
     expect,
+    send,
     invoke,
     end,
     wait,
@@ -303,6 +304,62 @@ def session_only(exe, worker, root):
     storage(exe, worker, root, False)
 
 
+def event_triggers(exe, worker, root):
+    plugins = root / "local"
+    plugins.mkdir()
+    for name, event, listen in [
+        ("Ready", "editor:ready", False),
+        ("Moved", "cursor:moved", False),
+        ("Prefix", "onEvent:cursor:moved", False),
+        ("Listener", "cursor:moved", True),
+    ]:
+        body = """local s="S"
+red.lifecycle("activate",function()s=s.."A"end)
+"""
+        if listen:
+            body += 'red.on("cursor:moved",function()s=s.."M"end)\n'
+        pkg(
+            plugins / name,
+            name.lower(),
+            body + cmd(name, "ctx.ui.message(s)"),
+            extra=f'[activation]\nevents=["{event}"]\n',
+        )
+    with launch(exe, root, inputs(worker, "--plugin-dir", "local")) as run:
+        start(run)
+        wait(run, lambda r: "Loaded ready" in r[-1])
+        expect(run, "Ready", "SA")
+        expect(run, "plugin Moved", "Unknown plugin command")
+        send(run, "l")
+        wait(run, lambda r: "1:2" in r[-2])
+        for name in ["Moved", "Prefix", "Listener"]:
+            expect(run, name, "SAM" if name == "Listener" else "SA")
+        end(run)
+
+
+def prepare_before_export(exe, worker, root):
+    folder = root / "pkg"
+    source = """local n=0
+red.lifecycle("state_export",function()n=n+1;return n end)
+red.lifecycle("state_import",function(_,v)n=v end)
+""" + cmd("Count", "ctx.ui.message(tostring(n))")
+    pkg(folder, "stable", source)
+    with launch(exe, root, inputs(worker)) as run:
+        start(run)
+        expect(run, "plugin-load pkg", "Loaded stable")
+        for body, extra in [
+            ("local =", ""),
+            ('require("missing")\n' + source, ""),
+            (source, '[activation]\ncommands=["Absent"]\n'),
+        ]:
+            pkg(folder, "stable", body, extra=extra)
+            expect(run, "plugin-reload stable", "Plugin load failed")
+            expect(run, "Count", "0")
+        pkg(folder, "stable", source)
+        expect(run, "plugin-reload stable", "Loaded stable")
+        expect(run, "Count", "1")
+        end(run)
+
+
 def restart(exe, worker, root):
     storage(exe, worker, root, True)
 
@@ -349,6 +406,8 @@ CHECKS = (
     grants,
     discovery,
     lazy,
+    event_triggers,
+    prepare_before_export,
     session_only,
     restart,
     conflict,

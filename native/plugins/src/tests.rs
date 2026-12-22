@@ -85,6 +85,51 @@ red.lifecycle("before_exit",function(ctx)text=text.."X" end)"#;
 }
 
 #[test]
+fn prepared_vm_requires_explicit_state_and_activates_only_once() {
+    let load = json!({"id":1,"op":"load","language":"lua","prepare":true,"source":r#"
+local red=require("red")
+red.lifecycle("activate",function(ctx)ctx.ui.message("started")end)
+red.lifecycle("state_import",function(ctx,s)ctx.ui.message(red.json.encode(s))end)
+red.command{name="Check",run=function()end}"#});
+    let mut slot = None;
+    let mut request = |msg: Value| dispatch(&mut slot, &mut None, &msg);
+    assert_eq!(request(load), json!({"id":1,"prepared":true}));
+    for op in ["command", "agent", "event", "export", "activate"] {
+        assert_eq!(
+            request(json!({"id":2,"op":op,"name":"Check"}))["error"],
+            LOAD
+        );
+    }
+    let activate = json!({"id":3,"op":"activate","state":null});
+    let reply = request(activate.clone());
+    assert_eq!(
+        reply["effects"],
+        json!([["Print", "started"], ["Print", "null"]])
+    );
+    assert_eq!(reply["commands"][0]["name"], "Check");
+    assert_eq!(request(activate)["error"], FAILED);
+}
+
+#[test]
+fn explicit_config_never_exposes_non_public_options() {
+    let source = r#"local red=require("red")
+local snapshot
+red.configure(function(ctx,reply) snapshot=reply.value end)
+red.lifecycle("state_export",function()return snapshot end)"#;
+    let options = json!({"relative_line_numbers":false,"theme":"test","scrolloff":1,
+                         "wrap":true,"tabstop":8,"token":"secret"});
+    let (mut guest, _) = Guest::load(
+        &json!({"language":"lua","source":source,"config":options}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        guest.dispatch(&json!({"op":"export"})).unwrap()["state"],
+        json!({"relative_line_numbers":false,"theme":"test","scrolloff":1})
+    );
+}
+
+#[test]
 fn failed_activation_does_not_publish_staged_effects() {
     let mut slot = None;
     let load = json!({"op":"load","id":1,"language":"lua","source":r#"
