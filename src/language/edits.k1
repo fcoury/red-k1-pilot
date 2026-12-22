@@ -35,6 +35,12 @@ fn formatted-text(source: string, result: rpc-value): ?string {
     require edit.get("newText") is :some :str added else { return :none }
     resolved.[it-index] = .{ start, end, order = it-index, added }
   }
+  if _assemble-edits(source, resolved, false) is :ok text { return :some text }
+  :none
+}
+
+fn _assemble-edits(source: string, resolved: buffer[resolved-edit],
+                    reject-coincident: bool): result[string, string] {
   resolved.sort-with(fn(a, b) {
     if a.start != b.start { return a.start.compare(b.start) }
     if a.end != b.end { return a.end.compare(b.end) }
@@ -43,11 +49,13 @@ fn formatted-text(source: string, result: rpc-value): ?string {
   let end: size = 0
   let total = source.len()
   for edit in resolved {
-    if edit.start < end { return :none }
+    if edit.start < end { return :err "invalid" }
+    if reject-coincident and it-index > 0 and edit.start == end and edit.end == end and
+        resolved.[it-index - 1].start == end { return :err "invalid" }
     total = total - (edit.end - edit.start) + edit.added.len()
     end = edit.end
   }
-  if total > MAX_BYTES { return :none }
+  if total > MAX_BYTES { return :err "limit" }
   let out = string-builder/with-capacity(total)
   end = 0
   for edit in resolved {
@@ -56,7 +64,7 @@ fn formatted-text(source: string, result: rpc-value): ?string {
     end = edit.end
   }
   out.write(source.drop(end))
-  :some out.build()
+  :ok out.build()
 }
 
 fn _position-json(before: string, byte: size): string {

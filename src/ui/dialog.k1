@@ -5,6 +5,9 @@ let DIALOG_TITLE: style = .{ fg = 0xf2a4a6, bg = 0x16161b, bits = 1 }
 let DIALOG_ACTIVE: style = .{ fg = 0xe0e0e4, bg = 0x34313d, bits = 1 }
 
 fn _dialog-hint(prompt: *plugin-dialog): string {
+  if prompt.kind is :confirm and prompt.generation == 0 and prompt.remaining > 0 {
+    return " y accept   Enter / n / Esc cancel "
+  }
   if prompt.kind is {
     :picker -> " Enter choose   Esc cancel ",
     :input -> " Enter submit   Esc cancel ",

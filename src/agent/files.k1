@@ -1,0 +1,88 @@
+// Only a startup-selected direct child can be named in an approval.
+// Keep the whole title legible at the minimum terminal width.
+fn _agent-leaf(name: string): bool {
+  if name.is-empty() or name.len() > 31 or name.starts-with(".") { return false }
+  for ch in name {
+    if not (ch.is-ascii-letter() or ch.is-ascii-digit() or ch == '-' or ch == '_' or ch == '.') {
+      return false
+    }
+  }
+  true
+}
+
+let AGENT_READ_BYTES: size = 256 * arena/kb
+
+// Read whole LF-delimited lines, retaining CRLF and a final LF verbatim.
+// A final delimiter never adds an empty page. Oversized source lines
+// cannot be resumed with a line cursor and fail when first on the page.
+fn _agent-page(source: string, revision: u64, first: size, count: size): result[string, string] {
+  if first == 0 or count == 0 { return :err "invalid" }
+  if count > 1000 { return :err "limit" }
+  let start: size = 1
+  let lo: size = 0
+  while start < first and lo < source.len() {
+    lo = _agent-line-end(source, lo)
+    start = start + 1
+  }
+  let end = start - 1
+  let hi = lo
+  for 0.until(count) {
+    if hi == source.len() { break }
+    let after = _agent-line-end(source, hi)
+    if after - lo > AGENT_READ_BYTES {
+      if hi == lo { return :err "limit" }
+      break
+    }
+    hi = after
+    end = end + 1
+  }
+  let truncated = hi < source.len()
+  let next = if truncated "${end + 1}" else "null"
+  let text = json/to-string(source.slice(lo, hi))
+  let body = `"content":$text,"revision":$revision,"exists":true,"start_line":$start,"end_line":$end`
+  :ok `{$body,"truncated":$truncated,"line_truncated":false,"next_line":$next}`
+}
+
+fn _agent-line-end(text: string, start: size): size {
+  if text.span-bytes().drop(start).position(10) is :some offset { return start + offset + 1 }
+  text.len()
+}
+
+fn _agent-byte(index: text/document, value: ?rpc-value): result[size, string] {
+  require value is :some point and _only-fields(point, ["line", "character"]) and
+    _strict-byte(index, value) is :some byte else { return :err "invalid" }
+  :ok byte
+}
+
+// The provider uses Red's coincident insertion rejection. LSP allows
+// coincident inserts, so share the byte conversion and assembly only.
+fn _agent-edits(source: string, args: rpc-value): result[string, string] {
+  require _only-fields(args, ["path", "expected_revision", "edits"]) and
+      args.get("edits") is :some :array edits and edits.non-empty() and edits.len() <= 128 else {
+    return :err "invalid"
+  }
+  let frame = mem/current-arena()
+  let index = text/document/new-in(frame, source)
+  let resolved = frame.alloc-buffer[resolved-edit](edits.len())
+  for edit in edits {
+    require _only-fields(edit, ["start", "end", "new_text"]) and
+        edit.get("new_text") is :some :str added and not added.span-bytes().position(0).is-some() else {
+      return :err "invalid"
+    }
+    let start = _agent-byte(index, edit.get("start")).try
+    let end = _agent-byte(index, edit.get("end")).try
+    if start > end { return :err "invalid" }
+    resolved.[it-index] = .{ start, end, added, order = it-index }
+  }
+  _assemble-edits(source, resolved, true)
+}
+
+fn _agent-next(source: string, tool: string, args: rpc-value): result[string, string] {
+  if tool == "apply_edits" { return _agent-edits(source, args) }
+  require tool == "write_file" and _only-fields(args, ["path", "expected_revision", "content"]) and
+      args.get("content") is :some :str text and not text.span-bytes().position(0).is-some() else {
+    return :err "invalid"
+  }
+  if text.len() > MAX_BYTES { return :err "limit" }
+  :ok text
+}

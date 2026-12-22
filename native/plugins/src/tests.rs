@@ -117,6 +117,55 @@ fn callback_dialog_rejected_before_registration_never_becomes_visible() {
 }
 
 #[test]
+fn provider_control_is_unavailable_to_read_only_tools_and_event_listeners() {
+    for action in [
+        "ctx.agent.submit('private','transcript')",
+        "ctx.agent.prompt('1','hello')",
+        "ctx.agent.cancel('1')",
+        "ctx.agent.stop()",
+        "ctx.agent.reset(false)",
+        "ctx.agent.close_session('1')",
+    ] {
+        let source = format!(
+            r#"local red=require("red")
+local function run(ctx) {action};return 1 end
+red.command{{name="Probe",agent=true,result="integer",run=run}}
+red.on("agent:update",run)"#
+        );
+        let mut guest = loaded("lua", &source);
+        assert_eq!(
+            guest.dispatch(&json!({"op":"agent","name":"Probe"})),
+            Err(READONLY)
+        );
+        assert_eq!(
+            guest
+                .dispatch(&json!({"id":5,"op":"event","name":"agent:update","payload":{}}))
+                .unwrap(),
+            json!({"effects":[["ListenerFailed",""]]})
+        );
+    }
+}
+
+#[test]
+fn permission_responses_have_no_guest_binding() {
+    let mut guest = loaded(
+        "lua",
+        r#"local red=require("red")
+red.command{name="Probe",run=function(ctx)
+    assert(ctx.agent.permission_response==nil)
+    assert(ctx.agent.prompt_with_context==nil)
+    ctx.ui.message("ok")
+end}"#,
+    );
+    assert_eq!(
+        guest
+            .dispatch(&json!({"id":2,"op":"command","name":"Probe"}))
+            .unwrap(),
+        json!({"effects":[["Print","ok"]]})
+    );
+}
+
+#[test]
 fn agents_cannot_use_local_services() {
     for call in [
         "ctx.time.now()",

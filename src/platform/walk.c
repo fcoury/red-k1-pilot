@@ -121,6 +121,68 @@ static int ignored(struct walk *walk, const char *path, const char *name, int di
     return ignore;
 }
 
+// Agent grants apply only to regular files immediately below the
+// selected workspace. Recheck the current entry and ignore rules at
+// each decision. Never resolve an alias supplied by a provider.
+static int allowed_agent_file(const char *root, const char *name, int writing) {
+    if (!root || *root != '/' || !name || !*name || *name == '.' ||
+        strlen(name) > NAME_MAX || strpbrk(name, "/\\\r\n")) return 0;
+    char lower[NAME_MAX + 1];
+    size_t i = 0;
+    for (; name[i]; i++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c < 32 || c == 127) return 0;
+        lower[i] = (char)((c >= 'A' && c <= 'Z') ? c + ('a' - 'A') : c);
+    }
+    lower[i] = 0;
+    const char *ext = strrchr(lower, '.');
+    if (strstr(lower,"secret") || strstr(lower,"credential") ||
+        !strcmp(lower,"id_rsa") || !strcmp(lower,"id_ed25519") ||
+        (ext && (!strcmp(ext,".key") || !strcmp(ext,".pem") ||
+                 !strcmp(ext,".p12") || !strcmp(ext,".pfx")))) return 0;
+    int flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
+#ifdef O_NOFOLLOW_ANY
+    flags |= O_NOFOLLOW_ANY;
+#else
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = open(root, flags);
+    if (fd < 0) return 0;
+    struct walk *rules = calloc(1, sizeof *rules);
+    struct stat st;
+    int allowed = rules && !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) &&
+        S_ISREG(st.st_mode) && st.st_nlink == 1 &&
+        (!writing || (st.st_uid == geteuid() && (st.st_mode & 0222) &&
+                      !faccessat(fd, name, W_OK, AT_EACCESS) &&
+                      !faccessat(fd, ".", W_OK, AT_EACCESS))) &&
+        !read_rules(rules, fd, ".gitignore") && !read_rules(rules, fd, ".ignore") &&
+        !read_rules(rules, fd, ".rgignore") && !ignored(rules, name, name, 0);
+    if (allowed) {
+        int git = openat(fd, ".git", flags);
+        if (git >= 0) {
+            int info = openat(git, "info", flags);
+            if (info >= 0) {
+                allowed = !read_rules(rules, info, "exclude") && !ignored(rules, name, name, 0);
+                close(info);
+            }
+            close(git);
+        }
+    }
+    red_walk_close(rules);
+    close(fd);
+    return allowed;
+}
+
+int red_agent_file(const char *root, const char *name) {
+    return allowed_agent_file(root, name, 0);
+}
+
+// Preflight only. The editor still uses the checked file writer and
+// compares the approved preimage at save time.
+int red_agent_writable(const char *root, const char *name) {
+    return allowed_agent_file(root, name, 1);
+}
+
 int red_walk_next(struct walk *walk, char *out, size_t capacity) {
     if (!walk) return -1;
     const size_t prefix = strlen(walk->root);

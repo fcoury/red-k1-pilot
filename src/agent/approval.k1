@@ -1,0 +1,169 @@
+// One allocation owns the prompt and proposal until dismissal. A read
+// retains its exact encoded page, a save its exact replacement bytes.
+// Neither references the document map, receive buffer or plugin registry.
+type agent-approval = {
+  prompt: *plugin-dialog,
+  session: u64,
+  turn: u64,
+  call: size,
+  save: bool,
+  data: string,
+  preview: agent-preview,
+}
+
+ns for agent-session {
+  fn dismiss(*self) {
+    if self.approval is :some plan {
+      self.approval = :none
+      plan.prompt.storage.release()
+    }
+  }
+
+  fn confirm(*self, save: bool, source: string, data: string): status {
+    let now = host/millis()
+    if now >= self.deadline { return :err AGENT_FAILED }
+    let prompt = plugin-dialog/init(:confirm)
+    let storage = prompt.storage
+    let verb = if save "Save" else "Read"
+    let title = "$verb ${self.read}?"
+    prompt.title = title.copied-in(storage)
+    prompt.accept = "$verb (y)".copied-in(storage)
+    prompt.cancel = "Cancel"
+    let plan: agent-approval = .{
+      prompt, save, session = self.session, turn = self.turn, call = self.calls,
+      data = data.copied-in(storage), preview = .0,
+    }
+    if save {
+      plan.preview = agent-preview/new-in(storage, source, data)
+      plan.show-page(0)
+    } else { prompt.message = source.copied-in(storage) }
+    let ready = host/millis()
+    if ready >= self.deadline { storage.release(); return :err AGENT_FAILED }
+    prompt.remaining = self.deadline - ready
+    self.approval = :some plan
+    :ok
+  }
+
+  fn owns(self: *agent-session, plan: agent-approval): bool {
+    self.phase is :running and self.session == plan.session and self.turn == plan.turn and
+      self.calls == plan.call and self.approval.is-some()
+  }
+}
+
+ns for workspace {
+  fn agent-target(self: *workspace, leaf: string): bool {
+    if self.files.len() == 0 or leaf != self.agent.read or not _agent-leaf(leaf) { return false }
+    let file = self.files.[self.active].&
+    let path = workspace-path(self.root, leaf)
+    file.exists and file.path() == path and (not self.plugins.data.matches(path)) and
+      host/agent-file(self.root.to-c(), leaf.to-c()) == 1
+  }
+
+  fn _check-agent-file(self: *workspace, leaf: string, save: bool): status {
+    let agent = self.agent.&
+    if agent.read.is-empty() or leaf != agent.read or (save and leaf != agent.write) {
+      return :err "denied"
+    }
+    if agent.declined { return :err "declined" }
+    if self.plugins.dialog.is-some() or agent.composer.is-some() { return :err "denied" }
+    if not self._current-binding(agent.binding.&) { return :err "stale" }
+    if not self.agent-target(leaf) { return :err "denied" }
+    if save {
+      if not agent.has-read { return :err "denied" }
+      if host/agent-writable(self.root.to-c(), leaf.to-c()) != 1 { return :err "denied" }
+      let opened = self.files.[self.active].&
+      if opened.editor.file.dirty() { return :err "dirty" }
+      require _load(opened.path()) is :ok :some disk and disk == opened.editor.file.map.bytes else {
+        return :err "conflict"
+      }
+    }
+    :ok
+  }
+
+  fn _prepare-agent-tool(*self, tool: string, args: rpc-value): status {
+    if tool != "read_file" and tool != "apply_edits" and tool != "write_file" { return :err "invalid" }
+    require args.get("path") is :some :str path else { return :err "invalid" }
+    let save = tool != "read_file"
+    self._check-agent-file(path, save).try
+    let agent = self.agent.&
+    let revision = agent.binding.revision
+    if save or args.get("expected_revision").is-some() {
+      require _document-revision(args.get("expected_revision")) is :some expected else {
+        return :err "invalid"
+      }
+      if expected != revision { return :err "stale" }
+    }
+    let file = self.current().file.&
+    let source = string/wrap-bytes(file.map.bytes)
+    if save {
+      let next = _agent-next(source, tool, args).try
+      return agent.confirm(true, source, next)
+    }
+    if not _only-fields(args, ["path", "expected_revision", "start_line", "line_count"]) {
+      return :err "invalid"
+    }
+    let first: size = 1
+    let count: size = 400
+    if args.get("start_line").is-some() {
+      require _unsigned(args.get("start_line")) is :some n else { return :err "invalid" }
+      first = n
+    }
+    if args.get("line_count").is-some() {
+      require _unsigned(args.get("line_count")) is :some n else { return :err "invalid" }
+      count = n
+    }
+    let page = _agent-page(source, revision, first, count).try
+    let state = if file.dirty() "Includes unsaved changes" else "Saved text"
+    agent.confirm(false, "Share lines $first-${first + count - 1}\n$state", page)
+  }
+
+  // The same editor action as a plugin transaction, with an origin
+  // no registered generation can own. Commit once and use checked :w.
+  fn _apply-agent-image(*self, next: string): bool {
+    let agent = self.agent.&
+    let id = "${agent.session}/${agent.turn}/${agent.calls}"
+    let label = "Agent save ${agent.read}"
+    let map = self.current().file.map
+    let edit: document-edit = .{ start = .0, end = map.edges.[map.len()], order = 0, bytes = next.span-bytes() }
+    self.apply-edit(:document-apply .{
+      origin = .{ generation = 0, owner = "agent", id, label },
+      edits = [edit],
+    })
+  }
+
+  fn _approve-agent(*self, plan: agent-approval): result[string, string] {
+    let agent = self.agent.&
+    self._check-agent-file(agent.read, plan.save).try
+    if not plan.save {
+      agent.has-read = true
+      return :ok plan.data
+    }
+    let file = self.current().file.&
+    let changed = file.map.bytes != plan.data.span-bytes()
+    if changed and not self._apply-agent-image(plan.data) { return :err "stale" }
+    agent.has-read = false
+    agent.binding.revision = file.revision()
+    if self.save("", false) is :err {
+      agent.save-failed = true
+      return :err "conflict"
+    }
+    let status = `"ok":true,"applied":true,"saved":true,"changed":$changed,"created":false`
+    :ok `{$status,"path":${json/to-string(agent.read)},"revision":${file.revision()}}`
+  }
+
+  fn _answer-agent(*self, plan: agent-approval, accept: bool): status {
+    let agent = self.agent.&
+    defer agent.dismiss()
+    if (not agent.owns(plan)) or (not self._agent-owner-live()) or host/child-quiet(agent.child) != 1 {
+      return :err AGENT_FAILED
+    }
+    agent.deadline = host/millis() + plan.prompt.remaining
+    if not accept {
+      agent.declined = true
+      agent.has-read = false
+    }
+    let answer: result[string, string] = if accept self._approve-agent(plan) else :err "declined"
+    self.notice = "Agent working..."
+    agent.reply(answer)
+  }
+}

@@ -1,0 +1,99 @@
+ns for workspace {
+  fn agent-command(*self, name: string, arg: string): status {
+    let agent = self.agent.&
+    if name != "ask" and arg.non-empty() { return :err "Unexpected argument" }
+    if agent.provider.is-empty() { return :err AGENT_DISABLED }
+    if name == "ask" {
+      if arg.non-empty() { return self._start-agent(0, arg) }
+      if agent.active() or agent.modal() or self.plugins.dialog.is-some() { return :err AGENT_BUSY }
+      if agent.owner != 0 { return :err AGENT_DENIED }
+      let params = json/parse[rpc-value](`{"title":"Ask agent","initial":"","history":[]}`).!
+      agent.composer = :some plugin-dialog/new(:composer, params).try
+      return :ok
+    }
+    if name == "agent-last" {
+      if agent.answer.len() == 0 { return :err "No agent message" }
+      self._show-agent-last()
+      return :ok
+    }
+    if name == "agent-stop" {
+      if not agent.active() { return :err "No active agent turn" }
+      self._stop-agent()
+      self.notice = "Agent cancelled"
+      return :ok
+    }
+    self._stop-agent()
+    if name == "agent-revoke" {
+      agent.provider = ""
+      self.notice = "Agent revoked"
+    } else { self.notice = "Agent reset" }
+    :ok
+  }
+
+  fn agent-key(*self, key: u32): status {
+    let agent = self.agent.&
+    if agent.composer is :some prompt {
+      require prompt.key(key, self.dimensions.width).try is :some answer else { return :ok }
+      agent.composer = :none
+      defer prompt.storage.release()
+      if answer == "null" { return :ok }
+      return self._start-agent(0, prompt.as-text())
+    }
+    require agent.approval is :some plan else { return :err AGENT_FAILED }
+    let approve = _command(key) == 'y'
+    // A stray prefix such as the i in "iy" cannot leave a subsequent y
+    // armed. Arrows and bracketed pastes are handled separately.
+    if key < 32 and key != ENTER and key != ESCAPE and key != CTRL_C { return :ok }
+    if self._answer-agent(plan, approve) is :err {
+      self._fail-agent(AGENT_FAILED)
+      return :err AGENT_FAILED
+    }
+    if key == 58 { return self.key(key) }
+    :ok
+  }
+
+  fn agent-request(*self, item: plugin, binding: *document-binding,
+                   name: string, params: rpc-value): result[string, string] {
+    let agent = self.agent.&
+    if not binding.provider { return :err AGENT_DENIED }
+    if agent.provider.is-empty() or self.quit { return :err AGENT_DISABLED }
+    if item.generation == 0 or host/millis() >= item.deadline or self.plugins.reserved(item) {
+      return :err AGENT_DENIED
+    }
+    if (not agent.child.is-null()) and agent.owner != item.generation { return :err AGENT_DENIED }
+    if name == "AgentPrompt" or name == "AgentCancel" or name == "AgentCloseSession" {
+      require params.get("session_id") is :some :str id and (not agent.child.is-null()) and
+        id == "${agent.session}" else { return :err "Unknown agent session" }
+    }
+    if name is {
+      "AgentSubmit" or "AgentPrompt" -> {
+        require params.get("text") is :some :str text else { return :err INVALID_DOCUMENT_OPTIONS }
+        if name == "AgentSubmit" {
+          require _only-fields(params, ["text", "transcript"]) and
+            params.get("transcript") is :some :str else { return :err INVALID_DOCUMENT_OPTIONS }
+        } else if not _only-fields(params, ["text", "session_id"]) { return :err INVALID_DOCUMENT_OPTIONS }
+        if not self._current-binding(binding) { return :err DOCUMENT_CHANGED }
+        self._start-agent(item.generation, text).try
+      },
+      "AgentCancel" or "AgentStop" -> {
+        if name == "AgentStop" {
+          if not _only-fields(params, []) { return :err INVALID_DOCUMENT_OPTIONS }
+        } else if not _only-fields(params, ["session_id"]) { return :err INVALID_DOCUMENT_OPTIONS }
+        if not agent.active() { return :err "No active agent turn" }
+        self._stop-agent()
+        self.notice = "Agent cancelled"
+      },
+      "AgentCloseSession" or "AgentReset" -> {
+        if name == "AgentReset" {
+          require _only-fields(params, ["start"]) and params.get("start") is :some :bool false else {
+            return :err INVALID_DOCUMENT_OPTIONS
+          }
+        } else if not _only-fields(params, ["session_id"]) { return :err INVALID_DOCUMENT_OPTIONS }
+        self._stop-agent()
+        self.notice = "Agent reset"
+      },
+      _ -> return :err INVALID_DOCUMENT_OPTIONS,
+    }
+    :ok `{"ok":true,"value":null}`
+  }
+}

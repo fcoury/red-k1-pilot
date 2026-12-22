@@ -17,6 +17,43 @@ local function text(value)
     return value
 end
 
+-- Only ordinary commands can ask the editor to control a provider.
+-- K1 decides which exact command owns a session. No guest can approve
+-- a read or write on behalf of the person using the terminal.
+local agent = {}
+red.agent = agent
+
+local function control(method, params)
+    local _, err = execute(method, params)
+    if err then return nil, err end
+    return nil
+end
+
+function agent.submit(prompt, transcript)
+    return control("AgentSubmit", { text = text(prompt), transcript = text(transcript or "") })
+end
+
+function agent.prompt(id, prompt)
+    return control("AgentPrompt", { session_id = text(id), text = text(prompt) })
+end
+
+function agent.stop()
+    return control("AgentStop", {})
+end
+
+function agent.cancel(id)
+    return control("AgentCancel", { session_id = text(id) })
+end
+
+function agent.reset(start)
+    assert(type(start) == "boolean")
+    return control("AgentReset", { start = start })
+end
+
+function agent.close_session(id)
+    return control("AgentCloseSession", { session_id = text(id) })
+end
+
 local function options(value, allowed)
     assert(type(value) == "table")
     for name in pairs(value) do assert(allowed[name], "unsupported service option") end

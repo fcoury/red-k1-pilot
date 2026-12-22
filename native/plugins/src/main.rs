@@ -63,6 +63,13 @@ fn supported_event(name: &str) -> bool {
             | "window:layout_changed"
             | "window:closed"
             | "timeout:callback"
+            | "agent:session_created"
+            | "agent:turn_started"
+            | "agent:update"
+            | "agent:message_completed"
+            | "agent:completed"
+            | "agent:cancelled"
+            | "agent:error"
     )
 }
 

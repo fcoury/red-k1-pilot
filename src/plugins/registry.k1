@@ -116,6 +116,7 @@ type plugin-host = {
   document-grants: span[string],
   workspace-grants: span[string],
   file-grants: span[string],
+  agent-grants: span[string],
   tools: span[tool-grant],
   services: plugin-services,
   query: ?*file-query,
@@ -206,7 +207,7 @@ ns for plugin-host {
   }
 
   fn resolve(self: *plugin-host, token: string, args: string, agent: bool):
-      result[{ generation: u64, name: string, documents: bool, workspace: bool, files: bool }, string] {
+      result[{ generation: u64, name: string, documents: bool, workspace: bool, files: bool, provider: bool }, string] {
     if agent {
       if not self.grants.position(token).is-some() { return :err "No user grant" }
       let parts = token.split-once("/")
@@ -215,7 +216,7 @@ ns for plugin-host {
       }
       let item = self.active.[index]
       if item.command(name) is :some command and command.agent {
-        return :ok .{ generation = item.generation, name, documents = false, workspace = false, files = false }
+        return :ok .{ generation = item.generation, name, documents = false, workspace = false, files = false, provider = false }
       }
       return :err NO_DECLARATION
     }
@@ -227,7 +228,8 @@ ns for plugin-host {
         let workspace = lua and self.workspace-grants.position(grant).is-some()
         let documents = workspace or (lua and self.document-grants.position(grant).is-some())
         let files = lua and self.file-grants.position(grant).is-some()
-        return :ok .{ generation = item.generation, name = token, documents, workspace, files }
+        let provider = lua and self.agent-grants.position(grant).is-some()
+        return :ok .{ generation = item.generation, name = token, documents, workspace, files, provider }
       }
     }
     :err UNKNOWN_PLUGIN_COMMAND

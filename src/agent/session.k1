@@ -1,0 +1,258 @@
+let AGENT_FAILED: string = "Agent failed"
+let AGENT_DISABLED: string = "Agent disabled"
+let AGENT_DENIED: string = "Agent access denied"
+let AGENT_BUSY: string = "Agent busy"
+let AGENT_TIMEOUT: u64 = 30000
+let AGENT_TEXT_BYTES: size = 64 * arena/kb
+
+type agent-phase = either { idle, submitted, running }
+
+// Configuration borrows startup argv. Counters never reset on reconnect.
+// Only the receive buffer and latest reply survive completed turns.
+// Zero owner denotes a user turn and can never match a live generation.
+type agent-session = {
+  provider: string,
+  read: string,
+  write: string,
+  owner: u64,
+  session: u64,
+  turn: u64,
+  child: ptr,
+  phase: agent-phase,
+  deadline: u64,
+  calls: size,
+  has-read: bool,
+  declined: bool,
+  save-failed: bool,
+  binding: document-binding,
+  receive: buffer[u8],
+  answer: list[u8],
+  approval: ?agent-approval,
+  composer: ?*plugin-dialog,
+}
+
+ns for agent-session {
+  fn active(self: *agent-session): bool { not (self.phase is :idle) }
+  fn modal(self: *agent-session): bool { self.approval.is-some() or self.composer.is-some() }
+
+  fn send(self: *agent-session, op: string, extra: string): status {
+    let message = `{"op":"$op","session":${self.session},"turn":${self.turn}$extra}`
+    if host/child-send(self.child, message.data-ptr(), message.len()) < 0 { return :err AGENT_FAILED }
+    :ok
+  }
+
+  fn reply(self: *agent-session, answer: result[string, string]): status {
+    let fields = if answer is {
+      :ok value -> `"ok":true,"value":$value`,
+      :err reason -> `"ok":false,"error":${json/to-string(reason)}`,
+    }
+    if host/child-quiet(self.child) != 1 or host/millis() >= self.deadline { return :err AGENT_FAILED }
+    self.send("result", `,"call":${self.calls},$fields`)
+  }
+
+  fn close-composer(*self) {
+    if self.composer is :some prompt { self.composer = :none; prompt.storage.release() }
+  }
+
+  fn disconnect(*self, cancel: bool) {
+    self.dismiss()
+    if not self.child.is-null() {
+      if cancel and self.active() { let _ = self.send("cancel", "") }
+      host/child-stop(self.child)
+    }
+    self.child = ptr/null
+    self.owner = 0
+    self.phase = :idle
+    self.has-read = false
+    self.answer.clear()
+  }
+
+  fn release(*self) {
+    self.close-composer()
+    self.disconnect(true)
+    self.receive.free-in(heap)
+    self.answer.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  // The returned tree borrows receive and the frame arena until the
+  // next poll. Consume it completely before advancing the child.
+  fn read-frame(self: *agent-session): result[?rpc-value, string] {
+    if host/millis() >= self.deadline { return :err AGENT_FAILED }
+    let n = host/child-read(self.child, self.receive.data-ptr(), self.receive.len())
+    if n == 0 { return :ok :none }
+    if n < 0 { return :err AGENT_FAILED }
+    let text = string/wrap-byte-buffer(self.receive.take(n.as-size()))
+    require utf8/is-valid(text.span-bytes()) and json/parse[rpc-value](text) is :ok message and
+      host/millis() < self.deadline else { return :err AGENT_FAILED }
+    :ok :some message
+  }
+}
+
+// Status text is always one line. Replace terminal controls and directional
+// overrides. Keep the original delta for the initiating Lua subscriber.
+fn _agent-display(text: string): string {
+  let out = string-builder/new()
+  let points = utf8/code-points(text)
+  let start: size = 0
+  while points.next() is :some cp {
+    if cp < 32 or (cp >= 127 and cp < 160) or (cp >= 0x2028 and cp <= 0x202e) or
+      (cp >= 0x2066 and cp <= 0x2069) or cp == 0x200e or cp == 0x200f {
+      out.write(if cp == 10 or cp == 9 " " else "�")
+    } else { out.write(text.slice(start, points.pos)) }
+    start = points.pos
+  }
+  out.build()
+}
+
+ns for workspace {
+  fn _agent-owner-live(self: *workspace): bool {
+    self.agent.owner == 0 or self.plugins.locate(self.agent.owner).is-some()
+  }
+
+  // Agent data is never multicast. Enqueue copies the payload and
+  // generation. Retired generations cannot receive a queued update.
+  fn _agent-event(*self, name: string, extra: string): status {
+    let owner = self.agent.owner
+    if owner == 0 { return :ok }
+    require self.plugins.locate(owner) is :some i else { return :err AGENT_FAILED }
+    if not self.plugins.active.[i].events.position(name).is-some() { return :ok }
+    let payload = `{"session_id":"${self.agent.session}"$extra}`
+    self.plugins.enqueue(:event, [owner], `"op":"event","name":"$name","payload":$payload`)
+  }
+
+  fn _fail-agent(*self, reason: string) {
+    let _ = self._agent-event("agent:error", `,"message":${json/to-string(reason)}`)
+    self.agent.disconnect(false)
+    if self.command-line.len() == 0 { self.notice = AGENT_FAILED }
+  }
+
+  fn _stop-agent(*self) {
+    if self.agent.active() {
+      let _ = self._agent-event("agent:cancelled", "")
+      let _ = self._agent-event("agent:completed", `,"stop_reason":"interrupted"`)
+    }
+    self.agent.disconnect(true)
+  }
+
+  fn _start-agent(*self, owner: u64, text: string): status {
+    let agent = self.agent.&
+    if self.quit or agent.provider.is-empty() { return :err AGENT_DISABLED }
+    if agent.active() or agent.modal() or self.plugins.dialog.is-some() { return :err AGENT_BUSY }
+    if (not agent.child.is-null()) and agent.owner != owner { return :err AGENT_DENIED }
+    if _trim-prompt(text).is-empty() or text.len() > MAX_PROMPT_BYTES { return :err "Invalid arguments" }
+    if agent.child.is-null() {
+      agent.session = agent.session + 1
+      agent.owner = owner
+      agent.child = host/provider-start(agent.provider.to-c())
+      if agent.child.is-null() { self._fail-agent(AGENT_FAILED); return :err AGENT_FAILED }
+      if agent.receive.len() == 0 { agent.receive = buffer/allocate-in(heap, MAX_BYTES) }
+      if self._agent-event("agent:session_created", "") is :err {
+        self._fail-agent(AGENT_FAILED)
+        return :err AGENT_FAILED
+      }
+    }
+    agent.turn = agent.turn + 1
+    agent.calls = 0
+    agent.has-read = false
+    agent.declined = false
+    agent.save-failed = false
+    agent.answer.clear()
+    agent.binding = .0 | .{ file = self.active, epoch = self.document-epoch, revision = self.current().file.revision() }
+    agent.phase = :submitted
+    agent.deadline = host/millis() + AGENT_TIMEOUT
+    if host/child-quiet(agent.child) != 1 or agent.send("prompt", `,"text":${json/to-string(text)}`) is :err {
+      self._fail-agent(AGENT_FAILED)
+      return :err AGENT_FAILED
+    }
+    self.notice = "Agent working..."
+    :ok
+  }
+
+  fn _show-agent(*self) {
+    if self.command-line.non-empty() or self.chord { return }
+    self._show-agent-last()
+  }
+
+  fn _show-agent-last(*self) {
+    let reply = string/wrap-bytes(self.agent.answer.as-span())
+    let n = reply.len().min(1024)
+    while n < reply.len() and _continuation(reply.span-bytes().[n]) { n = n - 1 }
+    let text = _agent-display(reply.take(n))
+    if self.agent.save-failed { self.set-notice("Agent save failed | $text") }
+    else { self.set-notice("Agent: $text") }
+  }
+
+  fn _agent-message(*self, message: rpc-value): status {
+    let agent = self.agent.&
+    require message.get("op") is :some :str op and
+        _document-revision(message.get("session")) is :some session and session == agent.session and
+        _document-revision(message.get("turn")) is :some turn and turn == agent.turn else {
+      return :err AGENT_FAILED
+    }
+    if op == "error" {
+      require _only-fields(message, ["op", "session", "turn", "message"]) and
+          message.get("message") is :some :str reason and reason.len() <= AGENT_TEXT_BYTES else {
+        return :err AGENT_FAILED
+      }
+      self._fail-agent(reason)
+      return :ok
+    }
+    if agent.phase is :submitted and op == "accepted" and _only-fields(message, ["op", "session", "turn"]) {
+      agent.phase = :running
+      return self._agent-event("agent:turn_started", `,"turn_id":"$turn"`)
+    }
+    if not (agent.phase is :running) { return :err AGENT_FAILED }
+    if op is {
+      "delta" -> {
+        require _only-fields(message, ["op", "session", "turn", "text"]) and
+          message.get("text") is :some :str text and text.len() <= AGENT_TEXT_BYTES - agent.answer.len() else {
+          return :err AGENT_FAILED
+        }
+        agent.answer.append-span-in(heap, text.span-bytes())
+        self._agent-event("agent:update", `,"text":${json/to-string(text)}`).try
+        self._show-agent()
+      },
+      "tool" -> {
+        require _only-fields(message, ["op", "session", "turn", "call", "tool", "arguments"]) and
+          _unsigned(message.get("call")) is :some call and call == agent.calls + 1 and call <= 32 and
+          message.get("tool") is :some :str name and message.get("arguments") is :some args and
+          args is :object and host/child-quiet(agent.child) == 1 else { return :err AGENT_FAILED }
+        agent.calls = call
+        if self._prepare-agent-tool(name, args) is :err reason { return agent.reply(:err reason) }
+        self.notice = ""
+      },
+      "completed" -> {
+        if (not _only-fields(message, ["op", "session", "turn"])) or host/child-quiet(agent.child) != 1 {
+          return :err AGENT_FAILED
+        }
+        let answer = string/wrap-bytes(agent.answer.as-span())
+        self._agent-event("agent:message_completed", `,"text":${json/to-string(answer)}`).try
+        self._agent-event("agent:completed", `,"stop_reason":"completed"`).try
+        agent.phase = :idle
+        agent.has-read = false
+        self._show-agent()
+      },
+      _ -> return :err AGENT_FAILED,
+    }
+    :ok
+  }
+
+  fn poll-agent(*self): bool {
+    let agent = self.agent.&
+    if agent.child.is-null() { return false }
+    if not self._agent-owner-live() {
+      agent.disconnect(true)
+      return true
+    }
+    if agent.approval.is-some() or not agent.active() {
+      if host/child-quiet(agent.child) == 1 { return false }
+    } else if agent.read-frame() is {
+      :ok :none -> return false,
+      :ok :some message -> { if self._agent-message(message) is :ok { return true } },
+      :err -> {},
+    }
+    self._fail-agent(AGENT_FAILED)
+    true
+  }
+}

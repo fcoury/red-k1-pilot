@@ -13,6 +13,9 @@ ns for workspace {
       "plugins" or "plugin-log" or "plugin" or "agent" -> {
         self.plugin-command(name, path).try
       },
+      "ask" or "agent-last" or "agent-stop" or "agent-reset" or "agent-revoke" -> {
+        self.agent-command(name, path).try
+      },
       "grep" -> {
         // Only the first space separates this command from the literal.
         let command = input.drop-while(fn c. c.is-ascii-space())
@@ -123,6 +126,8 @@ ns for workspace {
 
   fn paste(*self, bytes: span[u8]): status {
     self.notice = ""
+    if self.agent.approval.is-some() { return :ok }
+    if self.agent.composer is :some prompt { return prompt.insert(bytes) }
     if self.plugins.dialog is :some prompt { return prompt.insert(bytes) }
     if self.command-line.non-empty() {
       let text = string/wrap-bytes(bytes)
@@ -138,6 +143,7 @@ ns for workspace {
 
   fn key(*self, key: u32): status {
     if key == CTRL_Q { return self.request-quit(false) }
+    if self.agent.modal() { return self.agent-key(key) }
     if self.plugins.dialog is :some prompt {
       self.notice = ""
       if prompt.key(key, self.dimensions.width).try is :some answer { return self._submit-dialog(prompt, answer) }
@@ -149,6 +155,9 @@ ns for workspace {
     if key == ESCAPE and (self.search.pending() or self.job.is-some() or self.plugins.query.is-some()) {
       self.cancel()
       return :ok
+    }
+    if key == ESCAPE and self.agent.active() and self.current().accepts-external-edit() {
+      return self.agent-command("agent-stop", "")
     }
     if self.chord {
       self.chord = false

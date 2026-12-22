@@ -15,7 +15,9 @@ fn _supported-event(name: string): bool {
     "editor:ready" or "editor:resize" or "buffer:changed" or "file:opened" or
     "file:reloaded" or "file:saved" or "cursor:moved" or "mode:changed" or
     "window:buffer_changed" or "window:focused" or "window:layout_changed" or
-    "window:closed" or "timeout:callback" -> true,
+    "window:closed" or "timeout:callback" or
+    "agent:session_created" or "agent:turn_started" or "agent:update" or "agent:message_completed" or
+    "agent:completed" or "agent:cancelled" or "agent:error" -> true,
     _ -> false,
   }
 }

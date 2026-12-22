@@ -1,0 +1,206 @@
+fn(test) reads-whole-source-lines-and-clamps-past-eof() {
+  let blank = _json(_agent-page("", 0, 1, 1).!)
+  assert(_unsigned(blank.get("end_line")) is :some 0)
+  assert(blank.get("next_line") is :some :null)
+  let page = _json(_agent-page("a\r\n雪\r\nend", 7, 2, 1).!)
+  assert(page.get("content") is :some :str "雪\r\n")
+  assert(_unsigned(page.get("revision")) is :some 7)
+  assert(_unsigned(page.get("next_line")) is :some 3)
+  let tail = _json(_agent-page("abc\n", 1, 100, 400).!)
+  assert(_unsigned(tail.get("start_line")) is :some 2)
+  assert(_unsigned(tail.get("end_line")) is :some 1)
+  assert(tail.get("truncated") is :some :bool false)
+  assert(_agent-page("x", 1, 0, 1) is :err "invalid")
+  assert(_agent-page("x", 1, 1, 1001) is :err "limit")
+}
+
+fn(test-runtime) bounds-agent-pages-at-the-first-unreadable-line() {
+  let bytes = buffer/filled[u8](AGENT_READ_BYTES, 65)
+  let line = string/wrap-byte-buffer(bytes)
+  let page = _json(_agent-page("a\n$line", 3, 1, 2).!)
+  assert(page.get("content") is :some :str "a\n")
+  assert(_unsigned(page.get("next_line")) is :some 2)
+  assert(_agent-page("$line\n", 3, 1, 1) is :err "limit")
+  assert(_agent-page(line, 3, 1, 1) is :ok)
+}
+
+fn(test) resolves-agent-edits-against-one-utf16-image() {
+  let start = `{"line":0,"character":1}`
+  let end = `{"line":0,"character":3}`
+  let at = `{"start":$start,"end":$start,"new_text":"<"}`
+  let edit = `{"start":$start,"end":$end,"new_text":"wave"}`
+  let erase = `{"start":$end,"end":{"line":1,"character":0},"new_text":""}`
+  let source = "a👋\r\nb"
+  let valid = _json(`{"edits":[$erase,$edit,$at]}`)
+  assert-equals(_agent-edits(source, valid).!, "a<waveb")
+  let invalid: span[string] = [
+    "", "$at,$at", "$edit,$edit", `{"start":$end,"end":$start,"new_text":"x"}`,
+    `{"start":$start,"end":{"line":0,"character":2},"new_text":"x"}`,
+    `{"start":$start,"end":{"line":0,"character":3,"other":0},"new_text":"x"}`,
+    `{"start":$start,"end":$end,"new_text":"x","new_text":"y"}`,
+    `{"start":$start,"end":$end,"new_text":"\u0000"}`,
+  ]
+  for value in invalid {
+    assert(_agent-edits(source, _json(`{"edits":[$value]}`)) is :err "invalid")
+  }
+  assert(_agent-next(source, "write_file", _json(`{"content":"x","extra":false}`)) is :err)
+}
+
+fn(test) restricts-agent-names-and-removes-status-controls() {
+  assert(_agent-leaf("doc.md"))
+  let invalid: span[string] = ["", ".env", "../doc.md", "a/b", "/doc.md", "a\\b", "a\n", "x?"]
+  for name in invalid { assert(not _agent-leaf(name)) }
+  let raw = "x\n雪${CSI}2J"
+  assert-equals(_agent-display(raw), "x 雪�[2J")
+  let unsafe = _json(`{"x":"\u202e\u009b"}`)
+  require unsafe.get("x") is :some :str text else { crash("bad fixture") }
+  assert-equals(_agent-quotes(text), `"\u202e\u009b"`)
+}
+
+fn(test-runtime) rejects-out-of-turn-frames-and-retains-only-owned-deltas() {
+  let session = _document-session("hi")
+  defer session.release()
+  let agent = session.agent.&
+  agent.session = 2
+  agent.turn = 5
+  agent.phase = :submitted
+  let ids = `"session":2,"turn":5`
+  let bad: span[string] = [
+    `{"op":"accepted","session":1,"turn":5}`,
+    `{"op":"accepted","session":2,"turn":4}`,
+    `{"op":"accepted",$ids,"session":2}`,
+    `{"op":"accepted",$ids,"extra":true}`,
+    `{"op":"completed",$ids}`,
+    `{"op":"delta",$ids,"text":"x"}`,
+  ]
+  for frame in bad { assert(session._agent-message(_json(frame)) is :err) }
+  let accepted = _json(`{"op":"accepted",$ids}`)
+  session._agent-message(accepted).!
+  assert(session._agent-message(accepted) is :err)
+  assert(session._agent-message(_json(`{"op":"tool",$ids,"call":2,"tool":"read_file","arguments":{}}`)) is :err)
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  let data = `{"op":"delta",$ids,"text":"snow"}`.copied-in(frame)
+  session._agent-message(_json(data)).!
+  frame.reset()
+  session._agent-message(_json(`{"op":"delta",$ids,"text":"雪"}`)).!
+  assert-equals(session.notice, "Agent: snow雪")
+  assert-equals(session.plugins.queue.len(), 0)
+  let lots = string/wrap-byte-buffer(buffer/filled[u8](AGENT_TEXT_BYTES, 65))
+  assert(session._agent-message(_json(`{"op":"delta",$ids,"text":"$lots"}`)) is :err)
+  agent.deadline = 0
+  assert(agent.read-frame() is :err "Agent failed")
+  agent.disconnect(false)
+  assert(agent.answer.len() == 0 and not agent.active())
+  assert-equals(agent.turn, 5)
+}
+
+fn(test-runtime) targets-only-the-granted-initiating-generation() {
+  let session = _document-session("hi")
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_example-plugin("two", "Other")).!
+  plugins.active.[0].events = ["agent:update", "agent:completed"]
+  plugins.active.[1].events = ["agent:update"]
+  plugins.grants = ["one/Mark"]
+  plugins.workspace-grants = ["one/Mark"]
+  session.invoke-plugin("Mark", false).!
+  let binding = plugins.queue.[0].documents
+  assert(not binding.provider)
+  let item = plugins.active.[0]
+  assert(session.agent-request(item, binding.&, "AgentStop", _json("{}")) is :err "Agent access denied")
+  plugins.remove-first()
+  plugins.agent-grants = ["one/Mark"]
+  assert(not plugins.resolve("one/Mark", "", true).!.provider)
+  assert(not plugins.resolve("Other", "", false).!.provider)
+  assert(plugins.resolve("Mark", "", false).!.provider)
+  session.agent.owner = item.generation
+  session.agent.session = 3
+  session._agent-event("agent:update", `,"text":"hello"`).!
+  assert-equals(plugins.queue.len(), 1)
+  assert-equals(plugins.queue.[0].generations, [item.generation])
+  plugins.activate(_example-plugin("one", "Mark")).!
+  assert(not session._agent-owner-live())
+  assert(session.poll-callback() is :none)
+  assert-equals(plugins.queue.len(), 0)
+  assert(session._agent-event("agent:update", `,"text":"hidden"`) is :err)
+}
+
+fn(test-runtime) reviews-distant-agent-edits-in-the-smallest-terminal() {
+  let session = _document-session("old")
+  defer session.release()
+  let agent = session.agent.&
+  agent.read = "doc.md"
+  agent.phase = :running
+  agent.turn = 5
+  agent.calls = 1
+  agent.deadline = host/millis() + AGENT_TIMEOUT
+  let gap = "12345678901234567890雪12345678901234567890"
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  agent.confirm(true, "x$gap!", "y$gap?".copied-in(frame)).!
+  frame.reset()
+  let plan = agent.approval.!
+  assert-equals(plan.data, "y$gap?")
+  assert(agent.owns(plan))
+  session.resize(.{ width = 48, height = 10 })
+  let image = session.current().as-display().render(mem/current-arena())
+  let prompt = plan.prompt
+  assert-equals(prompt.title, "Save doc.md?")
+  assert(not image.dialog(prompt))
+  let box = _dialog-area(prompt, 48, 10)
+  let buttons = image.row(box.y + box.height - 2)
+  assert-equals(buttons.[box.x + 24].text, "›")
+  assert-equals(buttons.[box.x + 26].text, "C")
+  assert(prompt.message.contains-string("Page 1/2"))
+  _dispatch-input(session.&, :arrow 106)
+  assert(prompt.message.contains-string("Page 2/2"))
+  assert(prompt.message.contains-string("!"))
+  assert(prompt.message.contains-string("?"))
+  _dispatch-input(session.&, :paste "y\r".span-bytes())
+  assert(agent.owns(plan))
+  assert(not prompt.accepting)
+  _expect(session.current(), "old")
+  agent.turn = 6
+  assert(not agent.owns(plan))
+  assert(session.key(121) is :err "Agent failed")
+  assert(not agent.modal())
+  _expect(session.current(), "old")
+}
+
+fn(test-runtime) gives-agent-history-one-nonplugin-undo-step() {
+  let session = _document-session("abc\n")
+  defer session.release()
+  session.agent.read = "doc.md"
+  session.agent.session = 2
+  session.agent.turn = 7
+  session.agent.calls = 3
+  assert(session._apply-agent-image("👋\r\n"))
+  let file = session.current().file.&
+  assert-equals(file.session.tree.nodes.len(), 1)
+  let tx = file.session.tree.nodes.[0].transaction.plugin.!
+  assert-equals(tx.id, "2/7/3")
+  assert(file.check-plugin-undo("agent", 2, tx.id) is :err)
+  let history = session.plugin-history(false).!
+  assert(history.contains-string(`"origin":{"kind":"agent","session_id":"2","turn_id":"7"}`))
+  assert(session.plugins.queue.[0].fields.contains-string("buffer:changed"))
+  session.key(117).!
+  _expect(session.current(), "abc\n")
+  session.key(REDO).!
+  _expect(session.current(), "👋\r\n")
+}
+
+fn(test-runtime) cancels-a-host-composer-and-revokes-without-starting-a-process() {
+  let session = _document-session("original")
+  defer session.release()
+  session.agent.provider = "/not-launched"
+  session.execute("ask").!
+  session.paste("text\ny".span-bytes()).!
+  assert-equals(session.agent.composer.!.as-text(), "text\ny")
+  session.key(CTRL_C).!
+  assert(not session.agent.modal())
+  session.execute("agent-revoke").!
+  assert(session.execute("ask") is :err "Agent disabled")
+  assert(session.agent.child.is-null())
+  _expect(session.current(), "original")
+}

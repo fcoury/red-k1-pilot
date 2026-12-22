@@ -1,0 +1,82 @@
+// Show the complete changed span of both images, including bytes
+// between disjoint edits. Quote controls and escape direction markers
+// so file contents cannot insert navigation or confirmation labels.
+type agent-preview = {
+  offset: size,
+  removed: span[string],
+  added: span[string],
+}
+
+fn _agent-quotes(text: string): string {
+  let quoted = json/to-string(text)
+  let points = utf8/code-points(quoted)
+  let start: size = 0
+  let out = string-builder/new()
+  while points.next() is :some cp {
+    if (cp >= 127 and cp < 160) or (cp >= 0x2028 and cp <= 0x202e) or
+        (cp >= 0x2066 and cp <= 0x2069) or cp == 0x200e or cp == 0x200f {
+      out.write("\\u")
+      (cp >> 8).low[u8].write-hex(out.&, false)
+      cp.low[u8].write-hex(out.&, false)
+    } else { out.write(quoted.slice(start, points.pos)) }
+    start = points.pos
+  }
+  out.build()
+}
+
+// A 48-cell window has room for 40 cells in each dialog body row.
+// UTF-8 byte widths bound displayed widths here, including CJK glyphs.
+fn _agent-pages(storage: *arena, text: string): span[string] {
+  let quoted = _agent-quotes(text).copied-in(storage)
+  let pages: list[string] = .0
+  let start: size = 0
+  while start < quoted.len() {
+    let end = (start + 37).min(quoted.len())
+    while end < quoted.len() and _continuation(quoted.span-bytes().[end]) { end = end - 1 }
+    pages.append-in(storage, quoted.slice(start, end))
+    start = end
+  }
+  pages.as-span()
+}
+
+ns for agent-preview {
+  fn new-in(storage: *arena, before: string, after: string): agent-preview {
+    if before == after { return .0 }
+    let common = _common-bytes(before.span-bytes(), after.span-bytes())
+    .{
+      offset = common.lo,
+      removed = _agent-pages(storage, before.slice(common.lo, before.len() - common.tail)),
+      added = _agent-pages(storage, after.slice(common.lo, after.len() - common.tail)),
+    }
+  }
+
+  fn count(self): size { self.removed.len().max(self.added.len()) }
+}
+
+ns for agent-approval {
+  // The dialog owns the encoded snippets and reuses a single message
+  // buffer until dismissal. Only the selected page index is mutable.
+  fn show-page(self, page: size) {
+    let view = self.preview
+    let count = view.count()
+    let prompt = self.prompt
+    if count == 0 { prompt.message = "No changes to save"; return }
+    if page >= count { return }
+    let minus = if page < view.removed.len() view.removed.[page] else ""
+    let plus = if page < view.added.len() view.added.[page] else ""
+    let hint = if count > 1 "   Arrows to review" else ""
+    let title = "Save to disk at byte ${view.offset}"
+    let body = "$title\n- $minus\n+ $plus\nPage ${page + 1}/$count$hint"
+    prompt.row = page
+    prompt.bytes.clear()
+    prompt.bytes.append-span-in(prompt.storage, body.span-bytes())
+    prompt.message = prompt.as-text()
+  }
+
+  fn arrow(self, direction: char) {
+    if not self.save { return }
+    let row = self.prompt.row
+    if direction == 'j' or direction == 'l' { self.show-page(row + 1) }
+    else if row > 0 { self.show-page(row - 1) }
+  }
+}

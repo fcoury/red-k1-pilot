@@ -11,6 +11,9 @@ ns(lib("redhost")) host {
   fn(extern("red_job_next")) job-next(job: ptr, out: ptr, cap: size): i32
   fn(extern("red_job_kill")) job-kill(job: ptr)
   fn(extern("red_job_close")) job-close(job: ptr)
+  fn(extern("red_provider_start")) provider-start(path: *u8): ptr
+  fn(extern("red_agent_writable")) agent-writable(root: *u8, leaf: *u8): i32
+  fn(extern("red_agent_file")) agent-file(root: *u8, leaf: *u8): i32
   fn(extern("red_child_start")) child-start(exe: *u8, root: *u8, lsp: i32): ptr
   fn(extern("red_child_send")) child-send(child: ptr, bytes: ptr, length: size): i32
   fn(extern("red_child_read")) child-read(child: ptr, out: ptr, cap: size): i32

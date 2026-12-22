@@ -27,7 +27,7 @@ enum {
 struct bytes { unsigned char *data; size_t len, cap; };
 struct child {
     pid_t pid;
-    int input, output, server, sent, eof, status;
+    int input, output, server, sent, eof, status, provider;
     struct bytes pending, received;
 };
 
@@ -81,7 +81,8 @@ int red_output_channel(int ends[2]) {
            fcntl(ends[1], F_SETFD, FD_CLOEXEC);
 }
 
-struct child *red_child_start(const char *path, const char *directory, int server) {
+static struct child *start_child(const char *path, const char *directory, int server,
+                                 char *const environment[]) {
     struct stat st;
     if (!path || *path != '/' || !directory || *directory != '/' ||
         stat(path, &st) || !S_ISREG(st.st_mode)) return NULL;
@@ -114,7 +115,7 @@ struct child *red_child_start(const char *path, const char *directory, int serve
               posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO) ||
               posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) ||
               posix_spawn_file_actions_addchdir_np(&actions, directory) ||
-              posix_spawn(&c->pid, path, &actions, &attr, argv, environ);
+              posix_spawn(&c->pid, path, &actions, &attr, argv, environment);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&actions);
     if (err) goto fail;
@@ -131,6 +132,19 @@ fail:
     }
     free(c);
     return NULL;
+}
+
+struct child *red_child_start(const char *path, const char *directory, int server) {
+    return start_child(path, directory, server, environ);
+}
+
+// No working tree, credentials or model configuration inherited from
+// the editor. This executable is still a user-selected trusted program.
+struct child *red_provider_start(const char *path) {
+    char *env[] = {"PATH=/usr/bin:/bin", "LANG=en_US.UTF-8", NULL};
+    struct child *c = start_child(path, "/", 1, env);
+    if (c) c->provider = 1;
+    return c;
 }
 
 static int pump(struct child *c) {
@@ -207,6 +221,17 @@ static int frame(struct bytes *b, unsigned char *out, size_t capacity) {
 
 static int reaped(struct child *c) {
     if (!c->pid) return 1;
+    if (c->provider) {
+        // A disconnected provider can have children even after its
+        // leader exits. Stop the group before the PID can be recycled.
+        siginfo_t info = {0};
+        if (waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOHANG | WNOWAIT)) {
+            if (errno == ECHILD) { c->pid = 0; return -1; }
+            return 0;
+        }
+        if (!info.si_pid) return 0;
+        kill(-c->pid, SIGKILL);
+    }
     pid_t pid;
     do pid = waitpid(c->pid,&c->status,WNOHANG); while (pid < 0 && errno==EINTR);
     if (pid) c->pid=0;

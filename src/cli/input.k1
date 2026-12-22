@@ -6,6 +6,14 @@ type terminal-input = either {
 type decoder = { held: ?i32, resized: bool }
 
 ns for decoder {
+  fn queued(*self): bool {
+    if self.held.is-some() { return true }
+    let code = self._read(0)
+    if code == -1 { return false }
+    self.held = :some code
+    true
+  }
+
   fn _read(*self, timeout: i32): i32 {
     if self.held is :some byte { self.held = :none; return byte }
     loop {

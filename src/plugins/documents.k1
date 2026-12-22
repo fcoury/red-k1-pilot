@@ -7,6 +7,7 @@ type document-binding = {
   granted: bool,
   workspace: bool,
   files: bool,
+  provider: bool,
   file: size,
   epoch: u64,
   revision: u64,
@@ -20,7 +21,7 @@ let MAX_DOCUMENT_CALLS: size = 32
 
 type document-method = either {
   snapshot, apply, undo, workspace(string), storage(string), dialog(dialog-kind),
-  service(string), files(string),
+  service(string), files(string), provider(string),
 }
 type document-call = { method: document-method, params: rpc-value }
 
@@ -33,6 +34,8 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
       reply.get("params") is :some params and params is :object else { return :err COMMAND_FAILED }
   let method: document-method = if name is {
     "SetTimeout" or "CancelTimeout" or "MonotonicTime" or "SpawnProcess" or "KillProcess" -> :service name,
+    "AgentSubmit" or "AgentPrompt" or "AgentStop" or "AgentCancel" or
+    "AgentReset" or "AgentCloseSession" -> :provider name,
     "ListDirectory" or "SearchWorkspaceContent" -> :files name,
     "GetStorage" or "SetStorage" -> :storage name,
     "OpenPicker" -> :dialog :picker,
@@ -183,7 +186,7 @@ ns for workspace {
     if not (batch.operation is :command) {
       require request.method is :service name and name != "SpawnProcess" else { return :err COMMAND_FAILED }
     }
-    if request.method is :service or request.method is :files {
+    if request.method is :service or request.method is :files or request.method is :provider {
       require batch.sent and batch.index < batch.generations.len() and
           batch.generations.[batch.index] == item.generation and
           self.plugins.locate(item.generation) is :some index and
@@ -191,6 +194,10 @@ ns for workspace {
           host/child-quiet(item.child) == 1 else { return :err COMMAND_FAILED }
     }
     binding.calls = binding.calls + 1
+    if request.method is :provider name {
+      let result = self.agent-request(item, binding, name, request.params)
+      return item.respond(binding.calls, result)
+    }
     if request.method is :service name {
       if self.quit and (name == "SpawnProcess" or name == "SetTimeout") {
         return item.respond(binding.calls, :err COMMAND_FAILED)

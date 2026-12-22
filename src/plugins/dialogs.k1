@@ -134,16 +134,20 @@ ns for plugin-dialog {
     :ok
   }
 
-  fn new(kind: dialog-kind, params: rpc-value): result[*plugin-dialog, string] {
+  fn init(kind: dialog-kind): *plugin-dialog {
     let storage = arena/init(32 * arena/kb)
-    let prompt = storage.push[plugin-dialog](.{
+    storage.push[plugin-dialog](.{
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
       items = .0, matches = .0, row = 0, placeholder = "", status-text = "",
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,
       recall = .0, depth = 0, draft = .0, draft-byte = 0,
     })
-    if prompt._decode(params) is :err reason { storage.release(); return :err reason }
+  }
+
+  fn new(kind: dialog-kind, params: rpc-value): result[*plugin-dialog, string] {
+    let prompt = plugin-dialog/init(kind)
+    if prompt._decode(params) is :err reason { prompt.storage.release(); return :err reason }
     :ok prompt
   }
 

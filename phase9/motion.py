@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ROOT, WORK
 
 
-def measure(verified=None, *, listen=False, package=None, provider=None):
+def measure(verified=None, *, listen=False, package=None, provider=None, agent=None):
     # Phase 7's PTY utilities import their own check and terminal modules.
     sys.path.insert(0, str(ROOT / "phase7"))
     from pty_checks import terminal, END
@@ -53,6 +53,8 @@ end}
             '#[red::command(name="Second")] fn act(){red::execute("Print","husk-active");}'
         )
         args = ["--plugin-host", str(worker)]
+        if agent:
+            args += ["--agent-provider", str(agent(root))]
         if provider:
             args += ["--grant-process", "delayed/wait=" + str(provider(root))]
         with terminal(binary, root, [*args, "motion.rs"]) as (
@@ -76,6 +78,8 @@ end}
                 commands.extend(
                     [("plugin-load delayed.lua", b"Loaded delayed"), ("Begin", b"job-ready")]
                 )
+            if agent:
+                commands.append(("ask slow", b"Agent: Waiting"))
             for cmd, expected in commands:
                 client.finish(":" + cmd + "\r")
                 client.through(expected)
@@ -105,6 +109,10 @@ end}
             if provider:
                 (root / "release").touch()
                 client.through(b"job-finished")
+                client.through(END)
+            if agent:
+                client.finish(":agent-stop\r")
+                client.through(b"Agent cancelled")
                 client.through(END)
             client.finish(":q\r")
     values = samples[20:]

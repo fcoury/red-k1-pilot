@@ -10,7 +10,7 @@ ns for plugin-host {
 ns for workspace {
   fn _open-dialog(*self, item: plugin, batch: *plugin-batch,
                   kind: dialog-kind, params: rpc-value): status {
-    if self.plugins.dialog.is-some() { return :err COMMAND_FAILED }
+    if self.agent.modal() or self.plugins.dialog.is-some() { return :err COMMAND_FAILED }
     let prompt = plugin-dialog/new(kind, params).try
     prompt.generation = item.generation
     prompt.request = item.last-id

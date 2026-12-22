@@ -20,6 +20,7 @@ type workspace = {
   root: string,
   formatter: string,
   plugins: plugin-host,
+  agent: agent-session,
   server,
   server-error: string,
   search,
@@ -30,6 +31,7 @@ type workspace = {
 ns for workspace {
   fn release(*self) {
     self.quit = true
+    self.agent.release()
     self.cancel-format()
     self.search.release()
     self.finish-plugins()

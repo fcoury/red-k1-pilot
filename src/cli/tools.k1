@@ -233,7 +233,8 @@ ns for workspace {
   // Retain the timeout and keep unrelated server traffic flowing.
   fn poll(*self): bool {
     let repaint = self.poll-plugins()
-    let typing = self.command-line.non-empty() or self.plugins.dialog.is-some()
+    repaint = self.poll-agent() or repaint
+    let typing = self.command-line.non-empty() or self.plugins.dialog.is-some() or self.agent.modal()
     if self.search.pending() and not typing {
       if self.current().mode != :normal or self.current().pending() { self.search.release() }
       else { repaint = self._poll-search() or repaint }
@@ -269,12 +270,13 @@ ns for workspace {
   }
 
   fn timeout(*self): i32 {
+    if self.agent.modal() { return self.plugins.services.wait(8) }
     if (not self.plugins.dialog.is-some()) and self.command-line.len() == 0 and self.search.pending() { return 0 }
     if self.plugins.query.is-some() { return 0 }
     if self.plugins.dialog.is-some() { return 8 }
-    if self.plugins.pending() { return 1 }
+    if self.plugins.pending() or self.agent.active() { return 1 }
     if self.job.is-some() or self.server.running() { return self.plugins.services.wait(15) }
-    if self.plugins.active.non-empty() { return self.plugins.services.wait(100) }
+    if (not self.agent.child.is-null()) or self.plugins.active.non-empty() { return self.plugins.services.wait(100) }
     -1
   }
 }
