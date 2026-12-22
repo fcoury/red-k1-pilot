@@ -1,0 +1,21 @@
+{"name":"original","result":null,"revision":1,"text":"✓ 雪\n"}
+{"name":"original-undo","result":null,"revision":2,"text":"雪\n"}
+{"name":"snapshot","result":"0 0 hi👋","revision":0,"text":"hi👋"}
+{"name":"scalar","result":"applied 1","revision":1,"text":"a雪b\n"}
+{"name":"combining","result":"applied 1","revision":1,"text":"e!"}
+{"name":"crlf","result":"applied 1","revision":1,"text":"one two\r\n"}
+{"name":"eof","result":"applied 1","revision":1,"text":"one\nmore"}
+{"name":"reverse-order","result":"applied 2","revision":2,"text":"A👋c\n"}
+{"name":"same-position","result":"applied 2","revision":2,"text":"axy👋b\n"}
+{"name":"batch-undo","result":"undone 4","revision":4,"text":"a👋b\n"}
+{"name":"stale","result":"document revision changed: expected 1, found 0","revision":0,"text":"a👋b\n"}
+{"name":"preimage","result":"document edit preimage no longer matches","revision":0,"text":"a👋b\n"}
+{"name":"overlap","result":"document transaction contains overlapping edits","revision":0,"text":"a👋b\n"}
+{"name":"reversed","result":"document edit range is reversed","revision":0,"text":"a👋b\n"}
+{"name":"column","result":"document edit range is out of bounds","revision":0,"text":"a👋b\n"}
+{"name":"line","result":"document edit range is out of bounds","revision":0,"text":"a👋b\n"}
+{"name":"empty","result":"document transaction contains no edits","revision":0,"text":"a👋b\n"}
+{"name":"no-change","result":"document transaction made no changes","revision":0,"text":"a👋b\n"}
+{"name":"wrong-id","result":"plugin transaction is no longer the document's latest change","revision":1,"text":"a雪b\n"}
+{"name":"empty-history","result":"document has no transaction to undo","revision":0,"text":"a👋b\n"}
+{"name":"superseded","result":"plugin transaction is no longer the document's latest change","revision":2,"text":"xa雪b\n"}
