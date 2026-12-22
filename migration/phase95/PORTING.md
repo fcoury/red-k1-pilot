@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.5.** Tie the viewport grant to one explicit startup file. Resolve the recipient at delivery before copying the focused pane's logical lines and indentation in display cells. A handler may cache what it sees. Keep the grant distinct from document edits, ordinary command snapshots and agent invocations.
+
+The guest stages named layers and returns a bounded set with a correlated event reply. Validate the entire set before changing the drawing. Bind it to the worker generation and view, including a counter for departures followed by a return to identical coordinates. Copy accepted text into the drawing arena, then release it on replacement or invalidation. Paint through the existing grid. See the [viewport protocol](../../phase95g5/abi.md).
+
 **Batch G.4.** Keep the UI's decision to quit separate from resource release. Once the terminal has been restored, use one deadline for queued notifications, the exit hook and plugin cleanup. Signal handling stays in force through that cleanup. A stopped worker cannot own a write.
 
 Capture metadata from the current workspace, preserving original indices and buffer-relative grapheme positions. K1 constructs both the metadata and the expected clean subset. Only the granted guest generation sees the first. A successful acknowledgement permits K1 to commit its own subset with existing storage checks. Keep the stored key scoped to the physical directory and never grant a command arbitrary access to that namespace. See [the protocol](../../phase95g4/abi.md).

@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.5 indentation guides
+
+Run the same [unchanged Lua plugin](../../reference/plugins/indent_guides.lua) against the pinned Red terminal and the K1 host. The [comparison](../../phase95g5/reference_v.py) captures real 80 × 24 terminal rows with ANSI styling, including guide coordinates, foreground, emphasis, active file, mode, dirty state and cursor. Check the saved bytes independently. Public and reserved receipts cover the frozen journeys. Extra reviewer cases are reported separately.
+
+For [event checks](../../phase95g5/events_v.py), retain the raw traces. Count a repeated identical cursor and viewport pair at nested command boundaries as one transition. Require new dimensions in K1 even if Red returns the pre-resize cache. Keep the accepted K1 theme session-only. Validate the open modal's guide colors with [live probes](../../phase95g5/live_v.py).
+
 ## Batch G.4 session saving
 
 [The two-launch comparison](../../phase95g4/reference_x.py) uses the same Lua script in each real terminal. The isolated Red trial uses `trial:latest` in a fresh preferences file. The K1 grant uses the actual plugin name and a directory-scoped `latest` key in a private owner file. Both must actually quit and reopen. Compare version, working directory, saved indices, paths, dirty flags, window target, wrap and viewport, cursor positions, visible rows, file order and document bytes. Check Unix time against the duration of the run. Exclude only the temporary path prefix, exact timestamp and derived screen column `vx`.

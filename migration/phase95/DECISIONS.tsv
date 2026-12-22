@@ -57,3 +57,9 @@ compatibility	editor_state_snapshot	reference/src/editor.rs	Keep original indice
 compatibility	scoped_plugin_storage_key_for_workspace	reference/src/editor.rs	Prefer latest under the physical workspace and use legacy latest only when absent	partial
 compatibility	finish_interactive	reference/src/editor.rs	Restore the terminal first and keep interruption handlers until worker cleanup finishes	review-1
 compatibility	shutdown_services	reference/src/editor.rs	Keep one deadline for the capture and all plugin worker cleanup	review-1
+compatibility	indent_guides	reference/plugins/indent_guides.lua	Use one explicit Lua viewport owner and retain the original active scope algorithm	partial
+compatibility	GetViewportLayout	reference/src/editor.rs	Measure indentation in cells and deliver logical line text only to the granted listener or a workspace command	partial
+compatibility	SetDecorations	reference/src/editor/rendering.rs	Apply one validated correlated set of whitespace marks to the focused view	partial
+compatibility	ClearDecorations	reference/src/plugin/runtime.rs	Discard named layers on clear and retire all effects with the generation	partial
+compatibility	GoToLine	reference/src/editor.rs	Center numbered jumps and backfill wrapped rows at the end of the file	review-1
+compatibility	theme:changed	reference/src/editor/theme_browser.rs	Preview the two guide colors during modal input and publish ordered session-only changes	review-1

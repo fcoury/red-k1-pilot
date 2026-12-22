@@ -1,0 +1,38 @@
+{
+  "debug": [
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: Ambiguous viewport grant",
+    "Red K1: Duplicate viewport grant",
+    "Red K1: --grant-viewport requires --plugin-host",
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: --grant-viewport requires OWNER",
+    "Red K1: --grant-viewport requires OWNER"
+  ],
+  "release": [
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: Ambiguous viewport grant",
+    "Red K1: Duplicate viewport grant",
+    "Red K1: --grant-viewport requires --plugin-host",
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: --grant-viewport requires OWNER",
+    "Red K1: --grant-viewport requires OWNER"
+  ],
+  "sanitize": [
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: Ambiguous viewport grant",
+    "Red K1: Duplicate viewport grant",
+    "Red K1: --grant-viewport requires --plugin-host",
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: --grant-viewport requires OWNER",
+    "Red K1: --grant-viewport requires OWNER"
+  ],
+  "asan": [
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: Ambiguous viewport grant",
+    "Red K1: Duplicate viewport grant",
+    "Red K1: --grant-viewport requires --plugin-host",
+    "Red K1: --grant-viewport requires an explicit --plugin OWNER.lua",
+    "Red K1: --grant-viewport requires OWNER",
+    "Red K1: --grant-viewport requires OWNER"
+  ]
+}

@@ -1,5 +1,14 @@
 # Findings
 
+## Batch G.5
+
+Both readers confirmed the [draft findings](../../phase95g5/review.md) on debug and release. The coordinator reproduced them in real terminals. One repair round produced `1de84b3`.
+
+- **Viewport ownership.** Reload and Save As can retire a drawing at unchanged coordinates. Refresh the drawing owner when the normal event misses it. An old reply must fail the view check even if the user switches away and back.
+- **Jump placement.** The inherited `50j` then `130l` difference now matches the original. Plain and counted `G` and `gg` use the shared jump path. Wrapped end-of-file movement fills the screen from the bottom.
+- **Theme preview.** A modal command owns the callback queue until dismissal. Mapping the two guide colors during paint keeps the preview visible without reentering the guest. Event ordering is covered separately from callback timing.
+- **Known differences.** On the extra [wrapped 16G case](../../reports/phase-9.5-g-5/wrapped-center.json), K1 draws 22 guides and Rust draws 12 until the next vertical motion. Reloading after movement still resets the K1 cursor. The [event evidence](../../reports/phase-9.5-g-5/events.json) records duplicate buffer notifications, resize geometry and persistence differences.
+
 ## Batch G.4
 
 Two independent readers challenged `2302b4c` and cross-checked the material cases in both profiles. One repair round produced `48b57e8`. The [integration tests](../../phase95g4/live_x.py) include delayed, malformed, unauthorized and interrupted shutdown paths. The [extra comparisons](../../phase95g4/regressions_x.py) exercise buffer metadata and the view visible after restart.

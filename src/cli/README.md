@@ -21,6 +21,7 @@ The [build script](../../scripts/build.sh) compiles the [Unicode bridge](../../n
 | --- | --- |
 | `i`, Escape | Start or end an insert. Paste in Insert mode for one undoable edit. |
 | `u`, Ctrl-R | Vim undo and redo. Helix uses `u` and `U`. |
+| `gg`, `G`, `16G` | Jump to the first, last or numbered line in Vim Normal mode. |
 | `:w`, `:w name.txt` | Write the current file or save under a new name. |
 | `:w!`, `:w! name.txt` | Explicitly allow overwriting a changed file or existing destination. |
 | `:wq` | Save this buffer and quit if every buffer is clean. |
@@ -100,6 +101,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | --- | --- |
 | `--plugin-host /absolute/path` | Choose a trusted worker executable. Without it the editor starts no plugins. |
 | `--grant-search OWNER` | Include the search term in that Lua owner's search events. The term can include private buffer text, especially after `*`. |
+| `--grant-viewport OWNER` | Let one explicit Lua startup script read and decorate visible lines in the focused pane. |
 | `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
 | `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
@@ -122,6 +124,22 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+### Viewport permission
+
+Run from the pilot root with the pinned Red checkout and both binaries built.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin reference/plugins/indent_guides.lua --grant-viewport indent_guides \
+    src/editor.k1 src/app.k1
+```
+
+Use `j`, `k`, `G` and `gg` to move. Try `:bn` and `:bp` to switch files. To remove the guides use `:plugin-unload indent_guides`.
+
+Choose a trusted plugin. This grant includes unsaved text, even the portions of a visible logical line beyond the screen edge. The startup script and its listeners can retain what they read. The viewport omits the source path. Existing file events can still carry paths. No document editing, agent or workspace command rights come with this flag.
+
+Exactly one explicit `--plugin OWNER.lua` must match. A successful reload of that path keeps the grant. A failed reload leaves the current owner in place. Discovery and `:plugin-load` cannot acquire it. Drawing is limited to spaces and `│` on whitespace in the focused pane, across up to 32 namespaces, 512 entries and 64 KiB of UTF-8 decoration text.
 
 ### Search event permissions
 

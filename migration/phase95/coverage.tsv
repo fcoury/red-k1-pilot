@@ -44,8 +44,8 @@ call	RevertTransaction	documents.revert	B	open	-
 call	SetCursorPosition	editor.set_cursor_position	B	partial	reports/phase-9.5-b/README.md
 call	CloseScratchBuffer	buffers.close_scratch	B	open	-
 call	SetStorage	storage.set	C	partial	reports/phase-9.5-g-4/README.md
-call	SetDecorations	ui.set_decorations	D	open	-
-call	ClearDecorations	ui.clear_decorations	D	open	-
+call	SetDecorations	ui.set_decorations	D	partial	reports/phase-9.5-g-5/README.md
+call	ClearDecorations	ui.clear_decorations	D	partial	reports/phase-9.5-g-5/README.md
 call	SetGutterSigns	ui.set_gutter_signs	D	open	-
 call	ClearGutterSigns	ui.clear_gutter_signs	D	open	-
 call	OpenPicker	ui.open_picker	D	partial	reports/phase-9.5-g-1/README.md
@@ -114,7 +114,7 @@ call	RecordSearchCleared	editor.record_search_cleared	B	open	-
 call	SetTimeout	time.set_timeout	E	partial	reports/phase-9.5-e/README.md
 call	MonotonicTime	time.now	E	partial	reports/phase-9.5-e/README.md
 call	CancelTimeout	time.cancel_timeout	E	partial	reports/phase-9.5-e/README.md
-call	GetViewportLayout	editor.viewport	B	partial	reports/phase-9.5-b/README.md
+call	GetViewportLayout	editor.viewport	B	partial	reports/phase-9.5-g-5/README.md
 call	InlayHints	lsp.inlay_hints	E	open	-
 call	GetEditorInfo	editor.info	B	partial	reports/phase-9.5-b/README.md
 call	EditHistory	documents.history	B	partial	reports/phase-9.5-b/README.md
@@ -175,7 +175,7 @@ event	cursor:moved	cursor:moved	B	partial	reports/phase-9.5-b/README.md
 event	editor:panes_restore	editor:panes_restore	B	open	-
 event	editor:ready	editor:ready	B	partial	reports/phase-9.5-g-3/README.md
 event	editor:resize	editor:resize	B	partial	reports/phase-9.5-b/README.md
-event	editor:state_restored	editor:state_restored	B	open	-
+event	editor:state_restored	editor:state_restored	B	partial	reports/phase-9.5-g-5/README.md
 event	file:external_change	file:external_change	E	open	-
 event	file:opened	file:opened	B	partial	reports/phase-9.5-b/README.md
 event	file:reloaded	file:reloaded	B	partial	reports/phase-9.5-b/README.md
@@ -187,9 +187,9 @@ event	panel:event:<id>	panel:event:<id>	D	open	-
 event	process:<id>	process:<id>	E	partial	reports/phase-9.5-e/README.md
 event	search:cleared	search:cleared	B	partial	reports/phase-9.5-g-2/README.md
 event	search:highlighted	search:highlighted	B	partial	reports/phase-9.5-g-2/README.md
-event	theme:changed	theme:changed	D	open	-
+event	theme:changed	theme:changed	D	partial	reports/phase-9.5-g-5/README.md
 event	timeout:callback	timeout:callback	E	partial	reports/phase-9.5-e/README.md
-event	viewport:changed	viewport:changed	B	open	-
+event	viewport:changed	viewport:changed	B	partial	reports/phase-9.5-g-5/README.md
 event	window:buffer_changed	window:buffer_changed	B	partial	reports/phase-9.5-b/README.md
 event	window:closed	window:closed	B	partial	reports/phase-9.5-b/README.md
 event	window:focus_changed	window:focus_changed	B	open	-
@@ -219,11 +219,11 @@ helper	config.get	config.get	C	partial	reports/phase-9.5-g-3/README.md
 helper	storage.get	storage.get	C	partial	reports/phase-9.5-g-3/README.md
 helper	time.debounce	time.debounce	E	partial	reports/phase-9.5-e/README.md
 helper	tasks.latest	tasks.latest	C	partial	reports/phase-9.5-c/README.md
-helper	snapshot.info	snapshot.info	B	partial	reports/phase-9.5-b/README.md
-helper	snapshot.viewport	snapshot.viewport	B	partial	reports/phase-9.5-b/README.md
+helper	snapshot.info	snapshot.info	B	partial	reports/phase-9.5-g-5/README.md
+helper	snapshot.viewport	snapshot.viewport	B	partial	reports/phase-9.5-g-5/README.md
 helper	snapshot.windows	snapshot.windows	B	partial	reports/phase-9.5-b/README.md
-helper	color.blend	color.blend	D	open	-
-helper	color.is_light	color.is_light	D	open	-
+helper	color.blend	color.blend	D	partial	reports/phase-9.5-g-5/README.md
+helper	color.is_light	color.is_light	D	partial	reports/phase-9.5-g-5/README.md
 helper	lsp.symbol_chain	lsp.symbol_chain	E	open	-
 helper	text.trim	text.trim	C	partial	reports/phase-9.5-c/README.md
 helper	text.lower	text.lower	C	partial	reports/phase-9.5-c/README.md

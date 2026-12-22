@@ -1,0 +1,3192 @@
+{
+  "rust": [
+    {
+      "lines": [
+        "   1 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   2 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   3 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   4 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   5 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   6 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   7 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   8 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "1:1",
+      "guides": [
+        [
+          0,
+          5,
+          "16;16;20",
+          false
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxx",
+        "  14     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxx",
+        "  15     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxx",
+        "  16     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:1",
+      "guides": [
+        [
+          0,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          1,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          2,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          3,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          4,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          5,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          6,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          7,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          8,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          9,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          10,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          11,
+          5,
+          "28;28;34",
+          false
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxx",
+        "  14     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxx",
+        "  15     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "         xxxxxxxxxxxxxxxxxx",
+        "  16     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:2",
+      "guides": [
+        [
+          0,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          1,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          2,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          3,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          4,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          5,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          6,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          7,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          8,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          9,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          10,
+          5,
+          "28;28;34",
+          false
+        ],
+        [
+          11,
+          5,
+          "28;28;34",
+          false
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  17 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "17:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    }
+  ],
+  "debug": [
+    {
+      "lines": [
+        "   1 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   2 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   3 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   4 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   5 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   6 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   7 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   8 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "1:1",
+      "guides": [
+        [
+          0,
+          5,
+          "16;16;20",
+          false
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:1",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "16;16;20",
+          false
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  17 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "17:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    }
+  ],
+  "release": [
+    {
+      "lines": [
+        "   1 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   2 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   3 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   4 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   5 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   6 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   7 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   8 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "1:1",
+      "guides": [
+        [
+          0,
+          5,
+          "16;16;20",
+          false
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:1",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "16;16;20",
+          false
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  17 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "17:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    }
+  ],
+  "sanitize": [
+    {
+      "lines": [
+        "   1 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   2 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   3 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   4 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   5 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   6 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   7 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   8 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "1:1",
+      "guides": [
+        [
+          0,
+          5,
+          "16;16;20",
+          false
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:1",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "16;16;20",
+          false
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  17 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "17:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    }
+  ],
+  "asan": [
+    {
+      "lines": [
+        "   1 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   2 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   3 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   4 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   5 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   6 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   7 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "   8 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "1:1",
+      "guides": [
+        [
+          0,
+          5,
+          "16;16;20",
+          false
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:1",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "16;16;20",
+          false
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "   9 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "16:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    },
+    {
+      "lines": [
+        "  10 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  11 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  12 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  13 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  14 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  15 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  16 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "     \u2502   xxxxxxxxxxxxxxxxxx",
+        "  17 \u2502   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "file": "a.txt",
+      "mode": "NORMAL",
+      "dirty": false,
+      "position": "17:2",
+      "guides": [
+        [
+          0,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          1,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          2,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          3,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          4,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          5,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          6,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          7,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          8,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          9,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          10,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          11,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          12,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          13,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          14,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          15,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          16,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          17,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          18,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          19,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          20,
+          5,
+          "42;42;50",
+          true
+        ],
+        [
+          21,
+          5,
+          "42;42;50",
+          true
+        ]
+      ],
+      "error": false
+    }
+  ]
+}

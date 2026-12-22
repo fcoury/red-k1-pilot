@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L423). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L443). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a guide from motion to paint
+
+1. [Events](plugins/events.k1) compare the old and new views. [Dispatch](plugins/dispatch.k1) checks the selected generation before attaching a [viewport](plugins/viewport.k1). [Snapshots](plugins/snapshots.k1) measure indentation in display cells.
+2. The original Lua script selects scopes and colors. The [worker](../native/plugins/src/viewport.rs) stages named decorations and filters the reply to the active buffer and visible lines.
+3. [Guide handling](plugins/guides.k1) checks request identity, view and revision before copying the complete set into its own arena. A new set, a changed view or retirement releases that arena. [Rendering](ui/render.k1) borrows it for a frame. The document and undo history stay untouched.
 
 ## Follow session startup
 

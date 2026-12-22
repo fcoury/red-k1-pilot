@@ -1,0 +1,40 @@
+{
+  "debug": {
+    "guest": [
+      "denied",
+      "activation",
+      "scope",
+      "cached",
+      "changed-buffer",
+      "viewport",
+      "theme",
+      "display-only"
+    ],
+    "colors": [
+      "{\"Rgb\":{\"b\":85,\"g\":42,\"r\":100}}/false",
+      "{\"Rgb\":{\"b\":184,\"g\":184,\"r\":184}}/false",
+      "{\"Rgb\":{\"b\":255,\"g\":255,\"r\":255}}/true",
+      "{\"Rgb\":{\"b\":255,\"g\":255,\"r\":255}}/true",
+      "{\"Rgb\":{\"b\":106,\"g\":116,\"r\":116}}/false"
+    ]
+  },
+  "release": {
+    "guest": [
+      "denied",
+      "activation",
+      "scope",
+      "cached",
+      "changed-buffer",
+      "viewport",
+      "theme",
+      "display-only"
+    ],
+    "colors": [
+      "{\"Rgb\":{\"b\":85,\"g\":42,\"r\":100}}/false",
+      "{\"Rgb\":{\"b\":184,\"g\":184,\"r\":184}}/false",
+      "{\"Rgb\":{\"b\":255,\"g\":255,\"r\":255}}/true",
+      "{\"Rgb\":{\"b\":255,\"g\":255,\"r\":255}}/true",
+      "{\"Rgb\":{\"b\":106,\"g\":116,\"r\":116}}/false"
+    ]
+  }
+}

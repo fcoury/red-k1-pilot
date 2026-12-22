@@ -1,0 +1,26 @@
+{
+  "debug": [
+    "ready observed text",
+    "agent isolated state",
+    "viewport denied",
+    "owner retained state"
+  ],
+  "release": [
+    "ready observed text",
+    "agent isolated state",
+    "viewport denied",
+    "owner retained state"
+  ],
+  "sanitize": [
+    "ready observed text",
+    "agent isolated state",
+    "viewport denied",
+    "owner retained state"
+  ],
+  "asan": [
+    "ready observed text",
+    "agent isolated state",
+    "viewport denied",
+    "owner retained state"
+  ]
+}

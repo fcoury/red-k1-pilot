@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.5 checks
+
+Read the [contract](../phase95g5/contract.md), [grant and reply format](../phase95g5/abi.md) and [review cases](../phase95g5/review.md). Use the pinned Red checkout with its debug and release CLIs. From the pilot root in fish, run the builds serially.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g5/inventory_v.py --diagnose
+env -u NO_COLOR python3 -B phase95g5/channel_v.py
+env -u NO_COLOR python3 -B phase95g5/verify_v.py
+env -u NO_COLOR python3 -B phase95g5/events_v.py
+env -u NO_COLOR python3 -B phase95g5/regressions_v.py
+env -u NO_COLOR python3 -B phase95g5/live_v.py
+env -u NO_COLOR python3 -B phase95g5/inventory_v.py
+```
+
+The coordinator alone runs `verify_v.py --score` with the private cohort and exact frozen candidate. Add `--scored` to the last four commands to verify against that receipt. On an idle machine run `env -u NO_COLOR python3 -B phase95g5/latency.py`. The [report](../reports/phase-9.5-g-5/README.md) separates direct matches from event projections and the extra wrapped jump difference.
+
 ## Phase 9.5G.4 checks
 
 Read the [comparison contract](../phase95g4/contract.md), [exit protocol](../phase95g4/abi.md) and [review adjustments](../phase95g4/review.md). Run the checks from the pilot root in fish, with both original CLI profiles and one Cargo build at a time.

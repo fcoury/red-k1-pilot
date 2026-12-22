@@ -31,6 +31,16 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Try the indentation guides
+
+With both binaries and the pinned reference available, open a disposable Lua file and the original Red guide and theme plugins.
+
+```fish
+env -u NO_COLOR python3 -B examples/guides/preview.py
+```
+
+Press `5j` to move into the inner block. Try `:ThemeBrowser`, Down and Escape to preview the light palette. Type `:q` to finish. The [viewport permission](src/cli/README.md#viewport-permission) lets one trusted startup script read logical lines from the focused pane, including unsaved text.
+
 ## Save and reopen a session
 
 The [two-launch demo](examples/session-save/preview.py) uses the original Red `session_restore.lua` and disposable text files. With both binaries built and the pinned reference available, run the following in fish.
@@ -203,7 +213,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L423) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L443) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -248,6 +258,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-2` | [Vim document search and the unchanged cool_search plugin](reports/phase-9.5-g-2/README.md) |
 | `phase-9.5-g-3` | [Session readiness and guarded startup restore](reports/phase-9.5-g-3/README.md) |
 | `phase-9.5-g-4` | [Save clean sessions on exit and reopen them](reports/phase-9.5-g-4/README.md) |
+| `phase-9.5-g-5` | [Draw indentation guides in the focused pane](reports/phase-9.5-g-5/README.md) |
 
 ## Earlier in-memory preview
 
