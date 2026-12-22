@@ -7,6 +7,7 @@ import subprocess
 
 os.environ.pop("NO_COLOR", None)
 ROOT = Path(__file__).resolve().parents[1]
+INTERMEDIATE = (6, 9, 10)
 
 
 def git(*args):
@@ -14,11 +15,10 @@ def git(*args):
 
 
 def complete(number):
-    # This is a named milestone between 6 and 7. Keep earlier integer
-    # snapshots immutable and require 6.5 to be in the history of Phase 7.
     n = str(number)
-    if n != "6.5" and not (n.isascii() and n.isdecimal() and str(int(n)) == n):
-        raise SystemExit("Choose a nonnegative phase number or 6.5.")
+    half = n in {f"{i}.5" for i in INTERMEDIATE}
+    if not half and not (n.isascii() and n.isdecimal() and str(int(n)) == n):
+        raise SystemExit("Choose a nonnegative integer phase or 6.5, 9.5 or 10.5.")
     if git("branch", "--show-current") != "main" or git("status", "--porcelain"):
         raise SystemExit("Choose a clean main checkout.")
     head = git("rev-parse", "refs/heads/main")
@@ -27,11 +27,12 @@ def complete(number):
     report = f"reports/{name}/README.md" if n != "0" else "reports/phase-0.md"
     if not git("ls-tree", "--name-only", head, "--", report):
         raise SystemExit(f"Missing committed report at {report}")
-    previous = range(7 if n == "6.5" else int(n))
-    for phase in previous:
+    whole = int(n.split(".")[0])
+    for phase in range(whole + int(half)):
         git("merge-base", "--is-ancestor", f"refs/heads/phase-{phase}", head)
-    if len(previous) >= 7 and n != "6.5":
-        git("merge-base", "--is-ancestor", "refs/heads/phase-6.5", head)
+    for milestone in INTERMEDIATE:
+        if milestone < whole:
+            git("merge-base", "--is-ancestor", f"refs/heads/phase-{milestone}.5", head)
     if git("branch", "--list", name):
         if git("rev-parse", ref) != head:
             raise SystemExit(f"Preserving existing {name}. It points at a different snapshot.")

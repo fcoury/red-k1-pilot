@@ -1,0 +1,17 @@
+# Plan
+
+[Phase 9.5](../../ROADMAP.md) runs between the Phase 9 host pilot and Phase 10. The target is behavioral compatibility with the pinned Red 0.23.0 host and its shipped plugins, including live agent integration. Keep the existing guest process boundary for now. Phase 10.5 owns runtime replacement.
+
+| Batch | Ledger units | Required work |
+| --- | --- | --- |
+| A | snapshot, transactions, owned-undo | Run Red's unchanged Lua edit template. Verify scalar ranges, atomic edits, revision checks, owner-specific undo, permissions and no implicit saves. |
+| B | state-events | Complete documents, history, buffers, selection, window state, display coordinates, event payloads and ordering, including nonactive buffers and async handlers. |
+| C | packages | Discovery, manifests, modules, host versions, activation, configuration, persistence, helpers, task lifecycle and reload rollback. |
+| D | ui | Panels, pickers, dialogs, composers, overlays, decorations, gutter signs, bars, workspaces, theme resources, focus and cleanup. |
+| E | services | Timers, file operations, search, watches, processes, companion requests, Git, language services and permission policies. |
+| F | agent-tools | Provider adapters, permission prompts, tool routing, read and write calls, revision checks, cancellation and conversation lifecycle. Compare controlled sessions before any authorized live smoke test. |
+| G | compatibility | Run the shipped plugins unchanged. Verify all host entries, helper semantics, error paths, resource limits and simultaneous services. Record remaining gaps and require a final phase decision. |
+
+Split these groups further as needed. [The coverage register](coverage.tsv) lists each contract item and its initial batch. Run `env -u NO_COLOR python3 -B migration/phase95/inventory.py` to verify it. Enabling an item for only one engine or command type keeps it partial. Use a new held-out cohort for each changed candidate. The [ledger](PROGRESS.json) records the active units and the [run notes](runs/1.md) record exact scope and budget.
+
+Recover progress with `env -u NO_COLOR python3 -B ~/.codex/skills/migration/scripts/progress.py --dir migration/phase95 status`. Reconcile source, receipts and pinned tool versions before proceeding. Resume only the active batch. Keep the last compatible worker and editor together for rollback. Do not move the Phase 9 branch.

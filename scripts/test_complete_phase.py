@@ -77,6 +77,22 @@ class PhaseSnapshots(unittest.TestCase):
         self.snapshot("7", False)
         self.assertFalse(self.git("branch", "--list", "phase-7"))
 
+    def test_full_compatibility_and_runtime_milestones_are_required(self):
+        self.commit("0")
+        for name in [*map(str, range(10)), "6.5"]:
+            self.git("branch", f"phase-{name}")
+        for half, following in [("9.5", "10"), ("10.5", "11")]:
+            self.commit(following)
+            self.snapshot(following, False)
+            self.assertFalse(self.git("branch", "--list", f"phase-{following}"))
+            milestone = self.commit(half)
+            self.snapshot(half)
+            self.snapshot(half)
+            self.commit("later-" + following)
+            self.snapshot(half, False)
+            self.snapshot(following)
+            self.assertEqual(self.git("rev-parse", f"phase-{half}"), milestone)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 /reference/
+.DS_Store
 /.work/
 /candidate/.k1-out/
 /candidate/text/.k1-out/

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "plan": {
+    "source": "Red@705bf1bd203f49d99aeedd9468bad19a1ffa54bd / host 0.23.0",
+    "target": "Native Red K1 Phase 9.5 on c4746b6",
+    "units": {
+      "snapshot": [],
+      "transactions": [
+        "snapshot"
+      ],
+      "owned-undo": [
+        "transactions"
+      ],
+      "state-events": [
+        "owned-undo"
+      ],
+      "packages": [
+        "state-events"
+      ],
+      "ui": [
+        "packages"
+      ],
+      "services": [
+        "ui"
+      ],
+      "agent-tools": [
+        "services"
+      ],
+      "compatibility": [
+        "agent-tools"
+      ]
+    },
+    "pilot": [
+      "snapshot",
+      "transactions",
+      "owned-undo"
+    ]
+  },
+  "done": [],
+  "active": {
+    "id": 1,
+    "mode": "pilot",
+    "units": [
+      "snapshot",
+      "transactions",
+      "owned-undo"
+    ],
+    "minutes": 480,
+    "started": "2026-12-22T01:34:36.133555+00:00"
+  },
+  "verified": null,
+  "history": []
+}

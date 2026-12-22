@@ -1,5 +1,7 @@
 # Red K1 migration pilot
 
+**[Current roadmap](ROADMAP.md)** · [Phase 9.5 plan](migration/phase95/PLAN.md) · [API coverage](migration/phase95/coverage.tsv) · [Original migration strategy](MIGRATION.md)
+
 ## Run Red K1
 
 This is a native K1 terminal editor for Apple Silicon macOS. The [build](scripts/build.sh) uses K1 v2026.12.02, Apple Clang and Cargo for the three pinned Unicode crates. It builds a local binary without installing anything. Python and the Rust Red checkout are unnecessary for interactive use.
