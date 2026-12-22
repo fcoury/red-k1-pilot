@@ -75,7 +75,7 @@ ns for workspace {
     let windows = self.current().windows.&
     let pane = windows.current()
     let cy = _back(pane.cursor.line.as-size(), pane.top)
-    out.write(`],"cx":${pane.cursor.grapheme},"cy":$cy,"vx":${windows.cursor-column}`)
+    out.write(`],"cx":${pane.cursor.grapheme},"cy":$cy,"vx":${windows.gutter}`)
     out.write(`,"size":[${self.dimensions.width},${self.dimensions.height}]`)
     out.write(`,"vtop":${pane.top},"vleft":${pane.left},"skipcol":${pane.skip-column},"wrap":${self.config.wrap}}`)
     :ok out.build()
@@ -158,7 +158,11 @@ ns for workspace {
         if skip == 0 or final {
           if row > 0 { out.write(",") }
           let first = part.start == runs.source.start
-          let text = if first string/wrap-bytes(map.as-bytes(runs.source.start, runs.source.end)) else ""
+          let text = if first {
+            // Keep non-CR/LF separators, even when they divide grid rows.
+            let raw = string/wrap-bytes(map.as-bytes(runs.source.start, runs.source.next))
+            raw.drop-right-while(fn c. c == '\r' or c == '\n')
+          } else ""
           out.write(`{"line":$y,"text":${json/to-string(text)},"first_segment":$first,"screen_row":$row}`)
           row = row + 1
         } else { skip = skip - 1 }

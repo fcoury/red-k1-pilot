@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from functools import cache
 import re
 import shutil
 import subprocess
@@ -115,6 +116,10 @@ def snapshot():
         HERE.parent / "layers.py",
         ROOT / "phase95/history.json",
         ROOT / "phase95b/history.json",
+        ROOT / "native/unicode.rs",
+        ROOT / "native/Cargo.toml",
+        ROOT / "native/Cargo.lock",
+        ROOT / "phase2/unicode.rs",
         ROOT / "tests/preview.py",
     ]
     for phase in ("phase5", "phase6"):
@@ -136,6 +141,19 @@ def instrument(module, library, target, *, host=None):
     )
     llvm = (module / f".k1-out/{module.name}.ll").read_text()
     ir = re.sub(r"(?m)^(attributes #\d+ = \{ [^\n]*?)nocreateundeforpoison ", r"\1", llvm)
+    # LLVM 23 removed the size operand on whole-allocation lifetime markers.
+    # Apple Clang 21 takes the legacy unknown-size sentinel on both markers.
+    # Retain the marker and the original pointer, including its attributes.
+    ir = re.sub(
+        r"(?m)^(declare void @llvm\.lifetime\.(?:start|end)\.p0\()(ptr\b)",
+        r"\1i64 immarg, \2",
+        ir,
+    )
+    ir = re.sub(
+        r"(?m)^([ \t]*(?:tail )?call void @llvm\.lifetime\.(?:start|end)\.p0\()(ptr\b)",
+        r"\1i64 -1, \2",
+        ir,
+    )
     # The JSON decoder brings in f64 comparisons. K1 emits LLVM 23's
     # infinity literals, while the Apple assembler needs their IEEE bits.
     ir = re.sub(
@@ -169,6 +187,17 @@ def instrument(module, library, target, *, host=None):
     return {"functions": count, "hooks": hooks}
 
 
+@cache
+def app_unicode(profile):
+    """Link the same Unicode entry points as the current native editor."""
+    target = ROOT / ".work/phase7/unicode"
+    cmd = ["cargo", "build", "--locked", "--manifest-path", ROOT / "native/Cargo.toml"]
+    if profile == "release":
+        cmd.append("--release")
+    subprocess.run(cmd, cwd=ROOT, env=dict(os.environ, CARGO_TARGET_DIR=str(target)), check=True)
+    return target / profile / "libredunicode.a"
+
+
 def build(target, mode):
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
@@ -181,7 +210,7 @@ def build(target, mode):
         library = root / "src/text/libs/libredunicode.a"
         library.parent.mkdir()
         profile = "release" if mode == "release" else "debug"
-        shutil.copy2(ROOT / ".work/phase2" / profile / "libs/libredunicode.a", library)
+        shutil.copy2(app_unicode(profile), library)
         if mode == "asan":
             built = module / "checked"
             info = instrument(module, library, built)

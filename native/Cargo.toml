@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 
 [lib]
-path = "../phase2/unicode.rs"
+path = "unicode.rs"
 crate-type = ["staticlib"]
 
 [dependencies]

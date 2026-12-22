@@ -1,3 +1,9 @@
+ns(lib("redunicode")) plugin-unicode {
+  // Borrow the request's UTF-8 for this call only. The bridge returns
+  // usize::MAX (negative in K1's signed size) for invalid input.
+  fn(extern("red_text_width")) text-width(input: ptr, len: size): size
+}
+
 // The wire mixes three different units. Cursor x is a grapheme offset,
 // metadata columns are bytes, and CharIndex* uses individual scalars.
 fn _xy(pos: cursor): string {
@@ -71,11 +77,28 @@ ns for workspace {
     }
     let state = self.current()
     let map = state.file.map
-    let line = map.lines.[y.min(map.last-vim-line())]
+    let target = y.min(map.last-vim-line())
+    let line = map.lines.[target]
     let before = self._event-state()
     state.jump((line.start + x).min(map.horizontal-last(line)))
-    state.prepare()
-    if params.get("jump") is :some :bool true { self._publish-changes(before, "MoveTo") }
+    let windows = state.windows.&
+    let pane = windows.current()
+    let height = windows.bounds-at(windows.active).height
+    let jump = params.get("jump") is :some :bool true
+    let top = if jump _back(target, height / 2) else pane.top.min(target).max(_back(target + 1, height))
+    if top != pane.top { pane.skip-column = 0 }
+    pane.top = top
+    if jump {
+      state.prepare()
+      self._publish-changes(before, "MoveTo")
+    } else {
+      // Direct placement reveals only the target. Reuse normal reflow
+      // and column calculations with no scroll margin for this request.
+      let options = state.config
+      options.scrolloff = :some 0
+      windows.prepare(map, options, state.mode)
+      for i in 0.until(windows.count()) { windows.views.[i].scrolloff = state.config.scrolloff }
+    }
     :ok
   }
 
@@ -99,12 +122,13 @@ ns for workspace {
     let map = state.file.map
     if name == "GetBufferText" { return map.json-text(params) }
     if name == "GetTextDisplayWidth" {
-      require _only-fields(params, ["text"]) and params.get("text") is :some :str text and
-          grapheme/as-clusters-in(mem/current-arena(), text) is :some clusters else {
+      require _only-fields(params, ["text"]) and params.get("text") is :some :str text else {
         return :err INVALID_DOCUMENT_OPTIONS
       }
-      let width: size = 0
-      for part in clusters { width = width + part.cells }
+      // Some ligatures span multiple graphemes. Ask the same width
+      // implementation as Red to measure the whole string.
+      let width = plugin-unicode/text-width(text.data-ptr(), text.len())
+      if width < 0 { return :err INVALID_DOCUMENT_OPTIONS }
       return :ok `{"width":$width}`
     }
     if name == "CharIndexToDisplayColumn" or name == "DisplayColumnToCharIndex" {

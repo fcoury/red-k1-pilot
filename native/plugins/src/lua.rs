@@ -4,7 +4,7 @@ use super::*;
 use mlua::{
     Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, VmState, chunk::ChunkMode,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -185,7 +185,6 @@ struct Turn {
     calls: u32,
     windows: Option<Value>,
     viewport: Option<Value>,
-    pending: VecDeque<Function>,
 }
 
 type State = Arc<Mutex<Turn>>;
@@ -283,7 +282,7 @@ pub(super) struct Plugin {
 impl Plugin {
     pub(super) fn new(source: &str, readonly: bool) -> Result<Self> {
         let lua = Lua::new_with(
-            StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8,
+            StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE,
             LuaOptions::default(),
         )?;
         lua.set_memory_limit(64 * 1024 * 1024)?;
@@ -317,15 +316,6 @@ impl Plugin {
             };
             value.map(|v| lua.to_value(&v)).transpose()
         })?;
-        let waiting = state.clone();
-        let defer = lua.create_function(move |_, callback: Function| {
-            let mut turn = waiting.lock().unwrap();
-            if turn.command_id.is_none() || turn.pending.len() >= 32 {
-                return Err(mlua::Error::runtime("invalid callback"));
-            }
-            turn.pending.push_back(callback);
-            Ok(turn.calls)
-        })?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
@@ -340,7 +330,6 @@ impl Plugin {
                     array.set_metatable(Some(lua.array_metatable()))?;
                     Ok(array)
                 })?,
-                defer,
             ))?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
@@ -453,14 +442,7 @@ impl Plugin {
             turn.windows = msg.get("windows").cloned();
             turn.viewport = msg.get("viewport").cloned();
         }
-        let mut outcome = self.command(name, raw, cmd);
-        // A callback runs after its caller returns, in request order, with
-        // the same deadline, request count and instruction budget.
-        while outcome.is_ok() {
-            let next = self.state.lock().unwrap().pending.pop_front();
-            let Some(callback) = next else { break };
-            outcome = callback.call::<()>(()).map_err(|_| FAILED);
-        }
+        let outcome = self.command(name, raw, cmd);
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         let mut result = json!({"effects":turn.effects.messages});
         if let Err(reason) = outcome {

@@ -1,6 +1,6 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array, defer = ...
+local message, warning, captured, request, array = ...
 local commands, events, loading = {}, {}, true
 local red = {
     ui = { message = message, warn = warning },
@@ -18,14 +18,60 @@ for _, key in ipairs({ "info", "windows", "viewport" }) do
     end
 end
 
+-- Only this private wrapper can suspend tasks. A blocking read captures its
+-- answer, then waits behind callbacks that were already due. Each nested
+-- read follows that same rule. No coroutine is exposed to plugin code.
+local create, resume = coroutine.create, coroutine.resume
+local status, yield = coroutine.status, coroutine.yield
+local queue, next_id = nil, 0
+local function wrap(run)
+    return function(...)
+        local main = create(run)
+        local result, err
+        local work = { main }
+        queue = work
+        local i = 1
+        while i <= #work do
+            local task = work[i]
+            local ok, value, problem
+            if i == 1 then
+                ok, value, problem = resume(task, ...)
+            else
+                ok, value, problem = resume(task)
+            end
+            if not ok then
+                queue = nil
+                error(value)
+            end
+            if status(task) == "suspended" then
+                work[#work + 1] = task
+            elseif task == main then
+                result, err = value, problem
+            end
+            work[i] = false
+            i = i + 1
+        end
+        queue = nil
+        return result, err
+    end
+end
+
 local function call(method, params, callback, document)
     local reply = request(method, params)
+    local execute = method == "OpenBufferById" or method == "SetCursorPosition"
+    if not execute then
+        next_id = next_id + 1
+    end
+    local id = next_id
     local value, err
     if reply.ok then
         if document then
             value = reply
         else
             value = reply.value
+            if method == "GetEditorInfo" or method == "GetViewportLayout" or method == "EditHistory" then
+                value.request_id = id
+            end
         end
     else
         err = {
@@ -35,7 +81,15 @@ local function call(method, params, callback, document)
         }
     end
     if callback then
-        return defer(function() callback(value, err) end)
+        local payload = value
+        if err then
+            payload = reply
+        end
+        queue[#queue + 1] = create(function() callback(payload, id) end)
+        return id
+    end
+    if not execute then
+        yield()
     end
     return value, err
 end
@@ -121,5 +175,8 @@ local env = {
 
 return env, red, function()
     loading = false
+    for _, command in ipairs(commands) do
+        command.run = wrap(command.run)
+    end
     return commands, events
 end

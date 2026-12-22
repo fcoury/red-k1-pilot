@@ -30,6 +30,7 @@ def inputs():
         if path.suffix in (".k1", ".c", ".h") and not any(p.startswith(".") for p in path.parts):
             yield path
     yield ROOT / "phase2/unicode.rs"
+    yield ROOT / "native/unicode.rs"
     yield ROOT / "scripts/build.sh"
     yield ROOT / "native/Cargo.toml"
     yield ROOT / "native/Cargo.lock"

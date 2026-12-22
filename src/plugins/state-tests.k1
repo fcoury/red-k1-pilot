@@ -177,3 +177,64 @@ fn(test-runtime) reports-live-geometry-across-split-focus-close-and-wrap() {
   assert(rows.[1].get("text") is :some :str "")
   assert(_unsigned(rows.[1].get("line")) is :some 0)
 }
+
+fn(test-runtime) reports-the-content-origin-independently-of-cursor-motion() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.invoke-plugin("Mark", false).!
+  let binding = session.plugins.queue.[0].documents
+  let initial = _fields(session.plugins.queue.[0]).get("info").!
+  assert(_unsigned(initial.get("vx")) is :some 4)
+  let _ = _query(session.&, binding.&, "SetCursorPosition", `{"x":2,"y":0}`).!
+  let info = _query(session.&, binding.&, "GetEditorInfo", "{}").!
+  assert(_unsigned(info.get("vx")) is :some 4)
+  assert(_unsigned(info.get("cx")) is :some 2)
+}
+
+fn _check-plugin-position(count: size, params: string, top: size, cy: size) {
+  let session = _state-session(.0 | .{ wrap = true })
+  defer session.release()
+  let text = string-builder/new()
+  for 0.until(count) { text.write("ab\n") }
+  let _ = session.apply-edit(:formatted text.build().span-bytes())
+  session.invoke-plugin("Mark", false).!
+  let binding = session.plugins.queue.[session.plugins.queue.len() - 1].documents
+  let _ = _query(session.&, binding.&, "SetCursorPosition", params).!
+  let info = _query(session.&, binding.&, "GetEditorInfo", "{}").!
+  assert-equals(_unsigned(info.get("vtop")).!, top)
+  assert-equals(_unsigned(info.get("cy")).!, cy)
+  assert(_unsigned(info.get("vx")) is :some 5)
+  let viewport = _query(session.&, binding.&, "GetViewportLayout", "{}").!
+  assert-equals(_unsigned(_array(viewport, "rows").[0].get("line")).!, top)
+  let image = session.current().as-display().render(mem/current-arena())
+  assert-equals(image.caret.y, cy)
+  assert-equals(image.caret.x, _unsigned(info.get("vx")).! + _unsigned(info.get("cx")).!)
+  assert-equals(session.current().windows.current().margin(), SCROLLOFF)
+}
+
+fn(test-runtime) scrolls-minimally-for-cursor-set-and-centers-a-jump() {
+  _check-plugin-position(26, `{"x":0,"y":21}`, 0, 21)
+  _check-plugin-position(26, `{"x":0,"y":21,"jump":true}`, 10, 11)
+  _check-plugin-position(32, `{"x":1,"y":23,"jump":false}`, 2, 21)
+}
+
+fn(test-runtime) keeps-unicode-line-separators-in-viewport-text() {
+  let session = _state-session(.0)
+  defer session.release()
+  let first = "a${string/wrap-bytes(_input(0x2028))}"
+  let _ = session.apply-edit(:formatted "${first}b\r\nc\rd".span-bytes())
+  let rows = _array(_json(session.plugin-viewport()), "rows")
+  assert(rows.[0].get("text") is :some :str text and text == first and text.len() == 4)
+  assert(rows.[1].get("text") is :some :str "b")
+  assert(rows.[2].get("text") is :some :str "c")
+  assert(rows.[3].get("text") is :some :str "d")
+}
+
+fn(test-runtime) measures-arabic-ligatures-across-grapheme-boundaries() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.invoke-plugin("Mark", false).!
+  let binding = session.plugins.queue.[0].documents
+  let result = _query(session.&, binding.&, "GetTextDisplayWidth", `{"text":"لا"}`).!
+  assert(_unsigned(result.get("width")) is :some 1)
+}
