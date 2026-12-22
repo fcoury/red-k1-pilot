@@ -163,7 +163,11 @@ def waiting(exe, vm, root):
 
 
 def restore(exe, vm, root):
-    with load(exe, vm, root, script(f'ctx.ui.message("result "..tostring({PROMPT}))')) as run:
+    # Cancellation returns zero Lua results. Assignment converts that to
+    # one nil. Passing it straight to tostring instead raises a guest error.
+    body = f'local value={PROMPT};ctx.ui.message("result "..tostring(value))'
+    source = script(body) + script(f'ctx.ui.message("result "..tostring({PROMPT}))', "Direct")
+    with load(exe, vm, root, source) as run:
         ready(run)
         send(run, "iX<Esc>")
         wait(run, lambda s: "Xfirst" in s[0] and "[+]" in s[-2])
@@ -173,6 +177,10 @@ def restore(exe, vm, root):
         keys(run, ["Escape"])
         state = result(run, "result nil")
         require("Xfirst" in state[0] and "[+]" in state[-2], "dirty buffer lost")
+        show(run, "Direct", "Field")
+        keys(run, ["Escape"])
+        state = result(run, "Plugin command failed")
+        require("Xfirst" in state[0] and "[+]" in state[-2], "error changed dirty buffer")
         send(run, "u")
         wait(run, lambda s: "first" in s[0] and "[+]" not in s[-2])
         expect(run, "plugin-reload local", "Loaded local")
