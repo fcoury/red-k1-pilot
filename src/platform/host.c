@@ -163,13 +163,18 @@ int red_same(const char *a, const char *b) {
     return 0;
 }
 
-static int load_regular(const char *path, unsigned char *out, size_t capacity, int flags) {
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY | flags);
+static int load_regular(int dir, const char *path, unsigned char *out, size_t capacity,
+                        int flags, int private_file) {
+    int fd = openat(dir, path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY | flags);
     if (fd < 0) return file_error();
     struct stat st;
     int rc = IO_ERROR;
     if (fstat(fd, &st)) goto done;
     if (!S_ISREG(st.st_mode)) { rc = SPECIAL; goto done; }
+    if (private_file && (st.st_nlink != 1 || st.st_uid != geteuid() || (st.st_mode & 0077))) {
+        rc = DENIED;
+        goto done;
+    }
     if ((uint64_t)st.st_size > capacity || st.st_size > INT_MAX) { rc = LARGE; goto done; }
     size_t used = 0;
     for (;;) {
@@ -187,12 +192,25 @@ done:
 }
 
 int red_load(const char *path, unsigned char *out, size_t capacity) {
-    return load_regular(path, out, capacity, O_NOFOLLOW);
+    return load_regular(AT_FDCWD, path, out, capacity, O_NOFOLLOW, 0);
+}
+
+int red_load_private(const char *path, unsigned char *out, size_t capacity) {
+    int flags = O_NOFOLLOW;
+#ifdef O_NOFOLLOW_ANY
+    flags = O_NOFOLLOW_ANY;
+#endif
+    return load_regular(AT_FDCWD, path, out, capacity, flags, 1);
+}
+
+// The package walker holds the parent open and passes only a leaf.
+int red_load_leaf(int parent, const char *leaf, unsigned char *out, size_t capacity) {
+    return load_regular(parent, leaf, out, capacity, O_NOFOLLOW, 0);
 }
 
 // A config file is read once and never becomes a save destination.
 int red_load_config(const char *path, unsigned char *out, size_t capacity) {
-    return load_regular(path, out, capacity, 0);
+    return load_regular(AT_FDCWD, path, out, capacity, 0, 0);
 }
 
 static int compare_bytes(int fd, const unsigned char *expected, size_t length) {
@@ -219,8 +237,9 @@ static int write_all(int fd, const unsigned char *data, size_t size) {
     return 0;
 }
 
-int red_store(const char *path, const unsigned char *bytes, size_t length,
-              const unsigned char *expected, size_t expected_length, int policy) {
+static int store_regular(const char *path, const unsigned char *bytes, size_t length,
+                         const unsigned char *expected, size_t expected_length, int policy,
+                         int private_file) {
     if (policy < 0 || policy > 2 || (!bytes && length) || (!expected && expected_length))
         return IO_ERROR;
     char parent[PATH_MAX], temporary[64];
@@ -246,6 +265,7 @@ int red_store(const char *path, const unsigned char *bytes, size_t length,
     if (present) {
         if (S_ISLNK(original.st_mode) || original.st_nlink > 1) { rc = LINK; goto done; }
         if (!S_ISREG(original.st_mode)) { rc = SPECIAL; goto done; }
+        if (private_file && (original.st_mode & 0077)) { rc = DENIED; goto done; }
         if (!(original.st_mode & 0222) || original.st_uid != geteuid()) { rc = DENIED; goto done; }
         source = openat(dir, leaf, O_RDWR | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
         if (source < 0) { rc = file_error(); goto done; }
@@ -258,7 +278,8 @@ int red_store(const char *path, const unsigned char *bytes, size_t length,
     // Stage alongside the target. No failure while writing or syncing can
     // truncate the original. Only unlink the scratch name this call created.
     snprintf(temporary, sizeof temporary, ".red-k1-%08x%08x", arc4random(), arc4random());
-    staged = openat(dir, temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, present ? 0600 : 0666);
+    staged = openat(dir, temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+                    present || private_file ? 0600 : 0666);
     if (staged < 0) { rc = file_error(); goto done; }
     created = 1;
     if ((rc = write_all(staged, bytes, length))) goto done;
@@ -295,4 +316,15 @@ done:
     if (source >= 0) close(source);
     close(dir);
     return rc;
+}
+
+int red_store(const char *path, const unsigned char *bytes, size_t length,
+              const unsigned char *expected, size_t expected_length, int policy) {
+    return store_regular(path, bytes, length, expected, expected_length, policy, 0);
+}
+
+int red_store_private(const char *path, const unsigned char *bytes, size_t length,
+                      const unsigned char *expected, size_t expected_length, int policy) {
+    if (policy != 0 && policy != 1) return IO_ERROR;
+    return store_regular(path, bytes, length, expected, expected_length, policy, 1);
 }

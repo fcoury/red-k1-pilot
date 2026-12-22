@@ -1,0 +1,9 @@
+[plugin]
+id = "visits"
+name = "Visit counter"
+version = "1.0.0"
+red_api = "^0.23.0"
+entry = "src/main.lua"
+
+[activation]
+commands = ["Visit", "Visits"]

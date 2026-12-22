@@ -1,6 +1,127 @@
 use super::*;
 
 #[test]
+fn manifest_checks_host_range_identity_and_entry() {
+    let source = r#"[plugin]
+id="sample-id"
+name="Sample"
+version="1.2.3"
+entry="src/init.lua"
+red_api="^0.23.0"
+"#;
+    let m = package::Manifest::parse(source).unwrap();
+    assert_eq!(
+        m.describe(),
+        json!({"owner":"sample-id","entry":"src/init.lua","language":"lua"})
+    );
+    for substitute in ["*", ">=0.22.0", "^0.24", "<0.23.0", "0.23.1"] {
+        assert!(package::Manifest::parse(&source.replace("^0.23.0", substitute)).is_err());
+    }
+    for path in ["/init.lua", "../init.lua", "src/../init.lua", "foo.sh"] {
+        assert!(package::Manifest::parse(&source.replace("src/init.lua", path)).is_err());
+    }
+    assert!(package::Manifest::parse(&source.replace("sample-id", "Bad.Name")).is_err());
+    assert!(package::Manifest::parse(&format!("{source}\n[rpc]\ncommand='never'")).is_err());
+}
+
+#[test]
+fn module_dependencies_are_pinned_and_late_imports_fail() {
+    let source = r#"local red=require("red")
+local data=require("numbers")
+red.command{name="Count",agent=true,result="integer",run=function()return data end}
+red.command{name="Late",run=function()require("not_loaded")end}"#;
+    let modules = package::Sources::from([("numbers".into(), "return 9".into())]);
+    let mut plugin = lua::Plugin::prepare(source, false, None, modules, &Value::Null).unwrap();
+    plugin.stage(&json!({}), None).unwrap();
+    assert_eq!(
+        plugin.agent("Count", "", &Value::Null).unwrap(),
+        json!({"result":9})
+    );
+    assert_eq!(
+        plugin.invoke("Late", false, "", &json!({"id":4})).unwrap()["error"],
+        FAILED
+    );
+}
+
+#[test]
+fn config_and_storage_are_unavailable_to_agent_tools() {
+    for action in [
+        "ctx.config.get('theme')",
+        "ctx.storage.get('x')",
+        "ctx.storage.set('x',1)",
+    ] {
+        let body = format!(
+            r#"require("red").command{{name="Bad",agent=true,result="integer",run=function(ctx){action};return 1 end}}"#
+        );
+        let mut vm = loaded("lua", &body);
+        assert_eq!(
+            vm.dispatch(&json!({"op":"agent","name":"Bad"})),
+            Err(READONLY)
+        );
+    }
+}
+
+#[test]
+fn reload_uses_the_old_export_after_activation_and_before_configuration() {
+    let source = r#"local red=require("red")
+local text=""
+red.lifecycle("activate",function(ctx)text=text.."A" end)
+red.lifecycle("state_import",function(ctx,earlier)text=text..earlier end)
+red.configure("theme",function(ctx,reply)text=text..reply.value end)
+red.lifecycle("state_export",function(ctx)return text end)
+red.lifecycle("before_exit",function(ctx)text=text.."X" end)"#;
+    let (mut guest, decl) = Guest::load(
+        &json!({"source":source,"language":"lua","state":"I","config":{"theme":"C"}}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(decl["exports"], true);
+    let export = json!({"op":"export"});
+    assert_eq!(guest.dispatch(&export).unwrap()["state"], "AIC");
+    if let Guest::Lua(vm) = &guest {
+        vm.before_exit()
+    }
+    assert_eq!(guest.dispatch(&export).unwrap()["state"], "AICX");
+}
+
+#[test]
+fn failed_activation_does_not_publish_staged_effects() {
+    let mut slot = None;
+    let load = json!({"op":"load","id":1,"language":"lua","source":r#"
+    local red=require("red")
+    red.lifecycle("activate",function(ctx)ctx.ui.message("staged");error("refuse")end)
+    "#});
+    assert_eq!(
+        dispatch(&mut slot, &mut None, &load),
+        json!({"id":1,"error":LOAD})
+    );
+    assert!(slot.is_none());
+}
+
+#[test]
+fn helper_shapes_and_task_selection_are_generation_local() {
+    let mut vm = loaded(
+        "lua",
+        r#"local r=require("red")
+        r.command{name="Helpers",run=function(ctx)
+            assert(r.text.byte_to_char("a👋b",5)==2)
+            assert(r.text.lower("Ä")=="ä")
+            assert(r.text.is_whitespace(" \t"))
+            assert(r.util.slice("雪abc",0,2)=="雪a")
+            assert(r.json.encode(r.array())=="[]")
+            assert(r.json.encode({})=="{}")
+            assert(r.json.encode(r.json.decode("[null]"))=="[null]")
+            ctx.tasks.latest("tag",function(host) host.ui.message("ok") end)
+        end}"#,
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"id":2,"op":"command","name":"Helpers"}))
+            .unwrap(),
+        json!({"effects":[["Print","ok"]]})
+    );
+}
+
+#[test]
 fn workspace_state_is_unavailable_to_agent_calls_and_event_handlers() {
     for call in [
         "ctx.editor.info()",
@@ -124,7 +245,7 @@ fn empty_red_array_keeps_its_shape() {
 }
 
 fn loaded(language: &str, source: &str) -> Guest {
-    Guest::load(&json!({"source":source,"language":language}))
+    Guest::load(&json!({"source":source,"language":language}), None)
         .unwrap()
         .0
 }
@@ -213,8 +334,11 @@ fn malformed_frames_do_not_dispatch() {
 #[test]
 fn unsupported_module_is_rejected() {
     let mut slot = None;
-    let msg = json!({"id":1,"op":"load","language":"lua","source":"require('other')"});
-    assert_eq!(dispatch(&mut slot, &msg), json!({"id":1,"error":LOAD}));
+    let msg = json!({"id":1,"op":"load","language":"lua","source":"require('../other')"});
+    assert_eq!(
+        dispatch(&mut slot, &mut None, &msg),
+        json!({"id":1,"error":LOAD})
+    );
     assert!(slot.is_none());
 }
 

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ROOT, WORK
 
 
-def measure(verified=None, *, listen=False):
+def measure(verified=None, *, listen=False, package=None):
     # Phase 7's PTY utilities import their own check and terminal modules.
     sys.path.insert(0, str(ROOT / "phase7"))
     from pty_checks import terminal, END
@@ -58,12 +58,18 @@ end}
         ):
             if b"38;2;229;102;107" not in initial:
                 raise ValueError("missing keyword style")
-            for cmd, expected in [
+            commands = [
                 ("plugin-load one.lua", b"Loaded one"),
                 ("plugin-load two.hk", b"Loaded two"),
                 ("plugin First", b"lua-active"),
                 ("plugin Second", b"husk-active"),
-            ]:
+            ]
+            if package:
+                import shutil
+
+                shutil.copytree(package, root / "visits")
+                commands.extend([("plugin-load visits", b"Loaded visits"), ("Visit", b"1 total")])
+            for cmd, expected in commands:
                 client.finish(":" + cmd + "\r")
                 client.through(expected)
                 client.through(END)

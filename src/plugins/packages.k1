@@ -1,0 +1,79 @@
+let PACKAGE_MANIFEST: string = "red-plugin.toml"
+let MAX_MODULES: size = 256
+let MAX_SOURCE_BYTES: size = 8 * arena/mb
+
+// The startup arena retains expanded directory names in argument order.
+type plugin-source = { path: string, discovered: bool, reload: bool }
+
+fn _discover(path: string): result[span[plugin-source], string] {
+  if not _valid-path(path) { return :err LOAD_FAILED }
+  let out = mem/current-arena().alloc-buffer[u8](8192)
+  let n = host/package-discover(path.to-c(), out.data-ptr(), out.len())
+  if n < 0 { return :err LOAD_FAILED }
+  let names = string/wrap-byte-buffer(out.take(n.as-size()))
+  let found: list[plugin-source] = .0
+  for name in names.split("\n") {
+    let child = workspace-path(path, name)
+    found.append(.{ path = child, discovered = true, reload = false })
+  }
+  :ok found.as-span()
+}
+
+fn _package-owner(owner: string): bool {
+  if not _valid-owner(owner) { return false }
+  for c in owner { if c.to-ascii-lower() != c { return false } }
+  true
+}
+
+// Normalize a manifest path to the package directory before resolving
+// the parent. The final component must still pass the no-follow open.
+fn _plugin-path(source: plugin-source): result[{ path: string, package-only: bool }, string] {
+  let input = source.path
+  if not _valid-path(input) { return :err LOAD_FAILED }
+  let path = input.drop-right-while(fn c. c == '/')
+  let manifest = (not source.reload) and (not source.discovered) and
+    (path == PACKAGE_MANIFEST or path.ends-with("/$PACKAGE_MANIFEST"))
+  let package-only = manifest or input.ends-with("/") or path.ends-with("/.")
+  if manifest {
+    path = if path == PACKAGE_MANIFEST "." else path.take(path.len() - PACKAGE_MANIFEST.len())
+  }
+  while path.ends-with("/") or path.ends-with("/.") {
+    path = path.take(path.len() - 1)
+  }
+  if path.is-empty() { return :ok .{ path = "/", package-only = true } }
+  if path == "." or path == ".." or path.ends-with("/..") {
+    return :ok .{ path = resolve-root(path).try, package-only = true }
+  }
+  :ok .{ path = _resolve(path).try, package-only }
+}
+
+fn _module-file(name: string): result[string, string] {
+  if name.is-empty() or name.len() > 128 or name.ends-with(".") { return :err LOAD_FAILED }
+  for part in name.split(".") {
+    if part.is-empty() { return :err LOAD_FAILED }
+    for c in part {
+      if not (c.is-ascii-letter() or c.is-ascii-digit() or c == '_') { return :err LOAD_FAILED }
+    }
+  }
+  :ok "${string/join(name.split("."), "/")}.lua"
+}
+
+// The result borrows the frame arena until the next input frame.
+fn _package-source(dir: ptr, path: string, cap: size): result[string, string] {
+  if dir.is-null() or not _valid-path(path) { return :err LOAD_FAILED }
+  let out = mem/current-arena().alloc-buffer[u8](cap)
+  let n = host/package-read(dir, path.to-c(), out.data-ptr(), out.len())
+  if n < 0 { return :err LOAD_FAILED }
+  let bytes = out.take(n.as-size()).as-span()
+  if not utf8/is-valid(bytes) { return :err LOAD_FAILED }
+  :ok string/wrap-bytes(bytes)
+}
+
+fn _plugin-config(options: config): string {
+  let theme = if options.light "red-light.json" else "red.json"
+  let scroll = options.scrolloff ? SCROLLOFF
+  let tab = if options.tabstop == 0 TABS.width else options.tabstop
+  let shift = options.shiftwidth ? TABS.width
+  let lines = `"relative_line_numbers":${options.relative},"wrap":${options.wrap}`
+  `{"theme":"$theme","scrolloff":$scroll,$lines,"tabstop":$tab,"shiftwidth":$shift}`
+}

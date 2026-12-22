@@ -1,0 +1,182 @@
+fn(test) validates-package-ids-and-dotted-module-paths() {
+  assert(_package-owner("words_2-local"))
+  assert(not _package-owner("Words"))
+  assert(not _package-owner("x.y"))
+  assert-equals(_module-file("lib.Part_1.2").!, "lib/Part_1/2.lua")
+  let invalid: span[string] = ["", ".", "a.", ".a", "a..b", "a/b", "../a", "a-b", "a.β"]
+  for name in invalid { assert(_module-file(name) is :err) }
+  let text = string-builder/new()
+  text.repeat("a", 64)
+  let limit = text.build()
+  assert(_package-owner(limit))
+  assert(not _package-owner("${limit}a"))
+  assert(_module-file("$limit$limit") is :ok)
+  assert(_module-file("$limit${limit}a") is :err)
+}
+
+fn(test) exports-only-safe-config-values() {
+  let settings: settings = .0
+  let defaults = _json(_plugin-config(settings.finish()))
+  assert(defaults.get("theme") is :some :str "red.json")
+  assert(_unsigned(defaults.get("scrolloff")) is :some 3)
+  assert(defaults.get("relative_line_numbers") is :some :bool false)
+  settings.parse("theme = 'red-light.json'\nwrap = false\nrelative_line_numbers = true").!
+  settings.parse("tabstop = 8\nshiftwidth = 0\nscrolloff = 12\napi_key = 'private'").!
+  let config = _json(_plugin-config(settings.finish()))
+  assert(config is :object fields and fields.len() == 6)
+  assert(config.get("theme") is :some :str "red-light.json")
+  assert(config.get("wrap") is :some :bool false)
+  assert(config.get("relative_line_numbers") is :some :bool true)
+  assert(_unsigned(config.get("tabstop")) is :some 8)
+  assert(_unsigned(config.get("shiftwidth")) is :some 0)
+  assert(_unsigned(config.get("scrolloff")) is :some 12)
+}
+
+fn(test) rejects-undecodable-unrelated-and-ambiguous-plugin-state() {
+  let invalid: span[string] = [
+    "", "[]", "{}", `{"red_plugin_state":1,"owners":[] }`,
+    `{"red_plugin_state":2,"owners":{}}`,
+    `{"red_plugin_state":1,"owners":{},"grants":[]}`,
+    `{"red_plugin_state":1,"owners":{"a/b":{}}}`,
+    `{"red_plugin_state":1,"owners":{"demo":null}}`,
+    `{"red_plugin_state":1,"owners":{"demo":{},"demo":{}}}`,
+    `{"red_plugin_state":1,"owners":{"demo":{"key":1,"key":2}}}`,
+    `{"red_plugin_state":1,"owners":{"demo":{"key":[{"a":0,"\u0061":1}]}}}`,
+  ]
+  for text in invalid { assert(_decode-owners(text) is :err "Invalid plugin state file") }
+  let good = `{"red_plugin_state":1,"owners":{"Demo-2":{"key":[null,{"word":"雪"}]}}}`
+  let owners = _decode-owners(good).!
+  assert-equals(json/to-string(owners.get("Demo-2").!.get("key").!), `[null,{"word":"雪"}]`)
+}
+
+fn(test-runtime) commits-package-messages-and-authority-only-after-validation() {
+  let plugins: plugin-host = .0
+  defer plugins.release()
+  plugins.grants = ["demo/Check"]
+  plugins.document-grants = ["demo/Check"]
+  let command = `{"name":"Check","agent":true,"arguments":false}`
+  let reply = `"id":2,"commands":[$command],"events":[],"exports":true`
+  let first = plugin-load/new(plugin/new("demo", "/pkg", ptr/null), .0, :none)
+  first.candidate.lua = true
+  first.candidate.packaged = true
+  first._commit(plugins.&, _json(`{$reply,"effects":[["Print","hello"]]}`)).!
+  assert(plugins.resolve("demo/Check", "", true) is :ok)
+  assert(plugins.resolve("Check", "", false).!.documents)
+  assert(plugins.active.[0].exports)
+  assert-equals(string/wrap-bytes(plugins.log.as-span()), "hello")
+  let invalid: span[string] = [
+    `{$reply,"effects":[["Print","leaked"],["Write","bad"]]}`,
+    `{$reply,"effects":[["ListenerFailed",""]]}`,
+    `{$reply,"effects":false}`,
+    `{$reply,"exports":true}`,
+    `{$reply,"future":null}`,
+  ]
+  for text in invalid {
+    let load = plugin-load/new(plugin/new("demo", "/pkg", ptr/null), .0, :some 1)
+    defer load.release()
+    load.candidate.lua = true
+    load.candidate.packaged = true
+    assert(load._commit(plugins.&, _json(text)) is :err)
+  }
+  let different = plugin/new("demo", "/another.lua", ptr/null)
+  defer different.release()
+  assert(plugins.activate(different) is :err)
+  let changed = plugin/new("demo", "/pkg", ptr/null)
+  defer changed.release()
+  changed.packaged = true
+  assert(plugins.activate(changed) is :err)
+  let renamed = plugin/new("other", "/pkg", ptr/null)
+  defer renamed.release()
+  assert(plugins.activate(renamed) is :err)
+  assert-equals(plugins.resolve("demo/Check", "", true).!.generation, 1)
+  assert-equals(string/wrap-bytes(plugins.log.as-span()), "hello")
+}
+
+fn(test-runtime) reserves-only-the-exporting-generation-and-cancels-on-unload() {
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_example-plugin("one", "Tick")).!
+  plugins.activate(_example-plugin("two", "Other")).!
+  plugins.active.[0].exports = true
+  let load = plugin-load/new(_example-plugin("one", "Next"), .0, :some 1)
+  load.step = :export-state
+  plugins.staging = :some load
+  assert(plugins.reserved(plugins.active.[0]))
+  assert(not plugins.reserved(plugins.active.[1]))
+  session.invoke-plugin("Tick", false).!
+  assert(session.poll-callback() is :none)
+  assert(not plugins.queue.[0].sent)
+  plugins.unload("one").!
+  assert(plugins.staging is :none)
+  assert(session.poll-callback() is :none)
+  assert-equals(plugins.describe(), "two/Other")
+}
+
+fn(test-runtime) isolates-storage-across-owners-and-preserves-it-across-unload() {
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_example-plugin("one", "First")).!
+  plugins.activate(_example-plugin("two", "Second")).!
+  plugins.active.[0].deadline = u64/max-value
+  plugins.active.[1].deadline = u64/max-value
+  let frame = arena/init(64 * arena/kb)
+  defer frame.release()
+  mem/push-arena(frame)
+  defer { mem/pop-arena() }
+  let write = _json(`{"key":"x","value":{"n":7,"words":["雪",null]}}`)
+  let ok = session._storage-request(plugins.active.[0], "SetStorage", write).!
+  assert-equals(ok, `{"ok":true,"value":null}`)
+  frame.reset()
+  let read = _json(`{"key":"x"}`)
+  let missing = session._storage-request(plugins.active.[1], "GetStorage", read).!
+  assert-equals(missing, `{"ok":true,"value":{"value":null}}`)
+  let forged = _json(`{"key":"x","owner":"one"}`)
+  assert(session._storage-request(plugins.active.[1], "GetStorage", forged) is :err)
+  let invalid = _json(`{"key":"x","value":1,"value":2}`)
+  assert(session._storage-request(plugins.active.[0], "SetStorage", invalid) is :err)
+  plugins.unload("one").!
+  plugins.activate(_example-plugin("one", "Replacement")).!
+  plugins.active.[1].deadline = u64/max-value
+  let old = plugins.active.[1]
+  old.generation = 1
+  assert(session._storage-request(old, "GetStorage", read) is :err)
+  let result = session._storage-request(plugins.active.[1], "GetStorage", read).!
+  assert-equals(result, `{"ok":true,"value":{"value":{"n":7,"words":["雪",null]}}}`)
+  assert(plugins.data.path.is-empty())
+}
+
+fn(test-runtime) denies-storage-to-listeners-agents-and-expired-commands() {
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_example-plugin("one", "Tick")).!
+  let item = plugins.active.[0]
+  let params = `{"key":"x","value":0}`
+  let reply = _json(`{"id":0,"call":1,"method":"SetStorage","params":$params}`)
+  assert(session._storage-request(item, "SetStorage", _json(params)) is :err)
+  item.deadline = u64/max-value
+  let denied: span[plugin-operation] = [:agent, :event, :saved]
+  for operation in denied {
+    let batch: plugin-batch = .0 | .{ operation }
+    assert(session._answer-call(item, batch.&, reply) is :err)
+    assert-equals(batch.documents.calls, 0)
+  }
+  item.lua = false
+  let command: plugin-batch = .0 | .{ operation = :command }
+  assert(session._answer-call(item, command.&, reply) is :err)
+  assert-equals(plugins.data.bytes.len(), 0)
+}
+
+fn(test-runtime) rejects-overflow-without-losing-the-last-storage-image() {
+  let data: plugin-data = .0
+  defer data.release()
+  data.commit(_json(`{"demo":{"word":"snow"}}`), u64/max-value).!
+  let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
+  bytes.fill(97)
+  let large = _with-field(_json("{}"), "x", :str string/wrap-byte-buffer(bytes))
+  let owners = _with-field(_json("{}"), "demo", large)
+  assert(data.commit(owners, u64/max-value) is :err "Plugin storage exceeds 512 KiB")
+  assert-equals(json/to-string(data.owners().!), `{"demo":{"word":"snow"}}`)
+}

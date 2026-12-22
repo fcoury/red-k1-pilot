@@ -34,57 +34,6 @@ ns for plugin {
   }
 }
 
-ns for plugin-host {
-  fn stage(*self, input: string, root: string): status {
-    if self.staging.is-some() { return :err "Plugin busy" }
-    require self.executable.non-empty() and _resolve(input) is :ok path else {
-      return :err LOAD_FAILED
-    }
-    let leaf = ""
-    for part in path.split("/") { leaf = part }
-    let language = if leaf.ends-with(".lua") "lua" else if leaf.ends-with(".hk") "hk"
-      else { return :err LOAD_FAILED }
-    let owner = leaf.take(leaf.len() - language.len() - 1)
-    if not _valid-owner(owner) { return :err LOAD_FAILED }
-    if self.find(owner) is :some index {
-      if self.active.[index].path != path { return :err LOAD_FAILED }
-    } else if self.active.len() >= MAX_PLUGINS { return :err LOAD_FAILED }
-    require _load(path) is :ok :some bytes else { return :err LOAD_FAILED }
-    let source = json/to-string(string/wrap-bytes(bytes))
-    let body = `"op":"load","owner":"$owner","language":"$language","source":$source`
-    let child = host/child-start(self.executable.to-c(), root.to-c(), 1)
-    if child.is-null() { return :err LOAD_FAILED }
-    let next = plugin/new(owner, path, child)
-    if next.send(body) is :err { next.release(); return :err LOAD_FAILED }
-    if self.receive.len() == 0 { self.receive = buffer/allocate-in(heap, PLUGIN_REPLY_BYTES) }
-    self.staging = :some next
-    :ok
-  }
-
-  fn _commit(*self, next: plugin, reply: rpc-value): status {
-    if reply is :object fields and fields.len() == 2 and
-        reply.get("error") is :some :str "Plugin command conflict" { return :err COMMAND_CONFLICT }
-    let candidate = next
-    candidate.register(reply).try
-    self.activate(candidate)
-  }
-
-  fn poll-load(*self): ?string {
-    require self.staging is :some next else { return :none }
-    let reply = next.read(self.receive)
-    if reply is :ok :none { return :none }
-    self.staging = :none
-    if reply is :ok :some value {
-      if self._commit(next, value) is {
-        :ok -> return :some "Loaded ${next.owner}",
-        :err reason -> { next.release(); return :some reason },
-      }
-    }
-    next.release()
-    :some LOAD_FAILED
-  }
-}
-
 // Only protocol constants become errors. Free-form text may be displayed
 // only as a checked message or a JSON-encoded, read-only result.
 fn _plugin-error(reply: rpc-value): ?string {
@@ -110,35 +59,40 @@ fn _agent-result(reply: rpc-value): result[string, string] {
 fn _callback-messages(reply: rpc-value, owner: string, listener: bool): result[string, string] {
   require reply is :object fields else { return :err COMMAND_FAILED }
   let count: size = 1
-  let output = string-builder/new()
-  let emitted = false
-  if reply.get("effects") is :some :array effects {
+  let text = ""
+  if reply.get("effects") is :some effects {
     count = count + 1
-    for value in effects {
-      require value is :array pair and pair.len() == 2 and
-        pair.[0] is :str kind and pair.[1] is :str text else { return :err COMMAND_FAILED }
-      if emitted { output.write(" | ") }
-      if kind is {
-        "Print" -> output.write(_safe(text)),
-        "PrintWarning" -> output.write("Warning: ${_safe(text)}"),
-        "ListenerFailed" -> {
-          // The worker supplies the position. Only the registry can
-          // identify the owner, including after a previous reload.
-          if (not listener) or text.non-empty() or reply.get("error").is-some() {
-            return :err COMMAND_FAILED
-          }
-          output.write("Failed: $owner")
-        },
-        _ -> return :err COMMAND_FAILED,
-      }
-      emitted = true
-    }
+    text = _effect-messages(effects, owner, listener and not reply.get("error").is-some()).try
   }
   if _plugin-error(reply) is :some reason {
     count = count + 1
-    if emitted { output.write(" | ") }
-    output.write(if listener "Failed: $owner" else reason)
+    let error = if listener "Failed: $owner" else reason
+    text = if text.non-empty() "$text | $error" else error
   }
   if count < 2 or fields.len() != count { return :err COMMAND_FAILED }
+  :ok text
+}
+
+fn _effect-messages(value: rpc-value, owner: string, listener: bool): result[string, string] {
+  require value is :array effects else { return :err COMMAND_FAILED }
+  let output = string-builder/new()
+  for value in effects {
+    require value is :array pair and pair.len() == 2 and
+      pair.[0] is :str kind and pair.[1] is :str text else { return :err COMMAND_FAILED }
+    if it-index > 0 { output.write(" | ") }
+    if kind is {
+      "Print" -> output.write(_safe(text)),
+      "PrintWarning" -> output.write("Warning: ${_safe(text)}"),
+      "ListenerFailed" -> {
+        // The worker supplies the position. Only the registry can
+        // identify the owner, including after a previous reload.
+        if (not listener) or text.non-empty() {
+          return :err COMMAND_FAILED
+        }
+        output.write("Failed: $owner")
+      },
+      _ -> return :err COMMAND_FAILED,
+    }
+  }
   :ok output.build()
 }

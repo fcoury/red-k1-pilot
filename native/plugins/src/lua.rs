@@ -12,7 +12,7 @@ use std::sync::{
 
 // Decode the full table, not just Lua's sequence prefix. A table with
 // integer keys must be a dense sequence. Charge repeated references too.
-fn decode(lua: &Lua, value: mlua::Value) -> Reply {
+pub(super) fn decode(lua: &Lua, value: mlua::Value) -> Reply {
     decode_bounded(lua, value, LIMIT)
 }
 
@@ -212,6 +212,8 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             || !matches!(
                 method.as_str(),
                 "DocumentSnapshot"
+                    | "GetStorage"
+                    | "SetStorage"
                     | "DocumentApply"
                     | "DocumentUndo"
                     | "EditHistory"
@@ -275,12 +277,24 @@ pub(super) struct Plugin {
     source: String,
     commands: BTreeMap<String, Command>,
     events: BTreeMap<String, Vec<Function>>,
+    modules: package::Sources,
+    hooks: BTreeMap<String, Function>,
+    configs: Vec<(String, Function)>,
+    config_data: Value,
+    active: bool,
+    triggers: Option<package::Activation>,
     meter: Arc<AtomicUsize>,
     state: State,
 }
 
 impl Plugin {
-    pub(super) fn new(source: &str, readonly: bool) -> Result<Self> {
+    pub(super) fn prepare(
+        source: &str,
+        readonly: bool,
+        fetch: Option<u64>,
+        frozen: package::Sources,
+        config: &Value,
+    ) -> Result<Self> {
         let lua = Lua::new_with(
             StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE,
             LuaOptions::default(),
@@ -316,6 +330,18 @@ impl Plugin {
             };
             value.map(|v| lua.to_value(&v)).transpose()
         })?;
+        let options = config.clone();
+        let config_state = state.clone();
+        let setting = lua.create_function(move |lua, key: Option<String>| {
+            if readonly {
+                config_state.lock().unwrap().violation = true;
+                return Err(mlua::Error::runtime(READONLY));
+            }
+            lua.to_value(match key.as_deref() {
+                None | Some("") => &options,
+                Some(k) => &options[k],
+            })
+        })?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
@@ -330,12 +356,34 @@ impl Plugin {
                     array.set_metatable(Some(lua.array_metatable()))?;
                     Ok(array)
                 })?,
+                setting,
             ))?;
+        sdk::install(&lua, &ctx)?;
+        let loader = modules::install(&lua, &env, &ctx, source.len(), fetch, frozen)?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
             .set_environment(env)
             .exec()?;
-        let (specs, subscriptions): (Table, Table) = finish.call(())?;
+        let modules = modules::seal(&loader);
+        let (specs, subscriptions, declarations, configured): (Table, Table, Table, Table) =
+            finish.call(())?;
+        let mut hooks = BTreeMap::new();
+        for pair in declarations.pairs::<String, Function>() {
+            let (key, func) = pair?;
+            ensure!(
+                matches!(
+                    key.as_str(),
+                    "activate" | "deactivate" | "before_exit" | "state_import" | "state_export"
+                ),
+                "unsupported lifecycle hook"
+            );
+            hooks.insert(key, func);
+        }
+        let mut configs = Vec::new();
+        for pair in configured.sequence_values::<Table>() {
+            let pair = pair?;
+            configs.push((pair.raw_get(1)?, pair.raw_get(2)?));
+        }
         let mut commands = BTreeMap::new();
         for spec in specs.sequence_values::<Table>() {
             let (name, cmd) = Command::read(&lua, spec?)?;
@@ -349,7 +397,7 @@ impl Plugin {
             events.entry(event).or_default().push(pair.raw_get(2)?);
         }
         ensure!(
-            !commands.is_empty() || !events.is_empty(),
+            !commands.is_empty() || !events.is_empty() || !hooks.is_empty() || !configs.is_empty(),
             "no declarations"
         );
         Ok(Self {
@@ -357,6 +405,12 @@ impl Plugin {
             ctx,
             commands,
             events,
+            modules,
+            hooks,
+            configs,
+            config_data: config.clone(),
+            active: false,
+            triggers: None,
             source: source.to_owned(),
             meter,
             state,
@@ -367,7 +421,12 @@ impl Plugin {
         let commands = self.commands.iter().map(|(name,cmd)| {
             json!({"name":name,"arguments":cmd.raw_args || !cmd.args.is_empty(),"agent":cmd.agent})
         }).collect::<Vec<_>>();
-        json!({"commands":commands,"events":self.events.keys().collect::<Vec<_>>()})
+        let mut result =
+            json!({"commands":commands,"events":self.events.keys().collect::<Vec<_>>()});
+        if self.hooks.contains_key("state_export") {
+            result["exports"] = json!(true);
+        }
+        result
     }
 
     fn begin(&self, info: &Value) {
@@ -376,6 +435,102 @@ impl Plugin {
             snapshot: Some(info.clone()),
             ..Turn::default()
         };
+    }
+
+    fn hook(&self, name: &str, data: Option<&Value>) -> Result<Value> {
+        let Some(func) = self.hooks.get(name) else {
+            return Ok(Value::Null);
+        };
+        self.meter.store(0, Ordering::Relaxed);
+        let (value, error): (mlua::Value, mlua::Value) = if let Some(value) = data {
+            func.call((self.ctx.clone(), self.lua.to_value(value)?))?
+        } else {
+            func.call(self.ctx.clone())?
+        };
+        ensure!(
+            !(value.is_nil() && error.is_table()),
+            "hook returned an error"
+        );
+        decode(&self.lua, value).map_err(anyhow::Error::msg)
+    }
+
+    fn activate(&mut self, state: Option<&Value>) -> Result<Vec<(String, String)>> {
+        self.begin(&Value::Null);
+        self.hook("activate", None)?;
+        if let Some(value) = state {
+            self.hook("state_import", Some(value))?;
+        }
+        for (key, callback) in &self.configs {
+            let value = if key.is_empty() {
+                &self.config_data
+            } else {
+                &self.config_data[key.as_str()]
+            };
+            let payload = self.lua.to_value(&json!({"value":value}))?;
+            callback.call::<()>((self.ctx.clone(), payload))?;
+        }
+        self.active = true;
+        self.triggers = None;
+        Ok(std::mem::take(&mut *self.state.lock().unwrap())
+            .effects
+            .messages)
+    }
+
+    pub(super) fn stage(
+        &mut self,
+        msg: &Value,
+        manifest: Option<&package::Manifest>,
+    ) -> Result<Vec<(String, String)>> {
+        if msg["discovered"] == true
+            && msg.get("state").is_none()
+            && let Some(m) = manifest
+            && (!m.activation.commands.is_empty() || !m.activation.events.is_empty())
+        {
+            self.triggers = Some(m.activation.clone());
+            return Ok(vec![]);
+        }
+        self.activate(msg.get("state"))
+    }
+
+    pub(super) fn export(&self) -> Result<Value> {
+        if !self.active {
+            return Ok(Value::Null);
+        }
+        self.begin(&Value::Null);
+        let result = self.hook("state_export", None);
+        *self.state.lock().unwrap() = Turn::default();
+        let data = result?;
+        ensure!(serde_json::to_vec(&data)?.len() <= LIMIT, "state too large");
+        Ok(data)
+    }
+
+    pub(super) fn before_exit(&self) {
+        if self.active {
+            self.begin(&Value::Null);
+            let _ = self.hook("before_exit", None);
+        }
+    }
+
+    pub(super) fn invoke(&mut self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
+        let mut initial = Vec::new();
+        if let Some(t) = &self.triggers {
+            let names = if event { &t.events } else { &t.commands };
+            if !names.iter().any(|v| v == name) {
+                return if event {
+                    Ok(json!({"effects":[]}))
+                } else {
+                    Err("Unknown plugin command")
+                };
+            }
+            initial = self.activate(None).map_err(|_| FAILED)?;
+        }
+        let mut reply = self.run(name, event, raw, msg)?;
+        if !initial.is_empty()
+            && let Some(effects) = reply["effects"].as_array_mut()
+        {
+            effects.splice(0..0, initial.into_iter().map(|m| json!(m)));
+        }
+        Ok(reply)
     }
 
     fn command(&self, name: &str, raw: &str, cmd: &Command) -> Result<(), &'static str> {
@@ -458,7 +613,8 @@ impl Plugin {
             .filter(|c| c.agent)
             .ok_or(UNDECLARED)?;
         current.arguments(name, raw).map_err(|_| INVALID)?;
-        let fresh = Self::new(&self.source, true).map_err(|_| FAILED)?;
+        let fresh = Self::prepare(&self.source, true, None, self.modules.clone(), &Value::Null)
+            .map_err(|_| FAILED)?;
         let cmd = fresh
             .commands
             .get(name)
@@ -483,5 +639,14 @@ impl Plugin {
             return Err("Invalid result");
         }
         Ok(json!({"result":result}))
+    }
+}
+
+impl Drop for Plugin {
+    fn drop(&mut self) {
+        if self.active {
+            self.begin(&Value::Null);
+            let _ = self.hook("deactivate", None);
+        }
     }
 }

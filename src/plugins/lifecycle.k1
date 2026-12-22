@@ -1,0 +1,219 @@
+type load-step = either { manifest, export-state, catalog }
+
+// A stage owns the candidate and one pinned source directory. Its entry
+// borrows the candidate arena. A successful commit transfers only the
+// candidate to the registry. Every other exit releases both resources.
+type plugin-load = {
+  candidate: plugin,
+  config,
+  previous: ?u64,
+  step: load-step,
+  root: ptr,
+  entry: string,
+  deadline: u64,
+  calls: size,
+  source-bytes: size,
+}
+
+ns for plugin-load {
+  fn new(candidate: plugin, config, previous: ?u64): plugin-load {
+    .{
+      candidate, config, previous, step = :manifest, root = ptr/null, entry = "",
+      deadline = host/millis() + PLUGIN_TIMEOUT, calls = 0, source-bytes = 0,
+    }
+  }
+
+  fn release(self) {
+    host/package-close(self.root)
+    self.candidate.release()
+  }
+
+  fn _start(*self, plugins: *plugin-host, package-only: bool): status {
+    let item = self.candidate.&
+    let path = item.path
+    self.root = host/package-open(path.to-c())
+    if not self.root.is-null() {
+      item.packaged = true
+      let source = _package-source(self.root, PACKAGE_MANIFEST, 64 * arena/kb).try
+      return item.send(`"op":"manifest","source":${json/to-string(source)}`)
+    }
+
+    if package-only or item.discovered { return :err LOAD_FAILED }
+    let leaf = ""
+    for part in path.split("/") { leaf = part }
+    if not (item.lua or leaf.ends-with(".hk")) { return :err LOAD_FAILED }
+    let owner = leaf.take(leaf.len() - (if item.lua 4 else 3))
+    if not _valid-owner(owner) { return :err LOAD_FAILED }
+    if item.lua {
+      let dir = if leaf == "init.lua" path.take(path.len() - leaf.len()) else path.take(path.len() - 4)
+      self.root = host/package-open(dir.to-c())
+    }
+    self._prepare(plugins, owner, item.lua)
+  }
+
+  fn _manifest(*self, plugins: *plugin-host, reply: rpc-value): status {
+    require reply is :object fields and fields.len() == 4 and
+        reply.get("owner") is :some :str owner and _package-owner(owner) and
+        reply.get("entry") is :some :str entry and _valid-path(entry) and
+        reply.get("language") is :some :str language else { return :err LOAD_FAILED }
+    if not ((language == "lua" and entry.ends-with(".lua")) or
+        (language == "hk" and entry.ends-with(".hk"))) { return :err LOAD_FAILED }
+    self.entry = entry.copied-in(self.candidate.storage)
+    self._prepare(plugins, owner, language == "lua")
+  }
+
+  fn _prepare(*self, plugins: *plugin-host, owner: string, lua: bool): status {
+    let item = self.candidate.&
+    if item.owner.non-empty() and item.owner != owner { return :err LOAD_FAILED }
+    item.owner = owner.copied-in(item.storage)
+    item.lua = lua
+    if plugins.find(owner) is :some index {
+      let old = plugins.active.[index].&
+      if not old.*.same-source(item.*) { return :err LOAD_FAILED }
+      if old.exports {
+        if plugins.in-flight(old.generation) { return :err "Plugin busy" }
+        if host/child-read(old.child, plugins.receive.data-ptr(), plugins.receive.len()) != 0 {
+          return :err LOAD_FAILED
+        }
+        self.step = :export-state
+        return old.send(`"op":"export"`)
+      }
+    }
+    self._send-load("")
+  }
+
+  fn _send-load(*self, state: string): status {
+    let item = self.candidate.&
+    let source = if self.entry.non-empty() {
+      _package-source(self.root, self.entry, MAX_BYTES).try
+    } else {
+      require _load(item.path) is :ok :some bytes else { return :err LOAD_FAILED }
+      string/wrap-bytes(bytes)
+    }
+    self.source-bytes = source.len()
+    self.step = :catalog
+    let language = if item.lua "lua" else "hk"
+    let info = `"owner":"${item.owner}","language":"$language","discovered":${item.discovered}`
+    let config = _plugin-config(self.config)
+    item.send(`"op":"load",$info,"config":$config,"source":${json/to-string(source)}$state`)
+  }
+
+  fn _import(*self, reply: rpc-value): status {
+    require reply is :object fields and fields.len() == 2 and
+        reply.get("state") is :some value and _valid-data(value, 0) else { return :err LOAD_FAILED }
+    let state = json/to-string(value)
+    if state.len() > 64 * arena/kb { return :err LOAD_FAILED }
+    self._send-load(`,"state":$state`)
+  }
+
+  fn _module(*self, reply: rpc-value): status {
+    let item = self.candidate
+    require item.lua and reply is :object fields and fields.len() == 3 and
+        reply.get("module") is :some :str name and
+        _unsigned(reply.get("call")) is :some call and call == self.calls + 1 and
+        call <= MAX_MODULES else { return :err LOAD_FAILED }
+    self.calls = call
+    let remaining = MAX_SOURCE_BYTES - self.source-bytes
+    let response = `"error":"$LOAD_FAILED"`
+    if _module-file(name) is :ok path and
+        _package-source(self.root, path, MAX_BYTES.min(remaining)) is :ok source {
+      self.source-bytes = self.source-bytes + source.len()
+      response = `"source":${json/to-string(source)}`
+    }
+    let message = `{"id":${item.last-id},"call":$call,$response}`
+    if host/millis() >= self.deadline or
+        host/child-send(item.child, message.data-ptr(), message.len()) < 0 {
+      return :err LOAD_FAILED
+    }
+    :ok
+  }
+
+  fn _commit(*self, plugins: *plugin-host, reply: rpc-value): status {
+    if reply is :object fields and fields.len() == 2 and
+        reply.get("error") is :some :str "Plugin command conflict" { return :err COMMAND_CONFLICT }
+    self.candidate.register(reply).try
+    let text = ""
+    if reply.get("effects") is :some effects {
+      text = _effect-messages(effects, self.candidate.owner, false).try
+    }
+    if host/millis() >= self.deadline { return :err LOAD_FAILED }
+    plugins.activate(self.candidate).try
+    if text.non-empty() { plugins.set-log(text) }
+    :ok
+  }
+
+  // Poll at most one frame per turn. The manifest, export, module reads
+  // and final catalog share one timeout, even across worker streams.
+  fn advance(*self, plugins: *plugin-host): result[bool, string] {
+    if host/millis() >= self.deadline { return :err LOAD_FAILED }
+    let worker = self.candidate
+    if self.previous is :some generation {
+      require plugins.locate(generation) is :some index else { return :err LOAD_FAILED }
+      if self.step is :export-state { worker = plugins.active.[index] }
+    }
+    require worker.read(plugins.receive).try is :some reply else { return :ok false }
+    if self.step is {
+      :manifest -> self._manifest(plugins, reply).try,
+      :export-state -> self._import(reply).try,
+      :catalog -> {
+        if reply.get("module").is-some() { self._module(reply).try }
+        else {
+          self._commit(plugins, reply).try
+          return :ok true
+        }
+      },
+    }
+    :ok false
+  }
+}
+
+fn _load-error(reason: string): string {
+  if reason == COMMAND_CONFLICT or reason == "Plugin busy" reason else LOAD_FAILED
+}
+
+ns for plugin-host {
+  fn stage(*self, origin: plugin-source, root: string, config): status {
+    if self.staging.is-some() { return :err "Plugin busy" }
+    require self.executable.non-empty() and _plugin-path(origin) is :ok source else {
+      return :err LOAD_FAILED
+    }
+    let path = source.path
+    if origin.reload and path != origin.path { return :err LOAD_FAILED }
+    let owner = ""
+    let previous: ?u64 = :none
+    for item in self.active {
+      if item.path == path {
+        owner = item.owner
+        previous = :some item.generation
+        break
+      }
+    }
+    if (not previous.is-some()) and self.active.len() >= MAX_PLUGINS { return :err LOAD_FAILED }
+    let child = host/child-start(self.executable.to-c(), root.to-c(), 1)
+    if child.is-null() { return :err LOAD_FAILED }
+    if self.receive.len() == 0 { self.receive = buffer/allocate-in(heap, PLUGIN_REPLY_BYTES) }
+    let load = plugin-load/new(plugin/new(owner, path, child), config, previous)
+    load.candidate.discovered = origin.discovered
+    if load._start(self, source.package-only) is :err reason {
+      load.release()
+      return :err _load-error(reason)
+    }
+    self.staging = :some load
+    :ok
+  }
+
+  fn poll-load(*self): ?string {
+    require self.staging is :some pending else { return :none }
+    let load = pending
+    let outcome = load.advance(self)
+    self.staging = :none
+    if outcome is {
+      :err reason -> { load.release(); :some _load-error(reason) },
+      :ok false -> { self.staging = :some load; :none },
+      :ok true -> {
+        host/package-close(load.root)
+        :some "Loaded ${load.candidate.owner}"
+      },
+    }
+  }
+}

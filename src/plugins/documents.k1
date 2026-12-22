@@ -17,7 +17,7 @@ let DOCUMENT_CHANGED: string = "Document changed"
 let DOCUMENT_DENIED: string = "Document access denied"
 let MAX_DOCUMENT_CALLS: size = 32
 
-type document-method = either { snapshot, apply, undo, workspace(string) }
+type document-method = either { snapshot, apply, undo, workspace(string), storage(string) }
 type document-call = { method: document-method, params: rpc-value }
 
 // The parsed options borrow the current receive buffer and frame arena.
@@ -28,6 +28,7 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
       call <= MAX_DOCUMENT_CALLS and reply.get("method") is :some :str name and
       reply.get("params") is :some params and params is :object else { return :err COMMAND_FAILED }
   let method: document-method = if name is {
+    "GetStorage" or "SetStorage" -> :storage name,
     "DocumentSnapshot" -> :snapshot,
     "DocumentApply" -> :apply,
     "DocumentUndo" -> :undo,
@@ -143,7 +144,7 @@ ns for workspace {
         edits = prepared,
       }
       extra = `,"transaction_id":"$id"`
-    } else {
+    } else if request.method is :undo {
       if not _only-fields(params, ["path", "transaction_id"]) { return :err INVALID_DOCUMENT_OPTIONS }
       require params.get("transaction_id") is :some :str id else {
         return :err "DocumentUndo requires transaction_id"
@@ -152,7 +153,7 @@ ns for workspace {
       self._select-for-command(index, binding, false).try
       let file = self.current().file.&
       file.check-plugin-undo(item.owner, item.generation, id).try
-    }
+    } else { return :err INVALID_DOCUMENT_OPTIONS }
     if host/millis() >= item.deadline { return :err DOCUMENT_CHANGED }
     if not self.apply-edit(action) { return :err "document transaction made no changes" }
     binding.updated = true
@@ -162,14 +163,17 @@ ns for workspace {
 
   // Malformed frames retire this generation. A valid request with an
   // invalid edit gets a correlated error and can recover within the call.
-  fn _answer-document(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): status {
-    if (not (batch.operation is :command)) or not item.path.ends-with(".lua") {
+  fn _answer-call(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): status {
+    if (not (batch.operation is :command)) or not item.lua {
       return :err COMMAND_FAILED
     }
     let binding = batch.documents.&
     let request = _document-call(reply, item.last-id, binding.calls).try
     binding.calls = binding.calls + 1
-    let response = if self._document-request(item, binding, request) is {
+    let result = if request.method is :storage name {
+      self._storage-request(item, name, request.params)
+    } else { self._document-request(item, binding, request) }
+    let response = if result is {
       :ok body -> body,
       :err reason -> `{"ok":false,"error":${json/to-string(reason)}}`,
     }

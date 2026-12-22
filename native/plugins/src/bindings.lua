@@ -1,10 +1,12 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array = ...
+local message, warning, captured, request, array, setting = ...
 local commands, events, loading = {}, {}, true
+local hooks, config, tests = {}, {}, {}
 local red = {
     ui = { message = message, warn = warning },
     array = array, documents = {}, editor = {}, buffers = {}, snapshot = {},
+    state = {}, config = {}, storage = {}, tasks = {},
 }
 
 -- Captures reflect command entry. The other accessors query K1 at call time.
@@ -24,17 +26,26 @@ end
 local create, resume = coroutine.create, coroutine.resume
 local status, yield = coroutine.status, coroutine.yield
 local queue, next_id = nil, 0
+local latest, tags = {}, {}
 local function wrap(run)
     return function(...)
         local main = create(run)
         local result, err
         local work = { main }
+        latest, tags = {}, {}
         queue = work
         local i = 1
         while i <= #work do
             local task = work[i]
             local ok, value, problem
-            if i == 1 then
+            local tag = tags[task]
+            if tag and latest[tag.key] ~= tag then
+                -- Superseded callback. Its captured values expire with this turn.
+                tags[task] = nil
+                work[i] = false
+                i = i + 1
+                goto continue
+            elseif i == 1 then
                 ok, value, problem = resume(task, ...)
             else
                 ok, value, problem = resume(task)
@@ -50,15 +61,17 @@ local function wrap(run)
             end
             work[i] = false
             i = i + 1
+            ::continue::
         end
         queue = nil
+        latest, tags = {}, {}
         return result, err
     end
 end
 
 local function call(method, params, callback, document)
     local reply = request(method, params)
-    local execute = method == "OpenBufferById" or method == "SetCursorPosition"
+    local execute = method == "OpenBufferById" or method == "SetCursorPosition" or method == "SetStorage"
     if not execute then
         next_id = next_id + 1
     end
@@ -85,7 +98,9 @@ local function call(method, params, callback, document)
         if err then
             payload = reply
         end
-        queue[#queue + 1] = create(function() callback(payload, id) end)
+        local task = create(function() callback(payload, id) end)
+        tags[task] = tags[coroutine.running()]
+        queue[#queue + 1] = task
         return id
     end
     if not execute then
@@ -114,6 +129,7 @@ end
 
 bind(red.documents, "snapshot", "DocumentSnapshot", "path")
 bind(red.documents, "history", "EditHistory", "scope")
+bind(red.storage, "read", "GetStorage", "key")
 bind(red.editor, "info", "GetEditorInfo")
 bind(red.editor, "windows", "GetWindows")
 bind(red.editor, "viewport", "GetViewportLayout")
@@ -125,6 +141,52 @@ bind(red.editor, "text_width", "GetTextDisplayWidth", "text")
 bind(red.editor, "char_index_to_display_column", "CharIndexToDisplayColumn", "x", "y")
 bind(red.editor, "display_column_to_char_index", "DisplayColumnToCharIndex", "column", "y")
 bind(red.buffers, "text", "GetBufferText", "start_line", "end_line")
+
+function red.storage.set(key, value)
+    local _, err = call("SetStorage", { key = key, value = value })
+    return nil, err
+end
+
+function red.storage.get(key)
+    local result, err = red.storage.read(key)
+    if result then return result.value end
+    return nil, err
+end
+
+function red.config.read(key)
+    return { value = setting(key) }
+end
+
+function red.config.get(key)
+    return setting(key)
+end
+
+function red.configure(key, fn)
+    if type(key) == "function" then fn, key = key, "" end
+    assert(loading and type(key) == "string" and type(fn) == "function" and #config < 128)
+    config[#config + 1] = { key, fn }
+end
+
+function red.lifecycle(name, fn)
+    assert(loading and type(name) == "string" and type(fn) == "function" and not hooks[name])
+    hooks[name] = fn
+end
+
+function red.test(name, fn)
+    assert(loading and type(name) == "string" and type(fn) == "function" and #tests < 128)
+    tests[#tests + 1] = { name, fn }
+end
+
+function red.tasks.latest(key, fn)
+    assert(queue and type(key) == "string" and type(fn) == "function")
+    local task = coroutine.running()
+    local old = tags[task]
+    local tag = { key = key }
+    tags[task], latest[key] = tag, tag
+    local result, err = fn(red)
+    tags[task] = old
+    return result, err
+end
 
 function red.buffers.list()
     local info, err = red.editor.info()
@@ -167,10 +229,6 @@ local env = {
     select = select, tonumber = tonumber, tostring = tostring, type = type,
     rawequal = rawequal, rawget = rawget, math = math, table = table,
     string = string, utf8 = utf8, _VERSION = _VERSION,
-    require = function(name)
-        assert(name == "red", "only the red host module is available")
-        return red
-    end,
 }
 
 return env, red, function()
@@ -178,5 +236,5 @@ return env, red, function()
     for _, command in ipairs(commands) do
         command.run = wrap(command.run)
     end
-    return commands, events
+    return commands, events, hooks, config
 end

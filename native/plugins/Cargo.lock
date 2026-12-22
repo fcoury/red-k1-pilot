@@ -454,7 +454,10 @@ dependencies = [
  "husk",
  "husk-ast",
  "mlua",
+ "semver",
+ "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

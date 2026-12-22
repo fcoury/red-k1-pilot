@@ -50,6 +50,25 @@ ns for plugin-host {
     self.messages.append-span-in(heap, text.span-bytes())
   }
 
+  fn set-log(*self, text: string) {
+    self.log.clear()
+    self.log.append-span-in(heap, text.span-bytes())
+  }
+
+  fn in-flight(self: *plugin-host, generation: u64): bool {
+    if self.queue.len() == 0 { return false }
+    let batch = self.queue.[0]
+    batch.sent and batch.generations.[batch.index] == generation
+  }
+
+  // Once export starts the old generation must stay unchanged until
+  // commit or rollback. Only the stage can consume its export reply.
+  fn reserved(self: *plugin-host, item: plugin): bool {
+    item.exports and self.staging is :some load and
+      load.previous is :some generation and generation == item.generation and
+      not (load.step is :manifest)
+  }
+
   // Between batches no active generation can have a reply. Retire
   // disconnected workers and stray senders even without another command.
   fn reap-idle(*self) {
@@ -57,6 +76,7 @@ ns for plugin-host {
     let i = self.active.len()
     while i > 0 {
       i = i - 1
+      if self.reserved(self.active.[i]) { continue }
       let child = self.active.[i].child
       if host/child-read(child, self.receive.data-ptr(), self.receive.len()) != 0 { self.remove(i) }
     }
@@ -66,9 +86,21 @@ ns for plugin-host {
     self.startup.non-empty() or self.staging.is-some() or self.queue.non-empty()
   }
 
+  fn exporting(self: *plugin-host): ?u64 {
+    if self.staging is :some load and load.step is :export-state { return load.previous }
+    :none
+  }
+
   fn release(*self) {
+    for item in self.active {
+      if item.child.is-null() or self.in-flight(item.generation) { continue }
+      if self.exporting() is :some generation and generation == item.generation { continue }
+      let worker = item
+      let _ = worker.send(`"op":"exit"`)
+    }
     if self.staging is :some next { next.release() }
     for item in self.active { item.release() }
+    self.data.release()
     for batch in self.queue { batch.release() }
     self.active.inner-buffer().free-in(heap)
     self.receive.free-in(heap)
@@ -92,7 +124,7 @@ ns for workspace {
     }
     require item.*.read(self.plugins.receive).try is :some reply else { return :ok :none }
     if reply.get("call").is-some() {
-      self._answer-document(item.*, batch, reply).try
+      self._answer-call(item.*, batch, reply).try
       return :ok :none
     }
     if batch.operation is :agent { return :ok :some _agent-result(reply).try }
@@ -114,8 +146,9 @@ ns for workspace {
     while batch.index < batch.generations.len() {
       let generation = batch.generations.[batch.index]
       if plugins.locate(generation) is :some index {
-        delivered = true
         let item = plugins.active.[index].&
+        if plugins.reserved(item.*) { plugins.queue.[0] = batch; return :none }
+        delivered = true
         if self._deliver(item, batch.&) is {
           :ok :none -> { plugins.queue.[0] = batch; return :none },
           :ok :some message -> plugins._append-message(message),
@@ -135,8 +168,7 @@ ns for workspace {
     let text = string/wrap-bytes(plugins.messages.as-span())
     plugins.messages.clear()
     if text.non-empty() and not (op is :agent) {
-      plugins.log.clear()
-      plugins.log.append-span-in(heap, text.span-bytes())
+      plugins.set-log(text)
     }
     // The message view expires on the next delivery. The caller copies
     // it into notice storage before any further plugin work.

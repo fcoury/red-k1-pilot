@@ -61,6 +61,7 @@ ns for workspace {
     let mark = frame.mark()
     defer frame.pop-to-mark(mark)
     let path = if name.is-empty() "" else _resolve(name).try
+    if self.plugins.data.matches(path) { return :err PLUGIN_STATE_CONFLICT }
     if self.find(path) is :some index { return :ok index }
     let initial: ?span[u8] = if path.is-empty() :none else _load(path).try
     let index = self.files.len()
@@ -197,6 +198,7 @@ ns for workspace {
     if (not force) and file.editor.file.dirty() { return :err "Unwritten changes. Use :e!" }
     let path = file.path()
     if path.is-empty() { return :err "No file name" }
+    if self.plugins.data.matches(path) { return :err PLUGIN_STATE_CONFLICT }
     require _load(path).try is :some bytes else { return :err "File not found" }
     // Replace only after the full read succeeds. Reset both shared views,
     // since neither old cursor can be trusted against the new contents.
@@ -224,6 +226,7 @@ ns for workspace {
     let file = self.files.[self.active].&
     let path = if name.is-empty() file.path() else _resolve(name).try
     if path.is-empty() { return :err "No file name. Use :w <file>" }
+    if self.plugins.data.matches(path) { return :err PLUGIN_STATE_CONFLICT }
     // Aliases may have appeared on disk since the initial open. Even
     // forced writes must preserve every other buffer's backing file.
     for i in 0.until(self.files.len()) {

@@ -1,7 +1,10 @@
 //! One optional, local VM process per plugin generation. No Red dependency.
 //! The editor owns each process and decides which requests and effects are allowed.
 mod lua;
+mod modules;
+mod package;
 mod script;
+mod sdk;
 
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
@@ -63,31 +66,56 @@ fn supported_event(name: &str) -> bool {
 }
 
 enum Guest {
-    Lua(lua::Plugin),
+    Lua(Box<lua::Plugin>),
     Husk(Box<script::Plugin>),
 }
 
 impl Guest {
-    fn load(msg: &Value) -> Result<(Self, Value)> {
+    fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
-        match msg["language"].as_str() {
+        let (mut guest, mut catalog) = match msg["language"].as_str() {
             Some("lua") => {
-                let vm = lua::Plugin::new(source, false)?;
+                let vm = lua::Plugin::prepare(
+                    source,
+                    false,
+                    msg["id"].as_u64(),
+                    package::Sources::new(),
+                    &msg["config"],
+                )?;
                 let catalog = vm.catalog();
-                Ok((Self::Lua(vm), catalog))
+                (Self::Lua(Box::new(vm)), catalog)
             }
             Some("hk") => {
                 let vm = script::Plugin::new(source)?;
                 let catalog = vm.catalog();
-                Ok((Self::Husk(Box::new(vm)), catalog))
+                (Self::Husk(Box::new(vm)), catalog)
             }
             _ => anyhow::bail!("unsupported language"),
+        };
+        if let Some(m) = manifest {
+            m.check(msg, &catalog)?;
         }
+        if let Self::Lua(vm) = &mut guest {
+            let effects = vm.stage(msg, manifest)?;
+            if !effects.is_empty() {
+                catalog["effects"] = json!(effects);
+            }
+        }
+        Ok((guest, catalog))
     }
 
     fn dispatch(&mut self, msg: &Value) -> Reply {
         let op = msg["op"].as_str().ok_or(FAILED)?;
+        if op == "export" {
+            return match self {
+                Self::Lua(vm) => vm
+                    .export()
+                    .map(|state| json!({"state":state}))
+                    .map_err(|_| LOAD),
+                Self::Husk(_) => Err(LOAD),
+            };
+        }
         let name = msg["name"].as_str().ok_or(FAILED)?;
         let args = msg["args"].as_str().unwrap_or_default();
         if op == "agent" {
@@ -101,18 +129,30 @@ impl Guest {
         }
         let event = op == "event";
         match self {
-            Self::Lua(vm) => vm.run(name, event, args, msg),
+            Self::Lua(vm) => vm.invoke(name, event, args, msg),
             Self::Husk(vm) => vm.run(name, event, args, &msg["payload"]),
         }
     }
 }
 
-fn dispatch(slot: &mut Option<Guest>, msg: &Value) -> Value {
-    let reply = if msg["op"] == "load" {
+fn dispatch(
+    slot: &mut Option<Guest>,
+    manifest: &mut Option<package::Manifest>,
+    msg: &Value,
+) -> Value {
+    let reply = if msg["op"] == "manifest" && slot.is_none() && manifest.is_none() {
+        package::Manifest::parse(msg["source"].as_str().unwrap_or_default())
+            .map(|m| {
+                let out = m.describe();
+                *manifest = Some(m);
+                out
+            })
+            .map_err(|_| LOAD)
+    } else if msg["op"] == "load" {
         if slot.is_some() {
             Err(LOAD)
         } else {
-            Guest::load(msg)
+            Guest::load(msg, manifest.as_ref())
                 .map(|(vm, catalog)| {
                     *slot = Some(vm);
                     catalog
@@ -167,13 +207,20 @@ fn send(out: &mut impl Write, value: &Value) -> Result<()> {
 
 fn main() -> Result<()> {
     let mut slot = None;
+    let mut manifest = None;
     // Release the input lock before invoking the callback. A command can
     // exchange document requests on this same stream before returning.
     loop {
         let Some(msg) = receive(&mut io::stdin().lock())? else {
             break;
         };
-        let response = dispatch(&mut slot, &msg);
+        if msg["op"] == "exit" {
+            if let Some(Guest::Lua(vm)) = &slot {
+                vm.before_exit();
+            }
+            break;
+        }
+        let response = dispatch(&mut slot, &mut manifest, &msg);
         send(&mut io::stdout().lock(), &response)?;
     }
     Ok(())

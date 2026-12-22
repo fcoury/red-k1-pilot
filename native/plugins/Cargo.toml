@@ -12,3 +12,6 @@ husk = { path = "../../reference/crates/husk", default-features = false }
 husk-ast = { path = "../../reference/crates/husk-ast" }
 mlua = { version = "=0.12.3", default-features = false, features = ["lua55", "vendored", "serde", "send"] }
 serde_json = "=1.0.157"
+serde = { version = "=1.0.230", features = ["derive"] }
+semver = { version = "=1.0.28", features = ["serde"] }
+toml = "=0.8.23"

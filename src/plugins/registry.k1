@@ -35,6 +35,10 @@ type plugin = {
   path: string,
   owner: string,
   generation: u64,
+  lua: bool,
+  packaged: bool,
+  discovered: bool,
+  exports: bool,
   commands: span[plugin-command],
   events: span[string],
   last-id: size,
@@ -48,6 +52,7 @@ ns for plugin {
       storage, child,
       path = path.copied-in(storage),
       owner = owner.copied-in(storage),
+      lua = path.ends-with(".lua"), packaged = false, discovered = false, exports = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
@@ -58,22 +63,32 @@ ns for plugin {
     self.storage.release()
   }
 
+  fn same-source(self, other: plugin): bool {
+    self.path == other.path and self.lua == other.lua and self.packaged == other.packaged
+  }
+
   fn command(self, name: string): ?plugin-command {
     for command in self.commands { if command.name == name { return :some command } }
     :none
   }
 
   fn register(*self, reply: rpc-value): status {
-    require reply is :object fields and fields.len() == 3 and
+    require _only-fields(reply, ["id", "commands", "events", "exports", "effects"]) and
+      reply.get("id").is-some() and
       reply.get("commands") is :some :array commands and commands.len() <= 128 and
       reply.get("events") is :some :array events else { return :err LOAD_FAILED }
+    if reply.get("exports") is :some value {
+      require value is :bool enabled else { return :err LOAD_FAILED }
+      if enabled and not self.lua { return :err LOAD_FAILED }
+      self.exports = enabled
+    }
     let declarations = self.storage.alloc-list[plugin-command](commands.len())
     for item in commands {
       require item is :object parts and parts.len() == 3 and
         item.get("name") is :some :str name and _valid-command(name) and
         item.get("agent") is :some :bool agent and
         item.get("arguments") is :some :bool arguments else { return :err LOAD_FAILED }
-      if agent and not self.path.ends-with(".lua") { return :err LOAD_FAILED }
+      if agent and not self.lua { return :err LOAD_FAILED }
       for earlier in declarations { if earlier.name == name { return :err COMMAND_CONFLICT } }
       declarations.append-in(self.storage, .{ name = name.copied-in(self.storage), agent, arguments })
     }
@@ -94,9 +109,10 @@ type plugin-host = {
   grants: span[string],
   document-grants: span[string],
   workspace-grants: span[string],
-  startup: span[string],
+  startup: span[plugin-source],
+  data: plugin-data,
   active: list[plugin],
-  staging: ?plugin,
+  staging: ?plugin-load,
   generation: u64,
   receive: buffer[u8],
   queue: list[plugin-batch],
@@ -123,7 +139,7 @@ ns for plugin-host {
 
   fn unload(*self, owner: string): status {
     if not _valid-owner(owner) { return :err LOAD_FAILED }
-    if self.staging is :some next and next.owner == owner {
+    if self.staging is :some next and next.candidate.owner == owner {
       self.staging = :none
       next.release()
     }
@@ -136,9 +152,10 @@ ns for plugin-host {
   fn activate(*self, next: plugin): status {
     for current in self.active {
       if current.owner == next.owner {
-        if current.path != next.path { return :err LOAD_FAILED }
+        if not current.same-source(next) { return :err LOAD_FAILED }
         continue
       }
+      if current.path == next.path { return :err LOAD_FAILED }
       for command in next.commands {
         if current.command(command.name).is-some() { return :err COMMAND_CONFLICT }
       }
@@ -189,7 +206,7 @@ ns for plugin-host {
       if item.command(token) is :some command {
         if args.non-empty() and not command.arguments { return :err UNKNOWN_PLUGIN_COMMAND }
         let grant = "${item.owner}/$token"
-        let lua = item.path.ends-with(".lua")
+        let lua = item.lua
         let workspace = lua and self.workspace-grants.position(grant).is-some()
         let documents = workspace or (lua and self.document-grants.position(grant).is-some())
         return :ok .{ generation = item.generation, name = token, documents, workspace }

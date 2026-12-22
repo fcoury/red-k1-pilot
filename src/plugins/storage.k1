@@ -1,0 +1,130 @@
+let PLUGIN_STATE_CONFLICT: string = "Plugin state path conflicts with an editor file"
+let INVALID_PLUGIN_STATE: string = "Invalid plugin state file"
+let STORAGE_FAILURE: string = "Plugin storage unavailable"
+
+// Never accept two meanings for a stored key. Sort just the keys, leaving
+// values and object order untouched. This also covers nested user data.
+fn _valid-data(value: rpc-value, depth: size): bool {
+  if depth > 128 { return false }
+  if value is :float n { return n == n and n != f64/inf and n != f64/neg-inf }
+  if value is :object fields {
+    let keys: list[string] = .0
+    for field in fields {
+      if not _valid-data(field.value, depth + 1) { return false }
+      keys.append(field.key)
+    }
+    keys.as-buffer().sort-with(fn(a, b) a.compare(b))
+    for key in keys {
+      if it-index > 0 and keys.[it-index - 1] == key { return false }
+    }
+  } else if value is :array items {
+    for item in items { if not _valid-data(item, depth + 1) { return false } }
+  }
+  true
+}
+
+// The decoded view expires with its input or the current frame.
+fn _decode-owners(text: string): result[rpc-value, string] {
+  require utf8/is-valid(text.span-bytes()) and json/parse[rpc-value](text) is :ok data and
+      data is :object fields and fields.len() == 2 and
+      _unsigned(data.get("red_plugin_state")) is :some 1 and
+      data.get("owners") is :some :object owners and _valid-data(data, 0) else {
+    return :err INVALID_PLUGIN_STATE
+  }
+  for item in owners {
+    if not (_valid-owner(item.key) and item.value is :object) { return :err INVALID_PLUGIN_STATE }
+  }
+  :ok :object owners
+}
+
+fn _with-field(object: rpc-value, key: string, value: rpc-value): rpc-value {
+  let entries: list[{ key: string, value: rpc-value }] = .0
+  if object is :object fields {
+    for field in fields { if field.key != key { entries.append(field) } }
+  }
+  entries.append(.{ key, value })
+  :object entries.as-span()
+}
+
+// Keep only the exact last committed bytes on the heap. Decoded trees
+// never survive an invocation. A missing path means session-only storage.
+// The resolved path borrows the startup arena until workspace shutdown.
+type plugin-data = { path: string, bytes: list[u8] }
+
+ns for plugin-data {
+  fn release(*self) {
+    self.bytes.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  fn matches(self, path: string): bool {
+    self.path.non-empty() and path.non-empty() and host/same(self.path.to-c(), path.to-c()) > 0
+  }
+
+  fn init(*self, path: string, config-path: string): status {
+    require _resolve(path) is :ok name else { return :err "Invalid plugin state path" }
+    self.path = name
+    if _resolve(config-path) is :ok config and self.matches(config) {
+      return :err PLUGIN_STATE_CONFLICT
+    }
+    let frame = mem/current-arena()
+    let mark = frame.mark()
+    defer frame.pop-to-mark(mark)
+    let out = frame.alloc-buffer[u8](MAX_BYTES)
+    let n = host/load-private(name.to-c(), out.data-ptr(), out.len())
+    if n == -2 { return :ok }
+    if n < 0 { return :err "Cannot read private plugin state (${_file-error(n)})" }
+    let bytes = out.take(n.as-size()).as-span()
+    let _ = _decode-owners(string/wrap-bytes(bytes)).try
+    self.bytes.append-span-in(heap, bytes)
+    :ok
+  }
+
+  fn owners(self): result[rpc-value, string] {
+    if self.bytes.len() == 0 { return :ok :object .0 }
+    _decode-owners(string/wrap-bytes(self.bytes.as-span()))
+  }
+
+  fn commit(*self, owners: rpc-value, deadline: u64): status {
+    let next = `{"red_plugin_state":1,"owners":${json/to-string(owners)}}`
+    if next.len() > MAX_BYTES { return :err "Plugin storage exceeds 512 KiB" }
+    if host/millis() >= deadline { return :err STORAGE_FAILURE }
+    if self.path.non-empty() {
+      let code = host/store-private(self.path.to-c(), next.data-ptr(), next.len(),
+        self.bytes.data-ptr(), self.bytes.len(), if self.bytes.non-empty() 1 else 0)
+      if code == -8 or code == -9 { return :err "Plugin state changed on disk" }
+      if code < 0 { return :err "Cannot write private plugin state (${_file-error(code)})" }
+    }
+    self.bytes.clear()
+    self.bytes.append-span-in(heap, next.span-bytes())
+    :ok
+  }
+}
+
+ns for workspace {
+  // The command stream authenticates the owner. Neither document nor
+  // workspace grants affect private storage. Never trust a guest owner.
+  fn _storage-request(*self, item: plugin, name: string, params: rpc-value): result[string, string] {
+    require item.lua and self.plugins.locate(item.generation) is :some index and
+        self.plugins.active.[index].owner == item.owner and host/millis() < item.deadline else {
+      return :err STORAGE_FAILURE
+    }
+    require params.get("key") is :some :str key else { return :err INVALID_DOCUMENT_OPTIONS }
+    let data = self.plugins.data.&
+    if data.path.non-empty() and self.find(data.path).is-some() { return :err PLUGIN_STATE_CONFLICT }
+    let owners = data.owners().try
+    let entries: rpc-value = owners.get(item.owner) ? :object .0
+    if name == "GetStorage" {
+      if not _only-fields(params, ["key"]) { return :err INVALID_DOCUMENT_OPTIONS }
+      let value: rpc-value = entries.get(key) ? :null
+      return :ok `{"ok":true,"value":{"value":${json/to-string(value)}}}`
+    }
+    require name == "SetStorage" and _only-fields(params, ["key", "value"]) and
+        params.get("value") is :some value and _valid-data(value, 3) else {
+      return :err INVALID_DOCUMENT_OPTIONS
+    }
+    let updated = _with-field(entries, key, value)
+    data.commit(_with-field(owners, item.owner, updated), item.deadline).try
+    :ok `{"ok":true,"value":null}`
+  }
+}

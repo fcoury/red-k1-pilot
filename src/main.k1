@@ -4,7 +4,8 @@ let HELP: string = `Red K1 terminal editor
 
 Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--formatter PATH] [--lsp PATH] [--plugin-host PATH]
-              [--plugin PATH]... [--grant OWNER/COMMAND]...
+              [--plugin PATH]... [--plugin-dir DIR]... [--plugin-state PATH]
+              [--grant OWNER/COMMAND]...
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--] [FILE ...]
        red-k1 --check-config [--config PATH]
@@ -22,7 +23,11 @@ formatter or language server. :diagnostics shows current server messages.
 Cancel a pending search or format with Escape or :cancel.
 
 Set --plugin-host to a trusted absolute executable to enable Lua and Husk.
-Load local files with --plugin or :plugin-load PATH. List commands with :plugins.
+Load a local .lua or .hk script, package directory or red-plugin.toml with
+--plugin PATH or :plugin-load PATH. List commands with :plugins.
+Use --plugin-dir DIR to discover direct child packages in name order.
+Use --plugin-state PATH to persist private plugin data across sessions.
+Without these flags, Red skips discovery and keeps plugin data in memory.
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
 Use --grant-documents OWNER/COMMAND to let a Lua command read and edit the
@@ -123,7 +128,8 @@ fn _run(args: span[string]): status {
   let formatter = ""
   let server = ""
   let plugin-host = ""
-  let plugins: list[string] = .0
+  let sources: list[plugin-source] = .0
+  let state-path = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -133,10 +139,13 @@ fn _run(args: span[string]): status {
     if option.non-empty() {
       if option == "--config" { config-path = :some arg }
       else if option == "--root" { root = arg }
-      else if option == "--plugin" {
+      else if option == "--plugin-state" {
+        if state-path.non-empty() or not _valid-path(arg) { return :err "Invalid plugin state path" }
+        state-path = arg
+      } else if option == "--plugin" or option == "--plugin-dir" {
         if not _valid-path(arg) { return :err "Invalid plugin path" }
-        if plugins.len() >= MAX_PLUGINS { return :err "Too many plugins" }
-        plugins.append(arg)
+        if sources.len() >= MAX_PLUGINS { return :err "Too many plugins" }
+        sources.append(.{ path = arg, discovered = option == "--plugin-dir", reload = false })
       } else if option == "--grant" or option == "--grant-documents" or option == "--grant-workspace" {
         if not _valid-grant(arg) { return :err "$option requires OWNER/COMMAND" }
         let target = if option is {
@@ -160,12 +169,12 @@ fn _run(args: span[string]): status {
     if literal { paths.append(arg); continue }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5B)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5C)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
-      "--plugin-host" or "--plugin" or "--grant" or "--grant-documents" or
-      "--grant-workspace" -> { option = arg },
+      "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
+      "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
       _ -> {
@@ -184,11 +193,22 @@ fn _run(args: span[string]): status {
   if plugin-host.is-empty() and document-grants.non-empty() {
     return :err "--grant-documents requires --plugin-host"
   }
-  if plugin-host.is-empty() and (plugins.non-empty() or grants.non-empty()) {
+  if plugin-host.is-empty() and state-path.non-empty() {
+    return :err "--plugin-state requires --plugin-host"
+  }
+  if plugin-host.is-empty() and (sources.non-empty() or grants.non-empty()) {
+    for source in sources { if source.discovered { return :err "--plugin-dir requires --plugin-host" } }
     return :err "--plugin and --grant require --plugin-host"
   }
   settings.read(config-path).try
   if check { return _send("Configuration OK\n") }
+  let plugins: list[plugin-source] = .0
+  for source in sources {
+    if not source.discovered { plugins.append(source) }
+    else if _discover(source.path) is :ok found { plugins.append-span(found) }
+    // Keep the failure in argument order without dropping later loads.
+    else { plugins.append(.0) }
+  }
   let session: workspace = .0 | .{
     config = settings.finish(),
     root = resolve-root(root).try,
@@ -201,6 +221,9 @@ fn _run(args: span[string]): status {
     dimensions = .{ width = 80, height = 24 },
   }
   defer session.release()
+  if state-path.non-empty() {
+    session.plugins.data.init(state-path, settings/config-name(config-path)).try
+  }
   if paths.len() == 0 { let _ = session.open("").try }
   for path in paths {
     if path.is-empty() { return :err "Empty file name" }

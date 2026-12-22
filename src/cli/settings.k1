@@ -83,11 +83,16 @@ ns for settings {
     :ok
   }
 
-  fn read(*self, path: ?string): status {
-    let name = if path is :some custom custom
+  fn config-name(path: ?string): string {
+    if path is :some custom custom
     else if sys/env("XDG_CONFIG_HOME") is :some root and root.non-empty() "$root/red/config.toml"
     else if sys/env("HOME") is :some home and home.non-empty() "$home/.config/red/config.toml"
-    else { return :ok }
+    else ""
+  }
+
+  fn read(*self, path: ?string): status {
+    let name = config-name(path)
+    if name.is-empty() and not path.is-some() { return :ok }
     if _read-file(name, :settings) is {
       :err reason -> return :err "Cannot read config $name ($reason)",
       :ok :some bytes -> self.parse(string/wrap-bytes(bytes)).try,

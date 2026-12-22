@@ -42,12 +42,13 @@ ns for workspace {
     let plugins = self.plugins.&
     if name is {
       "plugin-load" or "plugin-reload" -> {
-        let path = arg
+        let origin: plugin-source = .0 | .{ path = arg }
         if name == "plugin-reload" {
           require plugins.find(arg) is :some index else { return :err LOAD_FAILED }
-          path = plugins.active.[index].path
+          let old = plugins.active.[index]
+          origin = .{ path = old.path, discovered = old.discovered, reload = true }
         }
-        plugins.stage(path, self.root).try
+        plugins.stage(origin, self.root, self.config).try
         self.notice = "Loading..."
       },
       "plugin-unload" -> {
@@ -90,11 +91,12 @@ ns for workspace {
     let revision = if self.files.non-empty() self.current().file.revision() else 0
     let before: event-state = if self.files.non-empty() self._event-state() else .0
     let message = self.poll-callback()
+    // Publish each load result before starting the next path.
     if plugins.poll-load() is :some notice { message = :some notice }
-    if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
-      let path = plugins.startup.[0]
+    else if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
+      let origin = plugins.startup.[0]
       plugins.startup = plugins.startup.drop(1)
-      if plugins.stage(path, self.root) is {
+      if plugins.stage(origin, self.root, self.config) is {
         :ok -> { message = :some "Loading..." },
         :err reason -> { message = :some reason },
       }
@@ -118,6 +120,17 @@ ns for workspace {
       if not saved { break }
       let mark = scratch.mark()
       defer scratch.pop-to-mark(mark)
+      // Cancel the replacement and keep the save bound to its original
+      // generation. Drain an outstanding export before reusing its stream.
+      if plugins.staging is :some load {
+        if plugins.exporting() is :some generation and plugins.locate(generation) is :some index and
+            plugins.active.[index].read(plugins.receive) is :ok :none {
+          thread/sleep-ms(2)
+          continue
+        }
+        plugins.staging = :none
+        load.release()
+      }
       let _ = self.poll-callback()
       if plugins.queue.non-empty() { thread/sleep-ms(2) }
     }
