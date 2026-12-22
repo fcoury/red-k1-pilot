@@ -74,17 +74,17 @@ fn(test-runtime) binds-search-clear-at-enqueue-and-never-cancels-a-newer-prompt(
   let original = plugins.queue.[0].search-epoch
   session.key(42).!
   let word = plugins.queue.[1].search-epoch
-  session._clear-from-callback(original, 0)
+  session._clear-from-callback(original, 0, false)
   assert(not session.find.suppressed)
   session.key(63).!
   session.paste("beta".span-bytes()).!
-  session._clear-from-callback(word, 0)
-  session._clear-from-callback(plugins.search-epoch, 0)
+  session._clear-from-callback(word, 0, false)
+  session._clear-from-callback(plugins.search-epoch, 0, false)
   assert(session.find.active())
   assert-equals(session.command-line.as-span(), "?beta".span-bytes())
   assert-equals(session.as-search-ink().ranges.len(), 2)
   session.key(ENTER).!
-  session._clear-from-callback(word, 0)
+  session._clear-from-callback(word, 0, false)
   assert(not session.find.suppressed)
   let next = plugins.queue.len()
   session.key(78).!
@@ -93,13 +93,13 @@ fn(test-runtime) binds-search-clear-at-enqueue-and-never-cancels-a-newer-prompt(
   assert(highlight.get("source") is :some :str "RepeatSearchOpposite")
   assert(_fields(plugins.queue.[next + 1]).get("payload").!.get("cause") is :some :str "RepeatSearchOpposite")
   let batch = plugins.queue.[next + 1]
-  session._clear-from-callback(batch.search-epoch, 0)
+  session._clear-from-callback(batch.search-epoch, 0, false)
   assert(session.find.suppressed)
   let count = plugins.queue.len()
   let clear = plugins.queue.[count - 1]
   assert(_fields(clear).get("name") is :some :str "search:cleared")
   assert(clear.search-fields.is-empty())
-  session._clear-from-callback(clear.search-epoch, 0)
+  session._clear-from-callback(clear.search-epoch, 0, false)
   assert-equals(plugins.queue.len(), count)
   session.key(110).!
   assert(not session.find.suppressed)
@@ -137,7 +137,7 @@ fn(test-runtime) only-a-clear-during-this-insert-changes-its-empty-escape() {
     let position = session.current().cursor()
     let batch = session.plugins.queue.[2]
     assert(_fields(batch).get("name") is :some :str "mode:changed")
-    session._clear-from-callback(batch.search-epoch, batch.documents.epoch)
+    session._clear-from-callback(batch.search-epoch, batch.documents.epoch, false)
     session.key(ESCAPE).!
     assert-equals(session.current().cursor(), position)
     assert(not session.current().file.dirty())
@@ -154,7 +154,7 @@ fn(test-runtime) only-a-clear-during-this-insert-changes-its-empty-escape() {
   let delayed = session.plugins.queue.[2]
   session.key(ESCAPE).!
   session.key(105).!
-  session._clear-from-callback(delayed.search-epoch, delayed.documents.epoch)
+  session._clear-from-callback(delayed.search-epoch, delayed.documents.epoch, false)
   session.key(ESCAPE).!
   assert-equals(session.current().cursor().grapheme, 4)
 }
@@ -175,4 +175,79 @@ fn(test-runtime) previews-silently-and-publishes-return-motion-after-cancellatio
   assert(moved.get("mode") is :some :str "Normal")
   assert(moved.get("cause") is :some :str "CancelSearch")
   assert(_unsigned(moved.get("x")) is :some 0)
+}
+
+fn(test-runtime) preserves-a-clear-on-cancel-but-discards-it-on-a-new-commit() {
+  let session = _document-session("red\nblue red\n")
+  defer session.release()
+  session.plugins.activate(_search-listener("watch")).!
+  session.key(42).!
+  let epoch = session.plugins.search-epoch
+  session.key(47).!
+  session.paste("blue".span-bytes()).!
+  session._clear-from-callback(epoch, 0, false)
+  assert(session.find.pending-clear)
+  assert-equals(session.as-search-ink().ranges.len(), 1)
+  assert-equals(session.command-line.as-span(), "/blue".span-bytes())
+  session.key(ESCAPE).!
+  assert(session.find.suppressed)
+  assert(not session.find.pending-clear)
+  session.key(110).!
+  session.key(47).!
+  session.paste("blue".span-bytes()).!
+  session._clear-from-callback(session.plugins.search-epoch, 0, false)
+  session.key(ENTER).!
+  assert(not session.find.suppressed)
+  assert(not session.find.pending-clear)
+  assert-equals(session.find.term.as-span(), "blue".span-bytes())
+}
+
+fn(test-runtime) allows-independent-clears-and-bounds-counted-listener-delivery() {
+  let session = _document-session("red red red\n")
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_search-listener("watch")).!
+  session.key(50).!
+  session.key(42).!
+  _expect-events(plugins, ["search:highlighted", "cursor:moved", "search:highlighted", "cursor:moved"])
+  session.invoke-plugin("Mark", false).!
+  session.invoke-plugin("Mark", false).!
+  for i in [4, 5] {
+    let batch = plugins.queue.[i]
+    session._clear-from-callback(batch.search-epoch, batch.documents.epoch, batch.operation is :command)
+  }
+  assert-equals(plugins.queue.len(), 8)
+  for i in [6, 7] {
+    let batch = plugins.queue.[i]
+    assert(_fields(batch).get("name") is :some :str "search:cleared")
+    session._clear-from-callback(batch.search-epoch, batch.documents.epoch, batch.operation is :command)
+  }
+  assert-equals(plugins.queue.len(), 8)
+  for 0.until(8) { session.key(57).! }
+  session.key(110).!
+  assert-equals(session.current().cursor().grapheme, 8)
+  assert-equals(plugins.queue.len(), MAX_PLUGIN_BATCHES)
+  assert-equals(session.notice, PLUGIN_QUEUE_FULL)
+}
+
+fn(test-runtime) expires-insert-grace-and-honors-native-entry-after-erasing-inserted-text() {
+  let session = _document-session("red red\n")
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.activate(_search-listener("watch")).!
+  session.key(42).!
+  session.key(105).!
+  let batch = plugins.queue.[2]
+  assert(batch.insert-deadline > 0)
+  plugins.queue.[2].insert-deadline = u64/max-value
+  assert(session.awaiting-insert-listener())
+  plugins.queue.[2].insert-deadline = 1
+  assert(not session.awaiting-insert-listener())
+  session._clear-from-callback(batch.search-epoch, batch.documents.epoch, false)
+  assert(not session.awaiting-insert-listener())
+  session.key(120).!
+  session.key(BACKSPACE).!
+  session.key(ESCAPE).!
+  assert-equals(session.current().cursor().grapheme, 4)
+  assert-equals(session.current().file.map.bytes, "red red\n".span-bytes())
 }

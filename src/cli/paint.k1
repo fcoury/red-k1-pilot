@@ -83,6 +83,18 @@ fn _paint-row(row: buffer[cell], y: size, light: bool): string {
   out.build()
 }
 
+// Keep the prefix pinned. Fit the left side to whole graphemes, then
+// let the grid clip the right side without displacing the prompt caret.
+fn _paint-search(image: *grid, y: size, typed: span[u8], caret-byte: size) {
+  image.fill(0, y, image.width, TEXT)
+  let text = string/wrap-bytes(typed.drop(1))
+  let left = _fit-tail(text.take(caret-byte), image.width - 2, "...")
+  image.put(0, y, if typed.[0] == 63 "?" else "/", TEXT)
+  let x = image.label(1, y, left, TEXT)
+  image.caret = .{ x, y }
+  let _ = image.label(x, y, text.drop(caret-byte), TEXT)
+}
+
 type painter = { retained: *arena, previous: span[string], width: size }
 
 ns for painter {
@@ -112,8 +124,8 @@ ns for painter {
     let height = session.dimensions.height
     let typed = session.command-line.as-span()
     let message = if session.find.active() and not session.invalid-command {
-      let marker = if typed.[0] == 63 "?..." else "/..."
-      _fit-tail(string/wrap-bytes(typed), image.width - 1, marker)
+      _paint-search(image.&, height - 1, typed, session.find.caret-byte)
+      ""
     } else if session.notice.non-empty() session.notice
     else if typed.non-empty() _fit-tail(string/wrap-bytes(typed), image.width - 1, ":...")
     else if session.chord "^W" else ""

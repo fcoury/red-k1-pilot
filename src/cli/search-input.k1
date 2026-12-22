@@ -1,0 +1,46 @@
+ns for workspace {
+  // All draft offsets exclude the prefix. A splice can join graphemes
+  // across the caret, so right motion also accepts an interior byte.
+  fn _search-neighbor(self: *workspace, forward: bool): size {
+    let draft = string/wrap-bytes(self.command-line.as-span().drop(1))
+    let caret = self.find.caret-byte
+    let start: size = 0
+    for cluster in grapheme/as-clusters-in(mem/current-arena(), draft).! {
+      let end = start + cluster.text.len()
+      if forward and end > caret { return end }
+      if (not forward) and end >= caret { return start }
+      start = end
+    }
+    caret
+  }
+
+  fn search-arrow(*self, key: u32) {
+    if self.invalid-command { return }
+    if _command(key) is {
+      'h' -> { self.find.caret-byte = self._search-neighbor(false) },
+      'l' -> { self.find.caret-byte = self._search-neighbor(true) },
+      _ -> {},
+    }
+  }
+
+  fn _edit-search(*self, start: size, inserted: span[u8]): status {
+    let bytes = self.command-line.&
+    let end = self.find.caret-byte
+    if inserted.len() > MAX_SEARCH_BYTES - (bytes.len() - 1 - (end - start)) {
+      self.invalid-command = true
+      return :err "Search too long. Press Escape to cancel"
+    }
+    // Copy the suffix before growing the command-line allocation.
+    let tail = bytes.as-span().drop(end + 1).copied-in(mem/current-arena())
+    bytes.len = start + 1
+    bytes.append-span-in(heap, inserted)
+    bytes.append-span-in(heap, tail)
+    self.find.caret-byte = start + inserted.len()
+    if tail.non-empty() and self.find.caret-byte > 0 {
+      self.find.caret-byte = self.find.caret-byte - 1
+      self.find.caret-byte = self._search-neighbor(true)
+    }
+    self._preview-search()
+    :ok
+  }
+}

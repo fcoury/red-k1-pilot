@@ -164,10 +164,23 @@ def paste(root, run):
     search(run)
 
 
+def budget(root, run):
+    # Each short match first scans the suffix. A stopped query must
+    # reveal no partial ranges, and a different pattern must still work.
+    send(run, "/")
+    wait(run, lambda s: s[-1].strip() == "/")
+    run("send-keys", "-t", "pilot", "Escape", "[200~a+b|a", "Escape", "[201~", "Enter")
+    state = wait(run, lambda s: "Search time limit exceeded" in s[-1])
+    require("1:1" in state[-2] and not painted(run), "partial results escaped")
+    search(run, "/needle")
+    require(stable(run)["position"] == "2:1", "failed to recover")
+
+
 def check(exe, vm, name):
     with tempfile.TemporaryDirectory(dir=WORK) as d:
         root = Path(d)
-        (root / "a.txt").write_text(DOC)
+        text = "a" * 160000 + "\nneedle\n" if name == "budget" else DOC
+        (root / "a.txt").write_text(text)
         (root / "cool_search.lua").write_bytes(PLUGIN.read_bytes())
         delayed = name in ("draft", "new-search")
         if delayed:
@@ -183,12 +196,12 @@ def check(exe, vm, name):
                 CHECKS[name](root, run)
             require("[+]" not in rows(run)[-2], "unexpected dirty buffer")
             end(run)
-        wanted = "xx red\nonly one\n" if name == "changed" else DOC
+        wanted = "xx red\nonly one\n" if name == "changed" else text
         require((root / "a.txt").read_text() == wanted, "unexpected write")
         return name
 
 
-CHECKS = {f.__name__: f for f in [tap, permission, lifetime, changed, paste]}
+CHECKS = {f.__name__: f for f in [tap, permission, lifetime, changed, paste, budget]}
 ALL = [*CHECKS, "draft", "new-search"]
 if __name__ == "__main__":
     fixed()

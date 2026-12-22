@@ -1,6 +1,7 @@
 //! Red's regex engine supplies byte ranges only. The K1 workspace owns
 //! the search, cursor, match cache and all plugin-visible state.
 use regex::Regex;
+use std::time::{Duration, Instant};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +14,8 @@ const MAX_BYTES: usize = 512 * 1024;
 const MAX_PATTERN: usize = 4096;
 const INVALID: usize = usize::MAX;
 const TOO_LARGE: usize = usize::MAX - 1;
+const TIME_LIMIT: usize = usize::MAX - 2;
+const BUDGET: Duration = Duration::from_millis(250);
 
 /// Return the number of nonempty matches or a sentinel above the maximum
 /// capacity. Only a successful result makes that many entries readable.
@@ -56,8 +59,18 @@ pub unsafe extern "C" fn red_find_matches(
     let Ok(text) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(text, len) }) else {
         return INVALID;
     };
+    // find_iter can repeatedly scan long suffixes (e.g. a+b|a on
+    // all a's). Poll even for empty matches. This is a soft limit
+    // between matches, not preemption of the regex engine.
+    let started = Instant::now();
     let mut count = 0;
-    for hit in regex.find_iter(text).filter(|m| !m.is_empty()) {
+    for (index, hit) in regex.find_iter(text).enumerate() {
+        if index % 32 == 0 && started.elapsed() >= BUDGET {
+            return TIME_LIMIT;
+        }
+        if hit.is_empty() {
+            continue;
+        }
         if count == capacity {
             return TOO_LARGE;
         }

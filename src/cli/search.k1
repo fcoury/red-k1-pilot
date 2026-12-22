@@ -7,6 +7,8 @@ type buffer-search = {
   suppressed: bool,
   origin: ?view,
   preview-byte: ?size,
+  caret-byte: size,
+  pending-clear: bool,
   cache: search-cache,
 }
 
@@ -45,7 +47,6 @@ ns for workspace {
   fn _begin-search(*self, prefix: u8) {
     let before = self._event-state()
     self.document-epoch = self.document-epoch + 1
-    self.plugins.search-epoch = self.plugins.search-epoch + 1
     self.current().error = ""
     self.find.origin = :some self.current().windows.current().*
     self.command-line.append-in(heap, prefix)
@@ -82,10 +83,7 @@ ns for workspace {
     }
     if key == ENTER { self._end-search(true) }
     else if key == BACKSPACE {
-      let draft = string/wrap-bytes(self.command-line.as-span().drop(1))
-      let clusters = grapheme/as-clusters-in(mem/current-arena(), draft).!
-      self.command-line.len = self.command-line.len() - clusters.[clusters.len() - 1].text.len()
-      self._preview-search()
+      if self.find.caret-byte > 0 { self._edit-search(self._search-neighbor(false), []).try }
     } else if key >= 32 { self._append-command(_input(key)).try }
     :ok
   }
@@ -98,12 +96,14 @@ ns for workspace {
     let cause = if commit "CommitSearch" else "CancelSearch"
     self.find.origin = :none
     self.find.preview-byte = :none
-    self.plugins.search-epoch = self.plugins.search-epoch + 1
-    if commit and draft.len() > 1 {
+    self.find.caret-byte = 0
+    let replace = commit and draft.len() > 1
+    if replace {
+      self.plugins.search-epoch = self.plugins.search-epoch + 1
       self.find.remember(draft.drop(1), draft.[0] == 63)
       // Repeat the lookup from the saved view, never from the preview.
       // A miss commits the pattern but still restores the original view.
-      if self._navigate-search(origin.cursor, self.find.backward, cause) is :err message {
+      if self._navigate-search(origin.cursor, self.find.backward, cause, 1) is :err message {
         self.notice = message
         state.windows.current().* = origin
         state.prepare()
@@ -114,41 +114,62 @@ ns for workspace {
     }
     self.command-line.clear()
     self.invalid-command = false
+    if self.find.pending-clear and not replace { self.clear-highlights() }
+    self.find.pending-clear = false
     self._publish-changes(before, cause)
   }
 
-  fn _repeat-search(*self, key: char): status {
+  fn _repeat-search(*self, key: char, count: size): status {
     let before = self._event-state()
     let state = self.current()
     state.error = ""
-    if key == '*' {
-      require state.file.map.as-search-word(before.cursor) is :some word else { return :ok }
-      if word.len() > MAX_SEARCH_BYTES { return :err "Search too large" }
-      self.find.remember(word, false)
-    }
-    if self.find.term.len() == 0 { return :err "no previous search" }
+    let words: span[search-hit] = if key == '*' state.file.map.search-words().try else []
+    if key != '*' and self.find.term.len() == 0 { return :err "no previous search" }
     let cause = if key == '*' "SearchWordUnderCursor"
     else if key == 'N' "RepeatSearchOpposite" else "RepeatSearch"
-    self.plugins.search-epoch = self.plugins.search-epoch + 1
-    self._navigate-search(before.cursor, self.find.backward != (key == 'N'), cause).try
-    self._publish-changes(before, cause)
+    // Keep per-step events in order. Once the queue fills, ordinary
+    // repeats jump straight to the final match by modular arithmetic.
+    let highlights = self.plugins.subscribed("search:highlighted")
+    let observed = highlights or self.plugins.subscribed("cursor:moved")
+    let remaining = count
+    let overflow = false
+    for step in 0.until(count.min(MAX_PLUGIN_BATCHES + 1)) {
+      if key == '*' {
+        // A hit on "ab" while searching "a" changes the next pattern.
+        require state.file.map.as-search-word(before.cursor, words) is :some word else { break }
+        if word.len() > MAX_SEARCH_BYTES { return :err "Search too large" }
+        self.find.remember(word, false)
+      }
+      let full = self.plugins.queue.len() >= MAX_PLUGIN_BATCHES or overflow
+      let expand = (observed and not full) or key == '*'
+      let stride = if expand and step < MAX_PLUGIN_BATCHES 1 else remaining
+      self.plugins.search-epoch = self.plugins.search-epoch + 1
+      self.notice = ""
+      self._navigate-search(before.cursor, self.find.backward != (key == 'N'), cause, stride).try
+      self._publish-changes(before, cause)
+      overflow = overflow or self.notice == PLUGIN_QUEUE_FULL
+      remaining = remaining - stride
+      if remaining == 0 or (state.cursor() == before.cursor and not highlights) { break }
+      before = self._event-state()
+    }
+    if overflow { self.notice = PLUGIN_QUEUE_FULL }
     :ok
   }
 
-  fn _navigate-search(*self, origin: cursor, backward: bool, source: string): status {
+  fn _navigate-search(*self, origin: cursor, backward: bool, source: string, count: size): status {
     let state = self.current()
     let map = state.file.map
     let byte = map.edges.[map.at-cursor(origin)].byte
     let ranges = self.find.cache.as-matches(state.file.&, self.find.term.as-span()).try
-    require _next-match(ranges, byte, backward) is :some target else {
+    require _search-destination(ranges, byte, backward, count) is :some target else {
       let pattern = _safe(string/wrap-bytes(self.find.term.as-span()))
       self.set-notice("Pattern not found: $pattern")
       return :err self.notice
     }
-    if backward and target >= byte { self.notice = "search hit TOP, continuing at BOTTOM" }
-    if (not backward) and target <= byte { self.notice = "search hit BOTTOM, continuing at TOP" }
+    if backward and target.wrapped { self.notice = "search hit TOP, continuing at BOTTOM" }
+    if (not backward) and target.wrapped { self.notice = "search hit BOTTOM, continuing at TOP" }
     self.find.suppressed = false
-    state.show-match(target)
+    state.show-match(target.byte)
     self._publish-search("search:highlighted", source)
     :ok
   }

@@ -21,8 +21,10 @@ for _,name in ipairs({"search:highlighted","search:cleared","mode:changed","curs
   end)
 end
 red.command{name="Trace",run=function(ctx) ctx.ui.message(table.concat(history,"/")) history={} end}
+red.command{name="Hide",run=function(ctx) ctx.editor.clear_search_highlight() end}
 """
 STEPS = [["/red", "Enter"], ["n"], ["N"], [":noh"], ["?red", "Enter"], ["/cat", "Escape"]]
+STEPS += [[":Hide"], [":Hide"], [":noh"], ["2n"]]
 
 
 def record(exe, vm=None):
@@ -63,7 +65,10 @@ if __name__ == "__main__":
     )
     verify(info)
     original, repeated = [record(red(m)) for m in PROFILES]
-    require(original == repeated and original[3] == "Cred", "invalid reference trace")
+    require(
+        original == repeated and original[3] == "Cred" and original[6:9] == ["Cred"] * 3,
+        "invalid reference trace",
+    )
     results = {}
     for mode in host.MODES:
         results[mode] = record(host.program(mode), host.worker(mode))

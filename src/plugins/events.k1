@@ -87,7 +87,11 @@ ns for workspace {
     // An event listener has no document grant, but a host action during
     // Insert can change how that same insertion ends on Escape.
     if index < self.plugins.queue.len() and self.current().mode == :insert {
-      self.plugins.queue.[index].documents.epoch = self.document-epoch
+      let batch = self.plugins.queue.[index].&
+      batch.documents.epoch = self.document-epoch
+      if name == "mode:changed" and self.find.term.non-empty() and not self.find.suppressed {
+        batch.insert-deadline = host/millis() + 30
+      }
     }
   }
 

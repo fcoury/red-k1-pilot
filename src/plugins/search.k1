@@ -35,16 +35,33 @@ ns for workspace {
     }
   }
 
+  // Give the Insert listener one short chance to end Vimlet's tracking
+  // before typeahead. The original event sets the absolute deadline.
+  fn awaiting-insert-listener(self: *workspace): bool {
+    if self.find.suppressed or self.find.term.len() == 0 or self.current().mode != :insert {
+      return false
+    }
+    for batch in self.plugins.queue {
+      if batch.insert-deadline != 0 and batch.documents.epoch == self.document-epoch and
+          batch.search-epoch == self.plugins.search-epoch and host/millis() < batch.insert-deadline {
+        return true
+      }
+    }
+    false
+  }
+
   fn clear-highlights(*self) {
     self.find.suppressed = true
-    self.plugins.search-epoch = self.plugins.search-epoch + 1
     self._publish-search("search:cleared", "")
   }
 
   // Old callbacks still receive a successful, idempotent reply. A
   // search:cleared listener cannot enqueue its own notification again.
-  fn _clear-from-callback(*self, epoch: u64, edit-epoch: u64) {
-    if epoch != self.plugins.search-epoch or self.find.active() or self.find.suppressed { return }
+  fn _clear-from-callback(*self, epoch: u64, edit-epoch: u64, command: bool) {
+    if epoch != self.plugins.search-epoch or ((not command) and self.find.suppressed) { return }
+    // The draft borrows neither the last pattern nor its suppression flag.
+    // On cancellation honor this request, on replacement discard it.
+    if self.find.active() { self.find.pending-clear = true; return }
     if self.files.non-empty() and edit-epoch == self.document-epoch {
       self.current().interrupt-vim-insert()
     }

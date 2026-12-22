@@ -219,15 +219,21 @@ ns for workspace {
     if path.is-empty() { return :err "No file name" }
     if self.plugins.data.matches(path) { return :err PLUGIN_STATE_CONFLICT }
     require _load(path).try is :some bytes else { return :err "File not found" }
-    // Replace only after the full read succeeds. Reset both shared views,
-    // since neither old cursor can be trusted against the new contents.
+    // Replace only after the full read succeeds. A search still owns
+    // its navigation position, but reload may have shortened the file.
     let before = self._event-state()
     let next = opened-file/new(self.config, self.dimensions, self.active, path, :some bytes)
     let layout = file.editor.windows
-    let keep-search-view = self.find.term.non-empty() and file.editor.file.map.bytes == bytes
+    let map = next.editor.file.map
     for i in 0.until(layout.count()) {
-      if (not keep-search-view) and layout.views.[i].buffer == file.editor.file.id {
-        layout.views.[i] = next.editor.windows.current().*
+      let pane = layout.views.[i].&
+      if pane.buffer != file.editor.file.id { continue }
+      if self.find.term.len() == 0 { pane.* = next.editor.windows.current().* }
+      else if file.editor.file.map.bytes != bytes {
+        let line = pane.cursor.line.as-size().min(map.last-vim-line())
+        let row = map.lines.[line]
+        let at = (row.start + pane.cursor.grapheme.as-size()).min(map.horizontal-last(row))
+        pane.* = .0 | .{ buffer = pane.buffer, cursor = map.cursor-at(at), top = pane.top.min(line) }
       }
     }
     next.editor.windows = layout

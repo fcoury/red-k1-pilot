@@ -93,6 +93,7 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
       }
       if session.agent.composer is :some prompt { prompt.arrow(key, session.dimensions.width) }
       else if session.plugins.dialog is :some prompt { prompt.arrow(key, session.dimensions.width) }
+      else if session.find.active() { session.search-arrow(key) }
       else if session.current().mode == :insert {
         let _ = session.apply-edit(:insert-arrow _command(key))
       } else if session.command-line.len() == 0 {
@@ -159,6 +160,13 @@ fn _interact(session: *workspace): status {
         session.plugins.discard-picker-input = false
       }
       screen.draw(session, small).try
+    }
+    // Leave pending bytes with the decoder while the callback runs.
+    // Continue polling, painting and enforcing deadlines on every turn.
+    if (not small) and session.awaiting-insert-listener() {
+      redraw = false
+      thread/sleep-ms(1)
+      continue
     }
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.actions else []
     let action = if (not small) and session.plugins.dialog is :some prompt and

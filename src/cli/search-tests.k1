@@ -135,3 +135,114 @@ fn(test-runtime) cancels-an-invalid-or-overlong-pattern-and-recovers() {
   session.key(47).!
   assert(not session.find.active())
 }
+
+fn(test-runtime) discards-partial-search-results-on-timeout-and-recovers() {
+  let session = _document-session("aaa b\n")
+  defer session.release()
+  let origin = session.current().cursor()
+  session.key(47).!
+  session.key(97).!
+  let cache = session.find.cache.&
+  assert-equals(cache.output.[1].start, 1)
+  // Simulate the matcher hitting its deadline after writing that prefix.
+  cache.count = _matched-count(-3, cache.output.len())
+  session._preview-search()
+  assert-equals(session.as-search-ink().ranges.len(), 0)
+  assert-equals(session.current().cursor(), origin)
+  session.key(ENTER).!
+  assert-equals(session.notice, "Search time limit exceeded")
+  assert(session.key(110) is :err "Search time limit exceeded")
+  assert-equals(session.current().cursor(), origin)
+  session.key(47).!
+  session.key(98).!
+  session.key(ENTER).!
+  assert-equals(session.current().cursor().grapheme, 4)
+  assert-equals(session.as-search-ink().ranges.len(), 1)
+}
+
+fn(test-runtime) edits-a-search-at-grapheme-boundaries-and-clips-around-the-caret() {
+  let session = _document-session("red and rexd\n")
+  defer session.release()
+  session.key(47).!
+  session.paste("red".span-bytes()).!
+  _dispatch-input(session.&, :arrow 104)
+  session.key(120).!
+  assert-equals(session.command-line.as-span(), "/rexd".span-bytes())
+  assert-equals(session.current().cursor().grapheme, 8)
+  session.key(BACKSPACE).!
+  session.paste("👩‍💻é".span-bytes()).!
+  _dispatch-input(session.&, :arrow 104)
+  session.key(BACKSPACE).!
+  assert-equals(session.command-line.as-span(), "/reéd".span-bytes())
+  assert-equals(session.find.caret-byte, 2)
+  _dispatch-input(session.&, :arrow 108)
+  session.key(BACKSPACE).!
+  assert-equals(session.command-line.as-span(), "/red".span-bytes())
+  let long = buffer/filled[u8](128, 97)
+  session.paste(long.as-span()).!
+  let image = session.current().as-display().render(mem/current-arena())
+  _paint-search(image.&, 23, session.command-line.as-span(), session.find.caret-byte)
+  assert-equals(image.caret.x, 79)
+  assert-equals(image.row(23).[0].text, "/")
+  assert-equals(image.row(23).[79].text, "d")
+  session.key(ESCAPE).!
+  assert-equals(session.find.caret-byte, 0)
+  session.key(63).!
+  session.paste("雪山".span-bytes()).!
+  _dispatch-input(session.&, :arrow 104)
+  _paint-search(image.&, 23, session.command-line.as-span(), session.find.caret-byte)
+  assert-equals(image.caret.x, 3)
+  assert-equals(image.row(23).[3].text, "山")
+  session.cancel-command()
+  assert-equals(session.find.caret-byte, 0)
+  assert(not session.find.active())
+}
+
+fn(test-runtime) consumes-counts-only-on-complete-search-actions() {
+  let session = _document-session("a a a\n")
+  defer session.release()
+  session.key(50).!
+  session.key(47).!
+  session.key(97).!
+  session.key(ENTER).!
+  assert-equals(session.current().cursor().grapheme, 2)
+  session.key(50).!
+  session.key(110).!
+  assert-equals(session.current().cursor().grapheme, 0)
+  session.key(49).!
+  session.key(50).!
+  session.key(78).!
+  assert-equals(session.current().cursor().grapheme, 0)
+  session.key(51).!
+  session.key(63).!
+  session.key(97).!
+  session.key(ENTER).!
+  assert-equals(session.current().cursor().grapheme, 4)
+  session.key(50).!
+  session.key(110).!
+  assert-equals(session.current().cursor().grapheme, 0)
+  for 0.until(10) { session.key(57).! }
+  session.key(78).!
+  assert-equals(session.current().cursor().grapheme, 0)
+  assert(not session.current().pending())
+  session.key(50).!
+  session.key(100).!
+  session.key(47).!
+  assert(not session.find.active())
+}
+
+fn(test-runtime) reselects-the-word-at-each-counted-star() {
+  let session = _document-session("a ab a abc ab\n")
+  defer session.release()
+  session.key(50).!
+  session.key(42).!
+  assert-equals(session.current().cursor().grapheme, 7)
+  assert-equals(session.find.term.as-span(), "ab".span-bytes())
+  session.key(110).!
+  assert-equals(session.current().cursor().grapheme, 11)
+  session.key(48).!
+  session.key(51).!
+  session.key(42).!
+  assert-equals(session.current().cursor().grapheme, 7)
+  assert-equals(session.find.term.as-span(), "abc".span-bytes())
+}

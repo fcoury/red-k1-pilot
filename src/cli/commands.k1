@@ -121,13 +121,12 @@ ns for workspace {
   }
 
   fn _append-command(*self, suffix: span[u8]): status {
-    let limit = if self.find.active() MAX_SEARCH_BYTES + 1 else 4096
-    if suffix.len() > limit - self.command-line.len() {
+    if self.find.active() { return self._edit-search(self.find.caret-byte, suffix) }
+    if suffix.len() > 4096 - self.command-line.len() {
       self.invalid-command = true
       return :err "Command too long. Press Escape to cancel"
     }
     self.command-line.append-span-in(heap, suffix)
-    if self.find.active() { self._preview-search() }
     :ok
   }
 
@@ -182,14 +181,19 @@ ns for workspace {
       :ok
     } else {
       let state = self.current()
-      if state.mode == :normal and not state.pending() {
-        if not state.config.helix {
-          if _command(key) is {
-            '/' or '?' -> { self._begin-search(key.low[u8]); return :ok },
-            'n' or 'N' or '*' -> return self._repeat-search(_command(key)),
-            _ -> {},
-          }
+      if state.mode == :normal and (not state.config.helix) and state.vim.prefix == :none {
+        if _command(key) is {
+          '/' or '?' -> {
+            // A counted EnterSearch still opens one prompt from this view.
+            state.count = 0
+            self._begin-search(key.low[u8])
+            return :ok
+          },
+          'n' or 'N' or '*' -> return self._repeat-search(_command(key), state.take-count()),
+          _ -> {},
         }
+      }
+      if state.mode == :normal and not state.pending() {
         if key == 58 or key == CTRL_W { self.document-epoch = self.document-epoch + 1 }
         if key == 58 { self.command-line.append-in(heap, 58); return :ok }
         if key == CTRL_W { self.chord = true; return :ok }

@@ -15,9 +15,15 @@ fn _find-matches(bytes: span[u8], pattern: span[u8], output: buffer[search-hit])
   }
   let n = search-regex/find(bytes.data-ptr(), bytes.len(), pattern.data-ptr(),
                             pattern.len(), output.data-ptr(), bytes.len())
-  // usize::MAX in Rust is -1 in the signed K1 size.
+  _matched-count(n, bytes.len())
+}
+
+// usize::MAX in Rust is -1 in the signed K1 size. A timeout can
+// leave a partial prefix in the output. Only a count exposes ranges.
+fn _matched-count(n: size, capacity: size): result[size, string] {
   if n == -1 { return :err "invalid search pattern" }
-  if n < 0 or n > bytes.len() { return :err "Search failed" }
+  if n == -3 { return :err "Search time limit exceeded" }
+  if n < 0 or n > capacity { return :err "Search failed" }
   :ok n
 }
 
@@ -62,7 +68,13 @@ ns for search-cache {
 // Partition by the first UTF-8 byte of each match. A forward repeat
 // skips an equal start. Backward navigation skips it too, then wraps.
 fn _next-match(ranges: span[search-hit], origin-byte: size, backward: bool): ?size {
-  if ranges.len() == 0 { return :none }
+  if _search-destination(ranges, origin-byte, backward, 1) is :some hit :some hit.byte else :none
+}
+
+fn _search-destination(ranges: span[search-hit], origin-byte: size, backward: bool, count: size):
+    ?{ byte: size, wrapped: bool } {
+  let n = ranges.len()
+  if n == 0 { return :none }
   let lo: size = 0
   let hi = ranges.len()
   while lo < hi {
@@ -71,8 +83,11 @@ fn _next-match(ranges: span[search-hit], origin-byte: size, backward: bool): ?si
     if start < origin-byte or ((not backward) and start == origin-byte) { lo = mid + 1 }
     else { hi = mid }
   }
-  let index = if backward _back(if lo == 0 ranges.len() else lo, 1) else lo % ranges.len()
-  :some ranges.[index].start.as-size()
+  let index = if backward (lo + n - count % n) % n else (lo + count - 1) % n
+  let wrapped = if count == 1 {
+    if backward lo == 0 else lo == n
+  } else if backward index == n - 1 else index == 0
+  :some .{ byte = ranges.[index].start.as-size(), wrapped }
 }
 
 ns for positions {
@@ -94,21 +109,21 @@ ns for positions {
 
   // Match Red's scalar is_alphanumeric() or underscore, independently
   // of Vim punctuation classes and the editor's grapheme boundaries.
-  // The returned bytes borrow this document until its next revision.
-  fn as-search-word(self, pos: cursor): ?span[u8] {
-    let line = self.lines.[pos.line.as-size()]
-    let at = self.at-cursor(pos)
-    if at >= line.end { return :none }
-    let bytes = self.as-bytes(line.start, line.end)
-    let column = self.edges.[at].byte - self.edges.[line.start].byte
-    let matches = mem/current-arena().alloc-buffer[search-hit](bytes.len())
+  // Build once for a counted * command. Offsets expire on frame reset.
+  fn search-words(self): result[span[search-hit], string] {
+    let matches = mem/current-arena().alloc-buffer[search-hit](self.bytes.len())
     let pattern = "[\\p{Alphabetic}\\p{N}_]+"
-    require _find-matches(bytes, pattern.span-bytes(), matches) is :ok n else { return :none }
-    for hit in matches.take(n) {
-      if hit.start.as-size() > column { break }
-      if hit.end.as-size() > column { return :some bytes.slice(hit.start.as-size(), hit.end.as-size()) }
-    }
-    :none
+    let n = _find-matches(self.bytes, pattern.span-bytes(), matches).try
+    :ok matches.take(n).as-span()
+  }
+
+  // The word itself borrows the document until its next revision.
+  fn as-search-word(self, pos: cursor, words: span[search-hit]): ?span[u8] {
+    let byte = self.edges.[self.at-cursor(pos)].byte
+    let index: search-ink = .0 | .{ ranges = words }
+    let hits = index.from-byte(byte)
+    if hits.len() == 0 or hits.[0].start.as-size() > byte { return :none }
+    :some self.bytes.slice(hits.[0].start.as-size(), hits.[0].end.as-size())
   }
 }
 

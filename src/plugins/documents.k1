@@ -210,7 +210,7 @@ ns for workspace {
     binding.calls = binding.calls + 1
     if request.method is :clear-search {
       if host/millis() >= item.deadline { return :err COMMAND_FAILED }
-      self._clear-from-callback(batch.search-epoch, binding.epoch)
+      self._clear-from-callback(batch.search-epoch, binding.epoch, batch.operation is :command)
       return item.respond(binding.calls, :ok `{"ok":true,"value":null}`)
     }
     if request.method is :provider name {

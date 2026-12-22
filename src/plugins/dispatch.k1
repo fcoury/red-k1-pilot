@@ -8,6 +8,7 @@ type plugin-batch = {
   fields: string,
   search-fields: string,
   search-epoch: u64,
+  insert-deadline: u64,
   index: size,
   sent: bool,
   timer: u64,
@@ -27,6 +28,7 @@ ns for plugin-batch {
   }
 }
 
+let MAX_PLUGIN_BATCHES: size = 256
 let PLUGIN_QUEUE_FULL: string = "Plugin queue full"
 
 ns for plugin-host {
@@ -39,7 +41,7 @@ ns for plugin-host {
     let batch: plugin-batch = .0 | .{
       operation, generations, fields, search-fields, search-epoch = self.search-epoch,
     }
-    if self.queue.len() >= 256 or batch.bytes() > 8 * arena/mb - self.queued-bytes {
+    if self.queue.len() >= MAX_PLUGIN_BATCHES or batch.bytes() > 8 * arena/mb - self.queued-bytes {
       return :err PLUGIN_QUEUE_FULL
     }
     batch.generations = generations.copied-in(heap)
