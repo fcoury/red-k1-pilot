@@ -97,7 +97,10 @@ def record(exe, worker, c):
         doc = root / DOC
         doc.write_bytes(c["text"].encode())
         (root / "audit.lua").write_text(INSPECT)
-        peer = provider(root, c["calls"])
+        calls = c["calls"]
+        if c.get("sequence"):
+            calls = [dict(call, inspect_disk=True) for call in calls]
+        peer = provider(root, calls)
         args = [
             *grants(peer),
             "--plugin-host",
@@ -132,6 +135,30 @@ def record(exe, worker, c):
             prompt["text"] == "run" and set(prompt) == {"session", "turn", "op", "text"},
             "extra context",
         )
+        if c.get("sequence"):
+            disk = records(root, "disk")
+            steps = []
+            previous = c["text"]
+            revision = 0
+            for reply, image in zip(replies, disk, strict=True):
+                # Failed calls carry no revision. Preserve the last receipt,
+                # check the bytes at each step, then verify the final token
+                # against a separate editor snapshot.
+                if reply.get("error"):
+                    require(image == previous, "rejected call changed disk")
+                else:
+                    revision = reply["revision"]
+                steps.append(dict(reply=reply, disk=image, revision=revision))
+                previous = image
+            require(revision == int(rev), "sequence revision mismatch")
+            return dict(
+                name=c["name"],
+                steps=steps,
+                text=json.loads(text),
+                revision=int(rev),
+                dirty="[+]" in state[-2],
+                disk=doc.read_bytes().decode(),
+            )
         return project(
             c["name"],
             replies,

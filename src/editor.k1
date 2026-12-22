@@ -85,9 +85,17 @@ ns for editor {
     self.windows.current().cursor = self.file.map.cursor-at(to)
   }
 
+  // The window owns the live top row. Capture it in history with
+  // the cursor so a mapped edit can restore its viewport on replay.
+  fn _history-cursor(self: *editor): cursor {
+    let point = self.cursor()
+    point.top = self.windows.current().top.low[u32]
+    point
+  }
+
   fn begin(*self) {
     if self.file.editing() { return }
-    self.file.begin(self.cursor())
+    self.file.begin(self._history-cursor())
     if self.config.helix { self.hx.before = self.hx.range }
   }
 
@@ -96,7 +104,7 @@ ns for editor {
     let range: ?saved-selection = if self.config.helix {
       :some .{ before = self.hx.before, after = self.hx.range }
     } else :none
-    self.file.commit(self.cursor(), range)
+    self.file.commit(self._history-cursor(), range)
   }
 
   fn replace(*self, start: size, end: size, bytes: span[u8]): ?size {
@@ -121,6 +129,8 @@ ns for editor {
       self.error = if (direction is :undo) "already at oldest change" else "already at newest change"
     }
     if result.steps == 0 { return }
+    if result.restore-top { self.windows.current().top = result.cursor.top.as-size() }
+    result.cursor.top = 0
     if result.selected is :some range {
       self.hx.range = range
       self.move(range.caret())

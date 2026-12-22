@@ -3,7 +3,6 @@
 from pathlib import Path
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -583,7 +582,186 @@ def quit_pending(exe, vm, root):
         require(len(answers(root)) == 1, "answered after quit")
 
 
+def lost_provider(exe, vm, root):
+    peer = provider(root, [read(), write("must not be saved")])
+    with launch(exe, root, [*grants(peer), DOC]) as run:
+        start(run)
+        submit(run, "lost")
+        approval(run, READ)
+        keys(run, ["y"])
+        until(lambda: records(root, "helper"))
+        wait(run, lambda s: "Agent failed" in s[-1] and not showing(s, SAVE))
+        until(lambda: stopped(records(root, "helper")[0]["pid"]))
+        require(len(answers(root)) == 1, "provider lost before save")
+        end(run)
+
+
+def protected(exe, vm, root):
+    for name in ("red.toml", "RED.toml"):
+        (root / name).write_text("safe")
+        calls = [
+            dict(tool="read_file", arguments=dict(path=name)),
+            dict(
+                tool="write_file", arguments=dict(path=name, content="unsafe", expected_revision=0)
+            ),
+        ]
+        peer = provider(root, calls)
+        with launch(
+            exe,
+            root,
+            ["--agent-provider", str(peer), "--agent-read", name, "--agent-write", name, name],
+        ) as run:
+            start(run)
+            submit(run)
+            approval(run, "Read " + name + "?")
+            keys(run, ["y"])
+            done(run)
+            require(answers(root)[-1].get("error") == "denied", "control file writable")
+            end(run)
+        require((root / name).read_text() == "safe", "changed control file")
+    for rule in ("**/*.md", "**/doc.md", "/**/*.md"):
+        (root / ".gitignore").write_text(rule + "\n")
+        p = subprocess.run(
+            [exe, *grants(peer), DOC],
+            cwd=root,
+            env=environment(root),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=6,
+        )
+        require(p.returncode > 0 and b"Invalid agent file" in p.stderr, "globstar bypass")
+
+
+def cursor(exe, vm, root):
+    doc = root / DOC
+    doc.write_text("".join(f"line {i} text\n" for i in range(40)))
+    peer = provider(
+        root, [read(), apply(edit(0, 0, "/// doc\n/// more\n", 2), edit(5, 7, "thirty", 30))]
+    )
+    with launch(exe, root, [*grants(peer), DOC]) as run:
+        start(run)
+        send(run, "j" * 25 + "l" * 8)
+        state = wait(run, lambda s: "26:9" in s[-2])
+        before = next(i for i, l in enumerate(state) if "line 25 text" in l)
+        submit(run)
+        approval(run, READ)
+        keys(run, ["y"])
+        approval(run, SAVE)
+        keys(run, ["y"])
+        state = done(run)
+        require(
+            "28:9" in state[-2] and "line 25 text" in state[before], "cursor or viewport slipped"
+        )
+        send(run, "u")
+        wait(run, lambda s: "26:9" in s[-2] and "line 25 text" in s[before])
+        end(run)
+    require(doc.read_text().splitlines()[27] == "line 25 text", "disk line shifted incorrectly")
+    doc.write_text(TEXT)
+
+
+def inspect_in_flight(exe, vm, root):
+    peer = provider(root, [read(), dict(write("new"), gate="decision")])
+    with launch(exe, root, [*grants(peer), DOC]) as run:
+        start(run)
+        submit(run)
+        approval(run, READ)
+        keys(run, ["y"])
+        until(lambda: (root / "decision.ready").is_file())
+        expect(run, "ask again", "Agent busy")
+        expect(run, "agent-last", "No agent message")
+        send(run, ":")
+        notice(run, ":")
+        keys(run, ["Escape"])
+        wait(run, lambda s: s[-1].strip() == "")
+        (root / "decision.release").touch()
+        approval(run, SAVE)
+        keys(run, ["n"])
+        done(run)
+        require(
+            answers(root)[1].get("error") == "declined",
+            "command line invalidated an unchanged document",
+        )
+        end(run)
+
+
+def ignored_late(exe, vm, root):
+    peer = provider(root, [read()])
+    with launch(exe, root, [*grants(peer), DOC]) as run:
+        start(run)
+        submit(run)
+        approval(run, READ)
+        (root / ".gitignore").write_text("**/*.md\n")
+        keys(run, ["y"])
+        done(run)
+        require(answers(root)[0].get("error") == "denied", "ignore change leaked file contents")
+        end(run)
+
+
+def repeated_tool(exe, vm, root):
+    peer = provider(root, [read(), read()])
+    with launch(exe, root, [*grants(peer), DOC]) as run:
+        start(run)
+        submit(run)
+        approval(run, READ)
+        keys(run, ["Escape"])
+        done(run)
+        require(
+            [r.get("error") for r in answers(root)] == ["declined", "declined"],
+            "repeated refused read",
+        )
+        end(run)
+
+
+def plugin_control(exe, vm, root):
+    peer = provider(root)
+    body = WATCH + """
+local function control(name,action)
+  red.command{name=name,run=function(ctx)
+    local _,err=action(ctx.agent)
+    ctx.ui.message(err and err.message or "accepted")
+  end}
+end
+control("Start",function(a)return a.submit("follow","")end)
+control("Next",function(a)return a.prompt("1","follow")end)
+control("Wait",function(a)return a.prompt("1","idle")end)
+control("Stop",function(a)return a.stop()end)
+control("Cancel",function(a)return a.cancel("1")end)
+control("Reset",function(a)return a.reset(false)end)
+control("Close",function(a)return a.close_session("1")end)
+"""
+    (root / "ctl.lua").write_text(body)
+    flags = ["--agent-provider", str(peer), "--plugin-host", str(vm), "--plugin", "ctl.lua"]
+    for name in ["Start", "Next", "Wait", "Stop", "Cancel", "Reset", "Close"]:
+        flags += ["--grant-agent", "ctl/" + name]
+    with launch(exe, root, [*flags, DOC]) as run:
+        start(run)
+        notice(run, "Loaded ctl")
+        command(run, "Start")
+        notice(run, "Agent: turn 1")
+        command(run, "Next")
+        notice(run, "Agent: turn 2")
+        command(run, "Wait")
+        notice(run, "Agent: waiting")
+        pid = records(root, "launch")[-1]["pid"]
+        expect(run, "Cancel", "accepted")
+        until(lambda: stopped(pid))
+        expect(run, "Next", "Unknown agent session")
+        command(run, "Start")
+        notice(run, "Agent: turn 1")
+        expect(run, "Close", "Unknown agent session")
+        expect(run, "Reset", "accepted")
+        expect(run, "Stop", "No active agent turn")
+        end(run)
+
+
 CHECKS = [
+    inspect_in_flight,
+    ignored_late,
+    repeated_tool,
+    plugin_control,
+    lost_provider,
+    protected,
+    cursor,
     demo,
     stream,
     cancel,

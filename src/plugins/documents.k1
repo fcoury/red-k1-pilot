@@ -104,11 +104,14 @@ ns for workspace {
     :ok
   }
 
-  fn _current-binding(self: *workspace, binding: *document-binding): bool {
-    (not self.quit) and self.files.non-empty() and
-      binding.epoch == self.document-epoch and binding.file == self.active and
+  fn _active-document(self: *workspace, file: size, revision: u64): bool {
+    (not self.quit) and self.files.non-empty() and file == self.active and
       self.command-line.len() == 0 and (not self.chord) and
-      self.current().accepts-external-edit() and self.current().file.revision() == binding.revision
+      self.current().accepts-external-edit() and self.current().file.revision() == revision
+  }
+
+  fn _current-binding(self: *workspace, binding: *document-binding): bool {
+    binding.epoch == self.document-epoch and self._active-document(binding.file, binding.revision)
   }
 
   fn _document-request(*self, item: plugin, binding: *document-binding,
@@ -157,7 +160,7 @@ ns for workspace {
       let id = ulid/generate()
       action = :document-apply .{
         origin = .{ generation = item.generation, owner = item.owner, id, label },
-        edits = prepared,
+        edits = prepared, hunks = [],
       }
       extra = `,"transaction_id":"$id"`
     } else if request.method is :undo {

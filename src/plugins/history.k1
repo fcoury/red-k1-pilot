@@ -85,7 +85,7 @@ ns for workspace {
       out.write("]")
       if tx.plugin is :some plugin {
         out.write(`,"transaction_id":${json/to-string(plugin.id)},"label":${json/to-string(plugin.label)}`)
-        if plugin.generation == 0 and plugin.owner == "agent" {
+        if _agent-origin(plugin) {
           let parts = plugin.id.split-once("/")
           let turn = (parts.after ? "").split-once("/").before
           out.write(`,"origin":{"kind":"agent","session_id":"${parts.before}","turn_id":"$turn"}`)

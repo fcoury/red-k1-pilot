@@ -49,7 +49,9 @@ def check():
         (root / "sub/doc.md").write_text("nested")
         (root / ".git/info").mkdir(parents=True)
         (root / ".git/info/exclude").write_text("hidden.md\n")
-        (root / ".gitignore").write_text("skip.txt\n")
+        for name in ("RED.toml", "child.csv", "other.yaml"):
+            (root / name).write_text("fixture")
+        (root / ".gitignore").write_text("skip.txt\n**/*.csv\n**/other.yaml\n")
         (root / ".ignore").write_text("*.log\n")
         os.mkfifo(root / "pipe")
         peer = tool(root, PROBE)

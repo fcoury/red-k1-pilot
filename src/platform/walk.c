@@ -115,6 +115,12 @@ static int ignored(struct walk *walk, const char *path, const char *name, int di
             pattern[n-1] = '\0';
             rule = pattern;
         }
+        // A leading globstar includes the root. In particular, **/*.md
+        // matches doc.md even though fnmatch requires a literal slash.
+        while (!strncmp(rule, "**/", 3)) {
+            rule += 3;
+            rooted = 0;
+        }
         const char *target = rooted || strchr(rule, '/') ? path : name;
         if (!fnmatch(rule, target, FNM_PATHNAME)) ignore = !negate;
     }
@@ -135,6 +141,7 @@ static int allowed_agent_file(const char *root, const char *name, int writing) {
         lower[i] = (char)((c >= 'A' && c <= 'Z') ? c + ('a' - 'A') : c);
     }
     lower[i] = 0;
+    if (writing && !strcmp(lower, "red.toml")) return 0;
     const char *ext = strrchr(lower, '.');
     if (strstr(lower,"secret") || strstr(lower,"credential") ||
         !strcmp(lower,"id_rsa") || !strcmp(lower,"id_ed25519") ||

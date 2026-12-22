@@ -18,13 +18,15 @@ int main(int argc,char **argv) {
     assert(argc==3);
     const char *root=argv[1];
     assert(red_agent_file(root,"doc.md"));
+    assert(red_agent_file(root,"RED.toml"));
+    assert(!red_agent_writable(root,"RED.toml"));
     assert(red_agent_writable(root,"doc.md"));
     assert(!chmod("doc.md",0444));
     assert(red_agent_file(root,"doc.md") && !red_agent_writable(root,"doc.md"));
     assert(!chmod("doc.md",0600));
     const char *bad[]={"../doc.md","sub/doc.md","sub","/doc.md","","doc.link","clone","dup",
         "pipe","id_ed25519","id_rsa",".env","a.KEY","cert.PEM","a.secret","MyCredentials",
-        "skip.txt","hidden.md","temporary.log","config.pfx","config.p12",".config","gone"};
+        "skip.txt","hidden.md","temporary.log","child.csv","other.yaml","config.pfx","config.p12",".config","gone"};
     for(size_t i=0;i<sizeof bad/sizeof *bad;i++) assert(!red_agent_file(root,bad[i]));
     assert(!rename("doc.md","away"));
     assert(!symlink("away","doc.md"));

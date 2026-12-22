@@ -160,7 +160,7 @@ ns for workspace {
       self.current().windows = layout
       self.current().prepare()
     } else {
-      if state.windows.count() > 1 { self.document-epoch = self.document-epoch + 1 }
+      if state.windows.count() > 1 { self.leave-view() }
       let _ = state.update(:focus-next)
     }
   }
@@ -185,7 +185,7 @@ ns for workspace {
     if self.current().windows.count() == 2 { return :err "Already split" }
     let index = if name.non-empty() self.open(name).try else self.active
     let before = self._event-state()
-    self.document-epoch = self.document-epoch + 1
+    self.leave-view()
     self.last-window-id = self.last-window-id + 1
     self.window-ids.[1] = self.last-window-id
     let _ = self.current().update(if vertical :split-vertical else :split-horizontal)

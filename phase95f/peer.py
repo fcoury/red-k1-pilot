@@ -118,6 +118,14 @@ def turn(request, number):
             (ROOT / "doc.md").write_bytes(item["external"].encode())
         record("requests.jsonl", dict(call=n, tool=item["tool"]))
         emit("tool", call=n, tool=item["tool"], arguments=item["arguments"])
+        if mode == "lost" and n == 2:
+            # The provider exits but a short-lived child still holds the
+            # socket. The editor must discard its pending save authority.
+            import subprocess
+
+            helper = subprocess.Popen(["/bin/sleep", "8"])
+            record("helper.jsonl", dict(pid=helper.pid))
+            return
         if mode == "early":
             emit("completed")
         if mode == "partial":
@@ -134,6 +142,8 @@ def turn(request, number):
             "ok",
             "value" if response["ok"] else "error",
         }
+        if item.get("inspect_disk"):
+            record("disk.jsonl", (ROOT / "doc.md").read_bytes().decode())
         record("answers.jsonl", response)
     if mode == "stream":
         pass
@@ -149,7 +159,10 @@ def main():
     i = 0
     while True:
         i += 1
-        turn(read(), i)
+        msg = read()
+        turn(msg, i)
+        if msg.get("text") == "lost":
+            return
 
 
 if __name__ == "__main__":

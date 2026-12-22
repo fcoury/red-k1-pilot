@@ -36,8 +36,19 @@ ns for workspace {
     }
   }
 
-  fn leave-document(*self) {
+  // The plugin epoch also changes on command entry. A provider turn
+  // survives a completed command, but cannot follow a switch or reload
+  // even if the original index and revision become current again.
+  fn leave-view(*self) {
     self.document-epoch = self.document-epoch + 1
+    if self.agent.active() {
+      self.agent.binding.departed = true
+      self.agent.has-read = false
+    }
+  }
+
+  fn leave-document(*self) {
+    self.leave-view()
     self.cancel-format()
     if self.search.pending() { self.search.release() }
     if self.server.close-document() is :err reason { self.disconnect-server(reason) }

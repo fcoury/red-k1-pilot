@@ -12,6 +12,26 @@ fn _agent-leaf(name: string): bool {
 
 let AGENT_READ_BYTES: size = 256 * arena/kb
 
+// Pages accept full unsigned line numbers. Cap before converting to
+// an index: a document cannot have more nonempty lines than bytes.
+fn _agent-range(args: rpc-value): result[{ first: size, count: size }, string] {
+  if not _only-fields(args, ["path", "expected_revision", "start_line", "line_count"]) {
+    return :err "invalid"
+  }
+  let first: size = 1
+  let count: size = 400
+  if args.get("start_line").is-some() {
+    require _document-revision(args.get("start_line")) is :some n and n > 0 else { return :err "invalid" }
+    first = if n > MAX_BYTES.u() MAX_BYTES + 1 else n.i()
+  }
+  if args.get("line_count").is-some() {
+    require _document-revision(args.get("line_count")) is :some n and n > 0 else { return :err "invalid" }
+    if n > 1000 { return :err "limit" }
+    count = n.i()
+  }
+  :ok .{ first, count }
+}
+
 // Read whole LF-delimited lines, retaining CRLF and a final LF verbatim.
 // A final delimiter never adds an empty page. Oversized source lines
 // cannot be resumed with a line cursor and fail when first on the page.

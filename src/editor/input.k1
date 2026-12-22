@@ -29,6 +29,12 @@ ns for editor {
     self.begin()
     defer self.commit()
     if event is :document-apply transaction {
+      if transaction.hunks.non-empty() {
+        let pane = self.windows.current()
+        let line = _map-line(pos.line.as-size(), transaction.hunks)
+        pane.top = _map-line(pane.top, transaction.hunks).min(line)
+        pos.line = line.low[u32]
+      }
       self.file.replace-batch(transaction)
     } else if event is :formatted bytes {
       require self.replace(0, self.file.map.len(), bytes) is :some else { return }

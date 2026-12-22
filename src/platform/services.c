@@ -242,6 +242,9 @@ static int reaped(struct child *c) {
 // answer. Even an incomplete header is unsolicited at this point.
 int red_child_quiet(struct child *c) {
     if (!c || !c->server || c->eof || c->received.len) return 0;
+    // A descendant can retain the socket after the provider exits.
+    // Only a live provider can own a pending permission or tool reply.
+    if (c->provider && reaped(c)) return 0;
     unsigned char byte;
     ssize_t n;
     do n = recv(c->output, &byte, 1, MSG_PEEK); while (n < 0 && errno == EINTR);
@@ -249,7 +252,7 @@ int red_child_quiet(struct child *c) {
 }
 
 int red_child_read(struct child *c, unsigned char *out, size_t capacity) {
-    if (!c || !out || pump(c)) return -1;
+    if (!c || !out || (c->provider && reaped(c)) || pump(c)) return -1;
     struct bytes *b = &c->received;
     size_t limit = c->server ? MAX_MESSAGE+MAX_HEADER : MAX_FORMAT;
     size_t budget = TICK_BYTES;

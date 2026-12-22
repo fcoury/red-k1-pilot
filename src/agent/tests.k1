@@ -204,3 +204,129 @@ fn(test-runtime) cancels-a-host-composer-and-revokes-without-starting-a-process(
   assert(session.agent.child.is-null())
   _expect(session.current(), "original")
 }
+
+fn(test) clamps-the-entire-unsigned-page-domain-without-lsp-coordinate-limits() {
+  let starts: span[string] = ["2147483648", "18446744073709551615"]
+  for start in starts {
+    let range = _agent-range(_json(`{"start_line":$start,"line_count":1}`)).!
+    let page = _json(_agent-page("one\ntwo\n", 4, range.first, range.count).!)
+    assert(page.get("content") is :some :str "")
+    assert(_unsigned(page.get("start_line")) is :some 3)
+    assert(_unsigned(page.get("end_line")) is :some 2)
+  }
+  assert(_agent-range(_json(`{"start_line":-1}`)) is :err "invalid")
+  assert(_agent-range(_json(`{"line_count":2147483648}`)) is :err "limit")
+}
+
+fn(test-runtime) keeps-only-the-turn-file-binding-across-completed-commands() {
+  let session = _document-session("doc")
+  defer session.release()
+  let plugin: document-binding = .0
+  session.agent.provider = "/not-launched"
+  session.agent.phase = :running
+  session.agent.has-read = true
+  session.agent.answer.append-span-in(heap, "answer".span-bytes())
+  assert(session._current-binding(plugin.&))
+  session.key(58).!
+  assert(not session._agent-document-current())
+  session.key(ESCAPE).!
+  assert(session._agent-document-current())
+  assert(not session._current-binding(plugin.&))
+  session.key(58).!
+  session.paste("agent-last".span-bytes()).!
+  session.key(ENTER).!
+  assert-equals(session.notice, "Agent: answer")
+  assert(session._agent-document-current())
+  session.key(58).!
+  session.paste("ask again".span-bytes()).!
+  assert(session.key(ENTER) is :err "Agent busy")
+  assert(session._agent-document-current() and session.agent.has-read)
+  let other = opened-file/new(.0, session.dimensions, 1, "", :some "other".span-bytes())
+  session.files.append-in(heap, other)
+  session.select(1)
+  session.select(0)
+  assert(not session._agent-document-current())
+  assert(not session.agent.has-read)
+  session.agent.binding.departed = false
+  session.leave-document()
+  assert(not session._agent-document-current())
+  session.agent.binding.departed = false
+  session.key(CTRL_W).!
+  assert(not session._agent-document-current())
+  session.key(118).!
+  assert(not session._agent-document-current())
+}
+
+fn(test-runtime) keeps-the-active-line-and-viewport-through-agent-save-undo-and-redo() {
+  let original = string-builder/new()
+  let replaced = string-builder/new()
+  for i in 0.until(40) {
+    if i == 2 { replaced.write("/// doc\n/// more\n") }
+    original.write("line $i text\n")
+    replaced.write(if i == 30 "line thirty text\n" else "line $i text\n")
+  }
+  let source = original.build()
+  let target = replaced.build()
+  let start = `{"line":2,"character":0}`
+  let insert = `{"start":$start,"end":$start,"new_text":"/// doc\\n/// more\\n"}`
+  let change = `{"start":{"line":30,"character":5},"end":{"line":30,"character":7},"new_text":"thirty"}`
+  let both: span[string] = ["write_file", "apply_edits"]
+  for tool in both {
+    let args = if (tool == "write_file") `{"content":${json/to-string(target)}}` else `{"edits":[$insert,$change]}`
+    let result = _agent-next(source, tool, _json(args)).!
+    assert-equals(result, target)
+    let session = _document-session(source)
+    defer session.release()
+    let state = session.current()
+    state.jump(state.file.map.lines.[25].start + 8)
+    state.windows.current().top = 14
+    state.prepare()
+    assert-equals(state.windows.current().top, 14)
+    assert(session._apply-agent-image(result))
+    _expect(state, target)
+    assert-equals(state.cursor().line, 27)
+    assert-equals(state.cursor().grapheme, 8)
+    assert-equals(state.windows.current().top, 16)
+    let tx = state.file.session.tree.nodes.[0].transaction
+    assert-equals(tx.edits.len(), 2)
+    for edit in tx.edits { assert(edit.before.len() < 40 and edit.after.len() < 40) }
+    session.key(117).!
+    _expect(state, source)
+    assert-equals(state.cursor().line, 25)
+    assert-equals(state.cursor().grapheme, 8)
+    assert-equals(state.windows.current().top, 14)
+    session.key(REDO).!
+    _expect(state, target)
+    assert-equals(state.cursor().line, 27)
+    assert-equals(state.cursor().grapheme, 8)
+    assert-equals(state.windows.current().top, 16)
+  }
+}
+
+fn(test-runtime) clamps-lines-in-deleted-runs-and-bounds-large-image-diffs() {
+  let frame = mem/current-arena()
+  let before = line-image/new-in(frame, "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n")
+  let after = line-image/new-in(frame, "one\r\nnew\r\nfour\r\n")
+  let hunks = _line-hunks(before, after)
+  assert-equals(hunks.len(), 2)
+  assert-equals(_map-line(2, hunks), 1)
+  assert-equals(_map-line(3, hunks), 2)
+  assert-equals(_map-line(4, hunks), 3)
+  let past = string-builder/new()
+  let future = string-builder/new()
+  for 0.until(3000) {
+    past.write("abc\n")
+    future.write("def\n")
+  }
+  let old = "top\n${past.build()}tail\n"
+  let next = "top\n${future.build()}tail\n"
+  let session = _document-session(old)
+  defer session.release()
+  assert(session._apply-agent-image(next))
+  _expect(session.current(), next)
+  let tx = session.current().file.session.tree.nodes.[0].transaction
+  assert-equals(tx.edits.len(), 1)
+  assert-equals(tx.edits.[0].start-scalar, 4)
+  session.key(117).!
+  _expect(session.current(), old)
+}

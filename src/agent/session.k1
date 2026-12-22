@@ -24,7 +24,7 @@ type agent-session = {
   has-read: bool,
   declined: bool,
   save-failed: bool,
-  binding: document-binding,
+  binding: { file: size, revision: u64, departed: bool },
   receive: buffer[u8],
   answer: list[u8],
   approval: ?agent-approval,
@@ -158,7 +158,7 @@ ns for workspace {
     agent.declined = false
     agent.save-failed = false
     agent.answer.clear()
-    agent.binding = .0 | .{ file = self.active, epoch = self.document-epoch, revision = self.current().file.revision() }
+    agent.binding = .{ file = self.active, revision = self.current().file.revision(), departed = false }
     agent.phase = :submitted
     agent.deadline = host/millis() + AGENT_TIMEOUT
     if host/child-quiet(agent.child) != 1 or agent.send("prompt", `,"text":${json/to-string(text)}`) is :err {

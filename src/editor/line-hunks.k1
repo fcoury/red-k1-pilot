@@ -1,0 +1,139 @@
+// Line coordinates are zero-based and half-open. Each equal run
+// separates two hunks. All views live only until the dispatch returns.
+type line-pair = { old: size, new: size }
+type line-hunk = { start: line-pair, end: line-pair }
+type line-image = { bytes: span[u8], starts: span[size] }
+
+ns for line-image {
+  // Keep each line's terminator, including CRLF. An empty final row
+  // after a delimiter is the end boundary, not an additional line.
+  fn new-in(frame: *arena, source: string): line-image {
+    let starts: list[size] = .0
+    starts.append-in(frame, 0)
+    let points = utf8/code-points(source)
+    while points.next() is :some cp {
+      if cp == 13 and points.pos < source.len() and source.[points.pos] == '\n' { continue }
+      if cp == 10 or cp == 13 or cp == 11 or cp == 12 or cp == 0x85 or cp == 0x2028 or cp == 0x2029 {
+        starts.append-in(frame, points.pos)
+      }
+    }
+    if starts.[starts.len() - 1] < source.len() { starts.append-in(frame, source.len()) }
+    .{ bytes = source.span-bytes(), starts = starts.as-span() }
+  }
+
+  fn len(self): size { self.starts.len() - 1 }
+  fn line(self, i: size): span[u8] { self.bytes.slice(self.starts.[i], self.starts.[i + 1]) }
+}
+
+// Bounded Myers shortest edit paths. Each row has one endpoint per
+// possible deletion count. Following parent indexes skips equal runs.
+// When the search budget runs out keep the unchanged prefix and suffix
+// and use a single replacement for the remaining middle.
+let HUNK_DISTANCE: size = 256
+let HUNK_COMPARE_BYTES: size = 4 * arena/mb
+type diff-step = { at: line-pair, parent: size, deleted: bool }
+
+fn _changed-runs(path: span[diff-step]): span[line-hunk] {
+  let hunks: list[line-hunk] = .0
+  let index = path.len() - 1
+  while index > 0 {
+    let step = path.[index]
+    index = step.parent
+    let start = path.[index].at
+    let end = start
+    if step.deleted { end.old = end.old + 1 } else { end.new = end.new + 1 }
+    if hunks.non-empty() and hunks.[hunks.len() - 1].start == end {
+      hunks.[hunks.len() - 1].start = start
+    } else { hunks.append(.{ start, end }) }
+  }
+  hunks.as-buffer().reverse()
+  hunks.as-span()
+}
+
+fn _shortest-hunks(before: line-image, after: line-image, middle: line-hunk): ?span[line-hunk] {
+  let end = middle.end
+  let path: list[diff-step] = .0
+  path.append(.0 | .{ at = middle.start })
+  let budget = HUNK_COMPARE_BYTES
+  for distance in 1.until(HUNK_DISTANCE + 1) {
+    let previous = path.len() - distance
+    for removed in 0.until(distance + 1) {
+      let next = previous + removed
+      let deleted = removed == distance or
+        (removed > 0 and path.[next - 1].at.old >= path.[next].at.old)
+      let parent = if deleted next - 1 else next
+      let at = path.[parent].at
+      if deleted { at.old = at.old + 1 } else { at.new = at.new + 1 }
+      while at.old < end.old and at.new < end.new {
+        let left = before.line(at.old)
+        if left.len() > budget { return :none }
+        budget = budget - left.len()
+        if left != after.line(at.new) { break }
+        at.old = at.old + 1
+        at.new = at.new + 1
+      }
+      path.append(.{ at, parent, deleted })
+      if at == end { return :some _changed-runs(path.as-span()) }
+    }
+  }
+  :none
+}
+
+fn _line-hunks(before: line-image, after: line-image): span[line-hunk] {
+  let first: size = 0
+  let shorter = before.len().min(after.len())
+  while first < shorter and before.line(first) == after.line(first) { first = first + 1 }
+  let end: line-pair = .{ old = before.len(), new = after.len() }
+  while first < end.old and first < end.new and before.line(end.old - 1) == after.line(end.new - 1) {
+    end.old = end.old - 1
+    end.new = end.new - 1
+  }
+  if first == end.old and first == end.new { return [] }
+  let middle: line-hunk = .{ start = .{ old = first, new = first }, end }
+  if first < end.old and first < end.new and
+      _shortest-hunks(before, after, middle) is :some hunks { return hunks }
+  [middle]
+}
+
+fn _map-line(line: size, hunks: span[line-hunk]): size {
+  let previous: line-pair = .0
+  for hunk in hunks {
+    if line < hunk.start.old { break }
+    if line < hunk.end.old {
+      let last = _back(hunk.end.new - hunk.start.new, 1)
+      return hunk.start.new + (line - hunk.start.old).min(last)
+    }
+    previous = hunk.end
+  }
+  line - previous.old + previous.new
+}
+
+fn _line-edge(map: positions, line: size): edge {
+  let at = if line < map.lines.len() map.lines.[line].start else map.len()
+  map.edges.[at]
+}
+
+fn _line-transaction(map: positions, next: string, origin: plugin-origin): document-transaction {
+  let frame = mem/current-arena()
+  let before = line-image/new-in(frame, string/wrap-bytes(map.bytes))
+  let after = line-image/new-in(frame, next)
+  let hunks = _line-hunks(before, after)
+  let edits = frame.alloc-buffer[document-edit](hunks.len())
+  let total = map.bytes.len()
+  for i in 0.until(hunks.len()) {
+    let index = hunks.len() - i - 1
+    let hunk = hunks.[index]
+    let start = _line-edge(map, hunk.start.old)
+    let end = _line-edge(map, hunk.end.old)
+    let bytes = after.bytes.slice(after.starts.[hunk.start.new], after.starts.[hunk.end.new])
+    total = total - (end.byte - start.byte) + bytes.len()
+    if total > MAX_BYTES {
+      // Reverse application could temporarily exceed the document cap
+      // even though the approved final image fits. Keep the view mapping.
+      edits.[0] = .{ start = .0, end = map.edges.[map.len()], order = 0, bytes = after.bytes }
+      return .{ origin, hunks, edits = edits.take(1).as-span() }
+    }
+    edits.[index] = .{ start, end, bytes, order = index }
+  }
+  .{ origin, hunks, edits = edits.as-span() }
+}

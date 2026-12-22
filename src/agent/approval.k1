@@ -59,6 +59,11 @@ ns for workspace {
       host/agent-file(self.root.to-c(), leaf.to-c()) == 1
   }
 
+  fn _agent-document-current(self: *workspace): bool {
+    let binding = self.agent.binding
+    self.agent.active() and (not binding.departed) and self._active-document(binding.file, binding.revision)
+  }
+
   fn _check-agent-file(self: *workspace, leaf: string, save: bool): status {
     let agent = self.agent.&
     if agent.read.is-empty() or leaf != agent.read or (save and leaf != agent.write) {
@@ -66,7 +71,7 @@ ns for workspace {
     }
     if agent.declined { return :err "declined" }
     if self.plugins.dialog.is-some() or agent.composer.is-some() { return :err "denied" }
-    if not self._current-binding(agent.binding.&) { return :err "stale" }
+    if not self._agent-document-current() { return :err "stale" }
     if not self.agent-target(leaf) { return :err "denied" }
     if save {
       if not agent.has-read { return :err "denied" }
@@ -99,19 +104,9 @@ ns for workspace {
       let next = _agent-next(source, tool, args).try
       return agent.confirm(true, source, next)
     }
-    if not _only-fields(args, ["path", "expected_revision", "start_line", "line_count"]) {
-      return :err "invalid"
-    }
-    let first: size = 1
-    let count: size = 400
-    if args.get("start_line").is-some() {
-      require _unsigned(args.get("start_line")) is :some n else { return :err "invalid" }
-      first = n
-    }
-    if args.get("line_count").is-some() {
-      require _unsigned(args.get("line_count")) is :some n else { return :err "invalid" }
-      count = n
-    }
+    let range = _agent-range(args).try
+    let first = range.first
+    let count = range.count
     let page = _agent-page(source, revision, first, count).try
     let state = if file.dirty() "Includes unsaved changes" else "Saved text"
     agent.confirm(false, "Share lines $first-${first + count - 1}\n$state", page)
@@ -123,12 +118,10 @@ ns for workspace {
     let agent = self.agent.&
     let id = "${agent.session}/${agent.turn}/${agent.calls}"
     let label = "Agent save ${agent.read}"
-    let map = self.current().file.map
-    let edit: document-edit = .{ start = .0, end = map.edges.[map.len()], order = 0, bytes = next.span-bytes() }
-    self.apply-edit(:document-apply .{
-      origin = .{ generation = 0, owner = "agent", id, label },
-      edits = [edit],
-    })
+    let origin: plugin-origin = .{ generation = 0, owner = "agent", id, label }
+    let transaction = _line-transaction(self.current().file.map, next, origin)
+    if transaction.edits.len() == 0 { return false }
+    self.apply-edit(:document-apply transaction)
   }
 
   fn _approve-agent(*self, plan: agent-approval): result[string, string] {
@@ -141,7 +134,7 @@ ns for workspace {
     let file = self.current().file.&
     let changed = file.map.bytes != plan.data.span-bytes()
     if changed and not self._apply-agent-image(plan.data) { return :err "stale" }
-    agent.has-read = false
+    if changed { agent.has-read = false }
     agent.binding.revision = file.revision()
     if self.save("", false) is :err {
       agent.save-failed = true
