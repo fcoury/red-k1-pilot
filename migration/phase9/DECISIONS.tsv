@@ -1,0 +1,7 @@
+unit	symbol	source_evidence	target_rule	status
+registry	Runtime::registered_commands	reference/src/plugin/runtime.rs	K1 sorts active commands by name and preserves the owner	accepted
+registry	activate	reference/src/plugin/husk_host.rs	Stage replacement before discarding an active owner	accepted
+callbacks	Runtime::notify_isolated	reference/src/plugin/runtime.rs	Keep subscriptions ordered and continue after errors	accepted
+callbacks	notify_plugin_saved	reference/src/editor/save.rs	Publish file:saved after successful writes only	accepted
+agent-tools	agent_invocation	reference/src/plugin/lua/agent.rs	Require exact grants and a fresh read-only VM	accepted
+agent-tools	Command::arguments	reference/src/plugin/lua/command.rs	Validate named values and result types in the VM adapter	accepted

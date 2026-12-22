@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "plan": {
+    "source": "Red@705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+    "target": "Phase 9 plugin host for native K1 at 9e70a86",
+    "units": {
+      "registry": [],
+      "callbacks": [
+        "registry"
+      ],
+      "agent-tools": [
+        "registry",
+        "callbacks"
+      ]
+    },
+    "pilot": [
+      "registry",
+      "callbacks",
+      "agent-tools"
+    ]
+  },
+  "done": [],
+  "active": {
+    "id": 1,
+    "mode": "pilot",
+    "units": [
+      "registry",
+      "callbacks",
+      "agent-tools"
+    ],
+    "minutes": 480,
+    "started": "2026-12-22T01:09:06.633399+00:00"
+  },
+  "verified": null,
+  "history": []
+}

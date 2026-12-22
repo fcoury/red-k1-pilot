@@ -1,0 +1,260 @@
+{
+  "source": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+  "protected": {
+    "abi.md": "d79bc74d28d274ccc15a8c0335f2570104a73da7e99129540cdd92772eac9896",
+    "contract.md": "a62240b5043a0957e973870ca01130a431063ccb232df81c0d7c61253df38fb0",
+    "build.py": "75017a212384af5c23fa25f62699d2a448dac16475d92bca15c2a96f4a5de47e",
+    "observe.rs": "323acead5b42b12f86a677701588d370f5e195aca1cbed7ee8ffeeec562169e9",
+    "oracle.rs": "f3513d39d52a523f24dc566791af4e402e586dac52b8a56f01423888ff2406c0",
+    "cases.py": "139eeca3ed43178ab28e5d713d3ad296e8823236935726e8c744a800abbff0ed",
+    "harness.py": "3790b5f14da931c72d42ddd6adb05b19232a977e0d971f89125d514eeba187a6",
+    "freeze.py": "906c2c9f7667432f3955ae83be6da2e5e5d1f0f46af56a4d445e6900bb8c6bb6",
+    "command.lua": "05ff0beb70698c84d3498516b9978b619d203c14ee1c7a4622a44b3af909fd07",
+    "agent.lua": "02ddecf343d438cf414c948a6acdb95a6a63d662e9f6144343f57fcfdb564357",
+    "host_api.json": "02f6fb83dbd25f1c9efd88aafbb472343e4683fa1a58517cf06e8cbd12c2fbbb",
+    "terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b"
+  },
+  "cohort": "plugins-pg2q7r5j",
+  "binaries": {
+    "debug": "d3d123e4cb98201df5726c8bc4e4bbdc7574d8df074b1170c17b78e077d9cdcd",
+    "release": "64053bebd2fe0f967e8e7ae17e893a288c27ae688b63f6bcd4b802ae47d1cb7d"
+  },
+  "public": [
+    {
+      "name": "hello",
+      "input": "d31f67c59735926dc1fb2bc262c0bcea80c37e628a43d77d58426e76084ca0ff",
+      "output": "b7c1ad71d5953eab7aa8a94b19d58735f866675485655e8ff77ce40d75e42782"
+    },
+    {
+      "name": "unknown-argument",
+      "input": "a2e9933034fd5a5ffd0a207119a18b096fa9c3d31036a9807225ef194d418103",
+      "output": "8569c94f9362850ebe4966aa11aab992b9cc5c874daf8eaeeed6b11608b16179"
+    },
+    {
+      "name": "duplicate-argument",
+      "input": "d6575771de5742394f35a71ada26e859540ab8571489c1f9b204a28758446c5e",
+      "output": "4b0d5c4246a8435ff43c90c95289dabb945a3da1516c8968c92b2a0c8c42ce08"
+    },
+    {
+      "name": "husk",
+      "input": "417e1dd0841c8d2401a94e4aed840a5613542c21c153b6d47a9d9dbb2396a4cb",
+      "output": "fb5f9c1f66014224ad6835d869cee5fd14c0f76c4b0aedba94964e52ad8d8833"
+    },
+    {
+      "name": "mixed",
+      "input": "14ae1bd45305cbcad0e96b03381cc0a6e39ce1ad8aa4e0061da69313fd56feb1",
+      "output": "c75ff589a10ac1490b7e86585402120512a8b447ee1904b6a996f90e6fee98e5"
+    },
+    {
+      "name": "collision",
+      "input": "c1b2313b8a72e53d2b512f6a7e0ca5b18e86ddec8a2879a4435cfe3e3cc3a90c",
+      "output": "7d82ed463b82caef40fe81d7fa8130a9884de7b8a88098631ea126f92da283b4"
+    },
+    {
+      "name": "reload",
+      "input": "6992d359bd0626091c6f8035a0d25dbc93771549ed6d0c43227fb9c035a97ca3",
+      "output": "bbe54caf94b9576e85c366e1e8c046ce28fc9a63ecb22ef99b648d617ee4999a"
+    },
+    {
+      "name": "failed-reload",
+      "input": "ca540205d738b173445841311bcb21ea0a043db6e728a57b817bc69370961d7d",
+      "output": "4ccec316b8f3be11bcb308d78b4bee348537b5f707dc8839289f7d22c9fb08a4"
+    },
+    {
+      "name": "unload",
+      "input": "4cfe1172d8dfb0fcf685bd07a3e0659d4f4ced7df8e5cf9202809e19ba75c43d",
+      "output": "0bf92168a4968c7ef8d42e93d088ebd6345b330f9165bc06cc970054504333c9"
+    },
+    {
+      "name": "ordered",
+      "input": "fd7b74fae5b5d6e5d3915090f619cb91c34947d8776a5511cb3b600becfa5755",
+      "output": "3ab1274b07f17cdce8981768fe89f3ade530b5efc384a3bec13a02b1bb9e974a"
+    },
+    {
+      "name": "husk-hook",
+      "input": "d321357a245f649d92e40acc8397ddc7be6802592dcbd96951d099f6b998c246",
+      "output": "f45bb2b91ebfb97ff017362d681ea3ee01c0e8c56cfda10774fe506c2d652cc4"
+    },
+    {
+      "name": "isolate",
+      "input": "cd98592b58e85c60670547ca151333242725236e12ff52741742ef082f037786",
+      "output": "048493e7bec4a932dba1ce0cac1a3d29e986db8b8ac83400b92fe9734820f623"
+    },
+    {
+      "name": "changed",
+      "input": "fcd704de63a2cf609e48bef49e3e060ae2dcae6419388ce94249a6fe27aa3e7b",
+      "output": "eded4d3289ee3953b3316ded8759cd64ef74eb165a4546b92ef1e24e0068d6cf"
+    },
+    {
+      "name": "state",
+      "input": "e139b3b7222c54ca3656152951bf41ccf278696a53974995d1f901c2dc65f86d",
+      "output": "00d8239e712c54b39746a347c54e4be7cab34d774d461132035cc3d31cb98764"
+    },
+    {
+      "name": "denied",
+      "input": "5b42b83041fa25d436c9988e4ec136f4746b54e13818ff1b18442a93b4071584",
+      "output": "05f020fc8a882a48af8607caf21ab22194a7f16ab72a7594bd6b4e96b167d1e0"
+    },
+    {
+      "name": "granted",
+      "input": "a91e8f7094f688b110b154d4ce1573762bbdc8a37900ae7acae6af13b4f37e91",
+      "output": "225b0e3ae295a1aa7b66837dfb6f682e9cb3482c4e53542f001b79b276894689"
+    },
+    {
+      "name": "dirty",
+      "input": "9bd36300d8f6027e51749314b42992e03a631979db88f31b7febd54e71f1a1fb",
+      "output": "af14da6f556d6eb36bd9d5cdd5ec49e410721fe0e8e48384238cdd51b62248e3"
+    },
+    {
+      "name": "wrong-argument",
+      "input": "cc8e44ff8a8ffacd39fd494646fb3a9a3429f0d687e1b543c82fde42a120aa95",
+      "output": "1413bfd0c3424d8bd0a8ee6ab1d7fa01ea1533ed6390ac277771e4a5b7c0e970"
+    },
+    {
+      "name": "not-agent",
+      "input": "b1c424ef83b96553ed1413ff5a99192c68f51c0989c85fc14349078e69935b39",
+      "output": "12f61879cd018308b318887a56ee10a79b42a39cc170e7e0af24abce86081944"
+    },
+    {
+      "name": "read-only",
+      "input": "df784f232889004d4a793243c068f6a9bb30c72bd444766e49fb5cd7c8df2cce",
+      "output": "f0dcab306f8cb378af106171ee0b058a5ea81a909daf353a9e2e8a4949d780a5"
+    },
+    {
+      "name": "wrong-result",
+      "input": "e8b21753e5ae1565d6fbee1fd9d81b7d1ef6ec8372a842fbe9b31c3512427d03",
+      "output": "27fdd3b2029e41e1b7104be5caf2986727c456de719cbac6479e851c48f4e7a5"
+    },
+    {
+      "name": "fresh",
+      "input": "c753485cf05b79a49841559883a019671603364f24b64e5dc4cdddc10f9730b8",
+      "output": "40cc4f4f10ae60e88b045879e9b1355562f9fb9985870ac4c2538af9b702fd8c"
+    },
+    {
+      "name": "no-result",
+      "input": "3c2850fc6398e1c3f3950480a52a26037aa0d67b1752b17a2cedfa8a4aa4e6a3",
+      "output": "f78cd6fd3c72931470d993890d19d290df120706f264e7bae10ba92a3370a2dd"
+    },
+    {
+      "name": "failed-command",
+      "input": "227a7d3e80202e73fa6dd857e5a4a75b5b48f9c23e10864046b716a904240d02",
+      "output": "099ba285baafd873f99aebf18c32dd5ddd0f9d3cc3b35ac0c6893a54c02b27cd"
+    }
+  ],
+  "faults": [
+    "wrong greeting",
+    "denied call ran",
+    "wrong type",
+    "stale registration",
+    "reversed effects",
+    "lost listener",
+    "lost dirty state",
+    "shared agent state",
+    "missing case",
+    "duplicate"
+  ],
+  "handler_mutation": "rejected ignored named argument in both profiles",
+  "trace": "f22a390da13b3cebe5fa7e51ca63e66f09dd07a405a6d48a42b940499c562b19",
+  "reserved": [
+    {
+      "name": "hk-0",
+      "input": "a95c31b192f0bfba3b85a42a77e950dda3e8d6b11b5fe09896c96203324788b9",
+      "output": "523c4f21106ba465f51647fdef7e14deffd185f9a10b81c05f6d6a30f85cb850"
+    },
+    {
+      "name": "lua-0",
+      "input": "ff175ac16334d06653ac16f26e974013d887d90108ad7d271b8f9f55c2df3546",
+      "output": "987971819689cb921743c42b618c25ad8588d0cf79d5e4f02af19f1c088acf31"
+    },
+    {
+      "name": "call-0",
+      "input": "48df57ff04748a692019e3210f5859128d494b2690945db93ebe5dcec0f4ab2d",
+      "output": "747fa55f25c9be157c1ecae4003d493e25c58022cd2b6c91abce59194d39e32c"
+    },
+    {
+      "name": "order-0",
+      "input": "e458f5982a59ccc15e88ffac7b305d10b089a3a98db8267cfc148be84d3e3ade",
+      "output": "0be3c1cf585478e6510d7a3bdc38b6b8d2cc12044af1c3c6a34353146f9d288f"
+    },
+    {
+      "name": "edit-0",
+      "input": "76b8e6c1f087dd64a019e43653ee0eb713bcd72abd4e995d6a095cc825aab4de",
+      "output": "0644c3b19fa8e63e5e2209ce77102c0cbfafad93785613695af836b5a7a58c98"
+    },
+    {
+      "name": "hk-1",
+      "input": "9ca2ca0fa6ea7f0ac0e9bde0fc245b3b4560c0e2441b63395b6ad14304228175",
+      "output": "c00d061ba3fd817df866db38c34a8957c0f7709f1b15cfdd67dcf1c87cf139a4"
+    },
+    {
+      "name": "lua-1",
+      "input": "c6b1fff7b9bbfa89bbdc8d740fb8a354020e5a7873ed2b4497469d683fe59ac9",
+      "output": "c0cfbfc1a118ad7d408f6eaf5c7f79fce5c96796ad5509b7518d8875ac1b0982"
+    },
+    {
+      "name": "call-1",
+      "input": "8d5e8cf8fd123ee9abaacd2d093584106920f6f88b47b1845f157159890f90e8",
+      "output": "828a49b0a24a9113b6c6d39c3446ea75dca1da405c3e8b87e20cb2a7d9cadb2e"
+    },
+    {
+      "name": "order-1",
+      "input": "093bef0e0692152ed26d10e7cc351cf8ed08b721354f0ec6403686fe8bf78837",
+      "output": "2d52091d5c73f01947a152fefc2a9dc06b324150d6df6a324b2579b95096308f"
+    },
+    {
+      "name": "edit-1",
+      "input": "9d03a08fe813b3d9bea99aff233974fd1331813b928c21baed0192bd4200356c",
+      "output": "a2bde103c3d0884d92db8215c7ca4afb2abfbceb4429dcd1d222060ff15a7bc6"
+    },
+    {
+      "name": "hk-2",
+      "input": "aeb62db55ddb7188c5c70b417f50289d625b5b87e668ab8a568b9a34691f1d76",
+      "output": "a0dd45549935ae1c81cc0ddf653833e9f3631fda74ca035bfb6c5857f074bf3f"
+    },
+    {
+      "name": "lua-2",
+      "input": "29684b36a5f03c1021217c8007172ef547f920a3148a2519a91621c6b33d2897",
+      "output": "af84680c87f943a8818c979a1eb8f13d65860d14abbcd7d333abe54880619fd9"
+    },
+    {
+      "name": "call-2",
+      "input": "78ef191c7984868424f45ef5156ccea5876b04c279677330611cfbdcf02658ec",
+      "output": "27b2cb4e13eaae6de84dd2b7ef55eff3361a7ce8ef8b1515a10ee67044ccede9"
+    },
+    {
+      "name": "order-2",
+      "input": "1ac764a9810e28b356856905574987c9c2276506026b26cc182f044aaaffd11c",
+      "output": "163c8fbdddd029bda38ba54d79b7b32f8678942c2233784d15d2e40581ebfef8"
+    },
+    {
+      "name": "edit-2",
+      "input": "343d4e7f6f12b239a061bb54fdf843f1d81002b4ed9a344f4babbf4d40fce81a",
+      "output": "a0e19f73b2fafbd291215210d7a92c63753946d87c602615c0be08e2b2e40e69"
+    },
+    {
+      "name": "hk-3",
+      "input": "8bc6a6ba310a98a93b314e37b6f6da0f9d10458fe1896cfd91d27a3d0804531a",
+      "output": "e5c2a775637e04b2d9da1a40fcf60c2592b4ba902a70ffc89336b48f64e919cf"
+    },
+    {
+      "name": "lua-3",
+      "input": "c2023476096a2088eb542bb7081024e3d7d581dd0095ae5d66bade4737df9c33",
+      "output": "d021d6cf399a57d2473e453d56e8021a8e161b05cb56c808d63ee000d81fc008"
+    },
+    {
+      "name": "call-3",
+      "input": "da3f189574ea302247e4aa4f65be66c290ee9f8abbeef3430d01880be7530132",
+      "output": "c6af342f7937ab8d68b818c1a1de2d4ec4180b4e2ce24337e924ce3fb2f2e4d8"
+    },
+    {
+      "name": "order-3",
+      "input": "daf0ff77d1b043dab5339ee443906bfd2cce7e24d3479cbdd1eba2c1f820c9a6",
+      "output": "bdf7b462aa937ef08e8637668609cbbe0c87c37858e8a34fcb6f5d834611522d"
+    },
+    {
+      "name": "edit-3",
+      "input": "7c11baa5a6604db3d1a297b9de92ccb7a29fd971080916cf781f922f1feec894",
+      "output": "cf9dde0ae5ad66f6e3bc5c03fbbd06968745188de55820975d4ae7315dbf2b69"
+    }
+  ]
+}
