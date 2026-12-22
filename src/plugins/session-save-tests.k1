@@ -1,0 +1,167 @@
+fn(test-runtime) accepts-one-explicit-lua-save-generation-only() {
+  assert(_run(["--grant-session-save"]) is :err "--grant-session-save requires OWNER")
+  assert(_run(["--grant-session-save", "a/b"]) is :err "--grant-session-save requires OWNER")
+  assert(_run(["--grant-session-save", "a"]) is :err "--grant-session-save requires --plugin-host")
+  assert(_run(["--grant-session-save", "a", "--plugin-host", "/worker"]) is
+    :err "--grant-session-save requires --plugin-state")
+  assert(_run(["--grant-session-save", "a", "--grant-session-save", "b"]) is
+    :err "Duplicate session save grant")
+
+  let item = _example-plugin("one", "Save")
+  defer item.release()
+  item.generation = 12
+  item.before-exit = true
+  item.explicit-startup = true
+  let ineligible: span[plugin] = [
+    item | .{ owner = "other" }, item | .{ discovered = true }, item | .{ explicit-startup = false },
+    item | .{ lua = false }, item | .{ before-exit = false }, item | .{ generation = 0 },
+  ]
+  for other in ineligible {
+    let denied: session-save = .0 | .{ owner = "one" }
+    denied.bind(other)
+    assert(not denied.permits(other))
+  }
+  let grant: session-save = .0 | .{ owner = "one" }
+  grant.bind(item)
+  assert(grant.permits(item))
+  let replacement = item | .{ generation = 13 }
+  assert(not grant.permits(replacement))
+  grant.bind(replacement)
+  assert(not grant.permits(replacement))
+  assert(not grant.permits(item))
+}
+
+fn(test-runtime) revokes-on-failed-reload-without-breaking-the-old-command() {
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.save.owner = "one"
+  let item = _example-plugin("one", "Mark")
+  item.explicit-startup = true
+  item.before-exit = true
+  plugins.activate(item).!
+  assert(plugins.save.permits(plugins.active.[0]))
+  assert(session.plugin-command("plugin-reload", "one") is :err)
+  assert(not plugins.save.permits(plugins.active.[0]))
+  assert-equals(plugins.describe(), "one/Mark")
+}
+
+fn(test) accepts-only-the-correlated-positive-capture-ack() {
+  let ack = _json(`{"id":5,"capture":true}`)
+  assert(_capture-ack(ack, 5))
+  assert(not _capture-ack(ack, 6))
+  let replies: span[string] = [
+    `{"id":5,"capture":false}`, `{"id":5,"capture":1}`, `{"id":5,"capture":"true"}`,
+    `{"id":5,"capture":true,"capture":false}`, `{"id":5,"capture":true,"id":5}`,
+    `{"id":5,"capture":true,"value":null}`, `{"id":5,"capture":true,"owner":"one"}`,
+    `{"id":"5","capture":true}`, `{"id":5,"effects":[]}`, `{"capture":true}`,
+    `{"id":5,"call":1,"method":"SetStorage","params":{}}`, `null`, `[]`,
+  ]
+  for text in replies { assert(not _capture-ack(_json(text), 5)) }
+}
+
+fn(test-runtime) scopes-latest-to-the-permitted-owner-and-keeps-legacy-fallback() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let entries = `{"latest":"legacy","latest:/a":"here","latest:/b":null,"latest:/other":"private"}`
+  plugins.data.commit(_json(`{"one":$entries,"two":{"x":1}}`), u64/max-value).!
+  plugins.restore = .0 | .{ owner = "one", cwd = "/a" }
+  let read = _json(`{"key":"latest"}`)
+  let item = plugins.active.[0]
+  let legacy = `{"ok":true,"value":{"value":"legacy"}}`
+  assert-equals(session._storage-request(item, "GetStorage", read).!, legacy)
+  plugins.active.[0].explicit-startup = true
+  item = plugins.active.[0]
+  let response = session._storage-request(item, "GetStorage", read).!
+  assert-equals(response, `{"ok":true,"value":{"value":"here"}}`)
+  plugins.restore.cwd = "/b"
+  assert-equals(session._storage-request(item, "GetStorage", read).!, `{"ok":true,"value":{"value":null}}`)
+  plugins.restore.cwd = "/c"
+  assert-equals(session._storage-request(item, "GetStorage", read).!, legacy)
+  let forged = _json(`{"key":"latest:/a","value":null}`)
+  assert(session._storage-request(item, "SetStorage", forged) is :err)
+  assert(session._storage-request(item, "GetStorage", _json(`{"key":"latest:/other"}`)) is :err)
+  let old-key = _json(`{"key":"latest:personal","value":2}`)
+  let _ = session._storage-request(item, "SetStorage", old-key).!
+  let owners = plugins.data.owners().!
+  let mine = owners.get("one").!
+  assert(mine.get("latest:/a") is :some :str "here")
+  assert(mine.get("latest:/other") is :some :str "private")
+  assert(_unsigned(mine.get("latest:personal")) is :some 2)
+  assert(_unsigned(owners.get("two").!.get("x")) is :some 1)
+}
+
+fn(test-runtime) captures-grapheme-positions-and-filters-dirty-without-renumbering() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.plugins.restore.cwd = "/"
+  session.select(1)
+  session.key(108).!
+  session.select(0)
+  session.key(106).!
+  session.key(108).!
+  session.key(105).!
+  session.key(88).!
+  session.key(ESCAPE).!
+  let entries: span[string] = [session._snapshot-entry(0), session._snapshot-entry(1)]
+  let snapshot = session._encode-capture(entries, 1700000000).!
+  let raw = _json(snapshot.raw)
+  assert(_unsigned(raw.get("saved_at")) is :some 1700000000)
+  assert(_unsigned(raw.get("version")) is :some 2)
+  assert(_empty-panels(raw.get("panels").!))
+  assert(not snapshot.raw.contains-string("second"))
+  assert(not snapshot.raw.contains-string("world"))
+  let decoded = _restore-snapshot(raw, "/").!
+  assert-equals(decoded.buffers.len(), 2)
+  assert(decoded.buffers.[0].dirty)
+  assert-equals(decoded.buffers.[0].view.line, 1)
+  assert-equals(decoded.buffers.[1].view.grapheme, 1)
+  let clean = _restore-snapshot(snapshot.clean, "/").!
+  assert-equals(clean.buffers.len(), 1)
+  assert-equals(clean.buffers.[0].path, "/b")
+  assert-equals(clean.buffers.[0].index, 1)
+  assert-equals(clean.current, 0)
+  assert-equals(clean.target, 0)
+  assert-equals(clean.window.line, 1)
+  assert-equals(clean.window.grapheme, 1)
+  assert(not clean.wrap)
+  assert(session._encode-capture(entries, 0) is :err)
+  assert(session._capture-snapshot(0) is :err)
+  session.split-pane(true, "").!
+  assert(session._capture-snapshot(u64/max-value) is :err)
+}
+
+fn(test-runtime) drains-saved-work-before-capture-and-releases-an-expired-queue() {
+  let session: workspace = .0
+  let plugins = session.plugins.&
+  plugins.enqueue(:event, [2], "first").!
+  plugins.enqueue(:saved, [2], "second").!
+  assert(session._drain-for-save(0) is :err)
+  assert-equals(plugins.queue.len(), 2)
+  assert(plugins.queue.[1].operation is :saved)
+  session._drain-for-save(u64/max-value).!
+  assert-equals(plugins.queued-bytes, 0)
+  assert(not plugins.pending())
+  plugins.save.owner = "one"
+  assert(session.close(true) is :err)
+  assert-equals(plugins.active.len(), 0)
+  assert-equals(plugins.data.bytes.len(), 0)
+  assert-equals(plugins.receive.len(), 0)
+}
+
+fn(test-runtime) bounds-the-table-and-never-publishes-an-unnamed-document() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  session.plugins.restore.cwd = "/"
+  for i in 0.until(MAX_RESTORE_FILES) {
+    let file = opened-file/new(.0, session.dimensions, i, "", :none)
+    session.files.append-in(heap, file)
+  }
+  let empty = session._capture-snapshot(u64/max-value).!
+  assert-equals(_array(_json(empty.raw), "buffers").len(), 0)
+  assert-equals(_array(empty.clean, "buffers").len(), 0)
+  let extra = opened-file/new(.0, session.dimensions, MAX_RESTORE_FILES, "", :none)
+  session.files.append-in(heap, extra)
+  assert(session._capture-snapshot(u64/max-value) is :err "Session save failed. Too many buffers")
+}

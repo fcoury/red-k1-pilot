@@ -81,6 +81,13 @@ ns for workspace {
     :ok out.build()
   }
 
+  fn _snapshot-entry(self: *workspace, index: size): string {
+    let file = self.files.[index].&
+    let pane = self._buffer-view(index)
+    let meta = `"index":$index,"path":${file.json-path()},"dirty":${file.editor.file.dirty()}`
+    `{$meta,"cursor":${_xy(pane.cursor)},"viewport_top":${pane.top}}`
+  }
+
   fn plugin-state(self: *workspace): result[string, string] {
     let out = string-builder/new()
     out.write(`{"version":2,"current_buffer_index":${self.active},"buffers":[`)
@@ -90,9 +97,7 @@ ns for workspace {
       if file.path().is-empty() { continue }
       if not first { out.write(",") }
       first = false
-      let pane = self._buffer-view(i)
-      out.write(`{"index":$i,"path":${file.json-path()},"dirty":${file.editor.file.dirty()}`)
-      out.write(`,"cursor":${_xy(pane.cursor)},"viewport_top":${pane.top}}`)
+      out.write(self._snapshot-entry(i))
       if out.peek().len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     }
     let id = self.window-ids.[self.current().windows.active]

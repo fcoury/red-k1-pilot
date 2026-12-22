@@ -1,0 +1,46 @@
+// Both encodings live only in the shutdown arena. Each entry was copied
+// from editor metadata, never from plugin input or document bytes.
+type capture-snapshot = { raw: string, clean: rpc-value }
+
+ns for workspace {
+  fn _capture-snapshot(self: *workspace, deadline: u64): result[capture-snapshot, string] {
+    require self.files.non-empty() and self.current().windows.split is :single else {
+      return :err "$SAVE_FAILED. A single window is required"
+    }
+    if self.files.len() > MAX_RESTORE_FILES { return :err "$SAVE_FAILED. Too many buffers" }
+    let startup = self.plugins.restore
+    let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
+    let entries: list[string] = .0
+    for i in 0.until(self.files.len()) {
+      if host/millis() >= deadline { return :err SAVE_FAILED }
+      let file = self.files.[i].&
+      if not file.exists { continue }
+      let path = file.path()
+      require _restore-leaf(startup.cwd, path) is :some leaf else { continue }
+      if path == startup.config-path or self.plugins.data.matches(path) { continue }
+      if self._session-text(leaf, bytes) is :err { continue }
+      entries.append(self._snapshot-entry(i))
+    }
+    self._encode-capture(entries.as-span(), host/epoch-seconds())
+  }
+
+  fn _encode-capture(self: *workspace, entries: span[string], saved-at: u64): result[capture-snapshot, string] {
+    if saved-at == 0 { return :err SAVE_FAILED }
+    let state = self.current()
+    let pane = state.windows.current()
+    let row = _back(pane.cursor.line.as-size(), pane.top)
+    let target = `"kind":"window","buffer_index":${self.active},"cx":${pane.cursor.grapheme},"cy":$row`
+    let offsets = `"vtop":${pane.top},"vleft":${pane.left},"skipcol":${pane.skip-column},"vx":${state.windows.gutter}`
+    let layout = `{"active_window_id":0,"root":{$target,$offsets,"wrap":${state.wrap()}}}`
+    let meta = `"version":2,"cwd":${json/to-string(self.plugins.restore.cwd)},"saved_at":$saved-at`
+    let table = `"buffers":[${string/join(entries, ",")}],"current_buffer_index":${self.active}`
+    let raw = `{$meta,$table,"window_layout":$layout,"panels":{"panels":[],"focused":null}}`
+    require json/parse[rpc-value](raw) is :ok snapshot and
+        snapshot.get("buffers") is :some :array buffers else { return :err SAVE_FAILED }
+    let clean: list[rpc-value] = .0
+    for entry in buffers {
+      if entry.get("dirty") is :some :bool false { clean.append(entry) }
+    }
+    :ok .{ raw, clean = _with-field(snapshot, "buffers", :array clean.as-span()) }
+  }
+}

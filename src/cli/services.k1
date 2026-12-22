@@ -23,6 +23,8 @@ ns(lib("redhost")) host {
                                             state-path: *u8, out: ptr, capacity: size,
                                             config-id: *file-identity, state-id: *file-identity): i32
   fn(extern("red_child_stop")) child-stop(child: ptr)
+  fn(extern("red_epoch_seconds")) epoch-seconds(): u64
+  fn(extern("red_interrupted")) interrupted(): i32
   fn(extern("red_millis")) millis(): u64
   fn(extern("red_package_open")) package-open(path: *u8): ptr
   fn(extern("red_package_read")) package-read(dir: ptr, path: *u8, out: ptr, cap: size): i32

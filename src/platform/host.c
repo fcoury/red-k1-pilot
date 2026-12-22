@@ -13,6 +13,7 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <copyfile.h>
@@ -24,6 +25,16 @@ enum { IO_ERROR = -1, MISSING = -2, LARGE = -3, SPECIAL = -4, LINK = -5,
 static struct termios saved;
 static int active;
 static volatile sig_atomic_t resized, stopped;
+
+// Session snapshots use Unix seconds. Deadlines still use red_millis.
+uint64_t red_epoch_seconds(void) {
+    time_t now = time(NULL);
+    return now < 0 ? 0 : (uint64_t)now;
+}
+
+int red_interrupted(void) {
+    return stopped != 0;
+}
 static const int signals[] = { SIGWINCH, SIGINT, SIGHUP, SIGTERM, SIGQUIT, SIGPIPE, SIGXFSZ };
 static struct sigaction previous[sizeof signals / sizeof *signals];
 

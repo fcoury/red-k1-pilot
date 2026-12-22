@@ -1,6 +1,49 @@
 use super::*;
 
 #[test]
+fn session_capture_is_one_exact_write_after_a_successful_hook() {
+    let session = json!({
+        "version":2,"cwd":"/workspace","current_buffer_index":1,
+        "buffers":[{"index":0,"path":"a","dirty":false},{"index":1,"path":"b","dirty":true}],
+        "panels":{"panels":[],"focused":null}
+    });
+    for (body, expected) in [
+        ("s.buffers[2]=nil; ctx.storage.set('latest',s)", true),
+        ("ctx.storage.set('latest',s)", false),
+        ("s.buffers[2]=nil; ctx.storage.set('elsewhere',s)", false),
+        (
+            "s.buffers[2]=nil; s.buffers[1].path='z'; ctx.storage.set('latest',s)",
+            false,
+        ),
+        (
+            "s.buffers[2]=nil; ctx.storage.set('latest',s); ctx.storage.set('latest',s)",
+            false,
+        ),
+        (
+            "s.buffers[2]=nil; ctx.storage.set('latest',s); error('stop')",
+            false,
+        ),
+        (
+            "s.buffers[2]=nil; ctx.storage.set('latest',s); ctx.documents.snapshot()",
+            false,
+        ),
+        (
+            "s.buffers[2]=nil; ctx.storage.set('latest',s); return nil,{message='stop'}",
+            false,
+        ),
+        ("ctx.storage.get('latest')", false),
+        ("return nil", false),
+    ] {
+        let source =
+            format!(r#"require("red").lifecycle("before_exit",function(ctx,s) {body} end)"#);
+        let Guest::Lua(vm) = loaded("lua", &source) else {
+            unreachable!()
+        };
+        assert_eq!(vm.capture(&session), expected, "{body}");
+    }
+}
+
+#[test]
 fn ready_callbacks_use_startup_config_and_cannot_borrow_document_permissions() {
     let source = r#"local red=require("red")
 red.on("editor:ready",function(ctx)

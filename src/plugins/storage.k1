@@ -110,13 +110,18 @@ ns for workspace {
       return :err STORAGE_FAILURE
     }
     require params.get("key") is :some :str key else { return :err INVALID_DOCUMENT_OPTIONS }
+    // Only the host can address a saved session by physical directory.
+    if key.starts-with("latest:/") { return :err INVALID_DOCUMENT_OPTIONS }
     let data = self.plugins.data.&
     if data.path.non-empty() and self.find(data.path).is-some() { return :err PLUGIN_STATE_CONFLICT }
     let owners = data.owners().try
     let entries: rpc-value = owners.get(item.owner) ? :object .0
     if name == "GetStorage" {
       if not _only-fields(params, ["key"]) { return :err INVALID_DOCUMENT_OPTIONS }
-      let value: rpc-value = entries.get(key) ? :null
+      let startup = self.plugins.restore
+      let value: rpc-value = if key == "latest" and startup.permits(self.plugins.active.[index]) {
+        startup.latest(entries) ? :null
+      } else { entries.get(key) ? :null }
       return :ok `{"ok":true,"value":{"value":${json/to-string(value)}}}`
     }
     require name == "SetStorage" and _only-fields(params, ["key", "value"]) and

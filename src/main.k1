@@ -5,7 +5,8 @@ let HELP: string = `Red K1 terminal editor
 Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--formatter PATH] [--lsp PATH] [--plugin-host PATH]
               [--plugin PATH]... [--plugin-dir DIR]... [--plugin-state PATH]
-              [--grant-restore OWNER] [--grant OWNER/COMMAND]...
+              [--grant-restore OWNER] [--grant-session-save OWNER]
+              [--grant OWNER/COMMAND]...
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
@@ -36,6 +37,8 @@ Use --plugin-dir DIR to discover direct child packages in name order.
 Use --plugin-state PATH to persist private plugin data across sessions.
 Use --grant-restore OWNER with --plugin-state and an explicit startup Lua
 plugin to restore clean files from the current directory before any input.
+Use --grant-session-save OWNER separately with --plugin-state and an explicit
+startup Lua before_exit hook to save clean file positions on interactive quit.
 Without these flags, Red skips discovery and keeps plugin data in memory.
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
@@ -111,10 +114,18 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
 
 fn _interact(session: *workspace): status {
   if host/enter() != 0 { return :err "Open Red K1 in a terminal" }
-  defer {
-    let _ = _send(CLOSE_SCREEN)
-    let _ = host/leave()
+  let run = _terminal-loop(session)
+  let closed = _send(CLOSE_SCREEN)
+  let left = host/leave()
+  run.try
+  if session.quit and session.plugins.save.owner.non-empty() {
+    closed.try
+    if left != 0 { return :err "Cannot restore terminal" }
   }
+  :ok
+}
+
+fn _terminal-loop(session: *workspace): status {
   _send(OPEN_SCREEN).try
   let frame = arena/init(2 * arena/mb)
   defer frame.release()
@@ -204,6 +215,7 @@ fn _run(args: span[string]): status {
   let sources: list[plugin-source] = .0
   let state-path = ""
   let restore-owner = ""
+  let save-owner = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -235,6 +247,10 @@ fn _run(args: span[string]): status {
           if agent.write.non-empty() { return :err "Duplicate --agent-write" }
           agent.write = arg
         }
+      } else if option == "--grant-session-save" {
+        if not _valid-owner(arg) { return :err "--grant-session-save requires OWNER" }
+        if save-owner.non-empty() { return :err "Duplicate session save grant" }
+        save-owner = arg
       } else if option == "--grant-restore" {
         if not _valid-owner(arg) { return :err "--grant-restore requires OWNER" }
         if restore-owner.non-empty() { return :err "Duplicate restore grant" }
@@ -284,14 +300,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.3)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.4)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
+      "--grant-session-save" or "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
       _ -> {
@@ -303,6 +319,11 @@ fn _run(args: span[string]): status {
   if option == "--grant" or option == "--grant-documents" or
       option == "--grant-workspace" or option == "--grant-files" or option == "--grant-agent" {
     return :err "$option requires OWNER/COMMAND"
+  }
+  if option == "--grant-session-save" { return :err "--grant-session-save requires OWNER" }
+  if save-owner.non-empty() {
+    if plugin-host.is-empty() { return :err "--grant-session-save requires --plugin-host" }
+    if state-path.is-empty() { return :err "--grant-session-save requires --plugin-state" }
   }
   if option == "--grant-restore" { return :err "--grant-restore requires OWNER" }
   if restore-owner.non-empty() {
@@ -351,6 +372,7 @@ fn _run(args: span[string]): status {
     formatter, agent,
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(),
+      save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
       search-grants = search-grants.as-span(),
       grants = grants.as-span(), document-grants = document-grants.as-span(),
@@ -359,11 +381,18 @@ fn _run(args: span[string]): status {
     },
     dimensions = .{ width = 80, height = 24 },
   }
-  defer session.release()
+  let run = _launch(session.&, settings, config-path, state-path, paths.as-span(), server)
+  let closed = session.close(run is :ok and session.quit and host/interrupted() == 0)
+  run.try
+  closed
+}
+
+fn _launch(session: *workspace, settings, config-path: ?string, state-path: string,
+           paths: span[string], server: string): status {
   if state-path.non-empty() {
     let config-name = settings/config-name(config-path)
     session.plugins.data.init(state-path, config-name).try
-    if restore-owner.non-empty() {
+    if session.plugins.restore.owner.non-empty() or session.plugins.save.owner.non-empty() {
       let startup = session.plugins.restore.&
       let cwd = resolve-root(".").try
       if session.root == cwd { startup.cwd = cwd }
@@ -377,11 +406,11 @@ fn _run(args: span[string]): status {
     if path.is-empty() { return :err "Empty file name" }
     if session.open(path) is :err reason { return :err "$reason ($path)" }
   }
-  if agent.read.non-empty() and not session.agent-target(agent.read) {
+  if session.agent.read.non-empty() and not session.agent-target(session.agent.read) {
     return :err "Invalid agent file. Select an open regular file under --root"
   }
   if server.non-empty() { session.server.start(server, session.root).try }
-  _interact(session.&)
+  _interact(session)
 }
 
 fn main(argc: u32, argv: ptr): i32 {

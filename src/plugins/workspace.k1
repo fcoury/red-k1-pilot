@@ -1,4 +1,15 @@
 ns for plugin-host {
+  // Keep outstanding saves bound to their original generation. Drain
+  // an already-sent export before reusing that generation's stream.
+  fn _cancel-load(*self): bool {
+    require self.staging is :some load else { return true }
+    if self.exporting() is :some generation and self.locate(generation) is :some index and
+        self.active.[index].read(self.receive) is :ok :none { return false }
+    self.staging = :none
+    load.release()
+    true
+  }
+
   // Explicit reload always activates, even for a pending discovery. The
   // path borrows the active generation until stage copies it.
   fn as-reload-source(self: *plugin-host, owner: string): result[plugin-source, string] {
@@ -55,7 +66,10 @@ ns for workspace {
     if name is {
       "plugin-load" or "plugin-reload" -> {
         let origin: plugin-source = .0 | .{ path = arg }
-        if name == "plugin-reload" { origin = plugins.as-reload-source(arg).try }
+        if name == "plugin-reload" {
+          plugins.save.revoke(arg)
+          origin = plugins.as-reload-source(arg).try
+        }
         plugins.stage(origin, self.root, self.config, false).try
         self.notice = "Loading..."
       },
@@ -116,22 +130,28 @@ ns for workspace {
     let searching = self._searching-files()
     let suppressed = self.find.suppressed
     let message = self.poll-callback()
-    // Publish each load result before starting the next path.
-    if plugins.poll-load() is :some notice { message = :some notice }
-    else if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
-      let origin = plugins.startup.[0]
-      plugins.startup = plugins.startup.drop(1)
-      if plugins.stage(origin, self.root, self.config, true) is {
-        :ok -> { message = :some "Loading..." },
-        :err reason -> { message = :some reason },
-      }
-    }
+    if self._poll-startup() is :some notice { message = :some notice }
     // Keep a typed command visible. The callback log remains available.
     if self.command-line.non-empty() { return false }
     if message is :some text { self.set-notice(text); return true }
     let next-call = if plugins.dialog is :some prompt prompt.call else 0
     self.document-epoch != epoch or self._show-file-progress(searching) or dialog-call != next-call or self.find.suppressed != suppressed or
       (self.files.non-empty() and (self.current().file.revision() != revision or before != self._event-state()))
+  }
+
+  fn _poll-startup(*self): ?string {
+    let plugins = self.plugins.&
+    // Publish each load result before starting the next path.
+    if plugins.poll-load() is :some notice { return :some notice }
+    if (not plugins.staging.is-some()) and plugins.startup.non-empty() {
+      let origin = plugins.startup.[0]
+      plugins.startup = plugins.startup.drop(1)
+      if plugins.stage(origin, self.root, self.config, true) is {
+        :ok -> { return :some "Loading..." },
+        :err reason -> { return :some reason },
+      }
+    }
+    :none
   }
 
   // A fast :wq still owes its listeners a save. Use a shared deadline
@@ -150,17 +170,7 @@ ns for workspace {
       if not saved { break }
       let mark = scratch.mark()
       defer scratch.pop-to-mark(mark)
-      // Cancel the replacement and keep the save bound to its original
-      // generation. Drain an outstanding export before reusing its stream.
-      if plugins.staging is :some load {
-        if plugins.exporting() is :some generation and plugins.locate(generation) is :some index and
-            plugins.active.[index].read(plugins.receive) is :ok :none {
-          thread/sleep-ms(2)
-          continue
-        }
-        plugins.staging = :none
-        load.release()
-      }
+      if not plugins._cancel-load() { thread/sleep-ms(2); continue }
       let _ = self.poll-callback()
       if plugins.queue.non-empty() { thread/sleep-ms(2) }
     }

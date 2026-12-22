@@ -1,0 +1,103 @@
+let SAVE_FAILED: string = "Session save failed"
+
+// The owner borrows argv until shutdown. Never bind a second generation,
+// even when the first one dies or a replacement fails before activation.
+type session-save = { owner: string, generation: u64, revoked: bool }
+
+ns for session-save {
+  fn revoke(*self, owner: string) {
+    if self.owner.non-empty() and self.owner == owner { self.revoked = true }
+  }
+
+  fn bind(*self, item: plugin) {
+    if self.owner.is-empty() or item.owner != self.owner { return }
+    if self.generation != 0 { self.revoked = true; return }
+    self.generation = item.generation
+    if not self.permits(item) { self.revoked = true }
+  }
+
+  fn permits(self, item: plugin): bool {
+    (not self.revoked) and self.owner.non-empty() and self.generation != 0 and
+      self.generation == item.generation and self.owner == item.owner and
+      item.explicit-startup and item.lua and item.before-exit and not item.discovered
+  }
+}
+
+fn _capture-ack(reply: rpc-value, id: size): bool {
+  _only-fields(reply, ["id", "capture"]) and
+    _unsigned(reply.get("id")) is :some received and received == id and
+    reply.get("capture") is :some :bool true
+}
+
+ns for workspace {
+  // Poll only work already owed at quit. Don't start new timers, jobs
+  // or agent turns. Startup and queued deliveries share capture's deadline.
+  fn _drain-for-save(*self, deadline: u64): status {
+    let plugins = self.plugins.&
+    let scratch = mem/current-arena()
+    while plugins.pending() {
+      if host/millis() >= deadline or host/interrupted() != 0 { return :err SAVE_FAILED }
+      let mark = scratch.mark()
+      defer scratch.pop-to-mark(mark)
+      if plugins.dialog is :some prompt and plugins.locate(prompt.generation) is :some index {
+        plugins.remove(index)
+      }
+      if plugins.staging is :some load and load.previous.is-some() and not plugins._cancel-load() {
+        thread/sleep-ms(1)
+        continue
+      }
+      let _ = self.poll-callback()
+      let _ = self._poll-startup()
+      if plugins.pending() { thread/sleep-ms(1) }
+    }
+    :ok
+  }
+
+  fn _capture-current(self: *workspace, item: plugin, deadline: u64): bool {
+    let plugins = self.plugins.&
+    let cwd = plugins.restore.cwd
+    self.quit and (not plugins.pending()) and cwd.non-empty() and self.root == cwd and
+      _safe(cwd) == cwd and resolve-root(".") is :ok actual and actual == cwd and
+      plugins.data.path.non-empty() and self.find(plugins.data.path) is :none and
+      plugins.locate(item.generation) is :some i and plugins.save.permits(plugins.active.[i]) and
+      item.child == plugins.active.[i].child and item.last-id == plugins.active.[i].last-id and
+      host/child-current(item.child) == 1 and host/interrupted() == 0 and host/millis() < deadline
+  }
+
+  fn save-session(*self): status {
+    let deadline = host/millis() + PLUGIN_TIMEOUT
+    self._drain-for-save(deadline).try
+    let plugins = self.plugins.&
+    let grant = plugins.save
+    require plugins.locate(grant.generation) is :some index and
+        self._capture-current(plugins.active.[index], deadline) else { return :err SAVE_FAILED }
+    let item = plugins.active.[index].&
+    let snapshot = self._capture-snapshot(deadline).try
+    let owners = plugins.data.owners().try
+    let entries = owners.get(grant.owner) ? :object .0
+    let updated = _with-field(entries, "latest:${plugins.restore.cwd}", snapshot.clean)
+    let next = _with-field(owners, grant.owner, updated)
+
+    // Only this generation sees the raw snapshot. Retire it on every
+    // outcome so a failed acknowledgement never triggers a second exit.
+    if not self._capture-current(item.*, deadline) { return :err SAVE_FAILED }
+    defer plugins.remove(index)
+    if item.send(`"op":"capture","snapshot":${snapshot.raw}`) is :err { return :err SAVE_FAILED }
+    item.deadline = deadline
+    let worker = item.*
+    loop {
+      if host/interrupted() != 0 { return :err SAVE_FAILED }
+      if worker.read(plugins.receive.take(128)) is {
+        :err -> return :err SAVE_FAILED,
+        :ok :none -> thread/sleep-ms(1),
+        :ok :some reply -> {
+          if not _capture-ack(reply, worker.last-id) { return :err SAVE_FAILED }
+          break
+        },
+      }
+    }
+    if not self._capture-current(worker, deadline) { return :err SAVE_FAILED }
+    if plugins.data.commit(next, deadline) is :err reason { return :err "$SAVE_FAILED. $reason" }
+    :ok
+  }
+}

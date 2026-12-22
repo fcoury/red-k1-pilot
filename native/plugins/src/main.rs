@@ -241,6 +241,22 @@ fn main() -> Result<()> {
         let Some(msg) = receive(&mut io::stdin().lock())? else {
             break;
         };
+        if msg["op"] == "capture" {
+            let accepted = matches!(&slot, Some(Guest::Lua(vm))
+                if msg.as_object().is_some_and(|fields| fields.len() == 3)
+                    && vm.capture(&msg["snapshot"]));
+            send(
+                &mut io::stdout().lock(),
+                &json!({"id":msg["id"],"capture":accepted}),
+            )?;
+            // Keep the authenticated process alive for the editor's final
+            // ownership check. No further command or hook can be dispatched.
+            ensure!(
+                io::stdin().lock().fill_buf()?.is_empty(),
+                "input after capture"
+            );
+            break;
+        }
         if msg["op"] == "exit" {
             if let Some(Guest::Lua(vm)) = &slot {
                 vm.before_exit();

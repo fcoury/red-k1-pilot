@@ -31,12 +31,19 @@ type workspace = {
 }
 
 ns for workspace {
-  fn release(*self) {
+  fn release(*self) { let _ = self.close(false) }
+
+  fn close(*self, accepted: bool): status {
     self.quit = true
     self.agent.release()
     self.cancel-format()
     self.search.release()
-    self.finish-plugins()
+    let result: status = if accepted and self.plugins.save.owner.non-empty() {
+      self.save-session()
+    } else {
+      self.finish-plugins()
+      :ok
+    }
     self.find.release()
     self.plugins.release()
     if self.server.running() {
@@ -49,6 +56,7 @@ ns for workspace {
     self.files.inner-buffer().free-in(heap)
     self.command-line.inner-buffer().free-in(heap)
     self.* = .0
+    result
   }
 
   // An editor reference expires on buffer selection, reload or list growth.

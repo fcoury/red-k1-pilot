@@ -128,6 +128,7 @@ type plugin-host = {
   query: ?*file-query,
   startup: span[plugin-source],
   restore: startup-restore,
+  save: session-save,
   data: plugin-data,
   active: list[plugin],
   staging: ?plugin-load,
@@ -165,6 +166,7 @@ ns for plugin-host {
 
   fn unload(*self, owner: string): status {
     if not _valid-owner(owner) { return :err LOAD_FAILED }
+    self.save.revoke(owner)
     if self.staging is :some next and next.candidate.owner == owner {
       self.staging = :none
       next.release()
@@ -195,6 +197,7 @@ ns for plugin-host {
     self.generation = self.generation + 1
     let current = next
     current.generation = self.generation
+    self.save.bind(current)
     self.active.append-in(heap, current)
     :ok
   }

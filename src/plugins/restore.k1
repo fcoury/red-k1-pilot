@@ -19,6 +19,12 @@ ns for startup-restore {
       self.owner.non-empty() and self.owner == item.owner and self.cwd.non-empty()
   }
 
+  // A present but malformed scoped value must never revive older data.
+  fn latest(self, entries: rpc-value): ?rpc-value {
+    if entries.get("latest:${self.cwd}") is :some value { return :some value }
+    entries.get("latest")
+  }
+
   fn load-config(self, options: config, item: plugin): string {
     let base = _plugin-config(options)
     if not item.lua { return base }
@@ -69,14 +75,7 @@ ns for restore-stage {
       }
     }
     if saved.dirty { return :err "Dirty buffer" }
-    let n = host/restore-read(startup.cwd.to-c(), leaf.to-c(), startup.config-path.to-c(),
-                              session.plugins.data.path.to-c(), bytes.data-ptr(), bytes.len(),
-                              startup.config-id.&, startup.state-id.&)
-    if n == -2 { return :err "File not found" }
-    if n == -3 { return :err "File too large" }
-    if n < 0 or n.as-size() > bytes.len() { return :err "Unsafe or unreadable file" }
-    let input = bytes.take(n.as-size()).as-span()
-    if input.position(0).is-some() or not utf8/is-valid(input) { return :err "Invalid text" }
+    let input = session._session-text(leaf, bytes).try
     let index = self.files.len()
     let file = opened-file/new(session.config, session.dimensions, index, path, :some input)
     saved.view.restore(file.editor.&)
@@ -87,6 +86,21 @@ ns for restore-stage {
 }
 
 ns for workspace {
+  // Save and restore check the same open descriptor and protected identities.
+  // The returned bytes borrow the caller's buffer until it is reused.
+  fn _session-text(self: *workspace, leaf: string, bytes: buffer[u8]): result[span[u8], string] {
+    let startup = self.plugins.restore
+    let n = host/restore-read(startup.cwd.to-c(), leaf.to-c(), startup.config-path.to-c(),
+                              self.plugins.data.path.to-c(), bytes.data-ptr(), bytes.len(),
+                              startup.config-id.&, startup.state-id.&)
+    if n == -2 { return :err "File not found" }
+    if n == -3 { return :err "File too large" }
+    if n < 0 or n.as-size() > bytes.len() { return :err "Unsafe or unreadable file" }
+    let input = bytes.take(n.as-size()).as-span()
+    if input.position(0).is-some() or not utf8/is-valid(input) { return :err "Invalid text" }
+    :ok input
+  }
+
   fn _startup-scratch(self: *workspace): bool {
     let startup = self.plugins.restore
     startup.file-count == 0 and (not startup.cancelled) and self.document-epoch == 0 and
@@ -118,7 +132,7 @@ ns for workspace {
         resolve-root(".") is :ok cwd and cwd == startup.cwd and
         self._restore-current(item) else { return :err RESTORE_DENIED }
     let owners = plugins.data.owners().try
-    require owners.get(item.owner) is :some entries and entries.get("latest") is :some latest else {
+    require owners.get(item.owner) is :some entries and startup.latest(entries) is :some latest else {
       return :err INVALID_RESTORE
     }
     let snapshot = _restore-snapshot(latest, startup.cwd).try

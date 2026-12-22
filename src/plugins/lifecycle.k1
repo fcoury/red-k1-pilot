@@ -69,6 +69,7 @@ ns for plugin-load {
     item.lua = lua
     self.step = :load
     if plugins.find(owner) is :some index {
+      plugins.save.revoke(owner)
       let old = plugins.active.[index]
       if not old.same-source(item.*) { return :err LOAD_FAILED }
       if old.exports { self.step = :prepare }
@@ -205,6 +206,7 @@ ns for plugin-host {
     for item in self.active {
       if item.path == path {
         owner = item.owner
+        self.save.revoke(owner)
         previous = :some item.generation
         break
       }

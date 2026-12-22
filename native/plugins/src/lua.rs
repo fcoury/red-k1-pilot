@@ -189,6 +189,40 @@ struct Turn {
     windows: Option<Value>,
     viewport: Option<Value>,
     theme: Option<Value>,
+    capture: Option<Capture>,
+}
+
+// A before_exit hook is not a command. Keep its single proposed write
+// in this VM until the hook has returned successfully. Only an
+// acknowledgement, never a guest-selected value, goes back to K1.
+struct Capture {
+    clean: Value,
+    accepted: bool,
+}
+
+impl Capture {
+    fn new(snapshot: &Value) -> Option<Self> {
+        let mut clean = snapshot.clone();
+        let buffers = clean.get_mut("buffers")?.as_array_mut()?;
+        buffers.retain(|b| b["path"].is_string() && b["dirty"] == false);
+        Some(Self {
+            clean,
+            accepted: false,
+        })
+    }
+
+    fn submit(&mut self, method: &str, params: &Value) -> mlua::Result<()> {
+        if self.accepted
+            || method != "SetStorage"
+            || params.as_object().is_none_or(|fields| fields.len() != 2)
+            || params["key"] != "latest"
+            || params["value"] != self.clean
+        {
+            return Err(mlua::Error::runtime("invalid session capture"));
+        }
+        self.accepted = true;
+        Ok(())
+    }
 }
 
 type State = Arc<Mutex<Turn>>;
@@ -197,6 +231,17 @@ type State = Arc<Mutex<Turn>>;
 // deadline belong to K1. Never hold a Turn lock across I/O or Lua calls.
 fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
+        if state.lock().unwrap().capture.is_some() {
+            let value = decode_bounded(lua, params, 512 * 1024).map_err(mlua::Error::runtime)?;
+            state
+                .lock()
+                .unwrap()
+                .capture
+                .as_mut()
+                .unwrap()
+                .submit(&method, &value)?;
+            return lua.to_value(&json!({"ok":true,"value":null}));
+        }
         let (id, call) = {
             let mut turn = state.lock().unwrap();
             if readonly {
@@ -645,6 +690,22 @@ impl Plugin {
             self.begin(&Value::Null);
             let _ = self.hook("before_exit", None);
         }
+    }
+
+    pub(super) fn capture(&self, snapshot: &Value) -> bool {
+        if !self.active || !self.hooks.contains_key("before_exit") {
+            return false;
+        }
+        let Some(capture) = Capture::new(snapshot) else {
+            return false;
+        };
+        self.begin(&Value::Null);
+        self.state.lock().unwrap().capture = Some(capture);
+        let outcome = self.hook("before_exit", Some(snapshot));
+        let turn = std::mem::take(&mut *self.state.lock().unwrap());
+        outcome.is_ok()
+            && turn.effects.messages.is_empty()
+            && turn.capture.is_some_and(|capture| capture.accepted)
     }
 
     pub(super) fn invoke(&mut self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
