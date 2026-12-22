@@ -52,24 +52,54 @@ fn _prepare-edits(file: *file-buffer, edits: span[rpc-value]): result[span[docum
     a.order.compare(b.order)
   })
   let previous: size = 0
-  let changed: size = 0
   for edit in prepared {
     if edit.start.byte < previous { return :err "document transaction contains overlapping edits" }
     previous = edit.end.byte
-    if file.map.bytes.slice(edit.start.byte, edit.end.byte) == edit.bytes { continue }
-    prepared.[changed] = edit
-    changed = changed + 1
   }
-  if changed == 0 { return :err "document transaction made no changes" }
+  _plan-replacements(file.map.bytes, prepared)
+}
 
-  // Preflight every intermediate size in execution order. A deletion
-  // on the left cannot rescue an oversized insertion on the right.
-  let total = file.map.bytes.len()
-  for i in 0.until(changed) {
-    let edit = prepared.[changed - 1 - i]
-    total = total - (edit.end.byte - edit.start.byte)
+fn _leading-lfs(bytes: span[u8], following: size): size {
+  for byte in bytes { if byte != 10 { return it-index } }
+  bytes.len() + following
+}
+
+// Red resolves positions again as it executes each edit from the right.
+// The prefix is untouched. Only a CR at its end can join a new LF in
+// the suffix and move the next line's start. Track the entire leading LF
+// run because consecutive deletions may expose more than one of them.
+fn _plan-replacements(source: span[u8], edits: buffer[document-edit]): result[span[document-edit], string] {
+  let boundary = source.len()
+  let leading-lfs: size = 0
+  let total = source.len()
+  let first = edits.len()
+  for i in 0.until(edits.len()) {
+    let edit = edits.[edits.len() - 1 - i]
+    let before = source.slice(edit.start.byte, edit.end.byte)
+    leading-lfs = _leading-lfs(source.slice(edit.end.byte, boundary), leading-lfs)
+    boundary = edit.start.byte
+    let joined = leading-lfs > 0 and edit.end.byte > 0 and source.[edit.end.byte - 1] == 13
+    if joined {
+      edit.end = .{ byte = edit.end.byte + 1, scalar = edit.end.scalar + 1 }
+      if before.len() == 0 { edit.start = edit.end }
+      leading-lfs = leading-lfs - 1
+    }
+    leading-lfs = _leading-lfs(edit.bytes, leading-lfs)
+    // An insertion goes after the complete terminator and leaves it in
+    // place for any remaining insertions at this same position.
+    if joined and before.len() == 0 { leading-lfs = leading-lfs + 1 }
+
+    // Check each intermediate size and compare the actual preimage,
+    // which can now include one more LF than the original one.
+    let removed = edit.end.byte - edit.start.byte
+    total = total - removed
     if edit.bytes.len() > MAX_BYTES - total { return :err "document too large" }
     total = total + edit.bytes.len()
+    if edit.bytes.len() == removed and edit.bytes.take(before.len()) == before and
+        (removed == before.len() or edit.bytes.[before.len()] == 10) { continue }
+    first = first - 1
+    edits.[first] = edit
   }
-  :ok prepared.take(changed).as-span()
+  if first == edits.len() { return :err "document transaction made no changes" }
+  :ok edits.drop(first).as-span()
 }

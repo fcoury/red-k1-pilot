@@ -35,13 +35,32 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
   :ok .{ method, params }
 }
 
+// Compare names lexically, as Red does. Resolve only the process working
+// directory. A component cancelled by ".." need not exist on disk.
+fn _absolute-document-name(name: string): ?string {
+  if not _valid-path(name) { return :none }
+  let absolute = name
+  if not name.starts-with("/") {
+    require resolve-root(".") is :ok cwd else { return :none }
+    absolute = "$cwd/$name"
+  }
+  let parts: list[string] = .0
+  for part in absolute.split("/") {
+    if part.is-empty() or part == "." { continue }
+    if part == ".." {
+      if parts.non-empty() { parts.remove(parts.len() - 1) }
+    } else { parts.append(part) }
+  }
+  :some "/${string/join(parts, "/")}"
+}
+
 fn _document-path(path: string, params: rpc-value): status {
   require params.get("path") is :some target else { return :ok }
   if target is :null { return :ok }
   require target is :str name else { return :err INVALID_DOCUMENT_OPTIONS }
   if path.non-empty() {
     if name == path { return :ok }
-    if _resolve(name) is :ok resolved and resolved == path { return :ok }
+    if _absolute-document-name(name) is :some resolved and resolved == path { return :ok }
   }
   :err "document is not open in Red: $name"
 }

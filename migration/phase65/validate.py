@@ -27,6 +27,15 @@ def inputs_for(phase):
     return json.loads((HERE / f"phase{phase}.json").read_bytes())
 
 
+def with_document_history(pinned):
+    """Apply the Phase 9.5A transaction-origin change to the candidate pin only."""
+    key = "candidate/history/edits.k1"
+    version = json.loads((ROOT / "phase95/history.json").read_bytes())
+    if pinned[key] != version["phase-4"]:
+        raise RuntimeError("unexpected historical transaction source")
+    return {**pinned, key: version["phase-9.5-a"]}
+
+
 def fixed(phase, original):
     """Keep the original comparators and observations. Version the code under test."""
     original.verify()
@@ -47,7 +56,10 @@ def fixed(phase, original):
     }
     lower["phase2/unicode.rs"] = digest(ROOT / "phase2/unicode.rs")
     if phase == 5:
-        if lower != base["dependencies"] or original.protected() != base["protected"]:
+        if (
+            lower != with_document_history(base["dependencies"])
+            or original.protected() != base["protected"]
+        ):
             raise RuntimeError("Phase 5 protected inputs changed")
     else:
         # Phase 6 tested the old keyboard as a dependency. It is now part
@@ -59,7 +71,7 @@ def fixed(phase, original):
             if key.startswith("candidate/keyboard/") and key.endswith(".k1")
         }
         expected = {**original.protected(), **lower, **old_keys}
-        if expected != base["protected"]:
+        if expected != with_document_history(base["protected"]):
             raise RuntimeError("Phase 6 protected inputs changed")
     review = json.loads((HERE / "review.json").read_bytes())
     if digest(HERE / "review.py") != review["generator_sha256"]:
@@ -98,6 +110,7 @@ def snapshot():
         *HERE.glob("*.rs"),
         HERE / "contract.md",
         HERE.parent / "layers.py",
+        ROOT / "phase95/history.json",
         ROOT / "tests/preview.py",
     ]
     for phase in ("phase5", "phase6"):

@@ -188,3 +188,55 @@ fn(test-runtime) invalidates-delayed-calls-on-switch-return-input-timeout-and-sh
   _expect(session.current(), "a")
   assert-equals(session.plugins.queue.len(), 0)
 }
+
+fn _assert-document-replay(source: string, edits: string, after: string, applied: u64, undone: u64) {
+  let session = _document-session(source)
+  defer session.release()
+  let item = session.plugins.active.[0]
+  let binding: document-binding = .0 | .{ granted = true }
+  let _ = session._document-request(item, binding.&, _transaction(edits, 0)).!
+  _expect(session.current(), after)
+  assert-equals(binding.revision, applied)
+  let origin = session.current().file.session.tree.nodes.[0].transaction.plugin.!
+  let _ = session._document-request(item, binding.&, _undo-request(origin.id)).!
+  _expect(session.current(), source)
+  assert-equals(binding.revision, undone)
+  assert(not session.current().file.dirty())
+}
+
+fn(test-runtime) resolves-new-crlf-boundaries-before-counting-changes-and-undo() {
+  let start = `{"line":0,"character":0}`
+  let cr = `{"line":0,"character":1}`
+  let next = `{"line":1,"character":0}`
+  let end = `{"line":1,"character":1}`
+  let lf = `{"range":{"start":$next,"end":$next},"text":"\\n"}`
+  let replace = `{"range":{"start":$start,"end":$next},"expected_text":"\\r","text":"!"}`
+  let initially-same = `{"range":{"start":$start,"end":$next},"expected_text":"\\r","text":"\\r"}`
+  _assert-document-replay("\r", "$replace,$lf", "!", 2, 4)
+  _assert-document-replay("\r", "$initially-same,$lf", "\r", 2, 4)
+
+  let now-same = `{"range":{"start":$cr,"end":$next},"text":"\\r\\n"}`
+  let join = `{"range":{"start":$next,"end":$end},"text":"\\n"}`
+  _assert-document-replay("a\rXb", "$now-same,$join", "a\r\nb", 1, 2)
+
+  let insert = `{"range":{"start":$next,"end":$next},"text":"X"}`
+  _assert-document-replay("a\rb", "$insert,$lf", "a\r\nXb", 2, 3)
+  _assert-document-replay("a\rb", "$insert,$insert,$lf", "a\r\nXXb", 3, 5)
+
+  // Deleting Z joins the second CR with the first LF. Removing that
+  // pair then joins the first CR with the second LF.
+  let third = `{"line":2,"character":0}`
+  let last = `{"line":2,"character":1}`
+  let erase-cr = `{"range":{"start":$next,"end":$third},"text":""}`
+  let erase-z = `{"range":{"start":$third,"end":$last},"text":""}`
+  _assert-document-replay("\r\rZ\n\nb", "$replace,$erase-cr,$erase-z", "!b", 3, 6)
+}
+
+fn(test-runtime) matches-the-active-document-without-requiring-intermediate-directories() {
+  let path = _resolve("doc.md").!
+  let relative = json/parse[rpc-value](`{"path":"not-here/.././doc.md"}`).!
+  _document-path(path, relative).!
+  let absolute = json/parse[rpc-value](`{"path":"/absent//a/../b/../doc.md"}`).!
+  _document-path("/absent/doc.md", absolute).!
+  assert(_document-path("/absent/other.md", absolute) is :err)
+}

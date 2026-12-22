@@ -163,6 +163,42 @@ def bounds(exe, vm):
         require(path.read_bytes() == data, "earlier replacement survived a failed transaction")
 
 
+def observers(exe, vm):
+    with project() as root:
+        (root / "edit.lua").write_text(TEMPLATE.read_text())
+        (root / "watch.lua").write_text("""local red=require("red")
+local changes=0
+red.on("buffer:changed",function() changes=changes+1 end)
+red.command{name="Changes",run=function(ctx) ctx.ui.message("seen "..changes) end}
+""")
+        server = root / "server"
+        source = (HERE.parent / "phase8/server.py").read_text()
+        server.write_text(f"#!{sys.executable} -B\n" + source.split("\n", 1)[1])
+        server.chmod(0o700)
+        (root / "options.json").write_text('{"sync":2}')
+        args = flags(vm, "edit/MarkDocument", "edit/UnmarkDocument")
+        with launch(exe, root, [*args, "--lsp", str(server), "doc.md"]) as run:
+            start(run)
+            deadline = time.monotonic() + 3
+            while (
+                not (root / "events.jsonl").exists()
+                or "didOpen" not in (root / "events.jsonl").read_text()
+            ):
+                require(time.monotonic() < deadline, "server startup")
+                time.sleep(0.01)
+            for owner in ("edit", "watch"):
+                expect(run, "plugin-load " + owner + ".lua", "Loaded " + owner)
+            expect(run, "MarkDocument", "Document updated")
+            expect(run, "Changes", "seen 1")
+            expect(run, "UnmarkDocument", "Document updated")
+            expect(run, "Changes", "seen 2")
+            end(run)
+        messages = list(map(json.loads, (root / "events.jsonl").read_text().splitlines()))
+        changes = [m["text"] for m in messages if m["method"] == "textDocument/didChange"]
+        require(changes == ["✓ one\n", "one\n"], "server diverged on plugin edits")
+        require(not any(m["method"] == "textDocument/didSave" for m in messages), "implicit save")
+
+
 def delayed(exe, action):
     with project() as root:
         probe = root / "probe"
@@ -219,7 +255,7 @@ def delayed(exe, action):
 
 def checks(exe, vm):
     reports = []
-    for test in (grants, history, unsaved, superseded, ownership, bounds):
+    for test in (grants, history, unsaved, superseded, ownership, bounds, observers):
         test(exe, vm)
         reports.append(test.__name__)
     for action in ("Edit", "Switch", "Return", "Reload", "Unload", "Replace", "BadId", "BadCall"):
