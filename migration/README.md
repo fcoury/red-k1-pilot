@@ -2,6 +2,27 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.2 checks
+
+Read [the search agreement](../phase95g2/contract.md), [adapter contract](../phase95g2/abi.md) and [review adjustments](../phase95g2/review.md). The original Red profiles and reference checkout must match the [frozen baseline](../phase95g2/baseline.json). Run from the repository root, one Cargo build at a time.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g2/inventory_s.py --diagnose
+env -u NO_COLOR python3 -B phase95g2/channel_s.py
+env -u NO_COLOR python3 -B phase95g2/verify_s.py
+env -u NO_COLOR python3 -B phase95g2/regressions_s.py
+env -u NO_COLOR python3 -B phase95g2/live_s.py
+env -u NO_COLOR python3 -B phase95g2/events_s.py
+env -u NO_COLOR python3 -B phase95g2/inventory_s.py
+```
+
+G.1 expected `cool_search` to fail at registration. The G.2 inventory preserves the other 12 results and now requires a successful search, clear and repeat in K1. Use this inventory in place of the historical G.1 blocker check when testing current builds.
+
+Only the coordinator runs `phase95g2/verify_s.py --score` against the frozen source. Follow with `--scored` on the four remaining checks, then `phase95g2/latency.py` without competing test runs. [The report](../reports/phase-9.5-g-2/README.md) separates keyboard replays, guest messages and native terminal outcomes.
+
 ## Phase 9.5G.1 checks
 
 Read [the comparison agreement](../phase95g/contract.md), [the initial protocol](../phase95g/abi.md) and [the action revision](../phase95g/review.md). Run these from the repository root with the pinned Red checkout and both original CLI profiles. Use one local Cargo build at a time.

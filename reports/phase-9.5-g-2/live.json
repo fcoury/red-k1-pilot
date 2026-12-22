@@ -1,0 +1,42 @@
+{
+  "debug": [
+    "tap",
+    "permission",
+    "lifetime",
+    "changed",
+    "paste",
+    "budget",
+    "draft",
+    "new-search"
+  ],
+  "release": [
+    "tap",
+    "permission",
+    "lifetime",
+    "changed",
+    "paste",
+    "budget",
+    "draft",
+    "new-search"
+  ],
+  "sanitize": [
+    "tap",
+    "permission",
+    "lifetime",
+    "changed",
+    "paste",
+    "budget",
+    "draft",
+    "new-search"
+  ],
+  "asan": [
+    "tap",
+    "permission",
+    "lifetime",
+    "changed",
+    "paste",
+    "budget",
+    "draft",
+    "new-search"
+  ]
+}

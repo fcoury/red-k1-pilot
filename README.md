@@ -4,7 +4,7 @@
 
 ## Run Red K1
 
-This is a native K1 terminal editor for Apple Silicon macOS. The [build](scripts/build.sh) uses K1 v2026.12.02, Apple Clang and Cargo for the three pinned Unicode crates. It builds a local binary without installing anything. Python and the Rust Red checkout are unnecessary for interactive use.
+This is a native K1 terminal editor for Apple Silicon macOS. The [build](scripts/build.sh) uses K1 v2026.12.02, Apple Clang and Cargo for the pinned Unicode and regex libraries. It builds a local binary without installing anything. Python and the Rust Red checkout are unnecessary for interactive use.
 
 ```fish
 env -u NO_COLOR ./scripts/build.sh
@@ -30,6 +30,19 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 ```
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
+
+## Search inside a buffer
+
+Press `/` or `?` in Vim Normal mode. Type a case-sensitive regular expression. Enter commits the preview and Escape restores your original position. Use `n` to repeat, `N` to reverse or `*` to find the word under the cursor. These commands work with plugins off. Use `:noh` to hide the highlights and `n` to show them again.
+
+To try Red's unchanged `cool_search` plugin, build both executables and run this from the repository root.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin reference/plugins/cool_search.lua src/editor.k1 src/app.k1
+```
+
+Try `/fn` followed by Enter and `2n`. The matches stay highlighted during navigation. Moving with `j` or entering Insert clears them. The [plugin](reports/phase-9.5-g-2/README.md) runs without access to your search text.
 
 ## Try Red's bundled pickers
 
@@ -164,7 +177,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L343) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L364) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -206,6 +219,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-e` | [Plugin timers, local process streams and file queries](reports/phase-9.5-e/README.md) |
 | `phase-9.5-f` | [Controlled local agent turns, file tools and approval](reports/phase-9.5-f/README.md) |
 | `phase-9.5-g-1` | [Unchanged buffer and theme pickers, first blockers for all bundled plugins](reports/phase-9.5-g-1/README.md) |
+| `phase-9.5-g-2` | [Vim document search and the unchanged cool_search plugin](reports/phase-9.5-g-2/README.md) |
 
 ## Earlier in-memory preview
 

@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.2.** Document search belongs to the workspace. The draft holds an original view and a byte caret. The [cache](../../src/editor/search.k1) copies the term and stores match offsets, never a borrowed document. A replacement buffer can reuse both the ID and the revision, so discard the cache explicitly on reload. Recheck byte positions against the current grapheme map. Keep rendering read-only and paint only the focused pane.
+
+A search event has a public payload and, when required, an owner-authorized copy containing the term. Select the payload at delivery after resolving the generation. A clear request belongs to the committed search that produced the callback. Opening a draft does not supersede the old term. Cancelling a draft can restore it. Committing a new term invalidates the old request. [The review notes](../../phase95g2/review.md) record the timing and count limits.
+
 **Batch G.1.** Carry the identity of an active picker through action handling. The command and generation identify the owner. The original call number identifies the handle that can resume keystrokes, even across intermediate requests. Keep copied typeahead and paste in the dialog arena and discard it when the picker retires. A replacement confirmation must start empty. The [action revision](../../phase95g/review.md) covers absent selections and callback copies.
 
 Use an open buffer's path for identity only. The granted renderer borrows one live line for a frame. Opening a split converts the UTF-8 byte column through the target buffer's existing position map. Preview a palette without changing settings. Commit a session theme only on a correlated user choice.

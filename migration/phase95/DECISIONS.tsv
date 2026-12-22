@@ -42,3 +42,8 @@ compatibility	ThemeBrowser	reference/plugins/theme_browser.lua	Preview the selec
 compatibility	notify_action	reference/src/ui/picker.rs	Carry the query and optional row through a correlated continuation without giving the document focus	review-1
 compatibility	PickerCallback::Action	reference/src/plugin/runtime.rs	Deliver a fresh event copy and never mutate the saved picker item through a callback	review-1
 compatibility	ensure_picker_owner	reference/src/plugin/runtime.rs	Closing a retired handle cannot dismiss a newer picker or prevent reopening after failure	review-1
+compatibility	search_matches	reference/src/editor.rs	Retain only byte ranges keyed by buffer identity, revision and term and invalidate on reload	implemented
+compatibility	regex_matches	reference/src/buffer.rs	Use the pinned regex engine with checked byte ranges and omit empty matches	temporary
+compatibility	notify_search_highlighted	reference/src/editor.rs	Publish source and stored direction before the movement and include term only for granted owners	partial
+compatibility	ClearSearchHighlight	reference/src/editor.rs	Keep the previous term available for repeats and reject stale clears without disturbing a draft	review-1
+compatibility	SearchWordUnderCursor	reference/src/editor.rs	Resolve the current keyword again on each bounded counted step	review-1

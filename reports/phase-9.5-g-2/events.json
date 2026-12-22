@@ -1,0 +1,50 @@
+{
+  "debug": [
+    "MEnterSearch/HredForwardCommitSearch/MCommitSearch",
+    "HredForwardRepeatSearch/XRepeatSearch",
+    "HredForwardRepeatSearchOpposite/XRepeatSearchOpposite",
+    "Cred",
+    "MEnterSearch/HredBackwardCommitSearch/MCommitSearch",
+    "MEnterSearch/MCancelSearch/XCancelSearch",
+    "Cred",
+    "Cred",
+    "Cred",
+    "HredBackwardRepeatSearch/XRepeatSearch/HredBackwardRepeatSearch/XRepeatSearch"
+  ],
+  "release": [
+    "MEnterSearch/HredForwardCommitSearch/MCommitSearch",
+    "HredForwardRepeatSearch/XRepeatSearch",
+    "HredForwardRepeatSearchOpposite/XRepeatSearchOpposite",
+    "Cred",
+    "MEnterSearch/HredBackwardCommitSearch/MCommitSearch",
+    "MEnterSearch/MCancelSearch/XCancelSearch",
+    "Cred",
+    "Cred",
+    "Cred",
+    "HredBackwardRepeatSearch/XRepeatSearch/HredBackwardRepeatSearch/XRepeatSearch"
+  ],
+  "sanitize": [
+    "MEnterSearch/HredForwardCommitSearch/MCommitSearch",
+    "HredForwardRepeatSearch/XRepeatSearch",
+    "HredForwardRepeatSearchOpposite/XRepeatSearchOpposite",
+    "Cred",
+    "MEnterSearch/HredBackwardCommitSearch/MCommitSearch",
+    "MEnterSearch/MCancelSearch/XCancelSearch",
+    "Cred",
+    "Cred",
+    "Cred",
+    "HredBackwardRepeatSearch/XRepeatSearch/HredBackwardRepeatSearch/XRepeatSearch"
+  ],
+  "asan": [
+    "MEnterSearch/HredForwardCommitSearch/MCommitSearch",
+    "HredForwardRepeatSearch/XRepeatSearch",
+    "HredForwardRepeatSearchOpposite/XRepeatSearchOpposite",
+    "Cred",
+    "MEnterSearch/HredBackwardCommitSearch/MCommitSearch",
+    "MEnterSearch/MCancelSearch/XCancelSearch",
+    "Cred",
+    "Cred",
+    "Cred",
+    "HredBackwardRepeatSearch/XRepeatSearch/HredBackwardRepeatSearch/XRepeatSearch"
+  ]
+}

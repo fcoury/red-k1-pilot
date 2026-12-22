@@ -1,0 +1,132 @@
+{
+  "agent": {
+    "load": "unknown event agent:model_rerouted",
+    "tests": 1,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "barbecue": {
+    "load": "unknown event editor:state_restored",
+    "tests": 1,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "buffer_picker": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "opened and dismissed Buffers",
+      "release": "opened and dismissed Buffers",
+      "sanitize": "opened and dismissed Buffers",
+      "asan": "opened and dismissed Buffers"
+    }
+  },
+  "cool_search": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "highlight, clear, repeat and clear",
+      "release": "highlight, clear, repeat and clear",
+      "sanitize": "highlight, clear, repeat and clear",
+      "asan": "highlight, clear, repeat and clear"
+    }
+  },
+  "fidget": {
+    "load": "unknown event lsp:progress",
+    "tests": 2,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "git": {
+    "load": "unknown event filesystem:changed:1502",
+    "tests": 17,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "indent_guides": {
+    "load": "unknown event editor:state_restored",
+    "tests": 2,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "inlay_hints": {
+    "load": "unknown event viewport:changed",
+    "tests": 1,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "lsp_symbols": {
+    "load": "unknown event lsp:progress",
+    "tests": 1,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "neotree": {
+    "load": "unknown event editor:panes_restore",
+    "tests": 9,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "project_search": {
+    "load": "unknown event workspace_search:first_match",
+    "tests": 1,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "session_restore": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "Failed: session_restore",
+      "release": "Failed: session_restore",
+      "sanitize": "Failed: session_restore",
+      "asan": "Failed: session_restore"
+    }
+  },
+  "theme_browser": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "opened and dismissed Themes",
+      "release": "opened and dismissed Themes",
+      "sanitize": "opened and dismissed Themes",
+      "asan": "opened and dismissed Themes"
+    }
+  }
+}

@@ -13,7 +13,7 @@ env -u NO_COLOR ./scripts/build.sh
 ./bin/red-k1 src/editor.k1 src/app.k1
 ```
 
-The [build script](../../scripts/build.sh) compiles three locked Unicode crates and [the existing data bridge](../../phase2/unicode.rs) into a static archive. K1's [module setup](../build.k1) builds the [POSIX port](../platform/host.c) and links the native executable. The Rust Red checkout and Python are needed only for comparison testing. Use `--debug` on the build script for a debug executable.
+The [build script](../../scripts/build.sh) compiles the [Unicode bridge](../../native/unicode.rs) and [regex matcher](../../native/search.rs) into a static archive using the [locked dependencies](../../native/Cargo.lock). K1's [module setup](../build.k1) builds the [POSIX port](../platform/host.c) and links the native executable. The Rust Red checkout and Python are needed only for comparison testing. Use `--debug` on the build script for a debug executable.
 
 ## Commands
 
@@ -30,6 +30,9 @@ The [build script](../../scripts/build.sh) compiles three locked Unicode crates 
 | `:bn`, `:bp` | Select the next or previous open buffer. |
 | `:split`, `:vsplit other.txt` | Open a second Vim pane, optionally showing a different file. |
 | Ctrl-W then `w`, `:close` | Change focus, or close one pane while keeping the buffer. |
+| `/pattern`, `?pattern` | Search the current Vim buffer forward or backward, including unsaved edits. |
+| `n`, `N`, `*` | Repeat, repeat in reverse or search the word under the cursor. |
+| `:noh`, `:nohlsearch` | Clear the highlight while keeping the committed pattern. |
 | `:grep text` | Find literal text in the workspace and visit the first matching line. |
 | `:cn`, `:cp` | Visit the next or previous matching line. |
 | `:format` | Request formatting for the current document. Review and save with `:w`. |
@@ -37,6 +40,12 @@ The [build script](../../scripts/build.sh) compiles three locked Unicode crates 
 | `:cancel` | Cancel pending search or formatting. |
 
 Use a terminal at least 48 columns by 10 rows. The grid is capped at 240 × 100. The editor retains the Phase 6.5 Vim and Helix subsets. Use `--vim` or `--helix` to select a mode and `--` before filenames starting with a dash.
+
+## Search the active buffer
+
+Use `/` or `?`, edit the draft with Left, Right and Backspace, then press Enter to commit or Escape to restore the starting view. Search wraps around the file, ignores empty matches and uses case-sensitive regular expressions. Use `2n` or `2N` to advance two matches. `*` uses the keyword under the cursor as the next search term.
+
+[Try the bundled plugin](../../README.md#search-inside-a-buffer) to clear highlights on ordinary movement or Insert. With plugins off, highlights stay visible until you clear them. A new search can restore them. Only the active pane shows the matches. Search supports up to 4,096 pattern bytes in a file up to 512 KiB. A soft 250 ms limit between groups of matches stops costly scans without accepting a partial result. See [the limits](../../reports/phase-9.5-g-2/README.md#limits-and-rollback) for large counts and delayed callbacks.
 
 ## Settings
 
@@ -90,6 +99,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | Input | Behavior |
 | --- | --- |
 | `--plugin-host /absolute/path` | Choose a trusted worker executable. Without it the editor starts no plugins. |
+| `--grant-search OWNER` | Include the search term in that Lua owner's search events. The term can include private buffer text, especially after `*`. |
 | `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
 | `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
@@ -110,6 +120,12 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+### Search event permissions
+
+Lua listeners can subscribe to `search:highlighted` and `search:cleared`. A highlight includes the stored direction and source action. By default neither event includes the term. The optional search grant applies to one exact owner across reloads. It does not confer document or file access. The bundled plugin works without this grant.
+
+An ordinary command or event listener can call `ctx.editor.clear_search_highlight()`. The host checks that the callback still refers to the current search. Read-only agent tools cannot issue this call.
 
 ## Local agent permissions
 

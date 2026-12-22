@@ -1,0 +1,39 @@
+{
+  "ordinary": [
+    1
+  ],
+  "insert": [
+    1
+  ],
+  "preclear": [],
+  "no-search": [],
+  "draft": [],
+  "select": [
+    2
+  ],
+  "repeat-clear": [
+    1,
+    3
+  ],
+  "switch": [
+    1
+  ],
+  "CommitSearch": [
+    2
+  ],
+  "FindNext": [
+    2
+  ],
+  "FindPrevious": [
+    2
+  ],
+  "RepeatSearch": [
+    2
+  ],
+  "RepeatSearchOpposite": [
+    2
+  ],
+  "SearchWordUnderCursor": [
+    2
+  ]
+}

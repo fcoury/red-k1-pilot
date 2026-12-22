@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L343). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L364). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a search
+
+1. [The command dispatcher](cli/commands.k1) starts a draft from a Vim Normal-mode key. [The search prompt](cli/search-input.k1) edits UTF-8 text at grapheme boundaries. [The workspace](cli/search.k1) retains the original view, committed term and direction independently of disk search.
+2. [The matcher](../native/search.rs) returns nonempty byte ranges. [K1 navigation](editor/search.k1) caches offsets by file, revision and pattern. The [renderer](ui/render.k1) borrows the ranges for one frame and colors only the active pane.
+3. [Plugin delivery](plugins/search.k1) sends a highlight notification before the corresponding movement. The unchanged Lua plugin asks the host to clear highlights after an ordinary motion or an Insert transition. A new committed search invalidates any outstanding clear for the old one.
 
 ## Follow a language command
 
@@ -97,7 +103,7 @@ An explicitly authorized Lua command can make nested [document requests](plugins
 
 ## Build and test
 
-Use the [native guide](cli/README.md) for prerequisites. The build script stages the locked Unicode archive and compiles [the POSIX port](platform/host.c). The same source module is imported by the earlier comparison adapters.
+Use the [native guide](cli/README.md) for prerequisites. The build script stages the locked text archive and compiles [the POSIX port](platform/host.c). The same source module is imported by the earlier comparison adapters.
 
 ```fish
 env -u NO_COLOR ./scripts/build.sh

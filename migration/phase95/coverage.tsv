@@ -4,7 +4,7 @@ call	ResolveIssue	ui.resolve_issue	D	open	-
 call	Print	ui.message	D	partial	reports/phase-9/README.md
 call	PrintWarning	ui.warn	D	partial	reports/phase-9/README.md
 call	FilePicker	ui.files	D	open	-
-call	ClearSearchHighlight	editor.clear_search_highlight	B	open	-
+call	ClearSearchHighlight	editor.clear_search_highlight	B	partial	reports/phase-9.5-g-2/README.md
 call	RefreshDiagnostics	lsp.refresh_diagnostics	E	open	-
 call	Refresh	editor.refresh	B	open	-
 call	ShowDialog	ui.show_dialog	D	open	-
@@ -185,8 +185,8 @@ event	lsp:progress	lsp:progress	E	open	-
 event	mode:changed	mode:changed	B	partial	reports/phase-9.5-b/README.md
 event	panel:event:<id>	panel:event:<id>	D	open	-
 event	process:<id>	process:<id>	E	partial	reports/phase-9.5-e/README.md
-event	search:cleared	search:cleared	B	open	-
-event	search:highlighted	search:highlighted	B	open	-
+event	search:cleared	search:cleared	B	partial	reports/phase-9.5-g-2/README.md
+event	search:highlighted	search:highlighted	B	partial	reports/phase-9.5-g-2/README.md
 event	theme:changed	theme:changed	D	open	-
 event	timeout:callback	timeout:callback	E	partial	reports/phase-9.5-e/README.md
 event	viewport:changed	viewport:changed	B	open	-

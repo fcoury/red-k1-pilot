@@ -2,6 +2,14 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.2 search
+
+[The contract](../../phase95g2/contract.md) covers Vim mode in the native terminal. [The observer](../../phase95g2/reference_s.py) captures real colored cell runs in both editors. It compares current and other match backgrounds, visible document text, active file, dirty flag, cursor, mode, query and error class. A cursor block hides the underlying match on one cell. The additional [review controls](../../phase95g2/review.md) cover rapid input and trailing terminal erase cells.
+
+Red includes the term in its highlight and clear events. K1 omits it unless the owner has the matching search grant. This prevents an ungranted listener from seeing a word taken from a document. The unchanged plugin needs only the event, mode and cause. [The event comparisons](../../phase95g2/events_s.py) opt in for the observer. [The terminal checks](../../phase95g2/live_s.py) pair that observer with an ungranted owner.
+
+The [text bridge](../../native/search.rs) exports nonempty UTF-8 byte ranges through a caller-owned buffer. The [K1 side](../../src/editor/search.k1) checks count and error sentinels before using any ranges. This dependency is temporary. See the [removal plan](../../ROADMAP.md).
+
 ## Batch G.1 bundled pickers
 
 The [frozen agreement](../../phase95g/contract.md) compares two unchanged plugin scripts. The [original protocol](../../phase95g/abi.md) and [review revision](../../phase95g/review.md) describe the paired worker and editor. Cancellations retain their null value. An action carries an optional original index. A redisplay names the earlier action call. K1 validates the generation, command, call and file binding before using queued events. A new handle cannot inherit them.

@@ -1,5 +1,18 @@
 # Findings
 
+## Batch G.2
+
+Both readers independently checked `0121721` against native debug and optimized Rust Red, then challenged each other's findings. The coordinator reproduced additional timing and count cases. One repair round led to `1681eab`. The [additional journey suite](../../phase95g2/regressions_s.py) and [event traces](../../phase95g2/events_s.py) retain the reproductions.
+
+- **Numeric prefixes.** The draft treated a count as a pending operator. On `2/a`, the final key could start an insert. Allow a count before a search while preserving incomplete operators. Repeat `n` and `N` with their search causes. Recompute the keyword on counted `*` because matching `a` inside `ab` changes the next term. The bounded event expansion limit remains explicit.
+- **Draft caret.** Left then a typed character appended to the query. Track the caret by UTF-8 byte offset, move by grapheme and copy the trailing bytes before growing the list. Recompute the preview from the original view.
+- **Reload.** After an unsaved edit, `:e!` reset the cursor and changed the next match. Preserve a clamped view for an active search and discard old cached byte ranges even if the revision number is reused.
+- **Cancellation race.** A rapid ordinary motion, slash and Escape could retire a pending clear after the plugin had already reset its local state. Hold the clear for the committed search until the user cancels or submits the draft. A new term supersedes that clear.
+- **Rapid Insert.** Red keeps the entry column when the plugin interrupts an empty Insert. The draft sometimes processed Escape first. Allow the queued listener a short delivery window with an absolute deadline. A delayed callback cannot change the cursor of a later edit.
+- **Repeated clear.** The second independent Lua clear failed to emit its event. Keep the reentrancy guard for listeners and treat a new command as a separate request. Explicit clears now agree with Red.
+- **Costly expressions.** On this machine a repeated scan for `a+b|a` took about 24 ms on 12,000 copies of `a` and 97 ms on 24,000. The bridge now checks a soft limit between groups of matches. The [budget test](../../phase95g2/live_s.py) checks rejection, unchanged position and a successful next search.
+- **Earlier checks.** The original keyboard comparison driver needed an exhaustive value for Search. The adapter-only commit `17c6234` keeps existing tag values. The older keyboard workload never enters a workspace prompt. Its frozen expectations remain in force.
+
 ## Batch G.1
 
 Two readers independently probed `709c4dc` and cross-checked each other's cases. Both used the original and candidate debug and optimized terminals. The coordinator reproduced the request limit failure separately. The first repair round produced `365b706`.
