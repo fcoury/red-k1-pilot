@@ -16,7 +16,7 @@ fn _emit(state: *editor, paint: display, elapsed: u64): sent {
   let body = state.unnamed.bytes.as-span()
   let recorded = state.vim.a.bytes.as-span()
   let fields: array[u32, 20] = [
-    if paint.mode is { :normal -> 0, :insert -> 1, :select -> 2 },
+    if paint.mode is { :normal -> 0, :insert -> 1, :select -> 2, :search -> 3 },
     paint.cursor().grapheme,
     paint.cursor().line,
     if paint.dirty 1 else 0,
