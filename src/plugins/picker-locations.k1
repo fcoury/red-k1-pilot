@@ -1,0 +1,85 @@
+// Both preview and split use exact names from the open buffer list.
+// Parsing borrows the request. A dialog copies its path before suspension.
+type picker-location = { path: string, line: size, column-byte: size }
+
+ns for picker-location {
+  fn parse(value: rpc-value): result[picker-location, string] {
+    require value.get("path") is :some :str path and _valid-path(path) and
+        _unsigned(value.get("line")) is :some line and
+        _unsigned(value.get("column")) is :some column-byte else {
+      return :err INVALID_DOCUMENT_OPTIONS
+    }
+    :ok .{ path, line, column-byte }
+  }
+
+  // Like display-index.byte-to-grapheme, count the starts in the UTF-8
+  // prefix. A partial combined grapheme counts once. Clamp at Vim EOL.
+  fn at(self, map: positions): ?size {
+    if self.line > map.last-vim-line() { return :none }
+    let row = map.lines.[self.line]
+    let start = map.edges.[row.start].byte
+    if self.column-byte > map.edges.[row.end].byte - start { return :none }
+    let byte = start + self.column-byte
+    if byte < map.bytes.len() and map.bytes.[byte].bit-and(0xc0) == 0x80 { return :none }
+    let lo = row.start
+    let hi = row.end
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if map.edges.[mid].byte < byte { lo = mid + 1 } else { hi = mid }
+    }
+    :some lo.min(map.horizontal-last(row))
+  }
+}
+
+ns for workspace {
+  fn _open-target(self: *workspace, location: picker-location): result[{ index: size, at: size }, string] {
+    for i in 0.until(self.files.len()) {
+      let file = self.files.[i].&
+      if file.path() != location.path { continue }
+      require location.at(file.editor.file.map) is :some at else { return :err OUT_OF_BOUNDS }
+      return :ok .{ index = i, at }
+    }
+    :err "document is not open in Red: ${location.path}"
+  }
+
+  fn _validate-previews(self: *workspace, prompt: *plugin-dialog, binding: *document-binding): status {
+    for entry in prompt.items {
+      if entry.preview is :some location {
+        if not binding.workspace { return :err "Workspace access denied" }
+        let _ = self._open-target(location).try
+      }
+    }
+    :ok
+  }
+
+  // Resolve the live line again at paint time. Its clusters belong to
+  // this revision only and must expire before the next editor dispatch.
+  fn as-picker-preview(self: *workspace, prompt: *plugin-dialog): ?span[grapheme] {
+    require prompt.marked() is :some index and prompt.items.[index].preview is :some location and
+        self.plugins.queue.non-empty() and self.plugins.queue.[0].documents.workspace and
+        self.plugins.locate(prompt.generation) is :some owner and
+        self._owns-dialog(prompt, self.plugins.active.[owner], self.plugins.queue.[0].&) and
+        self._open-target(location) is :ok target else { return :none }
+    let map = self.files.[target.index].editor.file.map
+    let row = map.lines.[location.line]
+    :some map.clusters.slice(row.start, row.end)
+  }
+
+  fn _open-location(*self, binding: *document-binding, params: rpc-value): status {
+    if self.agent.modal() or self.plugins.dialog.is-some() { return :err COMMAND_FAILED }
+    require _only-fields(params, ["location", "direction"]) and
+        params.get("direction") is :some :str direction and
+        params.get("location") is :some value and
+        _only-fields(value, ["path", "line", "column", "column_encoding"]) and
+        value.get("column_encoding") is :some :str "utf8-byte" else {
+      return :err INVALID_DOCUMENT_OPTIONS
+    }
+    if direction != "horizontal" and direction != "vertical" { return :err INVALID_DOCUMENT_OPTIONS }
+    let target = self._open-target(picker-location/parse(value).try).try
+    if not self.files.[target.index].editor.accepts-external-edit() { return :err DOCUMENT_CHANGED }
+    self._check-split().try
+    self._split-into(direction == "vertical", target.index, true, :some target.at)
+    self._refresh-binding(binding)
+    :ok
+  }
+}

@@ -1,0 +1,315 @@
+let PICKER_ACTIONS: string = `[
+  {"action":"one","key":"Ctrl-s","label":"Horizontal"},
+  {"action":"two","key":"Ctrl-v","label":"Vertical"},
+  {"action":"toggle","key":"Alt-p / F4","label":"Preview"}]`
+
+fn _picker-with-preview(target: string): rpc-value {
+  let row = `{"id":"a","label":"A","detail":"current","preview":$target}`
+  let params = _with-field(_json(PICKER_PARAMS), "items", _json("[$row]"))
+  _with-field(params, "actions", _json(PICKER_ACTIONS))
+}
+
+fn _pending-picker(session: *workspace, kind: dialog-kind, params: rpc-value): status {
+  let batch = session.plugins.queue.[0].&
+  batch.sent = true
+  batch.documents.calls = 1
+  session._open-dialog(session.plugins.active.[0], batch, kind, params)
+}
+
+fn(test-runtime) rejects-malformed-layout-actions-and-previews() {
+  let base = _json(PICKER_PARAMS)
+  let layouts: span[string] = ["null", "false", `"path_first"`]
+  for value in layouts {
+    assert(plugin-dialog/new(:picker, _with-field(base, "item_layout", _json(value))) is :err)
+  }
+  let first = `{"action":"a","key":"Ctrl-s","label":"Open"}`
+  let invalid: span[string] = [
+    "null", "{}", "[false]", "[{}]",
+    `[{"action":"a","key":"Ctrl-s","label":"Open","extra":null}]`,
+    `[{"action":"a","key":"Ctrl-s","key":"Ctrl-v","label":"Open"}]`,
+    `[{"action":"","key":"Ctrl-v","label":"Open"}]`,
+    `[{"action":"a","key":"Ctrl-z","label":"Open"}]`,
+    `[{"action":"a","key":"Ctrl-v","label":false}]`,
+    `[$first,{"action":"a","key":"Ctrl-v","label":"Other"}]`,
+    `[$first,{"action":"b","key":"Ctrl-s","label":"Other"}]`,
+    "[$first,$first,$first,$first]",
+  ]
+  for value in invalid {
+    assert(plugin-dialog/new(:picker, _with-field(base, "actions", _json(value))) is :err)
+  }
+  let malformed: span[string] = [
+    "null", "[]", `{"path":"/b","line":0}`, `{"path":"","line":0,"column":0}`,
+    `{"path":"/b","line":-1,"column":0}`, `{"path":"/b","line":1,"column":0.5}`,
+    `{"path":"/b","line":1,"column":0,"extra":true}`,
+  ]
+  for target in malformed { assert(plugin-dialog/new(:picker, _picker-with-preview(target)) is :err) }
+  assert(plugin-dialog/new(:themes, _json(`{"theme":"red.json"}`)) is :err)
+}
+
+fn(test-runtime) submits-an-action-by-original-index-with-a-copied-name-and-current-query() {
+  let frame = arena/init(32 * arena/kb)
+  defer frame.release()
+  mem/push-arena(frame)
+  defer { mem/pop-arena() }
+  let params = _with-field(_json(PICKER_PARAMS), "actions", _json(PICKER_ACTIONS.copied-in(frame)))
+  let prompt = plugin-dialog/new(:picker, _with-field(params, "item_layout", :str "label_first")).!
+  defer prompt.storage.release()
+  frame.reset()
+  frame.alloc-buffer[u8](8192).fill(0)
+  prompt.insert("雪b".span-bytes()).!
+  assert-equals(prompt.matches.len(), 1)
+  let reply = _json(prompt.action-answer(:alt-p-f4).!)
+  assert(reply.get("action") is :some :str "toggle")
+  assert(reply.get("query") is :some :str "雪b")
+  assert(_unsigned(reply.get("index")) is :some 3)
+  assert(prompt.key(ENTER, 80) is :ok :some "3")
+  prompt.insert("x".span-bytes()).!
+  assert(prompt.action-answer(:ctrl-v) is :none)
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  assert(prompt.key(ESCAPE, 80) is :ok :some "null")
+}
+
+fn(test-runtime) scopes-shortcuts-to-registered-keys-and-preserves-ordinary-escape() {
+  assert-equals(_action-hint("Open horizontal split", 13), "horizontal")
+  assert-equals(_action-hint("Open vertical split", 13), "vertical")
+  assert-equals(_action-hint("Toggle preview", 10), "preview")
+  assert-equals(_action-hint("Other action", 4), "")
+  assert-equals(_action-hint("雪", 2), "雪")
+  let params = _with-field(_json(PICKER_PARAMS), "actions", _json(PICKER_ACTIONS))
+  let prompt = plugin-dialog/new(:picker, params).!
+  defer prompt.storage.release()
+  let input: decoder = .0
+  input.held = :some 19
+  assert(input.next(0, prompt.actions) is :ok :picker-action :ctrl-s)
+  input.held = :some 22
+  assert(input.next(0, prompt.actions) is :ok :picker-action :ctrl-v)
+  input.held = :some 22
+  assert(input.next(0, prompt.actions.take(1)) is :ok :ignored)
+  input.held = :some 19
+  assert(input.next(0, []) is :ok :ignored)
+  input.held = :some 112
+  assert(input._escape(prompt.actions) is :picker-action :alt-p-f4)
+  input.held = :some 112
+  assert(input._escape([]) is :key 27)
+  assert(input.next(0, []) is :ok :key 112)
+  assert(_f4(79, "S") and _f4(91, "14~"))
+  assert(not _f4(79, "R"))
+  assert(not _f4(91, "S"))
+  let session = _state-session(.0)
+  defer session.release()
+  _dispatch-input(session.&, :picker-action :ctrl-s)
+  assert-equals(session.current().windows.count(), 1)
+  assert-equals(session.current().file.revision(), 0)
+}
+
+fn(test-runtime) refuses-ungranted-aliased-and-stale-previews-before-display() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.workspace-grants = []
+  plugins.document-grants = ["one/Mark"]
+  session.invoke-plugin("Mark", false).!
+  let target = _picker-with-preview(`{"path":"/b","line":1,"column":0}`)
+  assert(_pending-picker(session.&, :picker, target) is :err "Workspace access denied")
+  assert(plugins.dialog is :none)
+  plugins.remove-first()
+  plugins.workspace-grants = ["one/Mark"]
+  session.invoke-plugin("Mark", false).!
+  let invalid: span[string] = [
+    `{"path":"/missing","line":0,"column":0}`,
+    `{"path":"/x/../b","line":0,"column":0}`,
+    `{"path":"/b","line":0,"column":2}`,
+    `{"path":"/b","line":3,"column":0}`,
+  ]
+  for bad in invalid {
+    assert(_pending-picker(session.&, :picker, _picker-with-preview(bad)) is :err)
+    assert(plugins.dialog is :none)
+  }
+  _pending-picker(session.&, :picker, target).!
+  let prompt = plugins.dialog.!
+  let line = session.as-picker-preview(prompt).!
+  assert-equals(line.[0].text, "w")
+  assert-equals(line.len(), 5)
+  session.select(1)
+  session.select(0)
+  assert(session.as-picker-preview(prompt) is :none)
+  assert(session.key(ENTER) is :err)
+  assert(plugins.dialog is :none)
+}
+
+fn(test-runtime) paints-the-live-unsaved-line-clipped-to-the-picker-interior() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.resize(.{ width = 48, height = 10 })
+  session.key(105).!
+  session.paste("!雪${CSI}2J\t123456789012345678901234567890123456789012345".span-bytes()).!
+  session.key(ESCAPE).!
+  assert(session.current().file.dirty())
+  // The test plugin observes changes. Consume the notification first.
+  session.plugins.remove-first()
+  session.invoke-plugin("Mark", false).!
+  let target = _picker-with-preview(`{"path":"/a","line":0,"column":0}`)
+  _pending-picker(session.&, :picker, target).!
+  let prompt = session.plugins.dialog.!
+  let preview = session.as-picker-preview(prompt)
+  let image = session.current().as-display().render(mem/current-arena())
+  let box = _dialog-area(prompt, 48, 10)
+  assert(image.dialog-with-preview(prompt, preview))
+  let y = box.y + box.height - 3
+  let row = image.row(y)
+  assert-equals(row.[box.x + 2].text, "!")
+  assert-equals(row.[box.x + 3].text, "雪")
+  assert-equals(row.[box.x + box.width - 1].text, "│")
+  assert(not _paint-row(row, y, false).contains-string("${CSI}2J"))
+  assert-equals(image.row(box.y + 3).[box.x + 2].text, "›")
+  assert-equals(image.row(box.y + 3).[box.x + 7].text, "c")
+  assert-equals(session.current().file.revision(), 1)
+}
+
+fn _split-request(path: string, line: size, column: size, direction: string): string {
+  let point = `"path":"$path","line":$line,"column":$column`
+  `{"location":{$point,"column_encoding":"utf8-byte"},"direction":"$direction"}`
+}
+
+fn(test) bounds-the-command-envelope-for-both-interactive-methods() {
+  let open = _json(`{"id":2,"call":1,"method":"OpenLocation","params":{}}`)
+  assert(_document-call(open, 2, 0).!.method is :workspace "OpenLocation")
+  assert(_document-call(open, 3, 0) is :err)
+  let browse = _json(`{"id":2,"call":1,"method":"OpenThemeBrowser","params":{}}`)
+  assert(_document-call(browse, 2, 0).!.method is :dialog :themes)
+  assert(_document-call(browse, 2, 1) is :err)
+}
+
+fn(test-runtime) denies-interactive-requests-from-stale-or-noncommand-workers() {
+  let session = _state-session(.0)
+  defer session.release()
+  let methods: span[string] = ["OpenPicker", "OpenThemeBrowser", "OpenLocation"]
+  let operations: span[plugin-operation] = [:agent, :event, :saved, :command]
+  for method in methods {
+    let frame = _json(`{"id":0,"call":1,"method":"$method","params":{}}`)
+    let item = session.plugins.active.[0]
+    for operation in operations {
+      let batch: plugin-batch = .0 | .{ operation, sent = true, generations = [item.generation + 1] }
+      assert(session._answer-call(item, batch.&, frame) is :err)
+      assert-equals(batch.documents.calls, 0)
+    }
+    item.lua = false
+    let batch: plugin-batch = .0 | .{ operation = :command, sent = true, generations = [item.generation] }
+    assert(session._answer-call(item, batch.&, frame) is :err)
+  }
+  assert(session.plugins.dialog is :none)
+  assert-equals(session.current().windows.count(), 1)
+}
+
+fn(test-runtime) rejects-invalid-or-ungranted-locations-before-changing-layout() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.invoke-plugin("Mark", false).!
+  let binding = session.plugins.queue.[0].documents
+  let valid = _split-request("/b", 0, 3, "horizontal")
+  let denied = binding
+  denied.workspace = false
+  assert(_query(session.&, denied.&, "OpenLocation", valid) is :err "Workspace access denied")
+  let invalid: span[string] = [
+    "{}",
+    `{"location":{"path":"/a","line":0,"column":0},"direction":"vertical"}`,
+    `{"location":{"path":"/a","line":0,"column":0,"column_encoding":"utf16"},"direction":"vertical"}`,
+    `{"location":{"path":"/a","line":0,"column":0,"column_encoding":"utf8-byte","extra":1},"direction":"vertical"}`,
+    _split-request("/missing", 0, 0, "horizontal"),
+    _split-request("/./a", 0, 0, "horizontal"),
+    _split-request("/a", 0, 0, "current"),
+    _split-request("/a", 0, 2, "vertical"),
+    _split-request("/b", 0, 6, "vertical"),
+    _split-request("/a", 2, 0, "horizontal"),
+  ]
+  for request in invalid {
+    assert(_query(session.&, binding.&, "OpenLocation", request) is :err)
+    assert-equals(session.current().windows.count(), 1)
+    assert-equals(session.active, 0)
+    assert(session._current-binding(binding.&))
+  }
+  session.select(1)
+  session.select(0)
+  assert(_query(session.&, binding.&, "OpenLocation", valid) is :err "Document changed")
+}
+
+fn(test-runtime) focuses-the-split-by-utf8-byte-and-refreshes-only-the-initiating-command() {
+  let directions: span[string] = ["vertical", "horizontal"]
+  for direction in directions {
+    let session = _state-session(.0)
+    defer session.release()
+    session.invoke-plugin("Mark", false).!
+    let binding = session.plugins.queue.[0].documents
+    let old = binding
+    let same = direction == "horizontal"
+    let request = if same _split-request("/a", 0, 5, direction) else _split-request("/b", 0, 1, direction)
+    assert(_query(session.&, binding.&, "OpenLocation", request) is :ok :null)
+    assert(session._current-binding(binding.&))
+    assert(not session._current-binding(old.&))
+    let state = session.current()
+    assert-equals(state.windows.active, 1)
+    assert-equals(state.windows.count(), 2)
+    assert-equals(state.file.revision(), 0)
+    let pos = _query(session.&, binding.&, "GetCursorPosition", "{}").!
+    if same {
+      assert(state.windows.split is :horizontal)
+      assert-equals(binding.file, 0)
+      assert(_unsigned(pos.get("x")) is :some 2)
+    } else {
+      assert(state.windows.split is :vertical)
+      assert-equals(binding.file, 1)
+      assert(_unsigned(pos.get("x")) is :some 1)
+    }
+    assert(_query(session.&, binding.&, "OpenLocation", request) is :err "Already split")
+    assert(session._current-binding(binding.&))
+  }
+}
+
+fn(test-runtime) previews-the-selected-theme-and-restores-committed-colors-on-retirement() {
+  let session = _state-session(.0 | .{ light = true })
+  defer session.release()
+  session.plugins.workspace-grants = []
+  session.invoke-plugin("Mark", false).!
+  _pending-picker(session.&, :themes, _json("{}")).!
+  let prompt = session.plugins.dialog.!
+  assert(prompt.preview-light() is :some true)
+  assert-equals(prompt.title, "Themes")
+  assert-equals(prompt.placeholder, "Filter themes")
+  prompt.arrow(107, 80)
+  assert(prompt.preview-light() is :some false)
+  assert(session.config.light)
+  assert(prompt.key(ESCAPE, 80) is :ok :some "null")
+  prompt.insert("red-light".span-bytes()).!
+  assert(prompt.preview-light() is :some true)
+  assert(prompt.key(ENTER, 80) is :ok :some "true")
+  prompt.insert("x".span-bytes()).!
+  assert(prompt.preview-light() is :none)
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  session.plugins.activate(_example-plugin("one", "Mark")).!
+  assert(session.plugins.dialog is :none)
+  assert(session.poll-callback() is :none)
+  session.select(1)
+  assert-equals(_theme-name(session.config), "red-light.json")
+  assert-equals(session.current().file.revision(), 0)
+}
+
+fn(test-runtime) keeps-canonical-commands-and-grants-in-startup-and-reload-order() {
+  let plugins: plugin-host = .0
+  defer plugins.release()
+  plugins.workspace-grants = ["buffers/buffers", "themes/theme"]
+  plugins.activate(_example-plugin("buffers", "BufferPicker")).!
+  plugins.activate(_example-plugin("themes", "ThemeBrowser")).!
+  assert-equals(plugins.describe(), "buffers/BufferPicker themes/ThemeBrowser")
+  assert(not plugins.resolve("BufferPicker", "", false).!.workspace)
+  assert(not plugins.resolve("ThemeBrowser", "", false).!.workspace)
+  assert(plugins.resolve("buffers", "", false) is :err)
+  assert(plugins.resolve("colorscheme", "", false) is :err)
+  assert(plugins.resolve("theme", "", false) is :err)
+  let old = plugins.active.[0].generation
+  assert-equals(plugins.active.[1].owner, "themes")
+  plugins.activate(_example-plugin("buffers", "BufferPicker")).!
+  assert(plugins.locate(old) is :none)
+  assert-equals(plugins.active.[0].owner, "themes")
+  assert-equals(plugins.active.[1].owner, "buffers")
+  assert-equals(plugins.describe(), "buffers/BufferPicker themes/ThemeBrowser")
+}

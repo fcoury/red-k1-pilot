@@ -1,9 +1,18 @@
 // One logical terminal event per frame. Incomplete UTF-8, escape sequences
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
-  key(u32), arrow(u32), paste(span[u8]), resize, closed, ignored, idle, warning(string),
+  key(u32), arrow(u32), picker-action(picker-key), paste(span[u8]), resize, closed, ignored, idle, warning(string),
 }
 type decoder = { held: ?i32, resized: bool }
+
+fn _picker-shortcut(actions: span[picker-action], key: picker-key): terminal-input {
+  for action in actions { if action.key == key { return :picker-action key } }
+  :ignored
+}
+
+fn _f4(prefix: i32, sequence: string): bool {
+  (prefix == 79 and sequence == "S") or (prefix == 91 and sequence == "14~")
+}
 
 ns for decoder {
   fn queued(*self): bool {
@@ -66,8 +75,12 @@ ns for decoder {
     :paste content
   }
 
-  fn _escape(*self): terminal-input {
+  fn _escape(*self, actions: span[picker-action]): terminal-input {
     let kind = self._read(20)
+    if kind == 112 {
+      let action = _picker-shortcut(actions, :alt-p-f4)
+      if action is :picker-action { return action }
+    }
     if kind != 91 and kind != 79 {
       if kind != -1 { self.held = :some kind }
       return :key ESCAPE
@@ -87,7 +100,9 @@ ns for decoder {
       if sequence.len() < 32 { sequence.append(next.low[u8]) }
       if next >= 64 { break }
     }
-    if string/wrap-bytes(sequence.as-span()) is {
+    let text = string/wrap-bytes(sequence.as-span())
+    if _f4(kind, text) { return _picker-shortcut(actions, :alt-p-f4) }
+    if text is {
       "A" -> :arrow 107,
       "B" -> :arrow 106,
       "C" -> :arrow 108,
@@ -97,7 +112,7 @@ ns for decoder {
     }
   }
 
-  fn next(*self, timeout: i32): result[terminal-input, string] {
+  fn next(*self, timeout: i32, actions: span[picker-action]): result[terminal-input, string] {
     if self.resized { self.resized = false; return :ok :resize }
     let code = if self.held.is-some() self._read(-1) else host/next(timeout)
     if code == -1 { return :ok :idle }
@@ -105,7 +120,9 @@ ns for decoder {
     if code == -3 { return :ok :closed }
     if code < 0 { return :err "Terminal input error" }
     if code >= 128 { return :ok self._utf8(code) }
-    if code == 27 { return :ok self._escape() }
+    if code == 27 { return :ok self._escape(actions) }
+    if code == 19 { return :ok _picker-shortcut(actions, :ctrl-s) }
+    if code == 22 { return :ok _picker-shortcut(actions, :ctrl-v) }
     if code == 127 or code == 8 { return :ok :key BACKSPACE }
     if code == 10 or code == 13 { return :ok :key ENTER }
     if code < 32 and code != 3 and code != 9 and code != 14 and code != 16 and

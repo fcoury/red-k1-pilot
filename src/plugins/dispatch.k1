@@ -135,7 +135,13 @@ ns for workspace {
       if host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
         return :err COMMAND_FAILED
       }
-      item.send(batch.fields).try
+      // A preceding command may have accepted a theme while this event
+      // waited in the queue. Never expose an uncommitted preview.
+      let fields = batch.fields
+      if item.lua and not (batch.operation is :agent) {
+        fields = `$fields,"theme":"${_theme-name(self.config)}"`
+      }
+      item.send(fields).try
       batch.sent = true
     }
     require item.*.read(self.plugins.receive).try is :some reply else { return :ok :none }

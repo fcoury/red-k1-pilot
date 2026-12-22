@@ -33,11 +33,12 @@ Use --plugin-state PATH to persist private plugin data across sessions.
 Without these flags, Red skips discovery and keeps plugin data in memory.
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
-Lua commands can open pickers, input, confirmation and composer dialogs.
+Lua commands can open pickers, input, confirmation, composer and theme dialogs.
 Use --grant-documents OWNER/COMMAND to let a Lua command read and edit the
 active buffer or undo its plugin’s latest change.
 Use --grant-workspace OWNER/COMMAND to let a Lua command inspect editor state,
-switch buffers and edit any open document. Agent calls have no document access.
+switch, preview or split open buffers and edit any open document.
+Agent calls have no document access.
 
 Use --grant-files OWNER/COMMAND for read-only directory listings and literal
 search under --root. Escape cancels a pending query. Use --grant-process to
@@ -68,6 +69,12 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     },
     :key key -> {
       if session.key(key) is :err message { session.notice = message }
+    },
+    :picker-action key -> {
+      if session.agent.modal() { return }
+      if session.plugins.dialog is :some prompt and prompt.action-answer(key) is :some answer {
+        if session._submit-dialog(prompt, answer) is :err message { session.notice = message }
+      }
     },
     :arrow key -> {
       if session.agent.approval is :some plan {
@@ -129,7 +136,8 @@ fn _interact(session: *workspace): status {
       }
       screen.draw(session, small).try
     }
-    let action = input.next(session.timeout()).try
+    let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.actions else []
+    let action = input.next(session.timeout(), actions).try
     redraw = not (action is :idle)
     if action is :closed { break }
     if action is :resize { resize = true; continue }
@@ -228,7 +236,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5F)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.1)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or

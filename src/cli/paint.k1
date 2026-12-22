@@ -117,9 +117,13 @@ ns for painter {
       let end = image.label(0, height - 1, message, TEXT)
       if typed.non-empty() { image.caret = .{ x = end.min(image.width - 1), y = height - 1 } }
     }
+    let light = session.config.light
     let caret = if session.agent.approval is :some plan image.dialog(plan.prompt)
     else if session.agent.composer is :some prompt image.dialog(prompt)
-    else if session.plugins.dialog is :some prompt image.dialog(prompt)
+    else if session.plugins.dialog is :some prompt {
+      light = prompt.preview-light() ? light
+      image.dialog-with-preview(prompt, session.as-picker-preview(prompt))
+    }
     else typed.non-empty() or (state.mode == :insert and not state.config.helix)
     let changed = self.previous.len() != height or image.width != self.width
     let out = string-builder/with-capacity(1024)
@@ -127,7 +131,7 @@ ns for painter {
     if changed { out.write("${CSI}0m${CSI}2J") }
     let rows = mem/current-arena().alloc-buffer[string](height)
     for y in 0.until(height) {
-      let row = _paint-row(image.row(y), y, state.config.light)
+      let row = _paint-row(image.row(y), y, light)
       if changed or self.previous.[y] != row { out.write(row) }
       rows.[y] = row
     }

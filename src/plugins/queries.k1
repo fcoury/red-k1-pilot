@@ -106,6 +106,10 @@ ns for workspace {
   // across a read from the worker or a change to the editor.
   fn _workspace-request(*self, binding: *document-binding, name: string, params: rpc-value):
       result[string, string] {
+    if name == "OpenLocation" {
+      self._open-location(binding, params).try
+      return :ok "null"
+    }
     if name == "OpenBufferById" {
       require _only-fields(params, ["id"]) and
         _document-revision(params.get("id")) is :some id else { return :err INVALID_DOCUMENT_OPTIONS }

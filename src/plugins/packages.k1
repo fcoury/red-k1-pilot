@@ -69,8 +69,10 @@ fn _package-source(dir: ptr, path: string, cap: size): result[string, string] {
   :ok string/wrap-bytes(bytes)
 }
 
+fn _theme-name(options: config): string { if options.light "red-light.json" else "red.json" }
+
 fn _plugin-config(options: config): string {
-  let theme = if options.light "red-light.json" else "red.json"
+  let theme = _theme-name(options)
   let scroll = options.scrolloff ? SCROLLOFF
   let tab = if options.tabstop == 0 TABS.width else options.tabstop
   let shift = options.shiftwidth ? TABS.width

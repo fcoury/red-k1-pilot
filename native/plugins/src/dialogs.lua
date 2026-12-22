@@ -23,8 +23,17 @@ local function answer(method, params)
     local value = reply.value
     if value == null then return end
     if method == "OpenPicker" then
+        if type(value) == "table" then
+            fields(value, {action=true,index=true,query=true})
+            assert(math.type(value.index) == "integer" and params.items[value.index])
+            string_arg(value.query)
+            for _, binding in ipairs(params.actions or {}) do
+                if binding.action == value.action then return value end
+            end
+            error("unregistered picker action")
+        end
         assert(math.type(value) == "integer" and params.items[value])
-    elseif method == "OpenConfirm" then
+    elseif method == "OpenConfirm" or method == "OpenThemeBrowser" then
         assert(value == true)
     else
         string_arg(value)
@@ -42,9 +51,23 @@ local function prompt(method, params)
 end
 
 local function picker(title, options)
-    fields(options, { initial_query=true, initial_selection=true, status=true, placeholder=true })
+    fields(options, { initial_query=true, initial_selection=true, status=true, placeholder=true,
+                      item_layout=true, actions=true })
+    assert(options.item_layout == nil or options.item_layout == "label_first")
+    local actions
+    if options.actions then
+        actions = array()
+        for i, binding in ipairs(freeze(options.actions)) do
+            fields(binding, { action=true, key=true, label=true })
+            actions[i] = {
+                action = string_arg(binding.action), key = string_arg(binding.key),
+                label = string_arg(binding.label),
+            }
+        end
+    end
     return {
         title = string_arg(title),
+        actions = actions, item_layout = options.item_layout,
         query = string_arg(options.initial_query or ""),
         selection = string_arg(options.initial_selection or ""),
         selection_set = options.initial_selection == "" or nil,
@@ -86,13 +109,24 @@ function ui.confirm(options)
     return prompt("OpenConfirm", confirmation(options.title, options.message, {})) == true
 end
 
+function ui.theme_browser()
+    local work = assert(current(), "theme browser requires a command")
+    next_handle = next_handle + 1
+    work.dialog = { handle = next_handle, method = "OpenThemeBrowser",
+                    task = create(function() answer("OpenThemeBrowser", {}) end) }
+    return next_handle
+end
+
 -- A callback-style opening returns a handle immediately. Its queued task owns
 -- the copied rows and handlers until dismissal. Dropping the command queue
 -- also drops all of its staged handles, including on command failure.
 local function schedule(dialog, handlers, picker)
     local success = picker and "selected" or "submitted"
-    fields(handlers, { [success]=true, cancelled=true })
+    fields(handlers, { [success]=true, cancelled=true, action=dialog.method == "OpenPicker" })
     local submit, cancel = handlers[success], handlers.cancelled
+    local action = handlers.action
+    assert(action == nil or type(action) == "function")
+    assert(not dialog.params.actions or action, "missing picker action callback")
     assert(submit == nil or type(submit) == "function")
     assert(cancel == nil or type(cancel) == "function")
     assert(submit or cancel, "expected a dialog callback")
@@ -101,10 +135,20 @@ local function schedule(dialog, handlers, picker)
     local handle = next_handle
     dialog.handle = handle
     work.dialog = dialog
-    dialog.task = create(function()
+    local function deliver()
         local value = answer(dialog.method, dialog.params)
         if value == nil then
             if cancel then cancel({}) end
+        elseif dialog.method == "OpenPicker" and type(value) == "table" then
+            local item = assert(dialog.rows[value.index])
+            dialog.params.query = value.query
+            dialog.params.selection = item.id
+            dialog.params.selection_set = item.id == "" or nil
+            -- Queue a fresh continuation before invoking Lua. A close or
+            -- replacement in the handler cancels it, even across a yield.
+            dialog.task = create(deliver)
+            work.dialog = dialog
+            action({action=value.action, query=value.query, item=item})
         elseif submit then
             if dialog.method == "OpenPicker" then
                 value = assert(dialog.rows[value])
@@ -113,7 +157,8 @@ local function schedule(dialog, handlers, picker)
             end
             submit(value)
         end
-    end)
+    end
+    dialog.task = create(deliver)
     return handle
 end
 
@@ -121,7 +166,12 @@ local function set_items(dialog, items)
     local rows = freeze(items)
     local display = array()
     for i, row in ipairs(rows) do
-        fields(row, { id=true, label=true, detail=true, annotation=true, kind=true, data=true })
+        fields(row, { id=true, label=true, detail=true, annotation=true, kind=true, data=true, preview=true })
+        if row.preview ~= nil then
+            local preview = fields(row.preview, { path=true, line=true, column=true })
+            string_arg(preview.path)
+            assert(math.type(preview.line) == "integer" and math.type(preview.column) == "integer")
+        end
         if row.data == nil then row.data = null end
         local path = type(row.data) == "table" and row.data.search_path
         if type(path) ~= "string" then
@@ -132,6 +182,7 @@ local function set_items(dialog, items)
             detail = string_arg(row.detail or ""),
             annotation = row.annotation and string_arg(row.annotation),
             search_path = path,
+            preview = row.preview,
         }
     end
     dialog.rows, dialog.params.items = rows, display
@@ -182,9 +233,9 @@ function ui.update_picker_selection(id, key)
 end
 
 function ui.picker(spec)
-    fields(spec, { title=true, items=true, options=true, selected=true, cancelled=true })
+    fields(spec, { title=true, items=true, options=true, selected=true, cancelled=true, action=true })
     local id = ui.open_picker(spec.title, spec.items, spec.options or {}, {
-        selected = spec.selected, cancelled = spec.cancelled,
+        selected = spec.selected, cancelled = spec.cancelled, action = spec.action,
     })
     return {
         close = function() ui.close_picker(id) end,

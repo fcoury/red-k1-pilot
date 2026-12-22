@@ -19,6 +19,11 @@ ns for workspace {
       prompt.storage.release()
       return :err DOCUMENT_CHANGED
     }
+    if self._validate-previews(prompt, batch.documents.&) is :err reason {
+      prompt.storage.release()
+      return :err reason
+    }
+    if kind is :themes and self.config.light { prompt.row = 1 }
     let now = host/millis()
     if now >= item.deadline { prompt.storage.release(); return :err COMMAND_FAILED }
     prompt.remaining = item.deadline - now
@@ -46,6 +51,7 @@ ns for workspace {
         host/child-quiet(item.child) == 1 {
       item.deadline = host/millis() + prompt.remaining
       if item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`) is :ok {
+        if value == "true" and prompt.preview-light() is :some light { self.config.light = light }
         self.notice = "Running..."
         return :ok
       }

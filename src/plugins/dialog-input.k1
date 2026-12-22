@@ -69,7 +69,7 @@ ns for plugin-dialog {
       }
       self.caret-byte = offset
     }
-    if self.kind is :picker { self._filter() }
+    if self.picker() { self._filter() }
     :ok
   }
 
@@ -118,14 +118,27 @@ ns for plugin-dialog {
     let direction = _command(key)
     if self.kind is :confirm {
       if direction == 'h' or direction == 'l' { self.accepting = direction == 'h' }
-    } else if (direction == 'h' or direction == 'l') and not (self.kind is :picker) {
+    } else if (direction == 'h' or direction == 'l') and not self.picker() {
       self._horizontal(direction == 'l')
     } else if self.kind is :composer {
       self._vertical(direction == 'j', viewport-width)
-    } else if self.kind is :picker and self.matches.non-empty() {
+    } else if self.picker() and self.matches.non-empty() {
       if direction == 'j' { self.row = (self.row + 1).min(self.matches.len() - 1) }
       if direction == 'k' { self.row = _back(self.row, 1) }
     }
+  }
+
+  // Send the original index, never the filtered row or opaque Lua item.
+  fn action-answer(self: *plugin-dialog, key: picker-key): ?string {
+    require self.kind is :picker and self.marked() is :some index else { return :none }
+    for action in self.actions {
+      if action.key == key {
+        let name = json/to-string(action.name)
+        let query = json/to-string(self.as-text())
+        return :some `{"action":$name,"index":${index + 1},"query":$query}`
+      }
+    }
+    :none
   }
 
   // None keeps focus. A JSON null is a real answer to the waiting task.
@@ -152,13 +165,14 @@ ns for plugin-dialog {
     }
     if key == CTRL_P or key == CTRL_N {
       if self.kind is :composer { self._recall(key == CTRL_P) }
-      if self.kind is :picker { self.arrow(if key == CTRL_P 107 else 106, viewport-width) }
+      if self.picker() { self.arrow(if key == CTRL_P 107 else 106, viewport-width) }
       return :ok :none
     }
     if key == ENTER {
-      if self.kind is :picker {
-        if self.matches.len() == 0 { return :ok :none }
-        return :ok :some "${self.matches.[self.row].index + 1}"
+      if self.picker() {
+        require self.marked() is :some index else { return :ok :none }
+        if self.kind is :themes { return :ok :some "true" }
+        return :ok :some "${index + 1}"
       }
       let trimmed = _trim-prompt(self.as-text())
       if self.kind is :composer {

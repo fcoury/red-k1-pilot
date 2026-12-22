@@ -47,6 +47,8 @@ red.command{name="Late",run=function()require("not_loaded")end}"#;
 fn agents_and_listeners_cannot_open_interactive_dialogs() {
     for action in [
         r#"ctx.ui.pick({"a"})"#,
+        "ctx.ui.theme_browser()",
+        r#"ctx.editor.open_location({path="x",line=0,column=0,column_encoding="utf8-byte"},"vertical")"#,
         r#"ctx.ui.confirm{title="Yes",message="Really?"}"#,
         r#"ctx.ui.input{title="Name"}"#,
         r#"ctx.ui.open_picker("Title",red.array(),{},{selected=function()end})"#,
@@ -103,6 +105,8 @@ fn callback_dialog_rejected_before_registration_never_becomes_visible() {
         r#"ctx.ui.open_input("Field","",{})"#,
         r#"ctx.ui.open_confirm("Title","Message",{selected=true})"#,
         r#"ctx.ui.open_picker("Title",{{id="bad",label="Row",preview={path="file"}}},{},{selected=function()end})"#,
+        r#"ctx.ui.open_picker("Title",{{id="bad",label="Row",preview={path="file",line=0,column=0,raw=true}}},{},{selected=function()end})"#,
+        r#"ctx.ui.picker{title="Choose",items={},options={actions={{action="new",key="Ctrl-s",label="New"}}},selected=function()end}"#,
         r#"ctx.ui.picker{title="Choose",items={},query=function()end}"#,
     ] {
         let source =
@@ -112,6 +116,23 @@ fn callback_dialog_rejected_before_registration_never_becomes_visible() {
             vm.dispatch(&json!({"id":2,"op":"command","name":"Run"}))
                 .unwrap(),
             json!({"error":FAILED,"effects":[]})
+        );
+    }
+}
+
+#[test]
+fn command_theme_reads_follow_the_committed_invocation() {
+    let mut vm = loaded(
+        "lua",
+        r#"require("red").command{name="Read",run=function(ctx)
+        ctx.ui.message(ctx.config.get("theme").."/"..ctx.config.get().theme)
+    end}"#,
+    );
+    for (id, theme) in [(2, "red"), (3, "red-light"), (4, "red")] {
+        assert_eq!(
+            vm.dispatch(&json!({"id":id,"op":"command","name":"Read","theme":theme}))
+                .unwrap(),
+            json!({"effects":[["Print",format!("{theme}/{theme}")]]})
         );
     }
 }

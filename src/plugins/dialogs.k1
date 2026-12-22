@@ -10,13 +10,16 @@ let CTRL_N: u32 = 14
 let CTRL_P: u32 = 16
 let PROMPT_HISTORY_LIMIT: size = 50
 
-type dialog-kind = either { picker, input, confirm, composer }
+type dialog-kind = either { picker, themes, input, confirm, composer }
+type picker-key = either { ctrl-s, ctrl-v, alt-p-f4 }
+type picker-action = { key: picker-key, name: string, label: string }
 type dialog-item = {
   id: string,
   label: string,
   detail: string,
   annotation: string,
   search-path: ?string,
+  preview: ?picker-location,
 }
 type dialog-match = { index: size, rank: size }
 type plugin-dialog = {
@@ -32,6 +35,7 @@ type plugin-dialog = {
   cancel: string,
   accepting: bool,
   items: span[dialog-item],
+  actions: span[picker-action],
   matches: list[dialog-match],
   row: size,
   placeholder: string,
@@ -55,27 +59,89 @@ fn _dialog-string(value: rpc-value, key: string, limit: size): result[string, st
 }
 
 ns for plugin-dialog {
+  fn picker(self: *plugin-dialog): bool { self.kind is :picker or self.kind is :themes }
+
+  fn marked(self: *plugin-dialog): ?size {
+    if self.row >= self.matches.len() { return :none }
+    :some self.matches.[self.row].index
+  }
+
   fn _label(self: *plugin-dialog, value: rpc-value, key: string): result[string, string] {
     :ok _dialog-string(value, key, MAX_DIALOG_LABEL).try.copied-in(self.storage)
   }
 
   fn _item(self: *plugin-dialog, value: rpc-value): result[dialog-item, string] {
-    if not _only-fields(value, ["id", "label", "detail", "annotation", "search_path"]) {
+    if not _only-fields(value, ["id", "label", "detail", "annotation", "search_path", "preview"]) {
       return :err INVALID_DIALOG
     }
     let annotation = ""
     if value.get("annotation").is-some() { annotation = self._label(value, "annotation").try }
     let search-path: ?string = :none
     if value.get("search_path").is-some() { search-path = :some self._label(value, "search_path").try }
+    let preview: ?picker-location = :none
+    if value.get("preview") is :some target {
+      if not _only-fields(target, ["path", "line", "column"]) { return :err INVALID_DIALOG }
+      let location = picker-location/parse(target).try
+      location.path = location.path.copied-in(self.storage)
+      preview = :some location
+    }
     :ok .{
       id = self._label(value, "id").try,
       label = self._label(value, "label").try,
       detail = self._label(value, "detail").try,
-      annotation, search-path,
+      annotation, search-path, preview,
     }
   }
 
+  fn _picker-options(*self, params: rpc-value): status {
+    if params.get("item_layout") is :some layout and not (layout is :str "label_first") {
+      return :err INVALID_DIALOG
+    }
+    require params.get("actions") is :some value else { return :ok }
+    require value is :array actions and actions.len() <= 3 else { return :err INVALID_DIALOG }
+    let registered = self.storage.alloc-list[picker-action](actions.len())
+    for action in actions {
+      require _only-fields(action, ["action", "key", "label"]) and
+          action.get("key") is :some :str chord else { return :err INVALID_DIALOG }
+      let key: picker-key = if chord is {
+        "Ctrl-s" -> :ctrl-s,
+        "Ctrl-v" -> :ctrl-v,
+        "Alt-p / F4" -> :alt-p-f4,
+        _ -> return :err INVALID_DIALOG,
+      }
+      let name = self._label(action, "action").try
+      let label = self._label(action, "label").try
+      if _trim-prompt(name).is-empty() or _trim-prompt(label).is-empty() { return :err INVALID_DIALOG }
+      for earlier in registered {
+        if earlier.key == key or earlier.name == name { return :err INVALID_DIALOG }
+      }
+      registered.append-in(self.storage, .{ key, name, label })
+    }
+    self.actions = registered.as-span()
+    :ok
+  }
+
+  fn _themes(*self, params: rpc-value): status {
+    if not _only-fields(params, []) { return :err INVALID_DIALOG }
+    self.title = "Themes"
+    self.placeholder = "Filter themes"
+    self.bytes = self.storage.alloc-list[u8](MAX_PROMPT_BYTES)
+    let entries = self.storage.alloc-buffer[dialog-item](2)
+    entries.[0] = .0 | .{ id = "red.json", label = "red", detail = "red.json" }
+    entries.[1] = .0 | .{ id = "red-light.json", label = "red-light", detail = "red-light.json" }
+    self.items = entries.as-span()
+    self.matches = self.storage.alloc-list[dialog-match](entries.len())
+    self._filter()
+    :ok
+  }
+
+  fn preview-light(self: *plugin-dialog): ?bool {
+    require self.kind is :themes and self.marked() is :some index else { return :none }
+    :some (self.items.[index].id == "red-light.json")
+  }
+
   fn _decode(*self, params: rpc-value): status {
+    if self.kind is :themes { return self._themes(params) }
     self.title = self._label(params, "title").try
     if self.kind is :confirm {
       if not _only-fields(params, ["title", "message", "accept", "cancel"]) { return :err INVALID_DIALOG }
@@ -92,11 +158,13 @@ ns for plugin-dialog {
     if picker {
       let keys: span[string] = [
         "title", "items", "query", "selection", "selection_set", "status", "placeholder",
+        "item_layout", "actions",
       ]
       require _only-fields(params, keys) and
           params.get("items") is :some :array values and values.len() <= MAX_DIALOG_ROWS else {
         return :err INVALID_DIALOG
       }
+      self._picker-options(params).try
       self.placeholder = self._label(params, "placeholder").try
       self.status-text = self._label(params, "status").try
       let selection = _dialog-string(params, "selection", MAX_DIALOG_LABEL).try
@@ -139,7 +207,7 @@ ns for plugin-dialog {
     storage.push[plugin-dialog](.{
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
-      items = .0, matches = .0, row = 0, placeholder = "", status-text = "",
+      items = .0, actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,
       recall = .0, depth = 0, draft = .0, draft-byte = 0,
     })

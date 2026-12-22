@@ -186,6 +186,7 @@ struct Turn {
     calls: u32,
     windows: Option<Value>,
     viewport: Option<Value>,
+    theme: Option<Value>,
 }
 
 type State = Arc<Mutex<Turn>>;
@@ -233,6 +234,8 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
                     | "AgentReset"
                     | "AgentCloseSession"
                     | "OpenPicker"
+                    | "OpenThemeBrowser"
+                    | "OpenLocation"
                     | "OpenInput"
                     | "OpenConfirm"
                     | "OpenComposer"
@@ -366,10 +369,11 @@ impl Plugin {
                 config_state.lock().unwrap().violation = true;
                 return Err(mlua::Error::runtime(READONLY));
             }
-            lua.to_value(match key.as_deref() {
-                None => &options,
-                Some(k) => &options[k],
-            })
+            let mut current = options.clone();
+            if let Some(theme) = config_state.lock().unwrap().theme.clone() {
+                current["theme"] = theme;
+            }
+            lua.to_value(key.as_deref().map_or(&current, |k| &current[k]))
         })?;
         let dialog_state = state.clone();
         // Freeze callback data before control returns to the script. No
@@ -642,9 +646,16 @@ impl Plugin {
     }
 
     pub(super) fn run(&self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
+        // A theme preview is private to the painter. Only the next queued
+        // invocation receives a new, committed configuration snapshot.
+        let theme = msg.get("theme").filter(|v| v.is_string()).cloned();
         if event {
             self.begin(&Value::Null);
-            self.state.lock().unwrap().event_id = msg["id"].as_u64();
+            {
+                let mut turn = self.state.lock().unwrap();
+                turn.event_id = msg["id"].as_u64();
+                turn.theme = theme;
+            }
             let mut callbacks = self.events.get(name).cloned().unwrap_or_default();
             if name == "timeout:callback" || name.starts_with("process:") {
                 let payload = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
@@ -674,6 +685,7 @@ impl Plugin {
         {
             let mut turn = self.state.lock().unwrap();
             turn.command_id = msg["id"].as_u64();
+            turn.theme = theme;
             turn.windows = msg.get("windows").cloned();
             turn.viewport = msg.get("viewport").cloned();
         }

@@ -180,19 +180,34 @@ ns for workspace {
     :ok
   }
 
-  fn split-pane(*self, vertical: bool, name: string): status {
+  fn _check-split(self: *workspace): status {
     if self.config.helix { return :err "Splits require Vim mode" }
     if self.current().windows.count() == 2 { return :err "Already split" }
+    :ok
+  }
+
+  fn split-pane(*self, vertical: bool, name: string): status {
+    self._check-split().try
     let index = if name.non-empty() self.open(name).try else self.active
+    self._split-into(vertical, index, name.non-empty(), :none)
+    :ok
+  }
+
+  // The caller resolves the target before touching the layout. Plugin
+  // locations already identify an open buffer and never go through open.
+  fn _split-into(*self, vertical: bool, index: size, named: bool, at: ?size) {
     let before = self._event-state()
     self.leave-view()
     self.last-window-id = self.last-window-id + 1
     self.window-ids.[1] = self.last-window-id
     let _ = self.current().update(if vertical :split-vertical else :split-horizontal)
     self._select(index)
+    if at is :some target {
+      self.current().jump(target)
+      self.current().prepare()
+    }
     let cause = if vertical "SplitVertical" else "SplitHorizontal"
-    self._publish-changes(before, if name.non-empty() "${cause}WithFile" else cause)
-    :ok
+    self._publish-changes(before, if named "${cause}WithFile" else cause)
   }
 
   fn reload(*self, force: bool): status {

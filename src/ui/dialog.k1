@@ -9,22 +9,44 @@ fn _dialog-hint(prompt: *plugin-dialog): string {
     return " y accept   Enter / n / Esc cancel "
   }
   if prompt.kind is {
-    :picker -> " Enter choose   Esc cancel ",
+    :picker or :themes -> " Enter choose   Esc cancel ",
     :input -> " Enter submit   Esc cancel ",
     :confirm -> " Y accept   N cancel   Enter select ",
     :composer -> if prompt.normal " Enter send   Esc cancel " else " Enter send   Esc normal ",
   }
 }
 
+// Prefer complete labels. Drop common verbs and the split suffix when
+// space is tight. A narrow terminal can still show every registered key.
+fn _action-hint(label: string, width: size): string {
+  if label.len() <= width { return label }
+  let compact = label
+  if compact.starts-with("Open ") { compact = compact.drop(5) }
+  else if compact.starts-with("Toggle ") { compact = compact.drop(7) }
+  if compact.ends-with(" split") { compact = compact.take(compact.len() - 6) }
+  let cells: size = 0
+  for cluster in grapheme/as-clusters-in(mem/current-arena(), compact).! {
+    cells = cells + cluster.cells.max(1)
+    if cells > width { return "" }
+  }
+  compact
+}
+
 fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
   let rows = if prompt.kind is {
-    :picker -> 4 + prompt.items.len().min(9).max(3),
+    :picker or :themes -> {
+      let extra: size = if prompt.actions.non-empty() 1 else 0
+      if prompt.marked() is :some index and prompt.items.[index].preview.is-some() {
+        extra = extra + 1
+      }
+      4 + prompt.items.len().min(9).max(3) + extra
+    },
     :confirm -> if prompt.message.len() > 40 or prompt.message.contains-string("\n") 8 else 6,
     :input -> 3,
     :composer -> 8,
   }
   let w = if (prompt.kind is :composer) _composer-width(width) + 4
-  else (width - 4).min(if (prompt.kind is :picker) 68 else 52)
+  else (width - 4).min(if prompt.picker() 68 else 52)
   let h = rows.min(height - 2)
   .{ x = (width - w) / 2, y = (height - 2 - h) / 2, width = w, height = h }
 }
@@ -97,17 +119,44 @@ ns for grid {
     }
   }
 
-  fn _picker(*self, prompt: *plugin-dialog, box: bounds) {
+  fn _picker-hints(self, actions: span[picker-action], x: size, y: size, width: size) {
+    let col = x
+    let remaining = width
+    for action in actions {
+      let key = if action.key is {
+        :ctrl-s -> "Ctrl-s", :ctrl-v -> "Ctrl-v", :alt-p-f4 -> "Alt-p / F4",
+      }
+      let budget = remaining / (actions.len() - it-index)
+      self.ascii(col, y, key, DIALOG_TITLE)
+      let room = budget - key.len() - 2
+      let hint = _action-hint(action.label, room)
+      let _ = self._dialog-label(col + key.len() + 1, y, room, hint, DIALOG_EDGE)
+      remaining = remaining - budget
+      col = col + budget
+    }
+  }
+
+  fn _picker(*self, prompt: *plugin-dialog, box: bounds, preview: ?span[grapheme]) {
     let x = box.x + 2
     let width = box.width - 4
     self.*.put(x, box.y + 1, "/", DIALOG_TITLE)
     self._dialog-field(prompt, x + 2, box.y + 1, width - 2)
     let divider = box.y + 2
     self.*.row(divider).slice(x, x + width).fill(.{ text = "─", style = DIALOG_EDGE })
+    let count = " ${prompt.matches.len()}/${prompt.items.len()} "
+    self.*.ascii(x + width - count.len(), divider, count, DIALOG_EDGE)
     if prompt.status-text.non-empty() {
-      let _ = self.*._dialog-label(x, divider, width, prompt.status-text, DIALOG_EDGE)
+      let _ = self.*._dialog-label(x, divider, width - count.len(), prompt.status-text, DIALOG_EDGE)
     }
     let rows = box.height - 4
+    if prompt.actions.non-empty() {
+      self.*._picker-hints(prompt.actions, x, divider + rows, width)
+      rows = rows - 1
+    }
+    if preview is :some clusters {
+      let _ = self.*._dialog-line(x, divider + rows, width, clusters, CURRENT, true)
+      rows = rows - 1
+    }
     let start = _back(prompt.row + 1, rows)
     if prompt.matches.len() == 0 { self.*.ascii(x + 2, divider + 1, "No matches", DIALOG_EDGE) }
     for i in start.until((start + rows).min(prompt.matches.len())) {
@@ -167,10 +216,14 @@ ns for grid {
   }
 
   fn dialog(*self, prompt: *plugin-dialog): bool {
+    self.dialog-with-preview(prompt, :none)
+  }
+
+  fn dialog-with-preview(*self, prompt: *plugin-dialog, preview: ?span[grapheme]): bool {
     let box = _dialog-area(prompt, self.width, self.cells.len() / self.width)
     self.*._dialog-frame(box, prompt)
     if prompt.kind is {
-      :picker -> self._picker(prompt, box),
+      :picker or :themes -> self._picker(prompt, box, preview),
       :confirm -> { self._confirm(prompt, box); return false },
       :input -> self._dialog-field(prompt, box.x + 2, box.y + 1, box.width - 4),
       :composer -> {

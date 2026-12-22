@@ -86,7 +86,8 @@ local function call(method, params, callback, document)
     else
         reply = request(method, params)
     end
-    local execute = method == "OpenBufferById" or method == "SetCursorPosition" or method == "SetStorage"
+    local execute = method == "OpenBufferById" or method == "OpenLocation"
+        or method == "SetCursorPosition" or method == "SetStorage"
     if not execute then
         next_id = next_id + 1
     end
@@ -248,6 +249,12 @@ end
 
 function red.buffers.open(id)
     local _, err = call("OpenBufferById", { id = id })
+    if err then return nil, err end
+    return nil
+end
+
+function red.editor.open_location(location, direction)
+    local _, err = call("OpenLocation", { location = location, direction = direction })
     if err then return nil, err end
     return nil
 end

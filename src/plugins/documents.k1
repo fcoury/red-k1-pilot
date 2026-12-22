@@ -39,13 +39,14 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
     "ListDirectory" or "SearchWorkspaceContent" -> :files name,
     "GetStorage" or "SetStorage" -> :storage name,
     "OpenPicker" -> :dialog :picker,
+    "OpenThemeBrowser" -> :dialog :themes,
     "OpenInput" -> :dialog :input,
     "OpenConfirm" -> :dialog :confirm,
     "OpenComposer" -> :dialog :composer,
     "DocumentSnapshot" -> :snapshot,
     "DocumentApply" -> :apply,
     "DocumentUndo" -> :undo,
-    "GetEditorInfo" or "GetBufferText" or "OpenBufferById" or
+    "GetEditorInfo" or "GetBufferText" or "OpenBufferById" or "OpenLocation" or
     "GetCursorPosition" or "SetCursorPosition" or "GetCursorDisplayColumn" or
     "GetSelection" or "GetTextDisplayWidth" or "CharIndexToDisplayColumn" or
     "DisplayColumnToCharIndex" or "GetWindows" or "GetViewportLayout" or
@@ -98,10 +99,14 @@ ns for workspace {
     if index == self.active { return :ok }
     if not self.files.[index].editor.accepts-external-edit() { return :err DOCUMENT_CHANGED }
     if explicit { self.select(index) } else { self._select(index) }
-    binding.file = index
+    self._refresh-binding(binding)
+    :ok
+  }
+
+  fn _refresh-binding(self: *workspace, binding: *document-binding) {
+    binding.file = self.active
     binding.epoch = self.document-epoch
     binding.revision = self.current().file.revision()
-    :ok
   }
 
   fn _active-document(self: *workspace, file: size, revision: u64): bool {
@@ -189,7 +194,8 @@ ns for workspace {
     if not (batch.operation is :command) {
       require request.method is :service name and name != "SpawnProcess" else { return :err COMMAND_FAILED }
     }
-    if request.method is :service or request.method is :files or request.method is :provider {
+    if request.method is :service or request.method is :files or request.method is :provider or
+        request.method is :dialog or request.method is :workspace "OpenLocation" {
       require batch.sent and batch.index < batch.generations.len() and
           batch.generations.[batch.index] == item.generation and
           self.plugins.locate(item.generation) is :some index and
@@ -215,7 +221,6 @@ ns for workspace {
       return :ok
     }
     if request.method is :dialog kind {
-      if host/child-quiet(item.child) != 1 { return :err COMMAND_FAILED }
       if self._open-dialog(item, batch, kind, request.params) is :err reason {
         return item.respond(binding.calls, :err reason)
       }
