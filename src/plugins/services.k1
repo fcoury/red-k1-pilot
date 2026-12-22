@@ -1,0 +1,282 @@
+let INVALID_TOOL_GRANT: string = "--grant-process requires OWNER/TOOL=/absolute/path"
+let PROCESS_DENIED: string = "Process access denied"
+let PROCESS_FAILED: string = "Process start failed"
+let MAX_TIMERS: size = 256
+let MAX_PLUGIN_JOBS: size = 16
+let MAX_HOST_JOBS: size = 32
+let MAX_JOB_BYTES: size = 2 * arena/mb
+let MAX_LINE_BYTES: size = 256 * arena/kb
+let JOB_TIMEOUT: u64 = 30000
+
+// Executables, arguments and the grant list borrow startup storage for
+// the session. A worker selects an alias, never an executable or argv.
+type tool-grant = { owner: string, alias: string, path: string, args: list[string], bytes: size }
+
+ns for tool-grant {
+  fn parse(value: string, existing: span[tool-grant]): result[tool-grant, string] {
+    let parts = value.split-once("=")
+    let key = parts.before.split-once("/")
+    require _valid-owner(key.before) and key.after is :some alias and _valid-owner(alias) and
+        parts.after is :some path and path.starts-with("/") and _valid-path(path) else {
+      return :err INVALID_TOOL_GRANT
+    }
+    if existing.len() >= 64 { return :err "Too many grants" }
+    for other in existing {
+      if other.owner == key.before and other.alias == alias { return :err "Duplicate process grant" }
+    }
+    :ok .{ owner = key.before, alias, path, args = .0, bytes = 0 }
+  }
+
+  fn add(*self, value: string): status {
+    if self.args.len() >= 64 or value.len() >= 64 * arena/kb - self.bytes or
+        value.span-bytes().position(0).is-some() { return :err "Invalid process argument" }
+    self.bytes = self.bytes + value.len() + 1
+    self.args.append(value)
+    :ok
+  }
+
+  fn permits(self, owner: string, alias: string, args: span[rpc-value]): bool {
+    if self.owner != owner or self.alias != alias or self.args.len() != args.len() { return false }
+    for arg in args {
+      require arg is :str value and value == self.args.[it-index] else { return false }
+    }
+    true
+  }
+
+  fn start(self, root: string): ptr {
+    let argv: list[u8] = .0
+    for arg in self.args {
+      argv.append-span(arg.span-bytes())
+      argv.append(0)
+    }
+    host/job-start(self.path.to-c(), root.to-c(), argv.data-ptr(), argv.len())
+  }
+}
+
+type plugin-timer = { generation: u64, id: u64, deadline: u64 }
+type plugin-job = { generation: u64, id: u64, deadline: u64, handle: ptr, bytes: size, lines: size }
+
+// Only scalar IDs and native job handles survive a turn. A generation
+// owns its jobs and timers, never a name or a position in the registry.
+type plugin-services = {
+  serial: u64,
+  timers: list[plugin-timer],
+  jobs: list[plugin-job],
+  next-job: size,
+}
+
+ns for plugin-services {
+  fn busy(self: *plugin-services): bool { self.jobs.non-empty() or self.timers.non-empty() }
+
+  fn release(*self) {
+    for job in self.jobs { host/job-close(job.handle) }
+    self.jobs.inner-buffer().free-in(heap)
+    self.timers.inner-buffer().free-in(heap)
+    self.* = .0
+  }
+
+  fn retire(*self, generation: u64) {
+    let index = self.timers.len()
+    while index > 0 {
+      index = index - 1
+      if self.timers.[index].generation == generation { self.timers.remove(index) }
+    }
+    index = self.jobs.len()
+    while index > 0 {
+      index = index - 1
+      if self.jobs.[index].generation == generation { self._close(index) }
+    }
+  }
+
+  fn _close(*self, index: size) {
+    host/job-close(self.jobs.[index].handle)
+    self.jobs.remove(index)
+  }
+
+  fn schedule(*self, generation: u64, now: u64, delay: u64): result[string, string] {
+    if delay > u64/max-value - now { return :err INVALID_DOCUMENT_OPTIONS }
+    let count: size = 0
+    for timer in self.timers { if timer.generation == generation { count = count + 1 } }
+    if count >= MAX_TIMERS { return :err "Too many timers" }
+    self.serial = self.serial + 1
+    self.timers.append-in(heap, .{ generation, id = self.serial, deadline = now + delay })
+    :ok `{"ok":true,"value":"t-${self.serial}"}`
+  }
+
+  fn cancel(*self, generation: u64, id: string) {
+    for timer in self.timers {
+      if timer.generation == generation and id == "t-${timer.id}" {
+        self.timers.remove(it-index)
+        return
+      }
+    }
+  }
+
+  fn claim(*self, generation: u64, id: u64): bool {
+    for timer in self.timers {
+      if timer.generation == generation and timer.id == id {
+        self.timers.remove(it-index)
+        return true
+      }
+    }
+    false
+  }
+
+  fn due(self: *plugin-services, now: u64): ?size {
+    let first: ?size = :none
+    for timer in self.timers {
+      if timer.deadline > now { continue }
+      if first is :some previous and self.timers.[previous].deadline <= timer.deadline { continue }
+      first = :some it-index
+    }
+    first
+  }
+
+  fn wait(self: *plugin-services, limit: i32): i32 {
+    if self.jobs.non-empty() { return 5 }
+    if self.timers.len() == 0 { return limit }
+    let now = host/millis()
+    let delay = limit.as-size().u()
+    for timer in self.timers {
+      if timer.deadline <= now { return 0 }
+      delay = delay.min(timer.deadline - now)
+    }
+    delay.low[i32]
+  }
+
+  fn spawn(*self, generation: u64, root: string, grant: tool-grant): result[string, string] {
+    if self.jobs.len() >= MAX_HOST_JOBS { return :err PROCESS_FAILED }
+    let count: size = 0
+    for job in self.jobs { if job.generation == generation { count = count + 1 } }
+    if count >= MAX_PLUGIN_JOBS { return :err PROCESS_FAILED }
+    let handle = grant.start(root)
+    if handle.is-null() { return :err PROCESS_FAILED }
+    self.serial = self.serial + 1
+    self.jobs.append-in(heap, .0 | .{
+      generation, id = self.serial, deadline = host/millis() + JOB_TIMEOUT, handle,
+    })
+    :ok `{"ok":true,"value":"p-${self.serial}"}`
+  }
+
+  fn kill(*self, generation: u64, id: string) {
+    for job in self.jobs {
+      if job.generation == generation and id == "p-${job.id}" {
+        host/job-kill(job.handle)
+        return
+      }
+    }
+  }
+}
+
+ns for plugin-host {
+  fn service(*self, item: plugin, root: string, name: string, params: rpc-value): result[string, string] {
+    let now = host/millis()
+    require item.lua and now < item.deadline and self.locate(item.generation) is :some index and
+        self.active.[index].owner == item.owner else { return :err COMMAND_FAILED }
+    let services = self.services.&
+    if name == "SpawnProcess" {
+      require _only-fields(params, ["command", "args"]) and params.get("command") is :some :str alias and
+          params.get("args") is :some :array args else { return :err PROCESS_DENIED }
+      for grant in self.tools {
+        if grant.permits(item.owner, alias, args) { return services.spawn(item.generation, root, grant) }
+      }
+      return :err PROCESS_DENIED
+    }
+    if name == "MonotonicTime" and _only-fields(params, []) {
+      return :ok `{"ok":true,"value":$now}`
+    }
+    if name == "SetTimeout" and _only-fields(params, ["delay_ms"]) and
+        _document-revision(params.get("delay_ms")) is :some delay {
+      return services.schedule(item.generation, now, delay)
+    }
+    if name == "CancelTimeout" and _only-fields(params, ["timer_id"]) and
+        params.get("timer_id") is :some :str id {
+      services.cancel(item.generation, id)
+      return :ok `{"ok":true,"value":null}`
+    }
+    if name == "KillProcess" and _only-fields(params, ["process_id"]) and
+        params.get("process_id") is :some :str id {
+      services.kill(item.generation, id)
+      return :ok `{"ok":true,"value":null}`
+    }
+    :err INVALID_DOCUMENT_OPTIONS
+  }
+
+  fn _process-event(*self, job: plugin-job, owner: string, kind: string, field: string) {
+    let id = "p-${job.id}"
+    let payload = `{"type":"$kind","plugin_name":"$owner","process_id":"$id",$field}`
+    // The caller reserves room for a maximally escaped line and an exit.
+    self.enqueue(:event, [job.generation], `"op":"event","name":"process:$id","payload":$payload`).!
+  }
+
+  fn _read-job(*self, index: size, out: buffer[u8]): bool {
+    let services = self.services.&
+    let job = services.jobs.[index].&
+    require self.locate(job.generation) is :some recipient else { services._close(index); return true }
+    let owner = self.active.[recipient].owner
+    let expired = job.handle.is-null()
+    let n: i32 = if expired -1 else host/job-next(job.handle, out.data-ptr(), out.len())
+    if n == 0 { return false }
+    if n > 0 or n == -2 {
+      job.bytes = job.bytes + (if n > 0 n.as-size() else MAX_LINE_BYTES + 1)
+      job.lines = job.lines + 1
+      if job.bytes <= MAX_JOB_BYTES and job.lines <= 16384 {
+        if n == -2 {
+          self._process-event(job.*, owner, "error", `"message":"process output line exceeds 262144 bytes"`)
+        } else {
+          let line = string/wrap-byte-buffer(out.take(n.as-size()).drop(1))
+          if utf8/is-valid(line.span-bytes()) {
+            let stream = if out.[0] == 1 "stdout" else "stderr"
+            self._process-event(job.*, owner, stream, `"line":${json/to-string(line)}`)
+          } else { self._process-event(job.*, owner, "error", `"message":"Invalid UTF-8"`) }
+        }
+        return true
+      }
+      self._process-event(job.*, owner, "error", `"message":"Process output limit exceeded"`)
+    } else if n == -1 {
+      let error = if expired "Process timed out" else "Process transport failed"
+      self._process-event(job.*, owner, "error", `"message":"$error"`)
+    }
+    let code = if n == -3 "${out.[0]}" else "null"
+    self._process-event(job.*, owner, "exit", `"code":$code`)
+    services._close(index)
+    true
+  }
+
+  // Queue a single timer at a time, still cancellable until dispatch.
+  // Process events share the queue and do not need to wait for all
+  // timers to fire. Backpressure leaves bytes in the pipes. Deadlines
+  // still stop children while a worker is suspended or the queue is full.
+  fn pump-services(*self) {
+    let services = self.services.&
+    if not services.busy() { return }
+    let now = host/millis()
+    for i in 0.until(services.jobs.len()) {
+      let job = services.jobs.[i].&
+      if now >= job.deadline and not job.handle.is-null() {
+        host/job-close(job.handle)
+        job.handle = ptr/null
+      }
+    }
+    // Reserve two slots and at least six bytes per raw output byte,
+    // plus envelopes and the optional timer. Leave room for user events.
+    if self.queue.len() >= 8 or self.queued-bytes > 6 * arena/mb { return }
+    let queued = false
+    for batch in self.queue { if batch.timer != 0 { queued = true; break } }
+    if (not queued) and services.due(now) is :some index {
+      let timer = services.timers.[index]
+      let payload = `{"timer_id":"t-${timer.id}"}`
+      let fields = `"op":"event","name":"timeout:callback","payload":$payload`
+      if self.enqueue(:event, [timer.generation], fields) is :ok {
+        self.queue.[self.queue.len() - 1].timer = timer.id
+      }
+    }
+    if services.jobs.len() == 0 { return }
+    let out = mem/current-arena().alloc-buffer[u8](MAX_LINE_BYTES + 1)
+    for 0.until(services.jobs.len()) {
+      let index = services.next-job % services.jobs.len()
+      services.next-job = index + 1
+      if self._read-job(index, out) { break }
+    }
+  }
+}

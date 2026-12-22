@@ -1,0 +1,288 @@
+let FILE_DENIED: string = "File access denied"
+let FILE_REPLY_BYTES: size = 2 * arena/mb
+let MAX_DIRECTORY_ENTRIES: size = 4096
+let MATCH_DETAIL_BYTES: size = 2048
+
+type file-result = { group: size, key: string, line: size, json: string }
+
+// The host owns a single suspended call. Only the query arena retains
+// its arguments, matcher, current file and encoded rows. The pending row
+// borrows the entry buffer until the next scan-next. No worker message
+// survives its frame.
+type file-query = {
+  storage: *arena,
+  scan: ptr,
+  owner: u64,
+  request: size,
+  call: size,
+  path: string,
+  relative: string,
+  content: bool,
+  preview: bool,
+  generation: i64,
+  matcher,
+  progress: search-progress,
+  row: search-row,
+  entry: buffer[u8],
+  file: buffer[u8],
+  length: size,
+  rows: list[file-result],
+  bytes: size,
+  total: size,
+  truncated: bool,
+  cancelled: bool,
+}
+
+// A returned "./src" can be used for the next listing. Preserve that
+// spelling on the wire and give the scanner validated components only.
+fn _directory-path(path: string): result[string, string] {
+  if (not _valid-path(path)) or path.starts-with("/") { return :err FILE_DENIED }
+  let parts: list[string] = .0
+  for part in path.split("/") {
+    if part == "." or part.is-empty() { continue }
+    if part.starts-with(".") { return :err FILE_DENIED }
+    parts.append(part)
+  }
+  if parts.len() == 0 { return :ok "." }
+  :ok string/join(parts, "/")
+}
+
+// A picker detail uses scalar indices into a clipped, UTF-8 aligned
+// window. The location and stored preview always use full-line bytes.
+fn _picker-match(root: string, row: search-row, text: string, preview: bool): string {
+  let ranges = row.ranges.as-span()
+  let column = ranges.[0].start
+  let line-start = row.byte - column
+  let start = _back(column, MATCH_DETAIL_BYTES / 2)
+  let bytes = text.span-bytes().drop(line-start)
+  while start > 0 and bytes.[start] & 0xc0 == 0x80 { start = start - 1 }
+  let end = (start + MATCH_DETAIL_BYTES).min(bytes.len())
+  if bytes.slice(start, end).position(10) is :some lf { end = start + lf }
+  while end < bytes.len() and end > start and bytes.[end] & 0xc0 == 0x80 { end = end - 1 }
+  let detail = string/wrap-bytes(bytes.slice(start, end))
+  while detail.ends-with("\r") { detail = detail.take(detail.len() - 1) }
+  let spans = string-builder/new()
+  let marks = string-builder/new()
+  let byte = start
+  let scalar: size = 0
+  for hit in ranges {
+    if it-index > 0 { spans.write(",") }
+    spans.write(`[${hit.start},${hit.end}]`)
+    if hit.start >= end or hit.end <= start { continue }
+    let left = hit.start.max(start)
+    let right = hit.end.min(end)
+    let lo = scalar + utf8/count-code-points(string/wrap-bytes(bytes.slice(byte, left)))
+    scalar = lo + utf8/count-code-points(string/wrap-bytes(bytes.slice(left, right)))
+    byte = right
+    if it-index > 0 { marks.write(",") }
+    marks.write(`[$lo,$scalar]`)
+  }
+  let path = workspace-path(root, row.path)
+  let label = ""
+  for part in row.path.split("/") { label = part }
+  let parent = string-builder/new()
+  for c in row.path.take(row.path.len() - label.len()) {
+    parent.write-char(if c == '\\' '/' else c)
+  }
+  let common = `"path":${json/to-string(path)},"line":${row.line},"column":$column`
+  let stored = `{$common,"matches":[${spans.build()}]}`
+  let location = `{$common,"column_encoding":"utf8-byte"}`
+  let data = `{"location":$location,"preview":$stored}`
+  let id = json/to-string("$path:${row.line}:$column")
+  let annotation = json/to-string("${parent.build()}:${row.line + 1}:${column + 1}")
+  let info = `"label":${json/to-string(label)},"kind":"FileMatch","annotation":$annotation`
+  let display = `"detail":${json/to-string(detail)},"detail_matches":[${marks.build()}]`
+  let shown = if preview stored else "null"
+  `{"id":$id,$info,$display,"data":$data,"preview":$shown}`
+}
+
+ns for file-query {
+  fn new(owner: u64, request: size, call: size): *file-query {
+    let storage = arena/init(64 * arena/kb)
+    storage.push[file-query](.{
+      storage, owner, request, call, scan = ptr/null, path = "", relative = ".", content = false, preview = false,
+      generation = 0, matcher = .0, progress = .0, row = .0, entry = storage.alloc-buffer[u8](4096),
+      file = .0, length = 0, rows = .0, bytes = 0, total = 0, truncated = false, cancelled = false,
+    })
+  }
+
+  fn configure(*self, name: string, params: rpc-value): status {
+    if name == "ListDirectory" {
+      require _only-fields(params, ["path"]) and params.get("path") is :some :str path else {
+        return :err FILE_DENIED
+      }
+      self.relative = _directory-path(path).try.copied-in(self.storage)
+      self.path = path.copied-in(self.storage)
+      return :ok
+    }
+    require name == "SearchWorkspaceContent" and
+        _only-fields(params, ["pattern", "regex", "generation", "preview", "hidden", "ignored", "follow"]) and
+        params.get("pattern") is :some :str pattern and pattern.len() <= 64 * arena/kb and
+        (not pattern.span-bytes().position(0).is-some()) and
+        (not pattern.span-bytes().position(10).is-some()) and
+        params.get("regex") is :some :bool false and
+        params.get("preview") is :some :bool preview else { return :err INVALID_DOCUMENT_OPTIONS }
+    let flags: span[string] = ["hidden", "ignored", "follow"]
+    for key in flags {
+      if params.get(key) is :some value and not (value is :bool false) { return :err INVALID_DOCUMENT_OPTIONS }
+    }
+    if params.get("generation") is {
+      :some :int n -> { self.generation = n },
+      :some :uint n -> {
+        if n > 0x7fffffffffffffff { return :err INVALID_DOCUMENT_OPTIONS }
+        self.generation = n.i()
+      },
+      _ -> return :err INVALID_DOCUMENT_OPTIONS,
+    }
+    self.path = "."
+    self.content = true
+    self.preview = preview
+    self.matcher = matcher/new-in(self.storage, pattern)
+    self.file = self.storage.alloc-buffer[u8](MAX_BYTES)
+    :ok
+  }
+
+  fn _add(*self, group: size, key: string, line: size, json: string) {
+    self.total = self.total + 1
+    if json.len() > FILE_REPLY_BYTES - self.bytes {
+      self.truncated = true
+      self.bytes = FILE_REPLY_BYTES
+      return
+    }
+    self.bytes = self.bytes + json.len()
+    self.rows.append-in(self.storage, .{
+      group, key = key.copied-in(self.storage), line, json = json.copied-in(self.storage),
+    })
+  }
+
+  fn _entry(*self, name: string, directory: bool) {
+    let kind = if directory "directory" else "file"
+    let prefix = if self.path.ends-with("/") self.path else "${self.path}/"
+    let path = json/to-string("$prefix$name")
+    let entry = `{"name":${json/to-string(name)},"path":$path,"kind":"$kind"}`
+    let key = string-builder/new()
+    for c in name { key.write-char(c.to-ascii-lower()) }
+    self._add(if directory 0 else 1, key.build(), self.total, entry)
+  }
+
+  // Bound both scanning and JSON work. A long line can span turns and
+  // a dense file cannot monopolize a turn with hundreds of picker rows.
+  fn _matches(*self, root: string): bool {
+    let text = string/wrap-byte-buffer(self.file.take(self.length))
+    let stop = (self.progress.byte + 16 * arena/kb).min(text.len())
+    let frame = mem/current-arena()
+    for 0.until(16) {
+      if not self.progress.read-row(self.storage, self.matcher, text, stop, self.row.&) { break }
+      if self.total >= ROW_LIMIT { self.truncated = true; return true }
+      let mark = frame.mark()
+      defer frame.pop-to-mark(mark)
+      if self.bytes < FILE_REPLY_BYTES {
+        self._add(0, self.row.path, self.row.line, _picker-match(root, self.row, text, self.preview))
+      } else {
+        self.truncated = true
+        self.total = self.total + 1
+      }
+      self.row.ranges.clear()
+    }
+    if self.progress.truncated { self.truncated = true }
+    if self.progress.byte == text.len() { self.length = 0 }
+    false
+  }
+
+  // A single regular file or a short group of directory entries per poll.
+  // The native scanner reads only from the last entry's pinned parent.
+  fn advance(*self, root: string, state: plugin-data): result[bool, string] {
+    if self.content and self.matcher.pattern.is-empty() { return :ok true }
+    let frame = mem/current-arena()
+    if self.length > 0 { return :ok self._matches(root) }
+    let out = self.entry
+    for 0.until(32) {
+      let mark = frame.mark()
+      defer frame.pop-to-mark(mark)
+      let n = host/scan-next(self.scan, out.data-ptr(), out.len())
+      if n == -2 { return :ok false }
+      if n < 0 { return :err FILE_DENIED }
+      if n == 0 { return :ok true }
+      let name = string/wrap-byte-buffer(out.take(n.as-size()).drop(1))
+      if not _valid-path(name) { continue }
+      let relative = if self.relative == "." name else workspace-path(self.relative, name)
+      if state.matches(workspace-path(root, relative)) { continue }
+      if not self.content {
+        if self.total >= MAX_DIRECTORY_ENTRIES { self.truncated = true; return :ok true }
+        self._entry(name, out.[0] == 2)
+        continue
+      }
+      if out.[0] != 1 { continue }
+      let data = self.file
+      let count = host/scan-read(self.scan, data.data-ptr(), data.len())
+      if count > 0 {
+        let bytes = data.take(count.as-size()).as-span()
+        if utf8/is-valid(bytes) and not bytes.position(0).is-some() {
+          self.row.path = name
+          self.length = bytes.len()
+          self.progress = search-progress/new(string/wrap-bytes(bytes))
+          return :ok self._matches(root)
+        }
+      }
+      return :ok false
+    }
+    :ok false
+  }
+
+  fn response(*self, root: string): string {
+    self.rows.as-buffer().sort-with(fn(a, b) {
+      if a.group != b.group { return a.group.compare(b.group) }
+      let order = a.key.compare(b.key)
+      if (order is :equal) a.line.compare(b.line) else order
+    })
+    let entries: list[string] = .0
+    for row in self.rows { entries.append(row.json) }
+    let rows = string/join(entries, ",")
+    let summary = `"truncated":${self.truncated}`
+    if not self.content {
+      return `{"path":${json/to-string(self.path)},"entries":[$rows],$summary,"error":null}`
+    }
+    let header = `"preview_enabled":${self.preview},"generation":${self.generation},"root":${json/to-string(root)}`
+    `{$header,"items":[$rows],"total":${self.total},$summary,"error":""}`
+  }
+}
+
+ns for plugin-host {
+  fn close-query(*self) {
+    if self.query is :some query {
+      self.query = :none
+      host/scan-close(query.scan)
+      query.storage.release()
+    }
+  }
+}
+
+ns for workspace {
+  fn _start-query(*self, item: plugin, binding: *document-binding, name: string, params: rpc-value): status {
+    if (not binding.files) or self.plugins.query.is-some() or self.quit or host/millis() >= item.deadline {
+      return :err FILE_DENIED
+    }
+    let query = file-query/new(item.generation, item.last-id, binding.calls)
+    if query.configure(name, params) is :err reason { query.storage.release(); return :err reason }
+    query.scan = host/scan-open(self.root.to-c(), query.relative.to-c(), if query.content 1 else 0)
+    if query.scan.is-null() { query.storage.release(); return :err FILE_DENIED }
+    self.plugins.query = :some query
+    :ok
+  }
+
+  fn _advance-query(*self, query: *file-query, item: plugin, batch: *plugin-batch): status {
+    require batch.sent and batch.operation is :command and batch.documents.files and item.lua and
+        batch.documents.calls == query.call and item.generation == query.owner and item.last-id == query.request and
+        host/millis() < item.deadline and host/child-quiet(item.child) == 1 else { return :err COMMAND_FAILED }
+    let result: result[string, string] = :err "Search cancelled"
+    if (not query.cancelled) and not self.quit {
+      if query.advance(self.root, self.plugins.data) is {
+        :ok false -> return :ok,
+        :ok true -> { result = :ok `{"ok":true,"value":${query.response(self.root)}}` },
+        :err error -> { result = :err error },
+      }
+    }
+    defer self.plugins.close-query()
+    item.respond(query.call, result)
+  }
+}

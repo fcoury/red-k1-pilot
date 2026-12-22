@@ -15,7 +15,7 @@ fn _supported-event(name: string): bool {
     "editor:ready" or "editor:resize" or "buffer:changed" or "file:opened" or
     "file:reloaded" or "file:saved" or "cursor:moved" or "mode:changed" or
     "window:buffer_changed" or "window:focused" or "window:layout_changed" or
-    "window:closed" -> true,
+    "window:closed" or "timeout:callback" -> true,
     _ -> false,
   }
 }

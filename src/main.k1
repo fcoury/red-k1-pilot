@@ -7,6 +7,8 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--plugin PATH]... [--plugin-dir DIR]... [--plugin-state PATH]
               [--grant OWNER/COMMAND]...
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
+              [--grant-files OWNER/COMMAND]...
+              [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--] [FILE ...]
        red-k1 --check-config [--config PATH]
        red-k1 --help | --version
@@ -35,6 +37,11 @@ Use --grant-documents OWNER/COMMAND to let a Lua command read and edit the
 active buffer or undo its plugin’s latest change.
 Use --grant-workspace OWNER/COMMAND to let a Lua command inspect editor state,
 switch buffers and edit any open document. Agent calls have no document access.
+
+Use --grant-files OWNER/COMMAND for read-only directory listings and literal
+search under --root. Escape cancels a pending query. Use --grant-process to
+allow an owner to run one local tool with exactly the arguments that follow.
+Repeat --process-arg for each argument, including empty arguments.
 
 Reads supported root settings from red/config.toml in XDG_CONFIG_HOME or ~/.config.
 `
@@ -135,6 +142,9 @@ fn _run(args: span[string]): status {
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
+  let file-grants: list[string] = .0
+  let tools: list[tool-grant] = .0
+  let accepting-args = false
   let option = ""
   for arg in args {
     if not utf8/is-valid(arg.span-bytes()) { return :err "Invalid UTF-8 argument" }
@@ -148,14 +158,24 @@ fn _run(args: span[string]): status {
         if not _valid-path(arg) { return :err "Invalid plugin path" }
         if sources.len() >= MAX_PLUGINS { return :err "Too many plugins" }
         sources.append(.{ path = arg, discovered = option == "--plugin-dir", reload = false })
-      } else if option == "--grant" or option == "--grant-documents" or option == "--grant-workspace" {
+      } else if option == "--grant-process" {
+        let grant = tool-grant/parse(arg, tools.as-span()).try
+        tools.append(grant)
+        accepting-args = true
+      } else if option == "--process-arg" {
+        if not accepting-args { return :err "--process-arg requires --grant-process" }
+        tools.[tools.len() - 1].add(arg).try
+      } else if option == "--grant" or option == "--grant-documents" or
+          option == "--grant-workspace" or option == "--grant-files" {
         if not _valid-grant(arg) { return :err "$option requires OWNER/COMMAND" }
         let target = if option is {
           "--grant" -> grants.&,
           "--grant-documents" -> document-grants.&,
+          "--grant-files" -> file-grants.&,
           _ -> workspace-grants.&,
         }
         if target.len() >= 64 { return :err "Too many grants" }
+        if option == "--grant-files" and target.position(arg).is-some() { return :err "Duplicate file grant" }
         target.append(arg)
       } else {
         if (not _valid-path(arg)) or not arg.starts-with("/") {
@@ -169,13 +189,15 @@ fn _run(args: span[string]): status {
       continue
     }
     if literal { paths.append(arg); continue }
+    if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5D)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5E)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
+      "--grant-process" or "--process-arg" or "--grant-files" or
       "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
@@ -185,9 +207,14 @@ fn _run(args: span[string]): status {
       },
     }
   }
-  if option == "--grant" or option == "--grant-documents" or option == "--grant-workspace" {
+  if option == "--grant" or option == "--grant-documents" or
+      option == "--grant-workspace" or option == "--grant-files" {
     return :err "$option requires OWNER/COMMAND"
   }
+  if option == "--grant-process" { return :err INVALID_TOOL_GRANT }
+  if option == "--process-arg" { return :err "--process-arg requires an argument" }
+  if plugin-host.is-empty() and tools.non-empty() { return :err "--grant-process requires --plugin-host" }
+  if plugin-host.is-empty() and file-grants.non-empty() { return :err "--grant-files requires --plugin-host" }
   if option.non-empty() { return :err "$option requires a path" }
   if plugin-host.is-empty() and workspace-grants.non-empty() {
     return :err "--grant-workspace requires --plugin-host"
@@ -218,7 +245,8 @@ fn _run(args: span[string]): status {
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(),
       grants = grants.as-span(), document-grants = document-grants.as-span(),
-      workspace-grants = workspace-grants.as-span(),
+      workspace-grants = workspace-grants.as-span(), file-grants = file-grants.as-span(),
+      tools = tools.as-span(),
     },
     dimensions = .{ width = 80, height = 24 },
   }

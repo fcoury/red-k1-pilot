@@ -40,7 +40,8 @@ ns for workspace {
     // Even an unprivileged command must still own the original view to open a dialog.
     if (not agent) and self.files.non-empty() {
       self.plugins.queue.[self.plugins.queue.len() - 1].documents = .0 | .{
-        granted = target.documents, workspace = target.workspace, file = self.active, epoch = self.document-epoch,
+        granted = target.documents, workspace = target.workspace, files = target.files,
+        file = self.active, epoch = self.document-epoch,
         revision = self.current().file.revision(),
       }
     }
@@ -93,6 +94,7 @@ ns for workspace {
   fn poll-plugins(*self): bool {
     let plugins = self.plugins.&
     plugins.reap-idle()
+    plugins.pump-services()
     if not plugins.pending() { return false }
     let revision = if self.files.non-empty() self.current().file.revision() else 0
     let before: event-state = if self.files.non-empty() self._event-state() else .0

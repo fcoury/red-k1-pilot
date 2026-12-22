@@ -1,0 +1,237 @@
+fn(test) validates-process-grants-and-the-entire-argument-vector() {
+  let grant = tool-grant/parse("owner/tool=/tmp/tool path", []).!
+  grant.add("--version").!
+  grant.add("").!
+  assert(grant.permits("owner", "tool", [:str "--version", :str ""]))
+  assert(not grant.permits("other", "tool", [:str "--version", :str ""]))
+  assert(not grant.permits("owner", "/tmp/tool path", [:str "--version", :str ""]))
+  assert(not grant.permits("owner", "tool", [:str "--version"]))
+  assert(not grant.permits("owner", "tool", [:str "--version", :null]))
+  assert(not grant.permits("owner", "tool", [:str "--version", :str "", :str "extra"]))
+  assert(tool-grant/parse("owner/tool=/tmp/other", [grant]) is :err)
+  let invalid: span[string] = ["a/b=relative", "a/=//x", "a/b/c=/x", "/b=/x", "a/../b=/x", "a/b", "a.b/c=/x"]
+  for arg in invalid { assert(tool-grant/parse(arg, []) is :err) }
+  let nul: span[u8] = [97, 0, 98]
+  assert(grant.add(string/wrap-bytes(nul)) is :err)
+  for 2.until(64) { grant.add("").! }
+  assert(grant.add("") is :err)
+}
+
+fn(test-runtime) rejects-missing-host-duplicates-and-detached-process-arguments() {
+  assert(_run(["--grant-files", "one/Run"]) is :err "--grant-files requires --plugin-host")
+  assert(_run(["--grant-process", "one/run=/tmp/x"]) is :err "--grant-process requires --plugin-host")
+  assert(_run(["--grant-files", "one/Run", "--grant-files", "one/Run"]) is :err "Duplicate file grant")
+  assert(_run(["--process-arg", "abc"]) is :err)
+  assert(_run(["--grant-process", "one/run=/tmp/x", "--vim", "--process-arg", "abc"]) is :err)
+  let grant = tool-grant/parse("one/tool=/tmp/x", []).!
+  let bytes = buffer/filled[u8](64 * arena/kb, 65)
+  assert(grant.add(string/wrap-byte-buffer(bytes)) is :err)
+  grant.add(string/wrap-byte-buffer(bytes.drop(1))).!
+  assert(grant.add("") is :err)
+}
+
+fn(test-runtime) authenticates-service-arguments-and-denies-extra-capabilities() {
+  let session = _document-session("ok")
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugins.active.[0]
+  plugins.tools = [tool-grant/parse("one/test=/tmp/missing", []).!]
+  let bad: span[string] = [
+    `{"command":"test","args":[],"cwd":"/"}`,
+    `{"command":"test","args":[],"env":{}}`,
+    `{"command":"test","args":["\u0000"]}`,
+    `{"command":"test\u0000","args":[]}`,
+    `{"command":"test","args":[],"command":"other"}`,
+    `{"command":"test","args":[],"owner":"one"}`,
+    `{"command":"/tmp/missing","args":[]}`,
+  ]
+  for text in bad { assert(plugins.service(item, "/", "SpawnProcess", _json(text)) is :err "Process access denied") }
+  assert(plugins.service(item, "/", "SetTimeout", _json(`{"delay_ms":-1}`)) is :err)
+  assert(plugins.service(item, "/", "MonotonicTime", _json(`{"id":1}`)) is :err)
+  let methods: span[string] = ["SpawnProcess", "SearchWorkspaceContent", "ListDirectory"]
+  for method in methods {
+    let frame = _json(`{"id":0,"call":1,"method":"$method","params":{}}`)
+    let listener: plugin-batch = .0 | .{ operation = :event }
+    assert(session._answer-call(item, listener.&, frame) is :err)
+    assert-equals(listener.documents.calls, 0)
+  }
+  let timer = _json(`{"id":0,"call":1,"method":"SetTimeout","params":{"delay_ms":1}}`)
+  let agent: plugin-batch = .0 | .{ operation = :agent }
+  assert(session._answer-call(item, agent.&, timer) is :err)
+  item.generation = 100
+  assert(plugins.service(item, "/", "SetTimeout", _json(`{"delay_ms":0}`)) is :err)
+  assert(not plugins.services.busy())
+}
+
+fn(test-runtime) orders-equal-deadlines-and-cancels-only-matching-generations() {
+  let services: plugin-services = .0
+  defer services.release()
+  assert(services.schedule(1, 1, u64/max-value) is :err)
+  let _ = services.schedule(1, 10, 20).!
+  let _ = services.schedule(2, 10, 10).!
+  let _ = services.schedule(1, 20, 0).!
+  assert(services.due(19) is :none)
+  assert(services.due(30) is :some 1)
+  services.cancel(1, "t-2")
+  assert(services.due(20) is :some 1)
+  services.cancel(2, "t-2")
+  assert(services.timers.[services.due(20).!].id == 3)
+  assert(not services.claim(2, 3))
+  assert(services.claim(1, 3))
+  assert(services.due(29) is :none)
+  for 1.until(MAX_TIMERS) { let _ = services.schedule(1, 0, 5).! }
+  assert(services.schedule(1, 0, 0) is :err)
+  let _ = services.schedule(2, 0, 5).!
+  services.retire(1)
+  assert-equals(services.timers.len(), 1)
+  assert-equals(services.timers.[0].generation, 2)
+}
+
+fn(test-runtime) cancels-a-queued-timeout-before-first-delivery-and-retires-on-reload() {
+  let session = _document-session("unchanged")
+  defer session.release()
+  let plugins = session.plugins.&
+  let services = plugins.services.&
+  let _ = services.schedule(1, 0, 0).!
+  plugins.pump-services()
+  plugins.pump-services()
+  assert-equals(plugins.queue.len(), 1)
+  assert-equals(plugins.queue.[0].generations, [1])
+  assert(_fields(plugins.queue.[0]).get("name") is :some :str "timeout:callback")
+  services.cancel(1, "t-1")
+  assert(session.poll-callback() is :none)
+  assert-equals(plugins.queued-bytes, 0)
+  let _ = services.schedule(1, 0, 0).!
+  plugins.query = :some file-query/new(1, 2, 3)
+  session.key(ESCAPE).!
+  assert(plugins.query.!.cancelled)
+  plugins.activate(_example-plugin("one", "Other")).!
+  assert(plugins.query is :none)
+  assert(not services.busy())
+}
+
+fn(test-runtime) limits-job-delivery-and-reports-one-exit-after-timeout() {
+  let session = _document-session("ok")
+  defer session.release()
+  let plugins = session.plugins.&
+  let services = plugins.services.&
+  // Null is the state after the expired child has been reaped.
+  services.jobs.append-in(heap, .0 | .{ generation = 1, id = 3 })
+  for 0.until(8) { plugins.enqueue(:event, [1], "waiting").! }
+  plugins.pump-services()
+  assert-equals(services.jobs.len(), 1)
+  for 0.until(8) { plugins.remove-first() }
+  plugins.pump-services()
+  plugins.pump-services()
+  assert(not services.busy())
+  assert-equals(plugins.queue.len(), 2)
+  let first = _fields(plugins.queue.[0])
+  assert(first.get("name") is :some :str "process:p-3")
+  assert(first.get("payload").!.get("type") is :some :str "error")
+  let exit = _fields(plugins.queue.[1]).get("payload").!
+  assert(exit.get("type") is :some :str "exit")
+  assert(exit.get("code") is :some :null)
+  assert(exit.get("plugin_name") is :some :str "one")
+}
+
+fn(test-runtime) binds-file-access-to-the-exact-lua-command-and-generation() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.grants = ["one/Mark"]
+  assert(not plugins.resolve("Mark", "", false).!.files)
+  plugins.file-grants = ["one/Other", "two/Mark"]
+  assert(not plugins.resolve("Mark", "", false).!.files)
+  plugins.file-grants = ["one/Mark"]
+  assert(not plugins.resolve("one/Mark", "", true).!.files)
+  session.invoke-plugin("Mark", false).!
+  assert(plugins.queue.[0].documents.files)
+  plugins.active.[0].lua = false
+  assert(not plugins.resolve("Mark", "", false).!.files)
+  plugins.unload("one").!
+  assert(session.poll-callback() is :none)
+  assert(plugins.query is :none)
+}
+
+fn(test) validates-directory-components-and-sorts-relative-entries() {
+  let invalid: span[string] = ["", "/", "..", "./../x", "../", "src/../x", "src/.hidden", "//host"]
+  for path in invalid { assert(_directory-path(path) is :err) }
+  assert-equals(_directory-path("./src/data/").!, "src/data")
+  let query = file-query/new(1, 2, 3)
+  defer query.storage.release()
+  query.configure("ListDirectory", _json(`{"path":"."}`)).!
+  query._entry("Zulu", false)
+  query._entry("a", false)
+  query._entry("z", true)
+  let entries = _array(_json(query.response("/root")), "entries")
+  assert(entries.[0].get("path") is :some :str "./z")
+  assert(entries.[0].get("kind") is :some :str "directory")
+  assert(entries.[1].get("name") is :some :str "a")
+  assert(entries.[2].get("name") is :some :str "Zulu")
+  query.bytes = FILE_REPLY_BYTES - 1
+  query._entry("over", false)
+  assert(query.truncated)
+  assert-equals(query.rows.len(), 3)
+}
+
+fn(test) rejects-unsupported-search-modes-and-extra-options() {
+  let query = file-query/new(1, 1, 1)
+  defer query.storage.release()
+  let flags: span[string] = [`"hidden":true`, `"ignored":true`, `"follow":true`, `"root":"/"`, `"generation":2`]
+  for flag in flags {
+    let text = `{"pattern":"a","regex":false,"generation":1,"preview":true,$flag}`
+    assert(query.configure("SearchWorkspaceContent", _json(text)) is :err)
+  }
+  let regex = _json(`{"pattern":"a","regex":true,"generation":1,"preview":true}`)
+  assert(query.configure("SearchWorkspaceContent", regex) is :err)
+  let nul = _json(`{"pattern":"\u0000","regex":false,"generation":1,"preview":true}`)
+  assert(query.configure("SearchWorkspaceContent", nul) is :err)
+}
+
+fn _feed-search(query: *file-query, text: string) {
+  query.row.path = "sub/α.txt"
+  query.progress = search-progress/new(text)
+  query.length = text.len()
+  for byte in text.span-bytes() { query.file.[it-index] = byte }
+}
+
+fn(test-runtime) reports-byte-columns-and-scalar-highlights-across-polls() {
+  let query = file-query/new(1, 1, 1)
+  defer query.storage.release()
+  let params = _json(`{"pattern":"aβ","regex":false,"generation":8,"preview":false}`)
+  query.configure("SearchWorkspaceContent", params).!
+  _feed-search(query, "first\n雪 aβ Aβ\r\n")
+  assert(not query._matches("/root"))
+  let result = _json(query.response("/root"))
+  let item = _array(result, "items").[0]
+  assert(item.get("id") is :some :str "/root/sub/α.txt:1:4")
+  assert(item.get("annotation") is :some :str "sub/:2:5")
+  assert(item.get("detail") is :some :str "雪 aβ Aβ")
+  assert(item.get("preview") is :some :null)
+  let stored = item.get("data").!.get("preview").!
+  assert-equals(json/to-string(stored.get("matches").!), "[[4,7],[8,11]]")
+  assert-equals(json/to-string(item.get("detail_matches").!), "[[2,4],[5,7]]")
+  let prefix = string/wrap-byte-buffer(buffer/filled[u8](16 * arena/kb - 2, 120))
+  _feed-search(query, "${prefix}aβ")
+  assert(not query._matches("/root"))
+  assert-equals(query.total, 1)
+  assert(not query._matches("/root"))
+  assert-equals(query.total, 2)
+  assert-equals(query.length, 0)
+}
+
+fn(test-runtime) bounds-dense-match-work-and-truncates-after-the-last-allowed-row() {
+  let query = file-query/new(1, 1, 1)
+  defer query.storage.release()
+  let params = _json(`{"pattern":"a","regex":false,"generation":0,"preview":true}`)
+  query.configure("SearchWorkspaceContent", params).!
+  let text = string-builder/new()
+  for 0.until(ROW_LIMIT + 1) { text.write("a\n") }
+  _feed-search(query, text.build())
+  assert(not query._matches("/root"))
+  assert-equals(query.total, 16)
+  for 0.until(ROW_LIMIT) { if query._matches("/root") { break } }
+  assert(query.truncated)
+  assert-equals(query.rows.len(), ROW_LIMIT)
+  assert(query.bytes <= FILE_REPLY_BYTES)
+}

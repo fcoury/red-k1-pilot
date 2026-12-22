@@ -3,6 +3,14 @@ ns(lib("redhost")) host {
   fn(extern("red_walk_open")) walk-open(root: *u8): ptr
   fn(extern("red_walk_next")) walk-next(walk: ptr, out: ptr, cap: size): i32
   fn(extern("red_walk_close")) walk-close(walk: ptr)
+  fn(extern("red_scan_open")) scan-open(root: *u8, relative: *u8, recursive: i32): ptr
+  fn(extern("red_scan_next")) scan-next(scan: ptr, out: ptr, cap: size): i32
+  fn(extern("red_scan_read")) scan-read(scan: ptr, out: ptr, cap: size): i32
+  fn(extern("red_scan_close")) scan-close(scan: ptr)
+  fn(extern("red_job_start")) job-start(exe: *u8, root: *u8, args: ptr, length: size): ptr
+  fn(extern("red_job_next")) job-next(job: ptr, out: ptr, cap: size): i32
+  fn(extern("red_job_kill")) job-kill(job: ptr)
+  fn(extern("red_job_close")) job-close(job: ptr)
   fn(extern("red_child_start")) child-start(exe: *u8, root: *u8, lsp: i32): ptr
   fn(extern("red_child_send")) child-send(child: ptr, bytes: ptr, length: size): i32
   fn(extern("red_child_read")) child-read(child: ptr, out: ptr, cap: size): i32

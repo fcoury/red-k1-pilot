@@ -62,6 +62,7 @@ fn supported_event(name: &str) -> bool {
             | "window:focused"
             | "window:layout_changed"
             | "window:closed"
+            | "timeout:callback"
     )
 }
 

@@ -35,6 +35,52 @@ ns for matcher {
   }
 }
 
+// Resume even in the middle of a UTF-8 scalar or a partially matched
+// prefix. The cursor stores byte offsets only. The caller owns the file
+// bytes and the pending row until the scan reaches the next newline.
+type search-progress = {
+  byte: size,
+  start: size,
+  line: size,
+  matched: size,
+  truncated: bool,
+}
+
+ns for search-progress {
+  fn new(text: string): search-progress {
+    // Retain the BOM in absolute offsets, exclude it from line columns.
+    let bom: span[u8] = [0xef, 0xbb, 0xbf]
+    let prefix: size = if text.span-bytes().take(3) == bom 3 else 0
+    .0 | .{ byte = prefix, start = prefix }
+  }
+
+  fn read-row(*self, storage: *arena, matcher, text: string, stop: size, row: *search-row): bool {
+    while self.byte < stop {
+      let c = text.[self.byte]
+      self.byte = self.byte + 1
+      if c == '\n' {
+        self.start = self.byte
+        self.line = self.line + 1
+        self.matched = 0
+        if row.ranges.non-empty() { return true }
+        continue
+      }
+      self.matched = matcher.step(self.matched, c)
+      if self.matched != matcher.pattern.len() { continue }
+      let byte = self.byte - self.matched
+      self.matched = 0
+      if row.ranges.len() == 0 {
+        row.byte = byte
+        row.line = self.line
+      }
+      if row.ranges.len() < SPANS_PER_LINE {
+        row.ranges.append-in(storage, .{ start = byte - self.start, end = self.byte - self.start })
+      } else { self.truncated = true }
+    }
+    self.byte == text.len() and row.ranges.non-empty()
+  }
+}
+
 fn workspace-path(root: string, name: string): string {
   if (root == "/") "/$name" else "$root/$name"
 }
@@ -73,38 +119,16 @@ ns for search {
   fn scan(*self, relative: string, text: string) {
     let frame = self.storage.!
     let path = ""
-    let line: size = 0
-    // The matcher sees the decoded first line. The editor still owns the
-    // BOM, so only the reported line-relative ranges exclude its bytes.
-    let bom: span[u8] = [0xef, 0xbb, 0xbf]
-    let prefix: size = if text.span-bytes().take(3) == bom 3 else 0
-    let start = prefix
-    let matched: size = 0
-    let first = true
-    for c in text.drop(prefix) {
-      let end = prefix + it-index + 1
-      if c == '\n' {
-        line = line + 1
-        start = end
-        first = true
-        matched = 0
-        continue
-      }
-      matched = self.matcher.step(matched, c)
-      if matched != self.matcher.pattern.len() { continue }
-      let byte = end - matched
-      matched = 0
-      if first {
-        if self.rows.len() >= ROW_LIMIT { self.truncated = true; break }
-        if path.is-empty() { path = relative.copied-in(frame) }
-        self.rows.append-in(frame, .0 | .{ path, line, byte })
-        first = false
-      }
-      let row = self.rows.[self.rows.len() - 1].&
-      if row.ranges.len() < SPANS_PER_LINE {
-        row.ranges.append-in(frame, .{ start = byte - start, end = end - start })
-      } else { self.truncated = true }
+    let progress = search-progress/new(text)
+    let row: search-row = .0
+    while progress.read-row(frame, self.matcher, text, text.len(), row.&) {
+      if self.rows.len() >= ROW_LIMIT { self.truncated = true; break }
+      if path.is-empty() { path = relative.copied-in(frame) }
+      row.path = path
+      self.rows.append-in(frame, row)
+      row = .0
     }
+    if progress.truncated { self.truncated = true }
   }
 
   // Visit at most one regular file before returning to the terminal.

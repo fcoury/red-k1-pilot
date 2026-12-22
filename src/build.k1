@@ -4,7 +4,7 @@ fn module(): k1/module {
   .0 | .{
     depend = ["./text", "./history", "./storage", "./paste"],
     link = [.{ name = "redhost", link-type = :static }],
-    setup-inputs = ["platform/host.c", "platform/walk.c", "platform/services.c", "platform/packages.c"],
+    setup-inputs = ["platform/host.c", "platform/walk.c", "platform/services.c", "platform/packages.c", "platform/jobs.c"],
     setup-outputs = ["libs/libredhost.a"],
   }
 }
@@ -14,7 +14,7 @@ fn setup(_ctx: k1/setup-ctx) {
     set -e
     mkdir -p libs
     cd libs
-    cc -mmacosx-version-min=15.0 -O2 -Wall -Wextra -Werror -c ../platform/host.c ../platform/walk.c ../platform/services.c ../platform/packages.c
-    ar rcs libredhost.a host.o walk.o services.o packages.o
+    cc -mmacosx-version-min=15.0 -O2 -Wall -Wextra -Werror -c ../platform/host.c ../platform/walk.c ../platform/services.c ../platform/packages.c ../platform/jobs.c
+    ar rcs libredhost.a host.o walk.o services.o packages.o jobs.o
   `).!
 }

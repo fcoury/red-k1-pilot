@@ -82,7 +82,7 @@ ns for workspace {
     let bytes = self.command-line.&
     if key == ESCAPE {
       self.cancel-command()
-      if self.search.pending() or self.job.is-some() { self.cancel() }
+      if self.search.pending() or self.job.is-some() or self.plugins.query.is-some() { self.cancel() }
       return :ok
     }
     if self.invalid-command {
@@ -146,7 +146,7 @@ ns for workspace {
     if key == CTRL_C or key == CTRL_P or key == CTRL_N { return :ok }
     self.notice = ""
     if self.command-line.non-empty() { return self._command-key(key) }
-    if key == ESCAPE and (self.search.pending() or self.job.is-some()) {
+    if key == ESCAPE and (self.search.pending() or self.job.is-some() or self.plugins.query.is-some()) {
       self.cancel()
       return :ok
     }

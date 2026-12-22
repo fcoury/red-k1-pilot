@@ -1,0 +1,135 @@
+-- A service ID is opaque. Only K1 can start an operation or deliver its
+-- events. This generation holds the Lua callbacks, never a native handle.
+local red, request, array, call = ...
+local clock, process, workspace = {}, {}, {}
+red.time, red.process, red.workspace = clock, process, workspace
+
+local function execute(method, params)
+    local reply = request(method, params)
+    if not reply.ok then
+        return nil, { code = reply.code or "host_error", message = reply.error, result = reply }
+    end
+    return reply.value
+end
+
+local function text(value)
+    assert(type(value) == "string", "expected a string")
+    return value
+end
+
+local function options(value, allowed)
+    assert(type(value) == "table")
+    for name in pairs(value) do assert(allowed[name], "unsupported service option") end
+end
+
+local function handlers_for(list, callback)
+    assert(type(callback) == "function" and #list < 128, "invalid or excess service callback")
+    list[#list + 1] = callback
+end
+
+local timers, processes = {}, {}
+local function listen(name, callback)
+    if name == "timeout:callback" then
+        handlers_for(timers, callback)
+    else
+        local list = processes[name]
+        assert(list, "unknown process")
+        handlers_for(list, callback)
+    end
+end
+
+function clock.now()
+    return execute("MonotonicTime", {})
+end
+
+function clock.set_timeout(delay)
+    return execute("SetTimeout", { delay_ms = delay })
+end
+
+function clock.cancel_timeout(id)
+    local _, err = execute("CancelTimeout", { timer_id = text(id) })
+    if err then return nil, err end
+    return nil
+end
+
+local deferred, listening = {}, false
+function clock.debounce(key, delay, run)
+    assert(type(key) == "string" and type(run) == "function")
+    if not listening then
+        listen("timeout:callback", function(ctx, event)
+            for k, entry in pairs(deferred) do
+                if entry.id == event.timer_id then
+                    deferred[k] = nil
+                    return entry.run(ctx)
+                end
+            end
+        end)
+        listening = true
+    end
+    if deferred[key] then
+        local _, err = clock.cancel_timeout(deferred[key].id)
+        if err then return nil, err end
+        deferred[key] = nil
+    end
+    local id, err = clock.set_timeout(delay)
+    if not id then return nil, err end
+    deferred[key] = { id = id, run = run }
+end
+
+function process.spawn(spec)
+    options(spec, { command=true, args=true })
+    local args = array()
+    if spec.args ~= nil then
+        assert(type(spec.args) == "table" and #spec.args <= 64)
+        for i, value in pairs(spec.args) do
+            assert(math.type(i) == "integer" and i > 0 and i <= #spec.args)
+            args[i] = text(value)
+        end
+    end
+    local id, err = execute("SpawnProcess", { command = text(spec.command), args = args })
+    if not id then return nil, err end
+    processes["process:" .. text(id)] = {}
+    return id
+end
+
+function process.kill(id)
+    local _, err = execute("KillProcess", { process_id = text(id) })
+    if err then return nil, err end
+    return nil
+end
+
+function process.stream(spec, on_event)
+    assert(type(on_event) == "function")
+    local id, err = process.spawn(spec)
+    if not id then return nil, err end
+    listen("process:" .. id, on_event)
+    return { id = id, stop = function() return process.kill(id) end }
+end
+
+function workspace.list_directory(path, callback)
+    if type(path) == "function" then callback, path = path, nil end
+    return call("ListDirectory", { path = text(path or ".") }, callback)
+end
+
+function workspace.search_content(spec, callback)
+    options(spec, { pattern=true, regex=true, preview=true, generation=true,
+                    hidden=true, ignored=true, follow=true })
+    local params = {
+        pattern = text(spec.pattern), regex = spec.regex or false,
+        preview = spec.preview ~= false, generation = spec.generation or 0,
+    }
+    for _, key in ipairs({"hidden","ignored","follow"}) do
+        if spec[key] then params[key] = spec[key] end
+    end
+    return call("SearchWorkspaceContent", params, callback)
+end
+
+-- Capture callbacks once at event entry. A listener installed by a
+-- callback starts with the following event. Exit retires the topic.
+return listen, function(name, event)
+    if name == "timeout:callback" then return timers end
+    assert(name == "process:" .. text(event.process_id))
+    local list = processes[name] or {}
+    if event.type == "exit" then processes[name] = nil end
+    return list
+end

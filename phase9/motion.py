@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ROOT, WORK
 
 
-def measure(verified=None, *, listen=False, package=None):
+def measure(verified=None, *, listen=False, package=None, provider=None):
     # Phase 7's PTY utilities import their own check and terminal modules.
     sys.path.insert(0, str(ROOT / "phase7"))
     from pty_checks import terminal, END
@@ -52,7 +52,10 @@ end}
         (root / "two.hk").write_text(
             '#[red::command(name="Second")] fn act(){red::execute("Print","husk-active");}'
         )
-        with terminal(binary, root, ["--plugin-host", str(worker), "motion.rs"]) as (
+        args = ["--plugin-host", str(worker)]
+        if provider:
+            args += ["--grant-process", "delayed/wait=" + str(provider(root))]
+        with terminal(binary, root, [*args, "motion.rs"]) as (
             client,
             initial,
         ):
@@ -69,6 +72,10 @@ end}
 
                 shutil.copytree(package, root / "visits")
                 commands.extend([("plugin-load visits", b"Loaded visits"), ("Visit", b"1 total")])
+            if provider:
+                commands.extend(
+                    [("plugin-load delayed.lua", b"Loaded delayed"), ("Begin", b"job-ready")]
+                )
             for cmd, expected in commands:
                 client.finish(":" + cmd + "\r")
                 client.through(expected)
@@ -94,6 +101,10 @@ end}
             if listen:
                 client.finish(":plugin Observed\r")
                 client.through(b"ordered=true moves=320")
+                client.through(END)
+            if provider:
+                (root / "release").touch()
+                client.through(b"job-finished")
                 client.through(END)
             client.finish(":q\r")
     values = samples[20:]

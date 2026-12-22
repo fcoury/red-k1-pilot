@@ -51,7 +51,10 @@ ns for workspace {
   }
 
   fn cancel(*self) {
-    if self.search.pending() {
+    if self.plugins.query is :some query {
+      query.cancelled = true
+      self.notice = "Search cancelled"
+    } else if self.search.pending() {
       self.search.release()
       self.notice = "Search cancelled"
     } else if self.job.is-some() {
@@ -267,9 +270,11 @@ ns for workspace {
 
   fn timeout(*self): i32 {
     if (not self.plugins.dialog.is-some()) and self.command-line.len() == 0 and self.search.pending() { return 0 }
-    if self.plugins.pending() { return 8 }
-    if self.job.is-some() or self.server.running() { return 15 }
-    if self.plugins.active.non-empty() { return 100 }
+    if self.plugins.query.is-some() { return 0 }
+    if self.plugins.dialog.is-some() { return 8 }
+    if self.plugins.pending() { return 1 }
+    if self.job.is-some() or self.server.running() { return self.plugins.services.wait(15) }
+    if self.plugins.active.non-empty() { return self.plugins.services.wait(100) }
     -1
   }
 }

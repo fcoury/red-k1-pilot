@@ -1,5 +1,6 @@
 // Physical, bounded directory traversal for the K1 literal matcher.
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <fts.h>
@@ -96,8 +97,8 @@ fail:
     return NULL;
 }
 
-static int ignored(struct walk *walk, const char *path, const FTSENT *entry) {
-    if (*entry->fts_name == '.') return 1;
+static int ignored(struct walk *walk, const char *path, const char *name, int directory) {
+    if (*name == '.') return 1;
     int ignore = 0;
     for (size_t i = 0; i < walk->count; i++) {
         const char *rule = walk->rules[i];
@@ -109,12 +110,12 @@ static int ignored(struct walk *walk, const char *path, const FTSENT *entry) {
         if (!n) continue;
         char pattern[MAX_PATTERN + 1];
         if (rule[n-1] == '/') {
-            if (entry->fts_info != FTS_D) continue;
+            if (!directory) continue;
             memcpy(pattern, rule, n-1);
             pattern[n-1] = '\0';
             rule = pattern;
         }
-        const char *target = rooted || strchr(rule, '/') ? path : entry->fts_name;
+        const char *target = rooted || strchr(rule, '/') ? path : name;
         if (!fnmatch(rule, target, FNM_PATHNAME)) ignore = !negate;
     }
     return ignore;
@@ -132,7 +133,8 @@ int red_walk_next(struct walk *walk, char *out, size_t capacity) {
             continue;
         const char *path = entry->fts_path + prefix;
         if (*path == '/') path++;
-        if (ignored(walk, path, entry) || entry->fts_level >= MAX_DEPTH) {
+        if (ignored(walk, path, entry->fts_name, entry->fts_info == FTS_D) ||
+            entry->fts_level >= MAX_DEPTH) {
             if (entry->fts_info == FTS_D) fts_set(walk->tree, entry, FTS_SKIP);
             continue;
         }
@@ -143,4 +145,136 @@ int red_walk_next(struct walk *walk, char *out, size_t capacity) {
         return (int)n;
     }
     return -2;
+}
+
+// Unlike the editor's own :grep, a plugin query must not re-resolve a
+// previously checked path. Keep each ancestor open until its children
+// are consumed and read only the entry returned by the last scan step.
+struct scan_level { DIR *dir; size_t length; };
+struct plugin_scan {
+    struct walk *rules;
+    struct scan_level levels[MAX_DEPTH];
+    int recursive, depth, readable;
+    size_t base;
+    struct stat last;
+    char path[PATH_MAX];
+};
+
+void red_scan_close(struct plugin_scan *s) {
+    if (!s) return;
+    while (s->depth) closedir(s->levels[--s->depth].dir);
+    red_walk_close(s->rules);
+    free(s);
+}
+
+static int push_level(struct plugin_scan *s, int fd, size_t n) {
+    DIR *dir = fdopendir(fd);
+    if (!dir) { close(fd); return -1; }
+    s->levels[s->depth++] = (struct scan_level){dir, n};
+    return 0;
+}
+
+static const int scan_flags = O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC;
+
+struct plugin_scan *red_scan_open(const char *root, const char *relative, int recursive) {
+    if (!root || *root != '/' || !relative || !*relative ||
+        strlen(relative) >= PATH_MAX - 1) return NULL;
+    struct plugin_scan *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    s->rules = calloc(1, sizeof *s->rules);
+    s->recursive = recursive;
+    int fd = open(root, scan_flags);
+    if (fd < 0 || !s->rules || read_rules(s->rules, fd, ".gitignore") ||
+        read_rules(s->rules, fd, ".ignore") || read_rules(s->rules, fd, ".rgignore")) goto fail;
+    if (strcmp(relative, ".")) {
+        char copy[PATH_MAX];
+        strcpy(copy, relative);
+        char *rest = copy;
+        while (rest) {
+            char *part = strsep(&rest, "/");
+            if (!*part || *part == '.') goto fail;
+            strcat(s->path, part);
+            if (ignored(s->rules, s->path, part, 1)) goto fail;
+            int next = openat(fd, part, scan_flags);
+            if (next < 0) goto fail;
+            close(fd);
+            fd = next;
+            strcat(s->path, "/");
+        }
+    }
+    s->base = strlen(s->path);
+    if (push_level(s, fd, s->base)) { red_scan_close(s); return NULL; }
+    return s;
+fail:
+    if (fd >= 0) close(fd);
+    red_scan_close(s);
+    return NULL;
+}
+
+int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
+    if (!s || !out) return -1;
+    s->readable = 0;
+    for (int i = 0; i < 64; i++) {
+        if (!s->depth) return 0;
+        struct scan_level level = s->levels[s->depth - 1];
+        errno = 0;
+        struct dirent *entry = readdir(level.dir);
+        if (!entry) {
+            if (errno) return -1;
+            closedir(level.dir);
+            s->depth--;
+            continue;
+        }
+        const char *name = entry->d_name;
+        if (*name == '.' || strpbrk(name, "\r\n")) continue;
+        int parent = dirfd(level.dir);
+        struct stat st;
+        if (fstatat(parent, name, &st, AT_SYMLINK_NOFOLLOW)) continue;
+        int directory = S_ISDIR(st.st_mode);
+        if (!directory && (!S_ISREG(st.st_mode) || st.st_nlink != 1)) continue;
+        size_t len = level.length + strlen(name);
+        if (len + 1 >= sizeof s->path || len - s->base + 1 > capacity) continue;
+        strcpy(s->path + level.length, name);
+        if (ignored(s->rules, s->path, name, directory)) continue;
+        if (directory && s->recursive && s->depth < MAX_DEPTH) {
+            int child = openat(parent, name, scan_flags);
+            if (child < 0) continue;
+            if (push_level(s, child, len + 1)) return -1;
+            s->path[len] = '/';
+        }
+        s->last = st;
+        s->readable = !directory;
+        out[0] = directory ? 2 : 1;
+        memcpy(out + 1, s->path + s->base, len - s->base);
+        return (int)(1 + len - s->base);
+    }
+    return -2;
+}
+
+int red_scan_read(struct plugin_scan *s, unsigned char *out, size_t capacity) {
+    if (!s || !s->readable || !out || capacity > 512 * 1024) return -1;
+    s->readable = 0;
+    struct scan_level level = s->levels[s->depth - 1];
+    int fd = openat(dirfd(level.dir), s->path + level.length,
+                    O_RDONLY | O_NONBLOCK | O_NOCTTY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return -1;
+    struct stat st;
+    int result = -1;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
+        s->last.st_dev == st.st_dev && s->last.st_ino == st.st_ino &&
+        (uint64_t)st.st_size <= capacity) {
+        size_t used = 0;
+        while (used < capacity) {
+            ssize_t n = read(fd, out + used, capacity - used);
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0) goto done;
+            if (!n) break;
+            used += (size_t)n;
+        }
+        unsigned char extra;
+        if (read(fd, &extra, 1) == 0) result = (int)used;
+    }
+done:
+    close(fd);
+    return result;
 }

@@ -182,6 +182,7 @@ struct Turn {
     snapshot: Option<Value>,
     violation: bool,
     command_id: Option<u64>,
+    event_id: Option<u64>,
     calls: u32,
     windows: Option<Value>,
     viewport: Option<Value>,
@@ -199,7 +200,13 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
                 turn.violation = true;
                 return Err(mlua::Error::runtime(READONLY));
             }
-            let Some(id) = turn.command_id else {
+            // A time or process listener may reschedule itself. It must
+            // never inherit the grants or dialog access of its origin.
+            let from_listener = matches!(
+                method.as_str(),
+                "SetTimeout" | "CancelTimeout" | "MonotonicTime" | "KillProcess"
+            );
+            let Some(id) = turn.command_id.or(turn.event_id.filter(|_| from_listener)) else {
                 return Err(mlua::Error::runtime("request requires a command"));
             };
             if turn.calls >= 32 {
@@ -212,6 +219,13 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             || !matches!(
                 method.as_str(),
                 "DocumentSnapshot"
+                    | "SetTimeout"
+                    | "CancelTimeout"
+                    | "MonotonicTime"
+                    | "SpawnProcess"
+                    | "KillProcess"
+                    | "ListDirectory"
+                    | "SearchWorkspaceContent"
                     | "OpenPicker"
                     | "OpenInput"
                     | "OpenConfirm"
@@ -284,6 +298,7 @@ pub(super) struct Plugin {
     modules: package::Sources,
     hooks: BTreeMap<String, Function>,
     configure: Function,
+    service_handlers: Function,
     active: bool,
     triggers: Option<package::Activation>,
     meter: Arc<AtomicUsize>,
@@ -385,6 +400,7 @@ impl Plugin {
                 lua.null(),
                 lua.load(include_str!("dialogs.lua")).into_function()?,
                 freeze_dialog,
+                lua.load(include_str!("services.lua")).into_function()?,
             ))?;
         sdk::install(&lua, &ctx)?;
         let loader = modules::install(&lua, &env, &ctx, source.len(), fetch, frozen)?;
@@ -393,12 +409,13 @@ impl Plugin {
             .set_environment(env)
             .exec()?;
         let modules = modules::seal(&loader);
-        let (specs, subscriptions, declarations, configure, configured): (
+        let (specs, subscriptions, declarations, configure, configured, service_handlers): (
             Table,
             Table,
             Table,
             Function,
             bool,
+            Function,
         ) = finish.call(())?;
         let mut hooks = BTreeMap::new();
         for pair in declarations.pairs::<String, Function>() {
@@ -436,6 +453,7 @@ impl Plugin {
             modules,
             hooks,
             configure,
+            service_handlers,
             active: false,
             triggers: None,
             source: source.to_owned(),
@@ -620,7 +638,18 @@ impl Plugin {
     pub(super) fn run(&self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
         if event {
             self.begin(&Value::Null);
-            for callback in self.events.get(name).into_iter().flatten() {
+            self.state.lock().unwrap().event_id = msg["id"].as_u64();
+            let mut callbacks = self.events.get(name).cloned().unwrap_or_default();
+            if name == "timeout:callback" || name.starts_with("process:") {
+                let payload = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
+                self.meter.store(0, Ordering::Relaxed);
+                let dynamic = self
+                    .service_handlers
+                    .call::<Vec<Function>>((name, payload))
+                    .map_err(|_| FAILED)?;
+                callbacks.extend(dynamic);
+            }
+            for callback in callbacks {
                 self.meter.store(0, Ordering::Relaxed);
                 let args = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
                 let result = callback.call::<(mlua::Value, mlua::Value)>((self.ctx.clone(), args));

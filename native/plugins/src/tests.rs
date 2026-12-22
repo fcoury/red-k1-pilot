@@ -117,6 +117,72 @@ fn callback_dialog_rejected_before_registration_never_becomes_visible() {
 }
 
 #[test]
+fn agents_cannot_use_local_services() {
+    for call in [
+        "ctx.time.now()",
+        "ctx.time.set_timeout(12)",
+        "ctx.time.cancel_timeout('id')",
+        "ctx.process.spawn{command='tool'}",
+        "ctx.process.kill('id')",
+        "ctx.workspace.list_directory('.')",
+        "ctx.workspace.search_content{pattern='local'}",
+    ] {
+        let body = format!(
+            r#"require("red").command{{name="Probe",agent=true,result="integer",run=function(ctx){call};return 1 end}}"#
+        );
+        let mut vm = loaded("lua", &body);
+        assert_eq!(
+            vm.dispatch(&json!({"op":"agent","name":"Probe"})),
+            Err(READONLY)
+        );
+    }
+}
+
+#[test]
+fn event_callbacks_cannot_inherit_grants() {
+    for call in [
+        "ctx.process.spawn{command='tool'}",
+        "ctx.workspace.list_directory('.')",
+        "ctx.workspace.search_content{pattern='local'}",
+        "ctx.documents.snapshot()",
+        "ctx.storage.set('value',2)",
+    ] {
+        let body = format!(r#"require("red").on("timeout:callback",function(ctx) {call} end)"#);
+        let mut vm = loaded("lua", &body);
+        assert_eq!(
+            vm.dispatch(
+                &json!({"id":2,"op":"event","name":"timeout:callback","payload":{"timer_id":"t"}})
+            )
+            .unwrap(),
+            json!({"effects":[["ListenerFailed",""]]})
+        );
+    }
+}
+
+#[test]
+fn reject_ungranted_process_options_before_sending() {
+    for extra in [
+        "env={a='value'}",
+        "cwd='/tmp'",
+        "stdin='data'",
+        "raw_output=true",
+        "args={key='extra'}",
+        "args={false}",
+    ] {
+        let body = format!(
+            r#"require("red").command{{name="Probe",run=function(ctx)
+            ctx.process.spawn{{command="tool",{extra}}} end}}"#
+        );
+        let mut vm = loaded("lua", &body);
+        assert_eq!(
+            vm.dispatch(&json!({"id":2,"op":"command","name":"Probe"}))
+                .unwrap(),
+            json!({"error":FAILED,"effects":[]})
+        );
+    }
+}
+
+#[test]
 fn config_and_storage_are_unavailable_to_agent_tools() {
     for action in [
         "ctx.config.get('theme')",

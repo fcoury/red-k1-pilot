@@ -115,6 +115,10 @@ type plugin-host = {
   grants: span[string],
   document-grants: span[string],
   workspace-grants: span[string],
+  file-grants: span[string],
+  tools: span[tool-grant],
+  services: plugin-services,
+  query: ?*file-query,
   startup: span[plugin-source],
   data: plugin-data,
   active: list[plugin],
@@ -143,6 +147,9 @@ ns for plugin-host {
     if self.dialog is :some prompt and prompt.generation == self.active.[index].generation {
       self.dismiss-dialog()
     }
+    let generation = self.active.[index].generation
+    if self.query is :some query and query.owner == generation { self.close-query() }
+    self.services.retire(generation)
     self.active.[index].release()
     self.active.remove(index)
   }
@@ -199,7 +206,7 @@ ns for plugin-host {
   }
 
   fn resolve(self: *plugin-host, token: string, args: string, agent: bool):
-      result[{ generation: u64, name: string, documents: bool, workspace: bool }, string] {
+      result[{ generation: u64, name: string, documents: bool, workspace: bool, files: bool }, string] {
     if agent {
       if not self.grants.position(token).is-some() { return :err "No user grant" }
       let parts = token.split-once("/")
@@ -208,7 +215,7 @@ ns for plugin-host {
       }
       let item = self.active.[index]
       if item.command(name) is :some command and command.agent {
-        return :ok .{ generation = item.generation, name, documents = false, workspace = false }
+        return :ok .{ generation = item.generation, name, documents = false, workspace = false, files = false }
       }
       return :err NO_DECLARATION
     }
@@ -219,7 +226,8 @@ ns for plugin-host {
         let lua = item.lua
         let workspace = lua and self.workspace-grants.position(grant).is-some()
         let documents = workspace or (lua and self.document-grants.position(grant).is-some())
-        return :ok .{ generation = item.generation, name = token, documents, workspace }
+        let files = lua and self.file-grants.position(grant).is-some()
+        return :ok .{ generation = item.generation, name = token, documents, workspace, files }
       }
     }
     :err UNKNOWN_PLUGIN_COMMAND

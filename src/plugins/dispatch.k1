@@ -8,6 +8,7 @@ type plugin-batch = {
   fields: string,
   index: size,
   sent: bool,
+  timer: u64,
   documents: document-binding,
 }
 
@@ -93,6 +94,8 @@ ns for plugin-host {
 
   fn release(*self) {
     self.dismiss-dialog()
+    self.close-query()
+    self.services.release()
     for item in self.active {
       // Legacy workers expect EOF immediately after the last callback.
       if not item.before-exit { continue }
@@ -118,6 +121,10 @@ ns for workspace {
   // Forbid unsolicited output before sending a request. Any protocol
   // failure, timeout or EOF retires just this generation.
   fn _deliver(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
+    if self.plugins.query is :some query {
+      self._advance-query(query, item.*, batch).try
+      return :ok :none
+    }
     if self.plugins.dialog is :some prompt {
       if (not self._owns-dialog(prompt, item.*, batch)) or host/child-quiet(item.child) != 1 {
         return :err COMMAND_FAILED
@@ -157,6 +164,11 @@ ns for workspace {
       if plugins.locate(generation) is :some index {
         let item = plugins.active.[index].&
         if plugins.reserved(item.*) { plugins.queue.[0] = batch; return :none }
+        // A due timer can still be cancelled by an earlier callback in
+        // this queue. Claim its ID only at the first send.
+        if batch.timer != 0 and (not batch.sent) and not plugins.services.claim(generation, batch.timer) {
+          break
+        }
         delivered = true
         if self._deliver(item, batch.&) is {
           :ok :none -> { plugins.queue.[0] = batch; return :none },
@@ -170,6 +182,7 @@ ns for workspace {
         }
       }
       batch.sent = false
+      batch.documents.calls = 0
       batch.index = batch.index + 1
     }
     let op = batch.operation

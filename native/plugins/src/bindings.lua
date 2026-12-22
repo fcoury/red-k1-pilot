@@ -1,6 +1,6 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array, setting, null, dialogs, freeze = ...
+local message, warning, captured, request, array, setting, null, dialogs, freeze, services = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -258,8 +258,12 @@ function red.command(spec)
     commands[#commands + 1] = spec
 end
 
+local listen, service_handlers = services(red, request, array, call)
+
 function red.on(name, callback)
-    assert(loading and #events < 128 and type(callback) == "function")
+    assert(type(callback) == "function")
+    if not loading then return listen(name, callback) end
+    assert(#events < 128)
     events[#events + 1] = {name, callback}
 end
 
@@ -275,5 +279,5 @@ return env, red, function()
     for _, command in ipairs(commands) do
         command.run = wrap(command.run)
     end
-    return commands, events, hooks, configure, #config > 0
+    return commands, events, hooks, configure, #config > 0, service_handlers
 end
