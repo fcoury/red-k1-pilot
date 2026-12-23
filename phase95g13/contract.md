@@ -1,0 +1,7 @@
+# G.13 · Symbol ancestry in one breadcrumb bar
+
+Start from 1a2f7ce. Use Red 705bf1bd and the original barbecue.lua with a local stdio fixture and a temporary home per terminal. Compare the file trail while responses are held, document symbol request method and URI, activation count, ordered ancestor labels and icons, colors and bold emphasis, active file, mode, position, revision effects, dirty state, screen rows beneath the bar and unchanged disk bytes. Ignore terminal escape encoding, gutter padding, plugin load notices and the inherited basename in the status line. At a narrower width compare the clipped bar. Check separate delayed, obsolete, malformed and failed replies. Do not change the G.12 grant.
+
+Use two runs per original profile. Detect corrupted observations and a mutated guest. Freeze visible and fresh reserved commitments before translation, challenge the draft with two readers and score the final snapshot only. Test the VM in both profiles and the editor in four modes. Exercise the bundled inventory and prior public regressions. Require 320 ordered callbacks at 60 Hz on the ordinary workload plus a separate motion test with active symbol breadcrumbs. Exclude 20 warmups and require p95 under 16 ms on each.
+
+Scope includes an explicit read-only grant, one active file, validated document outlines, the Lua symbol_chain helper and the G.12 bar. Keep file-only fallback without a provider. Preserve single-pane scope. Do not invoke actions or resolve arbitrary server paths. No live services.

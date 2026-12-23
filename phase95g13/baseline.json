@@ -1,0 +1,219 @@
+{
+  "cohort": "chains-ctkr3jno",
+  "protected": {
+    "original": {
+      "source": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+      "binaries": {
+        "debug": "5db264782971b0b1d282aace66817af0de2159a6919ffdd9a3e99ce97c9d7ad4",
+        "release": "81f765af99299e652580a57679dec4a802440aa014912e68633a47e1a4216702"
+      },
+      "inputs": {
+        "reference/src/plugin/lua/templates/edit.lua": "b00318b75f80e70d2ed04c031bed7c8938a4039275fb1e2eaba86b96ab7f7931",
+        "phase8/terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b",
+        "phase9/terminal_checks.py": "a5ae8e16230f7b07fa18b62be5d1ddd92a3c7e68e4aad0b150b46c876f58aae6",
+        "phase95/baseline.py": "4952d6fdaecdc6e2d046709e6472372206a815353af18b8e504e03f63557f072",
+        "phase95/fixtures.py": "5bbcc0953dbc06c6602a6c798fd6154567ec772422a6b9f555e983066e02d940",
+        "phase95/contract.md": "480c290618e4ef2d54749f6a2d94f8a977792399f140967cc598e958bceae64d",
+        "phase95/abi.md": "d82f84af3c1d4e10a5a543a725b86e109e512bba6896982a1250aa0d6c7b5e5a"
+      }
+    },
+    "extra": {
+      "phase95g13/server.py": "b7827c5fc740fcc9b867e2143457e69d4f301122ed37d560135620b7cbb905a0",
+      "phase95g13/reference_chain.py": "d715c6d8a46513900ea88c683f8ffd112f477f4684c77f25a8f38540c308da41",
+      "phase95g13/cases_chain.py": "fcb8d6eb20d0afafb938c4afd63959bcad271e3e2ebe924b8f34893aa4adfe9c",
+      "phase95g13/contract.md": "3fb044d9a9ebdf930a038631e8e045d5b506bad76fdb690d9b050452f7464347",
+      "phase95g13/abi.md": "43e6036da625979de3155325282218732db66e1cfc7578b9e461cbcc62c895cd",
+      "reference/plugins/barbecue.lua": "b61210fc1c6638f7d9706a41e011e209eadc4b20230b4ba54f7ee006c9074b3d",
+      "reference/plugins/barbecue/tests/editor.lua": "7f5cca150363898f74742853303e5e0473da7933c98bcfead51843ad43ddb87e",
+      "phase95g5/reference_v.py": "5acea1e1e48652cdf823030330ceddd0b250d336105b447331fa05a4f71eaf4a",
+      "phase8/terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b",
+      "reference/src/editor/rendering.rs": "848fcb4d6aff1941608e97378da11815798611f8815a455cbfb55bab76d381fc",
+      "reference/src/utils.rs": "c98a64ebcd0204f337294285793e7f6a7ca83bdc751ca748c6bfea6333cc6306",
+      "reference/src/editor.rs": "47057f340a0fad29b83a03b8ad1fcffbed1e31a572e18eee565921de8368bf7d",
+      "reference/themes/red.json": "4e18d39cffa0d768489502f1ec2c1c76ce67c060d15071cbf69a15aa1527d0a2",
+      "reference/themes/red-light.json": "69704fc793c82528a5f13a9d7c8800f1c7b63cda8fa03c00845619ab542201cc",
+      "reference/src/unicode_utils.rs": "aa76738fea631da79cc414ed802e503afb18892881d1ba38a9fb5d77fd76983e",
+      "reference/src/plugin/window_bar.rs": "896a6cdf5ca1e4327b07287ca9323c84dc9cc003b50f1215c6f08315f6228bf4",
+      "reference/src/plugin/document_symbols.rs": "4279ce5bd3b3a8a92a4c878506b2667b54e75d9c0ca4eaf2c6be73cbee411f83",
+      "reference/src/lsp/mod.rs": "f4b575d53997806e68b4d2d1efbd8aa7ed3593c152c0fe7956c9813e3f527ec7",
+      "reference/src/plugin/runtime.rs": "f72b3b974beef5319e2d4fa3860ee08ca5acff6165b4866a64815072ef62d382",
+      "reference/src/plugin/host_api.json": "02f6fb83dbd25f1c9efd88aafbb472343e4683fa1a58517cf06e8cbd12c2fbbb"
+    }
+  },
+  "public": [
+    {
+      "name": "nested",
+      "input": "fb329a33c53eb9d5e9723f483b934495086a80207555b4cf34cdaccfde81fcea",
+      "output": "b85e023ecd72071389aa980817166cd28c5b2a10e2e2c72469b2ab873c9ffb0c"
+    },
+    {
+      "name": "half-open",
+      "input": "8354dc84a7f6c7aa133403274e5f4fe3d9e8ab647d862c87d8eb2d99da711491",
+      "output": "f0d2d3babf310632b285801d3daf3d849f64a88c3f9794f47b026e3cde5f097d"
+    },
+    {
+      "name": "same-line",
+      "input": "46845f3c075c6d2fc16deb6bd39b3bd587e7e086d072494abcf32d9f7bc05e37",
+      "output": "961aa3b30929d0ed460c806f20b8c29f3c668c55e87af923e810ae87e87c9fd3"
+    },
+    {
+      "name": "outside",
+      "input": "62ceffaabd71ed5bba09c8f186ec97de1d4385d3c9c9179a924cf67ce3e671b7",
+      "output": "3d0a828b3aca5fdd811e28c9662cfb559ce8050bd49423eb3faccc37251c13c0"
+    },
+    {
+      "name": "emoji",
+      "input": "61396cd272493fbfba0035dc19880429607b4473f14639da6044b0c01e8cfecf",
+      "output": "c02c74c686a426cb75be0a09f3c10b13703d3fbb56473cb37a8fe4d27fbc7cc3"
+    },
+    {
+      "name": "light",
+      "input": "2d3c8c496f4e6d7f1451b8b895767fdf9fe0a24ae281617791c80f9b26ae6b8b",
+      "output": "0357de1773c24faa15d9cbedffffc57800b2446bd773844f42f5ff2bd984ae44"
+    },
+    {
+      "name": "plain",
+      "input": "131aee5fd09d03a544edd10de44021151be22faf47211a474ea6bfe931009c07",
+      "output": "c606256e6dcb0c7e639f77ee93f9516bce546890d0f2765ee697da4c308a2f32"
+    },
+    {
+      "name": "just-symbols",
+      "input": "8a72644198060ee09a3b24b5a632022acc292b50f44672ace9e982d94eea9561",
+      "output": "201bd44d4ffd590c2587071c4e6c8641c1376363dedd0c778f26ae9e4c5a6e8e"
+    },
+    {
+      "name": "separator",
+      "input": "e62a444483d83f3ccf5fb187fe0c8bb035b192338cf68f182cff4d65bf88d1b3",
+      "output": "89bb93ee3f23397649d27b670a1197155819b73e10162f6b5aa4d61f74621ba6"
+    },
+    {
+      "name": "icons",
+      "input": "d96adf3ade7c50c13aec3a50e62ed0cb5c8c050aea122431037aa80aa17bd5c3",
+      "output": "0902362c8ab54e7f075d49b36eb031854782c4f445931b97ead4a88ecabec535"
+    },
+    {
+      "name": "empty",
+      "input": "917b6fd07b8baed8008713b04c4d456081ef7101b18eb9525b92e6bf280af677",
+      "output": "8c54995ae744fcd811aca07e4ae8c321c58c8ecdb12d96fc22d6ca8e24031302"
+    },
+    {
+      "name": "empty-region",
+      "input": "490873034660c60f3208cff00952119c8ddd8f2a5328cd730f0aae0aff7514b0",
+      "output": "409313fefdad97a3881825218729278ebe4778de17860c604683b858bce18999"
+    },
+    {
+      "name": "tie",
+      "input": "41fd47beb000163aa52b02a092793e2d18b635d94135e0645f172fa1cdd15c91",
+      "output": "28e383b8fbe695fea7849045e0ee4bcb2ef551f42b00df18d098d18359b91cb0"
+    },
+    {
+      "name": "overlap",
+      "input": "b9ef987998c2fa63e0d910d19a7dd12cbc276d4134a8c99347ced827eb7e612a",
+      "output": "e966ec2662349b05977ff87816acbbad2228dfe5e9c51ed944a2b9d5b5cd3226"
+    },
+    {
+      "name": "shorter",
+      "input": "e7d54874247c0dc30520055196d379605efd117009547391e1d4ec534e8afe8d",
+      "output": "0fa801b776839d4e065907256cecb5635ed8e820470c28d4beeeb2f758e5a52c"
+    },
+    {
+      "name": "root",
+      "input": "865612e7735324b16f412e1978e2259c59be9db6ece332ffb807dfd7dfb77ad0",
+      "output": "c50a19cad6396e529e05a866459f16a496408a5f41c955b9f291b00aa230867e"
+    },
+    {
+      "name": "unicode",
+      "input": "7e813366533ff60060272add12dbab933a8aedf784ec4b0c924930dab28fcebb",
+      "output": "b7d37758c656ac03e6b72440d61917d778e794eeaeac12009a62a69a75b6a403"
+    },
+    {
+      "name": "narrow",
+      "input": "3c1a8917545e297389ff732067695dcccf031bf0629d74d0e395506906f66b60",
+      "output": "198eb041e3742c77379537d9c032e9cf85a8c7082a1fa1b23fd8324258470a5b"
+    }
+  ],
+  "faults": 15,
+  "trace": "806c7de5bba378de41edb9eb35ce1f0c639a8a09b34eb169365a00cc941a6c4a",
+  "reserved": [
+    {
+      "name": "scope-0",
+      "input": "d7cde93fc60a22960f449cd4c86b06dac7dfc594315c8222e5098ce29ce06bef",
+      "output": "ce86c7df0c56471980aefeff345ad60fb246f088aa6b5bc1a3e26b8f693ff5a3"
+    },
+    {
+      "name": "scope-1",
+      "input": "cb4689876fba7a5bfdbc01953bf7f0129d6987e29953e553266aa482f82ddc10",
+      "output": "5a1ef6a3e87947a90b34f7fd181651cfefcd1f1a43eb8132cebeebc90497150d"
+    },
+    {
+      "name": "scope-2",
+      "input": "87c3c950c5ecf3bed0e7265976f675d2923f6e16ce24553f8de0a4e0d96918cb",
+      "output": "f2992bad3a2964174fff335d7d5f4f973226236bab27106e4143c854a1af1e6c"
+    },
+    {
+      "name": "scope-3",
+      "input": "c1f3980f414a79fdb6632d56d119e66f00e996cd60b87315f956226fb6fa2d8c",
+      "output": "07e17c7c313ca41526272c28c07cd4ece5acfccb5f8968061ad6986b0c104e5f"
+    },
+    {
+      "name": "scope-4",
+      "input": "e447979766293882e0a1787d57f6b42ee2d331f20a815dbf71409dfc43d8a6ad",
+      "output": "7c7f000c218451cc68e50dba6c9900a16ce8d253fb29ae5a1ef402e1dd5bc96c"
+    },
+    {
+      "name": "scope-5",
+      "input": "744112ce4834f14a74883b5e476b2471abc321d695c33f826de73db4ca68d41b",
+      "output": "f8418b9af7e72c76ecaed343f14d2312fa2928b2c5a84ee021e7b1bf3e5370df"
+    },
+    {
+      "name": "scope-6",
+      "input": "4bc2e11c4fabbad03e984a769350b9b0bb403a53f7bfdc0bae8caa6efdc86c2d",
+      "output": "2d5de03b5fff8cc197afaf07f2f4895d4363d7454d49a5cacc3855404535ae69"
+    },
+    {
+      "name": "scope-7",
+      "input": "ae8bb52e3eca3ddb84875bbc1730f91c0c2800fe6309ca18d6415c39a75a00ac",
+      "output": "191e1cb481650880fecf88cc6c45fec61dd83c7ab48f7bb1b8d5a85272606b84"
+    },
+    {
+      "name": "scope-8",
+      "input": "215770263bb1ab131a8d70722edb2e4cfc7c7e746293779904e1df3569f24177",
+      "output": "f7929b08951506da9c93d8b054a0976bc862b6394d8392f2ba9c708bf772ee5f"
+    },
+    {
+      "name": "scope-9",
+      "input": "59c9e26f7ea3ab5b2dc7f8bd207fd28d64f4076a9358e5ebcb5d0ea128bb0a03",
+      "output": "24df600bdf0604a796e3109a75d1ea02bc22e9ef6046a743c0b4499c76a64a4a"
+    },
+    {
+      "name": "scope-10",
+      "input": "4351b5eb00720357bf51a225a3149a6917bc23ff59fa26b85001d2493f036646",
+      "output": "7ec22f6fed1ae775f207cd2d46ca6c75ce405a72f97986ad4af9b210fe2c7767"
+    },
+    {
+      "name": "scope-11",
+      "input": "d6f9f9e15a972211374c01eac660bc4d583d2002efef85dbe0b36a4cfc454c24",
+      "output": "00ff20f5edf531c90dfa1d5b1c8fbc343220fd5fe18a68526da4827524e47e2d"
+    },
+    {
+      "name": "scope-12",
+      "input": "2cc413df5b5c756b246d6da03154df149f4e00f6ba1372995cb855accfc898f3",
+      "output": "ec66c5f49dcf9efc438af5e60f040fae107754eb1ed5b57d91ce59516048e21f"
+    },
+    {
+      "name": "scope-13",
+      "input": "1997c41e60eb838086c05d6bbd1ee05b28b142cf88f799863c4b7e6171909b5d",
+      "output": "fcb358851555b9579a282d3eac1f9e122375bada7f60c7ea19783b44b5f9c4c6"
+    },
+    {
+      "name": "scope-14",
+      "input": "9fdf84690eadfc436f1e81ed390b3248d358b42d510da6116e02b49c8851961e",
+      "output": "f6a88ae5afd7b5b69a2373a3997190ba815f5eee97e08f6aea9cd77e66461ef6"
+    },
+    {
+      "name": "scope-15",
+      "input": "489235d11554ffe70e46cba2f11e8c656bdd23f5e2d8657ee5b6b8c8e70c3415",
+      "output": "29cf08e29ef587f5d62bc0e864f0560fc280c0dd1bc3408e5e55c007a72f977d"
+    }
+  ]
+}
