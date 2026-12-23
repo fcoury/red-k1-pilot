@@ -105,6 +105,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
 | `--grant-inlay-hints OWNER` | Let one startup Lua script request visible hints and draw end-of-line labels in the focused pane. |
 | `--grant-breadcrumbs OWNER` | Let one explicit startup Lua script display the active file’s path in a top row. |
+| `--grant-split-breadcrumbs OWNER` | Include both visible panes in that script’s window snapshots and display a file trail above each. |
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse reports and let a click move to a visible symbol within the active file. Requires both breadcrumb grants above. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
@@ -157,6 +158,21 @@ truncate_marker = "..."
 ```
 
 `show_directory` and `show_file` default to true. `show_folder_icon` defaults to false. Hiding both file and directory labels leaves an empty row when no symbols are visible. Use `enabled = false` to free the row.
+
+### Split-pane breadcrumbs
+
+Try [the offline demo](../../README.md#try-breadcrumbs-in-split-panes) or use the original plugin from the pilot root.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/barbecue.lua \
+    --grant-breadcrumbs barbecue --grant-split-breadcrumbs barbecue \
+    src/editor.k1 src/app.k1
+```
+
+Open `:vsplit src/app.k1` or `:split src/app.k1`. Each pane reserves one row for its file trail. Ctrl-W then `w` changes focus. Close either pane with `:close` or remove both trails with `:plugin-unload barbecue`.
+
+Both grants must name the same explicit Lua startup script. It receives both panes’ stable window and buffer identifiers, revisions, cursor positions and file components. Paths outside the root expose just their basename in these snapshots. This display-only mode excludes document text, symbol requests, clicks and editing permissions. The editor rejects combining the split grant with symbol or jump grants. Earlier grants alone still hide the bar while split.
 
 ### Symbol breadcrumb permission
 

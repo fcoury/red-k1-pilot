@@ -1,5 +1,14 @@
 # Findings
 
+## Batch G.15
+
+Both independent readers reproduced two earlier split-view differences. They are easier to see after reserving a header row. See the [review cases](../../phase95g15/review_panes.py) and [results](../../reports/phase-9.5-g-15/README.md#review-and-repairs).
+
+- At 80×17, move down 15 lines in the lower pane of a horizontal split. With six document rows, the top and bottom scroll margins overlap. The draft put line 16 on the third row. Rust put it on the fourth. The terminal now performs the extra bounds checks when it expands a counted motion and when focus or dimensions change.
+- With two files in a split, move down in the second file, replace it with the first file, change focus and return to the second file. The draft restored the second file at line 1. Red remembers the last departure per file and leaves both visible cursors independent on a focus change.
+
+Save As retains the earlier documented difference. Rust can defer new names until a symbol callback, even with no provider. K1 updates all visible views of the renamed file immediately.
+
 ## Batch G.14
 
 Two independent readers reproduced stale clicks during resize. A pending reply could jump behind the resize prompt because K1 kept the previous usable dimensions. A mouse report split across that prompt could also finish against a different view. Retire both on resize and consume the remaining bytes of a stale report.

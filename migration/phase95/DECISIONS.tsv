@@ -117,3 +117,9 @@ compatibility	bar_action	reference/plugins/barbecue.lua	Reconstruct the action w
 compatibility	OpenLocation	reference/plugins/barbecue.lua	Permit the one checked selection start in the active file after a successful callback	partial
 compatibility	execute_mouse_press	reference/src/editor/mouse.rs	Retire clicks and unfinished reports while the resize prompt hides the active bar	review-1
 compatibility	chain	reference/src/plugin/document_symbols.rs	Verify the current chain of normalized symbol IDs and labels before accepting a destination	review-2
+compatibility	GetWindows	reference/plugins/barbecue.lua	Project both stable window IDs and distinct cursors only for the explicit split file owner	partial
+compatibility	UpdateWindowBar	reference/src/plugin/window_bar.rs	Validate and publish an active and sibling pair together using one owner and lifetime	partial
+compatibility	render_window_bar	reference/src/editor/rendering.rs	Clip the header to each pane independently and reserve one row above its document	partial
+compatibility	window:closed	reference/plugins/barbecue.lua	Copy the remaining window’s trail before releasing the pair and keep its surviving window ID	partial
+compatibility	remember_active_position	reference/src/editor.rs	Remember the last departed cursor and viewport on the file while keeping focused views independent	review-1
+compatibility	check_bounds	reference/src/editor.rs	Apply the additional live terminal checks for overlapping scroll margins without changing core action replay	review-1

@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L610). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L628). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a split-pane file trail
+
+1. [The workspace](cli/workspace.k1) tracks each window’s stable ID and view. Two views can show the same file at different cursor positions.
+2. [The bar owner](plugins/breadcrumbs.k1) snapshots both windows for the authorized listener. The [worker](../native/plugins/src/breadcrumbs.rs) lets the original script render both, then returns the active and sibling trails together.
+3. [Dispatch](plugins/dispatch.k1) ties the reply to the same live owner and views. K1 checks both bars before copying the labels into one arena. Closing a pane preserves the surviving trail.
+4. [Window bounds](window.k1) reserve one row above each document. [Rendering](ui/render.k1) clips each trail inside its pane, leaves the divider visible and keeps the status line at the bottom.
 
 ## Follow a breadcrumb click
 

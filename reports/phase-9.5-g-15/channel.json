@@ -1,0 +1,142 @@
+{
+  "debug": {
+    "transitions": [
+      [
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ],
+      [
+        [
+          7,
+          2,
+          "docs \uf460 \uf48a b.md"
+        ],
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ],
+        [
+          7,
+          2,
+          "docs \uf460 \uf48a b.md"
+        ]
+      ],
+      [
+        [
+          7,
+          2,
+          "docs \uf460 \uf48a b.md"
+        ],
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ]
+    ],
+    "split": [
+      [
+        7,
+        2,
+        "docs \uf460 \uf48a b.md"
+      ],
+      [
+        0,
+        1,
+        "lib \uf460 \ue68b a.rs"
+      ]
+    ],
+    "shared": true,
+    "disabled": true,
+    "blank": true,
+    "rejected": 11
+  },
+  "release": {
+    "transitions": [
+      [
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ],
+      [
+        [
+          7,
+          2,
+          "docs \uf460 \uf48a b.md"
+        ],
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ],
+        [
+          7,
+          2,
+          "docs \uf460 \uf48a b.md"
+        ]
+      ],
+      [
+        [
+          7,
+          2,
+          "docs \uf460 \uf48a b.md"
+        ],
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          "lib \uf460 \ue68b a.rs"
+        ]
+      ]
+    ],
+    "split": [
+      [
+        7,
+        2,
+        "docs \uf460 \uf48a b.md"
+      ],
+      [
+        0,
+        1,
+        "lib \uf460 \ue68b a.rs"
+      ]
+    ],
+    "shared": true,
+    "disabled": true,
+    "blank": true,
+    "rejected": 11
+  }
+}

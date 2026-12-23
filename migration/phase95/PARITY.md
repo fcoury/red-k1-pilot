@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.15 split-pane file trails
+
+Run the [original plugin](../../reference/plugins/barbecue.lua) with shared and distinct documents. In each frame compare both trail texts, foreground and background colors, divider placement, visible document lines, focus, mode, cursor, dirty state and errors. Check files after exit. Use the [contract](../../phase95g15/contract.md), [worker protocol](../../phase95g15/abi.md) and [commands](../README.md#phase-95g15-checks).
+
+The [live checks](../../phase95g15/live_panes.py) delay and corrupt real replies, test session cleanup and validate active inlay ranges in both layouts. The [review checks](../../phase95g15/review_panes.py) separate the inherited Save As difference from the exact cursor and scroll comparisons.
+
 ## Batch G.14 symbol clicks
 
 Drive [SGR mouse reports](../../phase95g14/reference_jump.py) through a real terminal. Compare the same one-based cell, bar text and styling, document rows, cursor, mode, dirty flag, error flag and disk bytes. The initial Rust observations included two widths below K1’s minimum. [Version two](../../phase95g14/revision_jump.py) keeps the original 21 other cases and uses 49 columns for the two clipping checks. The initial reserved set was never scored.

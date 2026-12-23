@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.15 checks
+
+Read the [comparison contract](../phase95g15/contract.md), [window protocol](../phase95g15/abi.md) and [review results](../reports/phase-9.5-g-15/README.md#review-and-repairs). Use the pinned Rust builds and run the following from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g15/inventory_panes.py --diagnose
+env -u NO_COLOR python3 -B phase95g15/channel_panes.py
+env -u NO_COLOR python3 -B phase95g15/verify_panes.py
+env -u NO_COLOR python3 -B phase95g15/live_panes.py
+env -u NO_COLOR python3 -B phase95g15/inventory_panes.py
+env -u NO_COLOR python3 -B phase95g15/review_panes.py
+env -u NO_COLOR python3 -B phase95g15/regressions_panes.py
+```
+
+The coordinator runs `verify_panes.py --score` after freezing the candidate and adds `--scored` to the final four commands. Run `env -u NO_COLOR python3 -B phase95g15/latency.py` when the other terminal checks finish.
+
 ## Phase 9.5G.14 checks
 
 Read the [mouse comparison](../phase95g14/contract.md), [action protocol](../phase95g14/abi.md) and [review outcomes](../reports/phase-9.5-g-14/README.md#review-and-repairs). Use the pinned Rust builds, tmux and the temporary server. The runner uses the [49-column revision](../phase95g14/revision_jump.py) for the public comparison.

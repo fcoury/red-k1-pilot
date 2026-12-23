@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.15.** Bind the [split grant](../../src/cli/README.md#split-pane-breadcrumbs) to one explicit Lua source and preserve the active window projection. Add its sibling only in a split. Two panes can share a document but must have different window IDs. Preserve both views independently through focus changes and buffer switches.
+
+The worker keeps at most two trails. K1 owns the paired labels from publication through replacement or retirement. Validate both views and the complete reply before installing either half. Clip inside the pane’s outer bounds and derive document height, cursor and inlay ranges from the remaining rows. An empty trail reserves a row. Closing the bar releases both rows.
+
+**Review correction.** Red stores the last cursor and viewport on a buffer when it leaves a pane. Keep that position independent from each visible view. Use the same editor update path for core and terminal inputs. The terminal additionally checks overlapping margins at motion, resize and focus boundaries. Preserve the core replay’s existing action boundaries.
+
 **Batch G.14.** Share clipped segment geometry between [painting](../../src/ui/breadcrumbs.k1) and [hit testing](../../src/plugins/breadcrumb-jumps.k1). Capture the cell, view and plugin identity for each press. Resolve it again on delivery and on reply. A prior view can become stale even when the cursor eventually returns to the same position.
 
 K1 owns the validated outline ranges, the destination and the cursor move. The [Lua worker](../../native/plugins/src/lua.rs) reconstructs the original action from its own bar, then captures one proposed location without a nested command. An exception, duplicate request, unexpected effect or mismatched location cancels the jump. Preserve the [grant boundary](../../phase95g14/abi.md) on reload. Leave ordinary document and symbol picker permissions unchanged.
