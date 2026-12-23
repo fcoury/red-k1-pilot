@@ -141,7 +141,9 @@ Choose a trusted server and script. The server receives the document, including 
 
 Run `:LspDocumentSymbols`. Type to filter, use Up or Down and press Enter to move in the current pane. Escape cancels a pending request or dismisses the picker. The location column in the list counts UTF-16 code units. The editor cursor counts graphemes, so those numbers can differ after emoji and combining marks.
 
-The server must advertise document symbols. The pilot handles up to 64 entries including children. Symbols from another file, invalid coordinates and larger result sets return an error. Workspace symbol search, references and incremental picker updates remain open.
+The server must advertise document symbols. Up to 64 entries appear together. Larger outlines open with a loading count and gain up to 64 rows at a time. You can type, use Page Up or Page Down, select an existing match or cancel while the list grows. A new batch preserves the current selection. Try the [1,024-function example](../../examples/outline/preview.py).
+
+The picker retains the first 4,096 entries including children. A larger result shows a truncation notice. A response can still exceed the byte or nesting limits before reaching that count. The [batch report](../../reports/phase-9.5-g-8/README.md) lists those limits. Symbols from another file and invalid coordinates still return an error. Workspace symbol search and references remain open.
 
 With the symbol grant enabled, these settings in `config.toml` customize the two-cell icon column. Lowercase keys name symbol kinds. Omit a key to keep the default glyph, use an empty string to hide it, or set `enabled = false` to hide all icons.
 

@@ -2,6 +2,26 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.8 checks
+
+Read the [comparison contract](../phase95g8/contract.md), [protocol](../phase95g8/abi.md) and [review cases](../phase95g8/review.md). Use the pinned Rust CLIs and run the following serially from the pilot root in fish. The 4,096-entry and truncation cases can take longer in the original debug build.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g8/inventory_z.py --diagnose
+env -u NO_COLOR python3 -B phase95g8/channel_z.py
+env -u NO_COLOR python3 -B phase95g8/verify_z.py
+env -u NO_COLOR python3 -B phase95g8/live_z.py
+env -u NO_COLOR python3 -B phase95g8/inventory_z.py
+env -u NO_COLOR python3 -B reports/phase-9.5-g-8/terminal_v2.py
+```
+
+The coordinator alone runs `verify_z.py --score` on the frozen Git candidate and held-out cohort. Add `--scored` to the last three commands to use the scored receipt. The [second terminal driver](../reports/phase-9.5-g-8/terminal_v2.py) repeats the extra cases from [the original driver](../phase95g8/regressions_z.py) and waits for complete screen redraws after rapid key sequences. The original driver can capture rows from two different frames. With a verified build, run `env -u NO_COLOR python3 -B reports/phase-9.5-g-8/paging.py` to check each page separately. Run `env -u NO_COLOR python3 -B phase95g8/latency.py` after the terminal suites finish.
+
+To recheck G.7 on G.8, run `phase95g7/verify_y.py`, then `phase95g8/previous_z.py` in place of the old live suite. Its 65-row rejection became a positive selection check. All 36 other cases still run. Follow with `phase95g7/regressions_y.py`. The previous checkpoint retains its original contract. See the [G.8 report](../reports/phase-9.5-g-8/README.md).
+
 ## Phase 9.5G.7 checks
 
 Read the [document symbol contract](../phase95g7/contract.md), [protocol](../phase95g7/abi.md) and [review cases](../phase95g7/review.md). Use the pinned Rust CLIs. From the pilot root, run the builds and terminal checks serially in fish.

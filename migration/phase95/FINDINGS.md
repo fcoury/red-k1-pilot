@@ -1,5 +1,14 @@
 # Findings
 
+## Batch G.8
+
+Two independent readers tested `2e5dc1a` against the original in both profiles and tried to refute each other's results. The coordinator reproduced the material findings. One repair round produced `924279f`. See [the review](../../phase95g8/review.md).
+
+- **Navigation after exit.** A helper that inherited the worker stream could submit an otherwise correct location after the registered process exited. Both the small and incremental picker now require a live owner to navigate.
+- **Counts.** The first loading label for a 4,097-row response incorrectly announced 4,096. Only the subsequent progress counts should use the capped number.
+- **Paging.** Page Down had no effect and moving up immediately after scrolling shifted the whole viewport. The symbol picker now keeps its scroll position while the selected row remains visible.
+- **Large labels.** The worker could reject a set of valid display rows because copying the full Lua records cost more than the wire representation. A bounded private copy now accommodates both the 64-row and 65-row cases.
+
 ## Batch G.7
 
 Independent review of `c95c389` found selection, configuration and lifetime differences after all 14 visible cases passed. Each reader tested the other's cases and the coordinator reproduced them. One repair round produced `3aff92e`. See [the review](../../phase95g7/review.md).

@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.8.** Keep the entire outline exchange inside its original OpenPicker call. The worker keeps private selection data and transports up to 64 new display rows per tick. K1 checks the owner, request, call, handle, offset, timer, status and corresponding normalized targets. A repeated or unsolicited frame cannot advance the picker. Ordinary callbacks still use their own service channel.
+
+The initial loading status uses the number of returned symbols. Subsequent loading states describe the retained prefix. The picker merges new matches into the active query and tracks the selected source row. When Enter arrives during a callback, preserve the choice made against the displayed rows. Recheck the registered process immediately before the cursor move. A pipe can survive its original owner. See [the batch protocol](../../phase95g8/abi.md).
+
+Budget the private Lua copy separately from the compact wire projection. A label can appear in the row, its ID and the original selection data. Keep the wire limit unchanged even when private data needs more room.
+
 **Batch G.7.** A request belongs to a single explicit Lua command, file identity, epoch and revision. Keep the server request ID separate from the command ID and nested call number. Read the server without blocking keyboard input. Cancel requests that lose authority. A completed, checked result belongs to the current document and remains usable when the server disconnects.
 
 Normalize hierarchical symbols in preorder. Keep UTF-16 positions on the wire and verify both endpoints against the document. Retain only checked navigation targets in the request arena. Match the entire set against the picker, record the user's original selected index, and consume that selection before a jump. Keep symbols separate from the byte-oriented split operation. A grant to request an outline gives no general edit or workspace authority.

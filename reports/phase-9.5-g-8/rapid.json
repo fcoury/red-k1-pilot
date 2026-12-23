@@ -1,0 +1,170 @@
+{
+  "rust-debug": [
+    {
+      "name": "page",
+      "visible": [
+        "item0007",
+        "item0008",
+        "item0009",
+        "item0010",
+        "item0011",
+        "item0012",
+        "item0013"
+      ],
+      "target": 7
+    },
+    {
+      "name": "scroll",
+      "visible": [
+        "item0002",
+        "item0003",
+        "item0004",
+        "item0005",
+        "item0006",
+        "item0007",
+        "item0008"
+      ],
+      "target": 7
+    }
+  ],
+  "rust-release": [
+    {
+      "name": "page",
+      "visible": [
+        "item0007",
+        "item0008",
+        "item0009",
+        "item0010",
+        "item0011",
+        "item0012",
+        "item0013"
+      ],
+      "target": 7
+    },
+    {
+      "name": "scroll",
+      "visible": [
+        "item0002",
+        "item0003",
+        "item0004",
+        "item0005",
+        "item0006",
+        "item0007",
+        "item0008"
+      ],
+      "target": 7
+    }
+  ],
+  "debug": [
+    {
+      "name": "page",
+      "visible": [
+        "item0007",
+        "item0008",
+        "item0009",
+        "item0010",
+        "item0011",
+        "item0012",
+        "item0013"
+      ],
+      "target": 7
+    },
+    {
+      "name": "scroll",
+      "visible": [
+        "item0002",
+        "item0003",
+        "item0004",
+        "item0005",
+        "item0006",
+        "item0007",
+        "item0008"
+      ],
+      "target": 7
+    }
+  ],
+  "release": [
+    {
+      "name": "page",
+      "visible": [
+        "item0007",
+        "item0008",
+        "item0009",
+        "item0010",
+        "item0011",
+        "item0012",
+        "item0013"
+      ],
+      "target": 7
+    },
+    {
+      "name": "scroll",
+      "visible": [
+        "item0002",
+        "item0003",
+        "item0004",
+        "item0005",
+        "item0006",
+        "item0007",
+        "item0008"
+      ],
+      "target": 7
+    }
+  ],
+  "sanitize": [
+    {
+      "name": "page",
+      "visible": [
+        "item0007",
+        "item0008",
+        "item0009",
+        "item0010",
+        "item0011",
+        "item0012",
+        "item0013"
+      ],
+      "target": 7
+    },
+    {
+      "name": "scroll",
+      "visible": [
+        "item0002",
+        "item0003",
+        "item0004",
+        "item0005",
+        "item0006",
+        "item0007",
+        "item0008"
+      ],
+      "target": 7
+    }
+  ],
+  "asan": [
+    {
+      "name": "page",
+      "visible": [
+        "item0007",
+        "item0008",
+        "item0009",
+        "item0010",
+        "item0011",
+        "item0012",
+        "item0013"
+      ],
+      "target": 7
+    },
+    {
+      "name": "scroll",
+      "visible": [
+        "item0002",
+        "item0003",
+        "item0004",
+        "item0005",
+        "item0006",
+        "item0007",
+        "item0008"
+      ],
+      "target": 7
+    }
+  ]
+}

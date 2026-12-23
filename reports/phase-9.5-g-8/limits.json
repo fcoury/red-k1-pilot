@@ -1,0 +1,152 @@
+{
+  "rust": [
+    {
+      "name": "maximum",
+      "initial": 4096,
+      "status": "4096 symbols",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    },
+    {
+      "name": "truncated",
+      "initial": 4097,
+      "status": "4096 symbols (results truncated: first 4096 of 4097)",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    }
+  ],
+  "debug": [
+    {
+      "name": "maximum",
+      "initial": 4096,
+      "status": "4096 symbols",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    },
+    {
+      "name": "truncated",
+      "initial": 4097,
+      "status": "4096 symbols (results truncated: first 4096 of 4097)",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    }
+  ],
+  "release": [
+    {
+      "name": "maximum",
+      "initial": 4096,
+      "status": "4096 symbols",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    },
+    {
+      "name": "truncated",
+      "initial": 4097,
+      "status": "4096 symbols (results truncated: first 4096 of 4097)",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    }
+  ],
+  "sanitize": [
+    {
+      "name": "maximum",
+      "initial": 4096,
+      "status": "4096 symbols",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    },
+    {
+      "name": "truncated",
+      "initial": 4097,
+      "status": "4096 symbols (results truncated: first 4096 of 4097)",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    }
+  ],
+  "asan": [
+    {
+      "name": "maximum",
+      "initial": 4096,
+      "status": "4096 symbols",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    },
+    {
+      "name": "truncated",
+      "initial": 4097,
+      "status": "4096 symbols (results truncated: first 4096 of 4097)",
+      "frame": {
+        "items": [
+          "\u2514\u2574\udb80\ude95item4095fn()4096:4"
+        ],
+        "selected": 0,
+        "count": 4096,
+        "preview": true
+      },
+      "position": "4096:4"
+    }
+  ]
+}

@@ -39,7 +39,15 @@ Use Red's original `lsp_symbols.lua` with the [local demo](examples/symbols/prev
 env -u NO_COLOR python3 -B examples/symbols/preview.py
 ```
 
-Run `:LspDocumentSymbols`, type `distance`, and press Enter to jump to the function. Open the picker again and use the arrow keys to preview the fields of `Point`. Escape cancels. Use `:q` to quit. The [native guide](src/cli/README.md#document-symbol-permission) describes the command grant, icon settings and 64-symbol limit.
+Run `:LspDocumentSymbols`, type `distance`, and press Enter to jump to the function. Open the picker again and use the arrow keys to preview the fields of `Point`. Escape cancels. Use `:q` to quit.
+
+To try a larger outline with 1,024 functions, run
+
+```fish
+env -u NO_COLOR python3 -B examples/outline/preview.py
+```
+
+Wait for `Loaded lsp_symbols`, then run `:LspDocumentSymbols` and type `step_1023` while results arrive. Press Enter to jump to line 1,029. You can also navigate by page. The [native guide](src/cli/README.md#document-symbol-permission) describes permissions, icon settings and the 4,096-entry limit.
 
 ## Watch language server progress
 
@@ -233,7 +241,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L476) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L482) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -281,6 +289,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-5` | [Draw indentation guides in the focused pane](reports/phase-9.5-g-5/README.md) |
 | `phase-9.5-g-6` | [Show language server progress with Red's fidget plugin](reports/phase-9.5-g-6/README.md) |
 | `phase-9.5-g-7` | [Filter the active document's symbols and jump to a selection](reports/phase-9.5-g-7/README.md) |
+| `phase-9.5-g-8` | [Filter and select larger outlines while they load](reports/phase-9.5-g-8/README.md) |
 
 ## Earlier in-memory preview
 

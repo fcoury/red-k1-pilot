@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.8 incremental outlines
+
+Drive the [same original plugin](../../reference/plugins/lsp_symbols.lua) over the 64/65 boundary with the [G.7 local server](../../phase95g7/server.py). Compare final status, visible ordering, tree and icon glyphs, preview text, selected index, jump, dirty state and saved bytes. The [limit checks](../../phase95g8/regressions_z.py) also read the first terminal paint before screen polling can miss it. Keep the full received count separate from the number of retained rows.
+
+Verify intermediate calls separately using the actual VM and [correlated responses](../../phase95g8/channel_z.py). Hold a real update at a known offset in the [live probes](../../phase95g8/live_z.py) before sending a query, Enter or Escape. For the [prior suite](../../phase95g8/previous_z.py), account for all G.7 checks, including the 65-row case whose expected outcome changed from rejection to a jump.
+
 ## Batch G.7 document symbol picker
 
 Drive [the unchanged plugin](../../reference/plugins/lsp_symbols.lua) in both native terminals using the [same local server](../../phase95g7/server.py). Require the opened URI and negotiated hierarchical symbol support. Compare the rendered rows in order, guide and icon glyphs, annotation, coordinate, count, selected index, preview content, cursor and unchanged bytes. Ignore padding, color, dialog geometry and extra surrounding lines. The [comparison](../../phase95g7/reference_y.py) captures visible state before each action. It checks the final file and cursor after dismissal.

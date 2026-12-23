@@ -75,3 +75,8 @@ compatibility	normalize_document_symbols	reference/src/editor.rs	Preserve preord
 compatibility	OpenLocation	reference/src/editor.rs	Consume one selection and use the checked target even if the server has since stopped	review-1
 compatibility	default_path_filter_score	reference/src/ui/picker.rs	Use symbol label scores for gap and word boundary ranking, retaining source order on ties	review-1
 compatibility	icon_config_loaded	reference/plugins/lsp_symbols.lua	Read only icon configuration and fit whole glyphs in two cells	review-1
+compatibility	show_document_symbols	reference/plugins/lsp_symbols.lua	Retain the original total while limiting active targets to 4096	partial
+compatibility	symbol_batch_timeout	reference/plugins/lsp_symbols.lua	Allow one correlated timer response at a time under the active picker call	partial
+compatibility	Picker::apply_update	reference/src/ui/picker.rs	Merge each 64-row display update into the current query and preserve the selected source row	partial
+compatibility	OpenLocation	reference/src/editor.rs	Require the registered worker to remain live immediately before the jump	review-1
+compatibility	PickerUpdate::Items	reference/src/ui/picker.rs	Separate the private selection copy from the bounded transport frame	review-1
