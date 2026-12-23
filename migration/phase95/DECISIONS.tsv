@@ -168,3 +168,7 @@ compatibility	deferred_selection	src/plugins/picker-input.k1	Honor queued cancel
 compatibility	panel_validation	native/plugins/src/bindings.lua	Separate the private validator libraries from mutable guest tables	review-1
 compatibility	panel_effects	native/plugins/src/lua.rs	Reject unexpected effects during export and close including guest failures	review-1
 compatibility	panel_title	src/ui/dialog.k1	Reserve row zero in a panel-enabled picker and move hints into the border when needed	review-2
+compatibility	project_panel_open	reference/plugins/project_search.lua	Require opt-in activation for exported IDs still present in the latest picker, keeping both histories unchanged	partial
+compatibility	panel_target	src/plugins/project-panel-open.k1	Retain owned targets and open through G.19 checking the originally selected pane, row and worker before publication	partial
+compatibility	panel_activation_keys	src/cli/input.k1	Decode plain Enter, movement and cancellation in both raw and CSI-u encodings while the panel owns input	review-1
+compatibility	settled_test_query	src/plugins/project-history-tests.k1	Drive fixture scans until completion with a byte progress check on every step	review-2

@@ -2,6 +2,10 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.25 opening an exported result
+
+Compare the [selected row](../../phase95g25/contract.md), panel title, visible locations, active file, cursor, mode, unsaved flag and pane before and after Enter. Verify that a second selection opens from the same panel and q closes it. Compare both histories, filters and disk bytes. Count terminal cells for placement and UTF-8 bytes for search locations. Check cancellation and stale results separately because K1 stages navigation asynchronously and rejects changed files.
+
 ## Batch G.24 exporting a completed search
 
 Compare the [original and candidate](../../phase95g24/contract.md) at the picker, focused panel and return to editing. Check row text, position and ANSI selection colors, scroll and page movement, resize, dirty state, histories, preferences and disk bytes. Repeat in light and dark windows. Use separate [failure probes](../../phase95g24/live_panel.py) for incomplete searches, faulty replies, deferred keys, close and owner loss. Keep the earlier K1 cancellation window for asynchronous file opening. Rust completes selection synchronously.

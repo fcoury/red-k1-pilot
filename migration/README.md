@@ -2,6 +2,26 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.25 checks
+
+Read the [contract](../phase95g25/contract.md), [protocol](../phase95g25/abi.md) and [review results](../reports/phase-9.5-g-25/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g25/inventory_activate.py --diagnose
+env -u NO_COLOR python3 -B phase95g24/channel_panel.py
+env -u NO_COLOR python3 -B phase95g25/channel_activate.py
+env -u NO_COLOR python3 -B phase95g25/verify_activate.py
+env -u NO_COLOR python3 -B phase95g25/live_activate.py
+env -u NO_COLOR python3 -B phase95g25/inventory_activate.py
+env -u NO_COLOR python3 -B phase95g25/review_activate.py
+env -u NO_COLOR python3 -B phase95g25/regressions_activate.py
+```
+
+Use `verify_activate.py --score` only after freezing the candidate. Add `--scored` to the four checks that follow it. The [terminal](../reports/phase-9.5-g-25/terminal_activate.py) and [leak](../reports/phase-9.5-g-25/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-25/quiet_check.py) after all other terminal checks exit.
+
 ## Phase 9.5G.24 checks
 
 Read the [contract](../phase95g24/contract.md), [protocol](../phase95g24/abi.md) and [review results](../reports/phase-9.5-g-24/README.md#review-and-repairs). The [second cohort](../phase95g24/cohort_panel_v2.py) verifies the original baseline before loading fresh reserved projects. Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.

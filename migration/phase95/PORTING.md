@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.25.** The [shipped listener](../../reference/plugins/project_search.lua#L431) looks up the exported ID among current search items. Preserve that lookup and compare any proposal with a separate copy of the export. The [worker](../../native/plugins/src/project_panel.lua) keeps private IDs and locations. The [host](../../src/plugins/project-panel-open.k1) owns the saved scanner key, stamp, full byte offset and location until the panel closes or is replaced. Never decode a clipped label.
+
+A panel activation owns a single pending operation, independent of the suspended picker. Require the exporting generation, process, request, panel, marked row, source document and pane to remain current. Reuse [file staging and publication](../../src/plugins/project-open.k1) without setting either history. Drain cancellation before committing. A queued close follows the activation. A bad reply retires the owner. A stale file keeps the panel usable.
+
+Use byte progress to drive deterministic test inputs. Four timer-limited polls can produce between four and 49 results depending on machine load. Never infer a finished scan from a fixed number of polls.
+
 **Batch G.24.** The [original callback](../../reference/plugins/project_search.lua#L367) turns the current item list into a right-side panel. The [worker](../../native/plugins/src/project_panel.lua) checks its create, update and focus sequence. It returns identifiers and layout only. The [host](../../src/plugins/project-panel.k1) copies the ordered absolute paths, one-based lines and UTF-8 byte columns with matching text into a bounded arena. A new export, close, owner retirement or shutdown releases it. Search and frame storage can expire independently.
 
 Each export has its own turn within the suspended picker. Preserve subsequent input until the acknowledgment arrives. Check any queued cancellation before a navigation commits. Use the exporting handle and turn when dispatching the [close listener](../../reference/plugins/project_search.lua#L431), even if another picker has opened. Retain the terminal size for the status rows and dialogs. Use one inset for document layout, splits and breadcrumb hit testing.

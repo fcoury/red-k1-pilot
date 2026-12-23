@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L792). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L820). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Enter in Project Search Results
+
+1. The [panel](plugins/project-panel.k1) owns the displayed rows. With the extra opening grant, [each target](plugins/project-panel-open.k1) also owns the saved file stamp, name, ID and full byte position.
+2. Enter freezes the selected row, originating pane and plugin identity. The [worker](../native/plugins/src/project_panel.lua) calls the shipped activation listener and checks its proposed location.
+3. K1 checks the reply against the original row. [Project opening](plugins/project-open.k1) rechecks the file and stages a destination. Only a current, uncancelled request can publish it. The focused panel stays available for another jump.
 
 ## Follow Ctrl-Q in Find in Files
 

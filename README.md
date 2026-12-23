@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Open a match from the results panel
+
+After building both binaries, run the [disposable project](examples/panel-open/preview.py).
+
+```fish
+env -u NO_COLOR python3 -B examples/panel-open/preview.py
+```
+
+1. **Search.** Run `:ProjectSearch`, type `sky.stroke` and wait for **28 matches**.
+2. **Export.** Press Ctrl-Q, then Escape to dismiss the picker. The panel has focus.
+3. **Open two matches.** Press j and Enter to jump to `Clouds` at line 13. Press G and Enter to jump to `Stars` at line 39. The panel stays focused.
+4. **Edit or close.** Press Escape to return to the editor. Press Ctrl-W w to refocus the panel and q to close it. Use `:qa!` to exit.
+
+This demo enables [panel navigation](src/cli/README.md#open-an-exported-match). The read-only example below keeps Enter disabled.
+
 ## Keep Find in Files results beside the editor
 
 After building both binaries, start a [temporary Rust project](examples/search-panel/preview.py).
@@ -471,7 +486,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L792) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L820) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -537,6 +552,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-22` | [Toggle regex and literal matching](reports/phase-9.5-g-22/README.md) |
 | `phase-9.5-g-23` | [Show or hide the selected search preview](reports/phase-9.5-g-23/README.md) |
 | `phase-9.5-g-24` | [Keep completed searches in a read-only results panel](reports/phase-9.5-g-24/README.md) |
+| `phase-9.5-g-25` | [Open exported results in the current pane](reports/phase-9.5-g-25/README.md) |
 
 ## Earlier in-memory preview
 

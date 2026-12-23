@@ -179,7 +179,28 @@ Run `:ProjectSearch` and type a query. Wait for the final count. Press Ctrl-Q to
 | Ctrl-W w from Normal mode | Focus the panel again. |
 | q in the panel | Close the panel. |
 
-Rows show an absolute path, one-based line and UTF-8 byte column, then matching text. Each row fits in 64 display cells. Edits leave the snapshot unchanged. The panel cannot open files or survive a plugin reload or restart. The grant adds no file access, search visibility or storage writes. Try the [disposable demo](../../README.md#keep-find-in-files-results-beside-the-editor).
+Rows show an absolute path, one-based line and UTF-8 byte column, then matching text. Each row fits in 64 display cells. Edits leave the snapshot unchanged. Opening files needs the [additional panel opening grant](#open-an-exported-match). The panel disappears on plugin reload or restart. The grant adds no file access, search visibility or storage writes. Try the [disposable demo](../../README.md#keep-find-in-files-results-beside-the-editor).
+
+### Open an exported match
+
+Add `--grant-project-panel-open` for the same startup command as the search, export and picker opening grants. Existing grant combinations keep the panel read-only.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-panel project_search/ProjectSearch \
+    --grant-project-open project_search/ProjectSearch \
+    --grant-project-panel-open project_search/ProjectSearch src/editor.k1
+```
+
+Run `:ProjectSearch`, wait for the search to finish, then press Ctrl-Q and Escape. Press Enter on a row to open its saved location in the current pane. The panel keeps focus. Move with j and k, Ctrl-J and Ctrl-K, or the arrows. Ctrl-G and g return to the first row. G goes to the last. Activation leaves both search histories untouched.
+
+- **While opening**, Escape or Ctrl-C cancels the request. Pressing q also closes the panel. Otherwise Escape returns to editing.
+- **If the search changed**, Enter has no effect when the original match ID is absent. Export the current search to replace the list.
+- **If the file changed**, K1 refuses to open it. Resolve any unsaved changes to the target and run the search again. Unsaved changes to a different source document stay in its buffer.
+
+See the [temporary demo](../../README.md#open-a-match-from-the-results-panel) and [limits](../../reports/phase-9.5-g-25/README.md#limits-and-rollback).
 
 ### Show or hide a search preview
 

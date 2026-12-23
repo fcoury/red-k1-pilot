@@ -1,5 +1,15 @@
 # Findings
 
+## Batch G.25
+
+Both reviewers reproduced a wrong-row open after Ctrl-J or Ctrl-K. The [decoder](../../src/cli/input.k1) now moves on those keys in the panel and handles Ctrl-G as first row. Plain CSI-u Enter activates the match. Modified Enter stays inert.
+
+The draft missed CSI-u Escape and Ctrl-C during a pending open. It also consumed a rapid Escape followed by p as a preview shortcut. The panel has no preview shortcut, so it consumes that ambiguous pair as Escape and never forwards p into editing. Keep the panel decoder during an outstanding request under the resize prompt. See the [paired controls](../../phase95g25/review_activate.py).
+
+Rust can open a changed file or a new buffer for a missing path. The pilot applies the existing safety checks to both picker and panel opening. A new query that lacks the exported ID leaves the old list visible and the row inert.
+
+Under load the shared history fixture could publish a partial search after four polls. The [test helper](../../src/plugins/project-history-tests.k1) now checks that each call advances the byte offset, and only closes the scan when the file is exhausted. The original 42-row panel test passes even when each poll yields after one row. A 65-match test also catches the previous 49-row maximum.
+
 ## Batch G.24
 
 Both reviewers reproduced four issues. At 120 columns the list covered the active vertical split. The [window manager](../../src/window.k1) now reserves its width before laying out the panes. An Enter or split followed by a queued cancellation could publish the target and history. [Submission](../../src/plugins/dialog-host.k1) now checks unread picker events first.

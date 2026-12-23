@@ -1,0 +1,16 @@
+{
+  "debug": {
+    "invalid": 41,
+    "repeated": true,
+    "replaced": true,
+    "missing_id": true,
+    "dense": 500
+  },
+  "release": {
+    "invalid": 41,
+    "repeated": true,
+    "replaced": true,
+    "missing_id": true,
+    "dense": 500
+  }
+}
