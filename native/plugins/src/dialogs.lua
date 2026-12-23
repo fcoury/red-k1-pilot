@@ -171,13 +171,24 @@ local function set_items(dialog, items)
     local rows = freeze(items)
     local display = array()
     for i, row in ipairs(rows) do
-        fields(row, { id=true, label=true, detail=true, annotation=true, kind=true, data=true, preview=true })
+        fields(row, { id=true, label=true, detail=true, annotation=true, kind=true, data=true, preview=true, icon=true })
         if row.preview ~= nil then
             local preview = fields(row.preview, { path=true, line=true, column=true })
             string_arg(preview.path)
             assert(math.type(preview.line) == "integer" and math.type(preview.column) == "integer")
         end
         if row.data == nil then row.data = null end
+        -- Only tree identity and display hints cross the boundary.
+        -- Navigation uses the original selection retained in this VM.
+        local symbol
+        if type(row.data) == "table" and row.data.tree == true and type(row.data.symbol) == "table" then
+            local node = row.data.symbol
+            symbol = { id = string_arg(node.id), kind = string_arg(row.kind) }
+            if node.parent_id ~= nil and node.parent_id ~= null then
+                symbol.parent_id = string_arg(node.parent_id)
+            end
+            if row.icon ~= nil and row.icon ~= null then symbol.icon = string_arg(row.icon) end
+        end
         local path = type(row.data) == "table" and row.data.search_path
         if type(path) ~= "string" then
             path = row.kind == "FilePath" and row.id or nil
@@ -185,7 +196,8 @@ local function set_items(dialog, items)
         display[i] = {
             id = string_arg(row.id), label = string_arg(row.label),
             detail = string_arg(row.detail or ""),
-            annotation = row.annotation and string_arg(row.annotation),
+            annotation = row.annotation ~= null and row.annotation and string_arg(row.annotation) or nil,
+            symbol = symbol,
             search_path = path,
             preview = row.preview,
         }

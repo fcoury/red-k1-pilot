@@ -1,0 +1,54 @@
+// LSP SymbolKind is one-based. Kind labels and default glyphs match Red.
+let SYMBOL_NAMES: span[string] = [
+  "File", "Module", "Namespace", "Package", "Class", "Method", "Property",
+  "Field", "Constructor", "Enum", "Interface", "Function", "Variable", "Constant",
+  "String", "Number", "Boolean", "Array", "Object", "Key", "Null", "EnumMember",
+  "Struct", "Event", "Operator", "TypeParameter",
+]
+let SYMBOL_ICONS: span[string] = [
+  "", "", "󰦮", "", "", "󰊕", "",
+  "", "", "", "", "󰊕", "󰀫", "󰏿",
+  "", "󰎠", "󰨙", "", "", "", "", "",
+  "󰆼", "", "", "",
+]
+
+// Startup arena owns decoded overrides through all same-source reloads.
+type symbol-icons = { disabled: bool, overrides: list[{ key: string, value: string }] }
+
+ns for symbol-icons {
+  fn parse-line(*self, section: string, text: string): status {
+    let assignment = text.split-once("=")
+    let key = assignment.before.trim-ascii-space()
+    require assignment.after is :some raw else { return :ok }
+    if section == "[plugin_config.lsp_symbols.icons]" and key == "enabled" {
+      self.disabled = not settings/_boolean(raw.split-once("#").before.trim-ascii-space()).try
+    }
+    if section != "[plugin_config.lsp_symbols.icons.overrides]" { return :ok }
+    let known = false
+    for name in SYMBOL_NAMES {
+      if name.equals-ignore-ascii-case(key) { known = true; break }
+    }
+    if not known { return :ok }
+    for entry in self.overrides {
+      if entry.key == key { return :err "Duplicate config setting $key" }
+    }
+    let input = raw.trim-ascii-space()
+    let end: size = 0
+    for c in input { if c == '"' or c == '\'' { end = it-index + 1 } }
+    let value = ""
+    if end > 1 and input.[0] == '\'' and input.[end - 1] == '\'' {
+      value = input.slice(1, end - 1)
+    } else if json/parse[rpc-value](input.take(end)) is :ok :str icon { value = icon }
+    else { return :err "Invalid symbol icon" }
+    if value.len() > MAX_DIALOG_LABEL or _safe(value) != value { return :err "Invalid symbol icon" }
+    self.overrides.append(.{ key, value })
+    :ok
+  }
+
+  fn to-json(self): string {
+    let values: list[string] = .0
+    for entry in self.overrides { values.append(`"${entry.key}":${json/to-string(entry.value)}`) }
+    let fields = string/join(values, ",")
+    `{"enabled":${not self.disabled},"overrides":{$fields}}`
+  }
+}

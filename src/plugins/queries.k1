@@ -75,6 +75,11 @@ ns for workspace {
     if params.get("jump") is :some option and not (option is :bool) {
       return :err INVALID_DOCUMENT_OPTIONS
     }
+    self._place-plugin-cursor(x, y, params.get("jump") is :some :bool true)
+    :ok
+  }
+
+  fn _place-plugin-cursor(*self, x: size, y: size, jump: bool) {
     let state = self.current()
     let map = state.file.map
     let target = y.min(map.last-vim-line())
@@ -84,7 +89,6 @@ ns for workspace {
     let windows = state.windows.&
     let pane = windows.current()
     let height = windows.bounds-at(windows.active).height
-    let jump = params.get("jump") is :some :bool true
     let top = if jump _back(target, height / 2) else pane.top.min(target).max(_back(target + 1, height))
     if top != pane.top { pane.skip-column = 0 }
     pane.top = top
@@ -99,7 +103,6 @@ ns for workspace {
       windows.prepare(map, options, state.mode)
       for i in 0.until(windows.count()) { windows.views.[i].scrolloff = state.config.scrolloff }
     }
-    :ok
   }
 
   // The result is encoded in the current request arena, never retained

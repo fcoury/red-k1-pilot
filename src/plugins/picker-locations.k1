@@ -44,6 +44,7 @@ ns for workspace {
 
   fn _validate-previews(self: *workspace, prompt: *plugin-dialog, binding: *document-binding): status {
     for entry in prompt.items {
+      if entry.symbol.is-some() { return self._validate-symbols(prompt, binding) }
       if entry.preview is :some location {
         if not binding.workspace { return :err "Workspace access denied" }
         let _ = self._open-target(location).try
@@ -55,10 +56,18 @@ ns for workspace {
   // Resolve the live line again at paint time. Its clusters belong to
   // this revision only and must expire before the next editor dispatch.
   fn as-picker-preview(self: *workspace, prompt: *plugin-dialog): ?span[grapheme] {
-    require prompt.marked() is :some index and prompt.items.[index].preview is :some location and
-        self.plugins.queue.non-empty() and self.plugins.queue.[0].documents.workspace and
+    require prompt.marked() is :some index and self.plugins.queue.non-empty() and
         self.plugins.locate(prompt.generation) is :some owner and
-        self._owns-dialog(prompt, self.plugins.active.[owner], self.plugins.queue.[0].&) and
+        self._owns-dialog(prompt, self.plugins.active.[owner], self.plugins.queue.[0].&) else { return :none }
+    let binding = self.plugins.queue.[0].documents.&
+    if prompt.items.[index].symbol is :some symbol {
+      require self.plugins.outline is :some flow and self._current-symbols(flow, binding) and
+          index < flow.targets.len() and flow._matches(flow.targets.[index], symbol) else { return :none }
+      let map = self.current().file.map
+      let row = map.lines.[symbol.line]
+      return :some map.clusters.slice(row.start, row.end)
+    }
+    require binding.workspace and prompt.items.[index].preview is :some location and
         self._open-target(location) is :ok target else { return :none }
     let map = self.files.[target.index].editor.file.map
     let row = map.lines.[location.line]

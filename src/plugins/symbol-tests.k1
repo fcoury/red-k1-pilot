@@ -1,0 +1,119 @@
+fn(test) validates-symbol-scope-and-settings() {
+  assert(_run(["--grant-symbols", "p"]) is :err "--grant-symbols requires OWNER/COMMAND")
+  assert(_run(["--grant-symbols", "p/Find"]) is :err "--grant-symbols requires --plugin-host")
+  assert(_run(["--grant-symbols", "p/Find", "--plugin-host", "/vm"]) is
+    :err "--grant-symbols requires an explicit --plugin OWNER.lua")
+  assert(_run(["--grant-symbols", "p/Find", "--grant-symbols", "q/Grep"]) is
+    :err "Duplicate symbols grant")
+  let options: settings = .0 | .{ read-symbols = true }
+  options.parse(`[plugin_config.lsp_symbols.icons]
+enabled = false
+[plugin_config.lsp_symbols.icons.overrides]
+function = "#"
+field = ""
+secret = "no"
+[other]
+struct = "red"`).!
+  let icons = _json(options.symbol-icons.to-json())
+  assert(icons.get("enabled") is :some :bool false)
+  let overrides = icons.get("overrides").!
+  assert(overrides.get("function") is :some :str "#")
+  assert(overrides.get("field") is :some :str "")
+  assert(_only-fields(overrides, ["function", "field"]))
+}
+
+fn(test-runtime) pins-symbol-access-to-one-command-and-source() {
+  let session = _state-session(.0)
+  defer session.release()
+  let host = session.plugins.&
+  let item = host.active.[0].&
+  host.symbol-command = "one/Mark"
+  assert(not host.resolve("Mark", "", false).!.symbols)
+  host.workspace-grants = []
+  item.reads-symbols = true
+  let token = host.resolve("Mark", "", false).!
+  assert(token.symbols)
+  assert(not (token.documents or token.workspace or token.provider or token.files))
+  host.symbol-command = "one/Other"
+  assert(not host.resolve("Mark", "", false).!.symbols)
+  let grant: script-grant = .{ path = item.path, source = item.path }
+  let reload: plugin-source = .0 | .{ path = item.path, reload = true }
+  assert(grant.permits(reload, false, host.active.as-span(), :symbols))
+  assert(not grant.permits(reload, false, host.active.as-span(), :progress))
+  assert(not grant.permits(reload, false, [], :symbols))
+  assert(not grant.permits(reload | .{ reload = false }, false, host.active.as-span(), :symbols))
+}
+
+fn _sample-symbols(storage: *arena): symbol-flow {
+  .{
+    storage, icons = .0, generation = 1, request = 1, call = 1, file = 0, epoch = 0, revision = 0,
+    uri = "file:///a", path = "a", pending = false, server-id = :none,
+    answer = "", failure = "", targets = .0, accepted = :none,
+  }
+}
+
+let SYMBOL_SPAN: string = `{"start":{"line":0,"character":3},"end":{"line":0,"character":4}}`
+
+fn(test-runtime) normalizes-symbols-before-filtering-and-resolves-utf16() {
+  let session = _state-session(.0)
+  defer session.release()
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let child = `{"name":"child","kind":8,"range":$SYMBOL_SPAN}`
+  let top = `{"name":"top","kind":23,"range":$SYMBOL_SPAN,"children":[$child]}`
+  let info = `{"uri":"file:///a","range":$SYMBOL_SPAN}`
+  let flat = `{"name":"flat","kind":12,"location":$info,"containerName":"module"}`
+  let reply = _json(`{"result":[$top,$flat]}`)
+  let answer = _json(flow.normalize(reply, "a👋b\nsecond\n").!).get("value").!
+  let rows = _array(answer, "symbols")
+  assert-equals(rows.len(), 3)
+  assert(rows.[1].get("id") is :some :str "root:0:top:0:child")
+  assert(rows.[1].get("parent_id") is :some :str "root:0:top")
+  assert(rows.[1].get("kind_name") is :some :str "Field")
+  assert(rows.[2].get("detail") is :some :str "module")
+  assert-equals(flow.prefix(0), "├╴")
+  assert-equals(flow.prefix(1), "│ └╴")
+  assert-equals(flow.prefix(2), "└╴")
+  assert(flow.targets.[1].at(session.current().file.map) is :some 2)
+}
+
+fn(test-runtime) rejects-foreign-uris-split-surrogates-and-excess-symbols() {
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let foreign = `{"uri":"file:///b","range":$SYMBOL_SPAN}`
+  let flat = `{"name":"flat","kind":12,"location":$foreign}`
+  assert(flow.normalize(_json(`{"result":[$flat]}`), "abcd") is :err reason and reason == WRONG_SYMBOL_URI)
+  let node = `{"name":"node","kind":23,"range":$SYMBOL_SPAN}`
+  assert(flow.normalize(_json(`{"result":[$node]}`), "ab👋") is :err reason and reason == BAD_SYMBOL_POSITION)
+  assert(flow.normalize(_json(`{"error":{"message":"Index paused"}}`), "") is :err "Index paused")
+  let nodes: list[string] = .0
+  for 0.until(65) { nodes.append(node) }
+  let data = string/join(nodes, ",")
+  assert(flow.normalize(_json(`{"result":[$data]}`), "abcd") is :err reason and reason == SYMBOL_OVERFLOW)
+}
+
+fn(test-runtime) rejects-unsafe-symbol-text-and-oversized-picker-ids() {
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let basic = `"kind":12,"range":$SYMBOL_SPAN`
+  let location = `{"uri":"file:///a","range":$SYMBOL_SPAN}`
+  let bad = json/to-string("${CSI}2J")
+  let cases: span[string] = [
+    `{"name":$bad,$basic}`,
+    `{"name":"ok","detail":$bad,$basic}`,
+    `{"name":"ok","kind":12,"location":$location,"containerName":$bad}`,
+  ]
+  for node in cases {
+    let answer = flow.normalize(_json(`{"result":[$node]}`), "abcd")
+    assert(answer is :err "invalid document symbol text")
+  }
+  let error = _json(`{"error":{"message":$bad}}`)
+  assert(flow.normalize(error, "abcd") is :err "document symbol request failed")
+  let label = string-builder/new()
+  for 0.until(MAX_DIALOG_LABEL - 16) { label.write("x") }
+  let long = _json(`{"result":[{"name":"${label.build()}",$basic}]}`)
+  assert(flow.normalize(long, "abcd") is :err "Plugin request too large")
+}

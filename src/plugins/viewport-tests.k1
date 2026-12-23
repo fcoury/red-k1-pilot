@@ -4,11 +4,11 @@ let GUIDE_EXAMPLE: string = `{"buffer_index":0,"line":0,"column":0,"text":"│  
 fn(test) rejects-ambiguous-viewport-owners-and-discovery() {
   let source: plugin-source = .0 | .{ path = "/test/owner.lua" }
   let grant: script-grant = .{ source = source.path, path = source.path }
-  assert(grant.permits(source, true, [], false))
-  assert(not grant.permits(source, false, [], false))
-  assert(not grant.permits(source | .{ discovered = true }, true, [], false))
-  assert(not grant.permits(source | .{ path = "/other/owner.lua" }, true, [], false))
-  assert(not grant.permits(source | .{ reload = true }, false, [], false))
+  assert(grant.permits(source, true, [], :viewport))
+  assert(not grant.permits(source, false, [], :viewport))
+  assert(not grant.permits(source | .{ discovered = true }, true, [], :viewport))
+  assert(not grant.permits(source | .{ path = "/other/owner.lua" }, true, [], :viewport))
+  assert(not grant.permits(source | .{ reload = true }, false, [], :viewport))
   assert(script-grant/resolve("viewport", "owner", [source, source]) is :err)
   assert(script-grant/resolve("viewport", "owner", [source | .{ discovered = true }]) is :err)
 }

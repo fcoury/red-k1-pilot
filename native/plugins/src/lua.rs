@@ -308,6 +308,7 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
                     | "OpenPicker"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
+                    | "DocumentSymbols"
                     | "OpenInput"
                     | "OpenConfirm"
                     | "OpenComposer"
@@ -474,6 +475,26 @@ impl Plugin {
             "scrolloff": config["scrolloff"],
             "relative_line_numbers": config["relative_line_numbers"],
         });
+        if let Some(icons) = config.get("symbol_icons") {
+            let enabled = icons["enabled"]
+                .as_bool()
+                .ok_or_else(|| anyhow::anyhow!("invalid symbol icon setting"))?;
+            let overrides = icons["overrides"]
+                .as_object()
+                .ok_or_else(|| anyhow::anyhow!("invalid symbol icon overrides"))?;
+            ensure!(
+                overrides.len() <= 26
+                    && overrides.iter().all(|(kind, icon)| !kind.is_empty()
+                        && kind.len() <= 32
+                        && kind.bytes().all(|c| c.is_ascii_lowercase())
+                        && icon
+                            .as_str()
+                            .is_some_and(|s| s.len() <= 64 && !s.chars().any(char::is_control))),
+                "invalid symbol icon override"
+            );
+            options["plugin_config"] =
+                json!({"lsp_symbols":{"icons":{"enabled":enabled,"overrides":overrides}}});
+        }
         // Preserve the shape of old load messages. Only K1 can supply
         // startup metadata and opt a particular owner into receiving cwd.
         if let Some(count) = config["startup_file_count"].as_u64() {

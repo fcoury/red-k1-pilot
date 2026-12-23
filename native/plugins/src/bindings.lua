@@ -151,6 +151,12 @@ bind(red.documents, "snapshot", "DocumentSnapshot", "path")
 bind(red.documents, "history", "EditHistory", "scope")
 bind(red.storage, "read", "GetStorage", "key")
 bind(red.editor, "info", "GetEditorInfo")
+red.lsp = {}
+function red.lsp.document_symbols(callback, buffer_index)
+    assert(type(callback) == "function", "expected a document symbol callback")
+    assert(buffer_index == nil or math.type(buffer_index) == "integer")
+    return call("DocumentSymbols", { buffer_index = buffer_index }, callback)
+end
 bind(red.editor, "windows", "GetWindows")
 bind(red.editor, "viewport", "GetViewportLayout")
 bind(red.editor, "state", "GetEditorState")

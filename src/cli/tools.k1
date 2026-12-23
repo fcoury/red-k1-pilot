@@ -63,7 +63,9 @@ ns for workspace {
   }
 
   fn cancel(*self) {
-    if self.plugins.query is :some query {
+    if self.plugins.cancel-symbols() {
+      self.notice = "Document symbols cancelled"
+    } else if self.plugins.query is :some query {
       query.cancelled = true
       self.notice = "Search cancelled"
     } else if self.search.pending() {
@@ -147,6 +149,10 @@ ns for workspace {
       self.server.sync(self.current().file.&).try
       return :ok false
     }
+    if self.plugins.outline is :some flow and flow.server-id is :some expected and expected == id {
+      self._receive-symbols(flow, message)
+      return :ok false
+    }
     require self.job is :some job and job.id is :some pending and pending == id else {
       return :ok false
     }
@@ -165,6 +171,10 @@ ns for workspace {
     let client = self.server.&
     if (not client.initialized) and host/millis() >= client.deadline {
       return :err "Language server timed out"
+    }
+    if self.plugins.cancel-symbol is :some id {
+      self.plugins.cancel-symbol = :none
+      client.cancel(id).try
     }
     client.sync(self.current().file.&).try
     if client.initialized and self.job is :some job and job.child.is-null() and not job.id.is-some() {

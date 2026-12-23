@@ -1,5 +1,6 @@
 // Pin the sole direct Lua startup argument and its resolved parent in the
 // startup arena. The ordinary loader still opens the leaf without following links.
+type script-scope = either { viewport, progress, symbols }
 type script-access = { path: string, fields: string }
 type script-grant = { source: string, path: string }
 
@@ -19,13 +20,17 @@ ns for script-grant {
     :ok .{ source, path = _resolve(source).try }
   }
 
-  fn permits(self, origin: plugin-source, startup: bool, active: span[plugin], progress: bool): bool {
+  fn permits(self, origin: plugin-source, startup: bool, active: span[plugin], scope: script-scope): bool {
     if self.path.is-empty() or origin.discovered { return false }
     if startup { return (not origin.reload) and origin.path == self.source }
     if (not origin.reload) or origin.path != self.path { return false }
     for item in active {
       if item.path == origin.path {
-        return if progress item.reads-progress else item.reads-viewport
+        return if scope is {
+          :progress -> item.reads-progress,
+          :viewport -> item.reads-viewport,
+          :symbols -> item.reads-symbols,
+        }
       }
     }
     false
@@ -88,13 +93,17 @@ type view-binding = {
 ns for workspace {
   fn _stage-plugin(*self, origin: plugin-source, startup: bool): status {
     let host = self.plugins.&
-    let access: script-access = if host.viewport.permits(origin, startup, host.active.as-span(), false) {
+    let access: script-access = if host.viewport.permits(origin, startup, host.active.as-span(), :viewport) {
       .{ path = host.viewport.path, fields = self._view-fields(self.config.light).fields }
-    } else if host.progress.permits(origin, startup, host.active.as-span(), true) {
+    } else if host.progress.permits(origin, startup, host.active.as-span(), :progress) {
       let size = self.dimensions
       let fields = `,"progress":{"width":${size.width},"height":${size.height},"light":${self.config.light}}`
       .{ path = host.progress.path, fields }
     } else .0
+    if host.symbols.permits(origin, startup, host.active.as-span(), :symbols) {
+      access.path = host.symbols.path
+      access.fields = `${access.fields},"symbols":${host.symbol-icons.to-json()}`
+    }
     host.stage(origin, self.root, self.config, startup, access)
   }
 

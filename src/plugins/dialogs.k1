@@ -20,6 +20,7 @@ type dialog-item = {
   annotation: string,
   search-path: ?string,
   preview: ?picker-location,
+  symbol: ?symbol-row,
 }
 type dialog-match = { index: size, rank: size }
 type plugin-dialog = {
@@ -35,6 +36,7 @@ type plugin-dialog = {
   cancel: string,
   accepting: bool,
   items: span[dialog-item],
+  prefixes: span[string],
   actions: span[picker-action],
   continuation: ?size,
   submitted: bool,
@@ -74,7 +76,7 @@ ns for plugin-dialog {
   }
 
   fn _item(self: *plugin-dialog, value: rpc-value): result[dialog-item, string] {
-    if not _only-fields(value, ["id", "label", "detail", "annotation", "search_path", "preview"]) {
+    if not _only-fields(value, ["id", "label", "detail", "annotation", "search_path", "preview", "symbol"]) {
       return :err INVALID_DIALOG
     }
     let annotation = ""
@@ -82,7 +84,10 @@ ns for plugin-dialog {
     let search-path: ?string = :none
     if value.get("search_path").is-some() { search-path = :some self._label(value, "search_path").try }
     let preview: ?picker-location = :none
-    if value.get("preview") is :some target {
+    let symbol: ?symbol-row = :none
+    if value.get("symbol") is :some node {
+      symbol = :some self._symbol(value, node).try
+    } else if value.get("preview") is :some target {
       if not _only-fields(target, ["path", "line", "column"]) { return :err INVALID_DIALOG }
       let location = picker-location/parse(target).try
       location.path = location.path.copied-in(self.storage)
@@ -92,7 +97,7 @@ ns for plugin-dialog {
       id = self._label(value, "id").try,
       label = self._label(value, "label").try,
       detail = self._label(value, "detail").try,
-      annotation, search-path, preview,
+      annotation, search-path, preview, symbol,
     }
   }
 
@@ -215,7 +220,7 @@ ns for plugin-dialog {
     storage.push[plugin-dialog](.{
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
-      items = .0, actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
+      items = .0, prefixes = .0, actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
       continuation = :none, submitted = false, queued = .0,
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,
       recall = .0, depth = 0, draft = .0, draft-byte = 0,

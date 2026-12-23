@@ -12,6 +12,7 @@ type server = {
   language,
   incremental: bool,
   can-format: bool,
+  can-read-symbols: bool,
   deadline: u64,
   last-id: size,
   version: size,
@@ -54,7 +55,7 @@ ns for server {
     self.receive = buffer/allocate-in(heap, MAX_MESSAGE)
     self.deadline = host/millis() + SERVICE_TIMEOUT
     let uri = file-uri(root)
-    let capabilities = `{"window":{"workDoneProgress":true},"textDocument":{"publishDiagnostics":{"versionSupport":true}}}`
+    let capabilities = `{"window":{"workDoneProgress":true},"textDocument":{"documentSymbol":{"hierarchicalDocumentSymbolSupport":true},"publishDiagnostics":{"versionSupport":true}}}`
     let params = `{"processId":null,"rootUri":"$uri","capabilities":$capabilities}`
     let _ = self.request("initialize", params).try
     :ok
@@ -67,6 +68,8 @@ ns for server {
     self.save-mode = save-mode/negotiate(sync)
     if sync is :some options and options is :object { sync = options.get("change") }
     self.incremental = _unsigned(sync) is :some 2
+    let symbols = caps.get("documentSymbolProvider")
+    self.can-read-symbols = (symbols is :some :bool true) or (symbols is :some :object)
     let formatting = caps.get("documentFormattingProvider")
     self.can-format = (formatting is :some :bool true) or (formatting is :some :object)
     self.notify("initialized", "{}").try

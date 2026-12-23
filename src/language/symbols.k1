@@ -1,0 +1,131 @@
+let SYMBOL_LIMIT: size = 64
+let WRONG_SYMBOL_URI: string = "document symbol response belongs to another document"
+let BAD_SYMBOL_POSITION: string = "invalid document symbol range"
+let INVALID_SYMBOL_TEXT: string = "invalid document symbol text"
+let SYMBOL_OVERFLOW: string = "too many document symbols (limit 64)"
+
+// Only these checked targets outlive the server read. The flow arena owns
+// their IDs and labels until the command finishes or its owner retires.
+type symbol-target = {
+  id: string, name: string, kind: size, parent: ?size,
+  line: size, column-utf16: size, start-byte: size,
+}
+
+type symbol-range = { line: size, column-utf16: size, start-byte: size, json: string }
+
+fn _symbol-range(index: text/document, value: ?rpc-value): result[symbol-range, string] {
+  require value is :some range and
+      range.get("start") is :some start and range.get("end") is :some finish and
+      _unsigned(start.get("line")) is :some line and
+      _unsigned(start.get("character")) is :some column-utf16 and
+      _unsigned(finish.get("line")) is :some end-line and
+      _unsigned(finish.get("character")) is :some end-utf16 and
+      index.strict-byte(line, column-utf16) is :ok start-byte and
+      index.strict-byte(end-line, end-utf16) is :ok end-byte and end-byte >= start-byte else {
+    return :err BAD_SYMBOL_POSITION
+  }
+  let from = `{"line":$line,"character":$column-utf16}`
+  let to = `{"line":$end-line,"character":$end-utf16}`
+  :ok .{ line, column-utf16, start-byte, json = `{"start":$from,"end":$to}` }
+}
+
+// All wire strings and the UTF-16 index expire with the response frame.
+type symbol-decoder = {
+  flow: *symbol-flow, index: text/document, file-json: string,
+  records: list[string], picker-bytes: size,
+}
+
+ns for symbol-decoder {
+  fn append(*self, values: span[rpc-value], parent: ?size, depth: size): status {
+    let flow = self.flow
+    let prefix = if parent is :some i flow.targets.[i].id else "root"
+    let parent-json = if parent.is-some() json/to-string(prefix) else "null"
+    for value in values {
+      let n = self.records.len()
+      if n >= SYMBOL_LIMIT { return :err SYMBOL_OVERFLOW }
+      require value.get("name") is :some :str name else { return :err "missing string field `name`" }
+      if name.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
+      if _safe(name) != name { return :err INVALID_SYMBOL_TEXT }
+      let id = "$prefix:$it-index:$name"
+      if id.len() >= MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
+      let source = value
+      let flat = value.get("location").is-some()
+      if value.get("location") is :some location {
+        require location.get("uri") is :some :str uri and uri == flow.uri else { return :err WRONG_SYMBOL_URI }
+        source = location
+      }
+      let range = _symbol-range(self.index, source.get("range")).try
+      let selection = range
+      if (not flat) and value.get("selectionRange") is :some selected and not (selected is :null) {
+        selection = _symbol-range(self.index, :some selected).try
+      }
+      require _unsigned(value.get("kind")) is :some kind else { return :err "missing numeric field `kind`" }
+      if kind == 0 or kind > SYMBOL_NAMES.len() { return :err "invalid symbol kind `$kind`" }
+      let kind-name = SYMBOL_NAMES.[kind - 1]
+      // Lua assembles this second ID for the picker. Reject it before
+      // sending a result that the dialog decoder cannot accept.
+      let picker-id = "symbol:$kind-name:${flow.path}:${selection.line}:${selection.column-utf16}:$name"
+      if picker-id.len() >= MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
+      let detail = "null"
+      if value.get(if flat "containerName" else "detail") is :some :str text {
+        if text.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
+        if _safe(text) != text { return :err INVALID_SYMBOL_TEXT }
+        detail = json/to-string(text)
+      }
+      let id-json = json/to-string(id)
+      let name-json = json/to-string(name)
+      // The worker's picker frame is smaller than the outgoing result.
+      // Reserve space for the envelope and fixed fields in every row.
+      self.picker-bytes = self.picker-bytes + 256 + json/to-string(picker-id).len() +
+        name-json.len() + detail.len() + id-json.len() + parent-json.len() + self.file-json.len()
+      for override in flow.icons.overrides {
+        if kind-name.equals-ignore-ascii-case(override.key) {
+          self.picker-bytes = self.picker-bytes + json/to-string(override.value).len()
+        }
+      }
+      if self.picker-bytes > PLUGIN_REPLY_BYTES { return :err PLUGIN_TOO_LARGE }
+      let identity = `"id":$id-json,"parent_id":$parent-json,"name":$name-json`
+      let info = `"detail":$detail,"kind":$kind,"kind_name":"$kind-name","depth":$depth`
+      let fields = `"file":${self.file-json},"range":${range.json},"selection_range":${selection.json}`
+      let record = `{$identity,$info,$fields}`
+      self.records.append(record)
+      flow.targets.append-in(flow.storage, .{
+        id = id.copied-in(flow.storage), name = name.copied-in(flow.storage), kind, parent,
+        line = selection.line, column-utf16 = selection.column-utf16, start-byte = selection.start-byte,
+      })
+      if (not flat) and value.get("children") is :some :array children {
+        self.append(children, :some n, depth + 1).try
+      }
+    }
+    :ok
+  }
+}
+
+ns for symbol-flow {
+  fn normalize(*self, message: rpc-value, source: string): result[string, string] {
+    if not _only-fields(message, ["jsonrpc", "id", "result", "error"]) {
+      return :err "invalid document symbol response"
+    }
+    if message.get("error") is :some failure {
+      if failure.get("message") is :some :str reason and reason.non-empty() and
+          reason.len() <= MAX_DIALOG_LABEL and _safe(reason) == reason { return :err reason }
+      return :err "document symbol request failed"
+    }
+    require message.get("result") is :some result else { return :err "missing document symbol result" }
+    let file = json/to-string(self.path)
+    let rows = ""
+    if result is :array values {
+      let decoder: symbol-decoder = .{
+        records = .0, picker-bytes = 1024,
+        flow = self, index = text/document/new-in(mem/current-arena(), source), file-json = file,
+      }
+      decoder.append(values, :none, 0).try
+      rows = string/join(decoder.records, ",")
+    } else if not (result is :null) { return :err "document symbol response was not an array" }
+    let info = `"file":$file,"buffer_index":${self.file},"document_id":${self.file + 1}`
+    let data = `"revision":${self.revision},"total":${self.targets.len()},"symbols":[$rows]`
+    let answer = `{"ok":true,"value":{"ok":true,$info,$data}}`
+    if answer.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    :ok answer
+  }
+}

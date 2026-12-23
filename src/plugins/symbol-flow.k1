@@ -1,0 +1,115 @@
+let SYMBOL_DENIED: string = "Document symbols access denied"
+let SYMBOL_STALE: string = "document symbol response is no longer current"
+let SYMBOL_UNAVAILABLE: string = "no language server is available for this file"
+
+// One command owns the worker stream. The server keeps polling while that
+// worker awaits its nested reply. No queue pointer survives a frame.
+type symbol-flow = {
+  storage: *arena, generation: u64, request: size, call: size,
+  file: size, epoch: u64, revision: u64, uri: string, path: string,
+  pending: bool, server-id: ?size, answer: string, failure: string,
+  targets: list[symbol-target], accepted: ?size, icons: symbol-icons,
+}
+
+ns for plugin-host {
+  fn close-symbols(*self) {
+    require self.outline is :some flow else { return }
+    if flow.server-id.is-some() { self.cancel-symbol = flow.server-id }
+    self.outline = :none
+    flow.storage.release()
+  }
+
+  fn cancel-symbols(*self): bool {
+    let cancelled = false
+    for i in 0.until(self.queue.len()) {
+      let binding = self.queue.[i].documents.&
+      if binding.symbols and (not binding.cancelled) {
+        binding.cancelled = true
+        cancelled = true
+      }
+    }
+    cancelled
+  }
+}
+
+ns for workspace {
+  fn _start-symbols(*self, item: plugin, binding: *document-binding, params: rpc-value): status {
+    if (not binding.symbols) or (not item.reads-symbols) or self.plugins.outline.is-some() {
+      return :err SYMBOL_DENIED
+    }
+    if binding.cancelled { return :err "document symbols cancelled" }
+    if not self._current-binding(binding) { return :err SYMBOL_STALE }
+    if not _only-fields(params, ["buffer_index"]) { return :err INVALID_DOCUMENT_OPTIONS }
+    if params.get("buffer_index") is :some value and not (value is :null) {
+      require _unsigned(:some value) is :some index and index == self.active else {
+        return :err "requested buffer does not exist"
+      }
+    }
+    let path = self.files.[self.active].path()
+    if path.is-empty() { return :err "requested buffer is not file-backed" }
+    if not self.server.running() { return :err SYMBOL_UNAVAILABLE }
+    let prefix = if self.root.ends-with("/") self.root else "${self.root}/"
+    let file = if path.starts-with(prefix) path.drop(prefix.len()) else path
+    let storage = arena/init(8192)
+    self.plugins.outline = :some storage.push[symbol-flow](.{
+      server-id = :none, answer = "", failure = "", targets = .0, accepted = :none,
+      storage, icons = self.plugins.symbol-icons, generation = item.generation, request = item.last-id, call = binding.calls,
+      file = self.active, epoch = binding.epoch, revision = binding.revision,
+      uri = file-uri(path).copied-in(storage), path = file.copied-in(storage), pending = true,
+    })
+    :ok
+  }
+
+  fn _current-symbols(self: *workspace, flow: *symbol-flow, binding: *document-binding): bool {
+    binding.symbols and (not binding.cancelled) and binding.file == flow.file and
+      binding.epoch == flow.epoch and binding.revision == flow.revision and
+      self._current-binding(binding) and self.server.running() and
+      self.server.as-uri() == flow.uri and self.server.revision == flow.revision
+  }
+
+  // Reserve a small part of the command budget for the error callback.
+  // Expiry of the command itself still retires an unresponsive worker.
+  fn _advance-symbols(*self, flow: *symbol-flow, item: plugin, batch: *plugin-batch): status {
+    let binding = batch.documents.&
+    if (not batch.sent) or item.generation != flow.generation or item.last-id != flow.request or
+        binding.calls != flow.call or host/child-quiet(item.child) != 1 {
+      return :err COMMAND_FAILED
+    }
+    let reason = flow.failure
+    if binding.cancelled { reason = "document symbols cancelled" }
+    else if not self._current-binding(binding) { reason = SYMBOL_STALE }
+    else if not self.server.running() { reason = SYMBOL_UNAVAILABLE }
+    else if host/millis() + 250 >= item.deadline { reason = "document symbols timed out" }
+    else if not self.server.initialized { return :ok }
+    else if not self.server.can-read-symbols { reason = SYMBOL_UNAVAILABLE }
+    else if not self._current-symbols(flow, binding) { reason = SYMBOL_STALE }
+    else if flow.answer.non-empty() {
+      flow.pending = false
+      return item.respond(flow.call, :ok flow.answer)
+    } else if reason.is-empty() {
+      if flow.server-id.is-some() { return :ok }
+      let params = `{"textDocument":{"uri":"${flow.uri}"}}`
+      if self.server.request("textDocument/documentSymbol", params) is {
+        :ok id -> { flow.server-id = :some id; return :ok },
+        :err message -> { reason = message },
+      }
+    }
+    defer self.plugins.close-symbols()
+    item.respond(flow.call, :err reason)
+  }
+
+  // Capture once, before the next stdio read invalidates message bytes.
+  fn _receive-symbols(*self, flow: *symbol-flow, message: rpc-value) {
+    flow.server-id = :none
+    require self.plugins.queue.non-empty() and
+        self._current-symbols(flow, self.plugins.queue.[0].documents.&) else {
+      flow.failure = SYMBOL_STALE
+      return
+    }
+    let source = string/wrap-bytes(self.current().file.map.bytes)
+    if flow.normalize(message, source) is {
+      :ok answer -> { flow.answer = answer.copied-in(flow.storage) },
+      :err reason -> { flow.failure = reason.copied-in(flow.storage) },
+    }
+  }
+}

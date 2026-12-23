@@ -1,0 +1,110 @@
+// Display metadata is copied into the dialog arena before the next
+// worker read. UTF-16 previews never enter the byte-based split path.
+type symbol-row = {
+  id: string, parent: string, kind: string, icon: string,
+  path: string, line: size, column-utf16: size,
+}
+
+ns for plugin-dialog {
+  fn _symbol(self: *plugin-dialog, item: rpc-value, symbol: rpc-value): result[symbol-row, string] {
+    require _only-fields(symbol, ["id", "parent_id", "kind", "icon"]) and
+        item.get("preview") is :some preview and _only-fields(preview, ["path", "line", "column"]) and
+        _unsigned(preview.get("line")) is :some line and
+        _unsigned(preview.get("column")) is :some column-utf16 else { return :err INVALID_DIALOG }
+    let kind = self._label(symbol, "kind").try
+    require SYMBOL_NAMES.position(kind) is :some index else { return :err INVALID_DIALOG }
+    let parent = ""
+    if symbol.get("parent_id").is-some() { parent = self._label(symbol, "parent_id").try }
+    let icon = SYMBOL_ICONS.[index]
+    if symbol.get("icon").is-some() { icon = self._label(symbol, "icon").try }
+    if _safe(icon) != icon { return :err INVALID_DIALOG }
+    :ok .{
+      id = self._label(symbol, "id").try, parent, kind, icon,
+      path = self._label(preview, "path").try, line, column-utf16,
+    }
+  }
+}
+
+ns for symbol-flow {
+  // Derive guides from the complete preorder, so filtering leaves the
+  // original ancestry and last-sibling markers intact.
+  fn prefix(self: *symbol-flow, row: size): string {
+    let current = row
+    let result = ""
+    loop {
+      let parent = self.targets.[current].parent
+      let last = true
+      for i in (current + 1).until(self.targets.len()) {
+        if self.targets.[i].parent == parent { last = false; break }
+      }
+      let segment = if current == row {
+        if last "└╴" else "├╴"
+      } else if last "  " else "│ "
+      result = "$segment$result"
+      require parent is :some previous else { break }
+      current = previous
+    }
+    result
+  }
+
+  fn _matches(self: *symbol-flow, target: symbol-target, row: symbol-row): bool {
+    let parent = if target.parent is :some index self.targets.[index].id else ""
+    row.id == target.id and row.parent == parent and row.kind == SYMBOL_NAMES.[target.kind - 1] and
+      row.path == self.path and row.line == target.line and row.column-utf16 == target.column-utf16
+  }
+}
+
+ns for symbol-target {
+  fn at(self, map: positions): ?size {
+    if self.line > map.last-vim-line() or self.start-byte < map._line-byte(self.line) { return :none }
+    let location: picker-location = .{
+      path = "", line = self.line, column-byte = self.start-byte - map._line-byte(self.line),
+    }
+    location.at(map)
+  }
+}
+
+ns for workspace {
+  fn _validate-symbols(self: *workspace, prompt: *plugin-dialog, binding: *document-binding): status {
+    require self.plugins.outline is :some flow and (not flow.pending) and
+        self._current-symbols(flow, binding) and prompt.generation == flow.generation and
+        prompt.request == flow.request and prompt.call == flow.call + 1 and
+        prompt.items.len() == flow.targets.len() and prompt.actions.len() == 0 else {
+      return :err SYMBOL_DENIED
+    }
+    let prefixes = prompt.storage.alloc-list[string](prompt.items.len())
+    for item in prompt.items {
+      let target = flow.targets.[it-index]
+      require item.symbol is :some row and flow._matches(target, row) and
+          _safe(item.annotation) == item.annotation and _safe(item.detail) == item.detail and
+          item.label == target.name and target.at(self.current().file.map).is-some() else {
+        return :err SYMBOL_DENIED
+      }
+      prefixes.append-in(prompt.storage, flow.prefix(it-index).copied-in(prompt.storage))
+    }
+    prompt.prefixes = prefixes.as-span()
+    :ok
+  }
+
+  fn _open-symbol(*self, item: plugin, binding: *document-binding, params: rpc-value): result[string, string] {
+    require self.plugins.outline is :some flow and item.generation == flow.generation and
+        item.last-id == flow.request and binding.calls == flow.call + 2 and
+        flow.accepted is :some index and (not self.agent.modal()) and
+        (not self.plugins.dialog.is-some()) and host/millis() < item.deadline and
+        self._current-symbols(flow, binding) else { return :err SYMBOL_DENIED }
+    flow.accepted = :none
+    let target = flow.targets.[index]
+    require _only-fields(params, ["location"]) and params.get("location") is :some value and
+        _only-fields(value, ["path", "line", "column", "column_encoding"]) and
+        value.get("column_encoding") is :some :str "utf-16" and
+        value.get("path") is :some :str path and path == flow.path and
+        _unsigned(value.get("line")) is :some line and line == target.line and
+        _unsigned(value.get("column")) is :some column and column == target.column-utf16 else {
+      return :err SYMBOL_DENIED
+    }
+    let map = self.current().file.map
+    require target.at(map) is :some at else { return :err SYMBOL_STALE }
+    self._place-plugin-cursor(at - map.lines.[line].start, line, true)
+    :ok `{"ok":true,"value":null}`
+  }
+}

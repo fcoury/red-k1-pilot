@@ -1,9 +1,11 @@
 use std/sys
 
-// Parse only Red's supported root scalar assignments. All tables and
-// unrelated keys (including disabled_plugins) remain outside the pilot.
+// Only a symbols grant enables the two icon tables. All other plugin
+// settings stay outside the pilot.
 type settings = {
   config,
+  read-symbols: bool,
+  symbol-icons,
   identity: file-identity,
   model: ?bool,
   wrap: ?bool,
@@ -68,10 +70,19 @@ ns for settings {
 
   fn parse(*self, source: string): status {
     let seen: list[string] = .0
+    let section = ""
     for line in source.split("\n") {
       let text = line.split-once("#").before.trim-ascii-space()
       if text.is-empty() { continue }
-      if text.starts-with("[") { break }
+      if text.starts-with("[") {
+        if not self.read-symbols { break }
+        section = text
+        continue
+      }
+      if section.non-empty() {
+        self.symbol-icons.parse-line(section, line.trim-ascii-space()).try
+        continue
+      }
       let assignment = text.split-once("=")
       let key = assignment.before.trim-ascii-space()
       require assignment.after is :some raw else { return :err "Expected a config assignment" }

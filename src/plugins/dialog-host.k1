@@ -13,6 +13,7 @@ ns for plugin-host {
 ns for workspace {
   fn _open-dialog(*self, item: plugin, batch: *plugin-batch,
                   kind: dialog-kind, params: rpc-value): status {
+    if batch.documents.cancelled { return :err SYMBOL_STALE }
     if self.agent.modal() { return :err COMMAND_FAILED }
     if self.plugins.dialog is :some previous and not previous.submitted { return :err COMMAND_FAILED }
     // A failed replacement must retire the old typeahead, even if this
@@ -70,6 +71,10 @@ ns for workspace {
         if value == "true" and prompt.preview-light() is :some light {
           self.config.light = light
           self._publish-theme(light)
+        }
+        if prompt.marked() is :some selected and prompt.items.[selected].symbol.is-some() and
+            value == "${selected + 1}" and plugins.outline is :some flow {
+          flow.accepted = :some selected
         }
         retained = prompt.submitted
         self.notice = "Running..."

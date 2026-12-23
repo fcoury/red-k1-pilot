@@ -6,6 +6,8 @@ use std/ulid
 type document-binding = {
   granted: bool,
   workspace: bool,
+  symbols: bool,
+  cancelled: bool,
   files: bool,
   provider: bool,
   file: size,
@@ -20,7 +22,7 @@ let DOCUMENT_DENIED: string = "Document access denied"
 let MAX_DOCUMENT_CALLS: size = 32
 
 type document-method = either {
-  snapshot, apply, undo, workspace(string), storage(string), restore, dialog(dialog-kind),
+  symbols, snapshot, apply, undo, workspace(string), storage(string), restore, dialog(dialog-kind),
   service(string), files(string), provider(string), clear-search,
 }
 type document-call = { method: document-method, params: rpc-value }
@@ -48,6 +50,7 @@ fn _document-call(reply: rpc-value, id: size, previous: size): result[document-c
       if not _only-fields(params, []) { return :err COMMAND_FAILED }
       :clear-search
     },
+    "DocumentSymbols" -> :symbols,
     "DocumentSnapshot" -> :snapshot,
     "DocumentApply" -> :apply,
     "DocumentUndo" -> :undo,
@@ -126,6 +129,10 @@ ns for workspace {
 
   fn _document-request(*self, item: plugin, binding: *document-binding,
                        request: document-call): result[string, string] {
+    if request.method is :workspace "OpenLocation" and binding.symbols and
+        not request.params.get("direction").is-some() {
+      return self._open-symbol(item, binding, request.params)
+    }
     if request.method is :workspace and not binding.workspace { return :err "Workspace access denied" }
     if not binding.granted { return :err DOCUMENT_DENIED }
     if host/millis() >= item.deadline or not self._current-binding(binding) { return :err DOCUMENT_CHANGED }
@@ -203,7 +210,7 @@ ns for workspace {
     }
     if ready-read or request.method is :restore or request.method is :clear-search or
         request.method is :service or request.method is :files or request.method is :provider or
-        request.method is :dialog or request.method is :workspace "OpenLocation" {
+        request.method is :symbols or request.method is :dialog or request.method is :workspace "OpenLocation" {
       require batch.sent and batch.index < batch.generations.len() and
           batch.generations.[batch.index] == item.generation and
           self.plugins.locate(item.generation) is :some index and
@@ -230,6 +237,12 @@ ns for workspace {
     }
     if request.method is :files name {
       if self._start-query(item, binding, name, request.params) is :err reason {
+        return item.respond(binding.calls, :err reason)
+      }
+      return :ok
+    }
+    if request.method is :symbols {
+      if self._start-symbols(item, binding, request.params) is :err reason {
         return item.respond(binding.calls, :err reason)
       }
       return :ok

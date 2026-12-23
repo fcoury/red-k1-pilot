@@ -60,6 +60,7 @@ ns for plugin-host {
   }
 
   fn remove-first(*self) {
+    self.close-symbols()
     if self.dialog is :some prompt and prompt.submitted { self.dismiss-dialog() }
     let batch = self.queue.[0]
     self.queued-bytes = self.queued-bytes - batch.bytes()
@@ -116,6 +117,7 @@ ns for plugin-host {
 
   fn release(*self) {
     self.dismiss-dialog()
+    self.close-symbols()
     self.close-query()
     self.services.release()
     self.clear-guides()
@@ -166,6 +168,10 @@ ns for workspace {
   // Forbid unsolicited output before sending a request. Any protocol
   // failure, timeout or EOF retires just this generation.
   fn _deliver(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
+    if self.plugins.outline is :some flow and flow.pending {
+      self._advance-symbols(flow, item.*, batch).try
+      return :ok :none
+    }
     if self.plugins.query is :some query {
       self._advance-query(query, item.*, batch).try
       return :ok :none

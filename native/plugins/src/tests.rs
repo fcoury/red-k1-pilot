@@ -1,5 +1,47 @@
 use super::*;
 
+#[test]
+fn symbol_configuration_is_limited_to_declared_icon_fields() {
+    let source = r#"local r=require("red")
+        r.configure("plugin_config",function(_,event)
+            local cfg=event.value.lsp_symbols.icons
+            assert(cfg.enabled and cfg.overrides.method=="m")
+            assert(not cfg.secret and not event.value.secret)
+        end)
+        r.command{name="Read",run=function() end}"#;
+    let mut msg = json!({"id":1,"language":"lua","source":source,
+        "symbols":{"enabled":true,"overrides":{"method":"m"},"secret":"private"}});
+    assert!(Guest::load(&msg, None).is_ok());
+    msg["discovered"] = true.into();
+    assert!(Guest::load(&msg, None).is_err());
+    msg["discovered"] = false.into();
+    msg["symbols"]["overrides"]["method"] = "\u{1b}[2J".into();
+    assert!(Guest::load(&msg, None).is_err());
+    msg["config"] = json!({"symbol_icons":{"enabled":true,"overrides":{"method":"m"}}});
+    msg.as_object_mut().unwrap().remove("symbols");
+    assert!(Guest::load(&msg, None).is_err());
+}
+
+#[test]
+fn document_symbol_requests_cannot_escape_their_command() {
+    let mut owner = loaded(
+        "lua",
+        r#"local r=require("red")
+        local function probe(ctx)ctx.lsp.document_symbols(function()end);return 1 end
+        r.command{name="Read",agent=true,result="integer",run=probe}
+        r.on("cursor:moved",probe)"#,
+    );
+    assert_eq!(
+        owner.dispatch(&json!({"op":"agent","id":2,"name":"Read"})),
+        Err(READONLY)
+    );
+    let event = owner
+        .dispatch(&json!({"id":3,"op":"event","name":"cursor:moved","payload":{}}))
+        .unwrap();
+    assert_ne!(event["effects"], json!([]));
+    assert!(event.get("call").is_none());
+}
+
 const PROGRESS_SCRIPT: &str = r##"local red=require('red')
 local function update(text)
     red.ui.update_overlay("build", {{text, {fg="#AABBCC",bold=true}}})

@@ -117,7 +117,7 @@ ns for plugin-host {
       return :some 0
     }
     for source in self.startup {
-      if self.progress.permits(source, true, [], true) { return :some 0 }
+      if self.progress.permits(source, true, [], :progress) { return :some 0 }
     }
     :none
   }

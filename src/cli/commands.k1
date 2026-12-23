@@ -172,6 +172,10 @@ ns for workspace {
     if key == CTRL_C or key == CTRL_P or key == CTRL_N { return :ok }
     self.notice = ""
     if self.command-line.non-empty() { return self._command-key(key) }
+    if key == ESCAPE and self.current().accepts-external-edit() and self.plugins.cancel-symbols() {
+      self.notice = "Document symbols cancelled"
+      return :ok
+    }
     if key == ESCAPE and (self.search.pending() or self.job.is-some() or self.plugins.query.is-some()) {
       self.cancel()
       return :ok

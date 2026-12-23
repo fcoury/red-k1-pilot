@@ -90,12 +90,27 @@ impl Guest {
         ensure!(source.len() <= 512 * 1024, "source too large");
         let (mut guest, catalog) = match msg["language"].as_str() {
             Some("lua") => {
+                let mut config = msg["config"].clone();
+                if let Some(fields) = config.as_object_mut() {
+                    fields.remove("symbol_icons");
+                }
+                if let Some(icons) = msg.get("symbols") {
+                    ensure!(
+                        manifest.is_none() && msg["discovered"] != true,
+                        "unexpected symbol settings"
+                    );
+                    ensure!(
+                        config.is_object() || config.is_null(),
+                        "invalid plugin config"
+                    );
+                    config["symbol_icons"] = icons.clone();
+                }
                 let mut vm = lua::Plugin::prepare(
                     source,
                     false,
                     msg["id"].as_u64(),
                     package::Sources::new(),
-                    &msg["config"],
+                    &config,
                 )?;
                 if let Some(view) = msg.get("view") {
                     ensure!(msg["discovered"] != true, "unexpected viewport");
