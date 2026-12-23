@@ -40,6 +40,8 @@ ns(lib("redhost")) host {
   fn(extern("red_package_close")) package-close(dir: ptr)
   fn(extern("red_package_discover")) package-discover(path: *u8, out: ptr, cap: size): i32
   fn(extern("red_load_private_tracked")) load-private(path: *u8, out: ptr, cap: size, id: *file-identity): i32
+  // id is in/out. Policy 1 requires the loaded device and inode. On
+  // success either policy returns the newly committed file's identity.
   fn(extern("red_store_private_tracked")) store-private-tracked(path: *u8, bytes: ptr, count: size,
     expected: ptr, length: size, policy: i32, id: *file-identity): i32
 }

@@ -86,8 +86,10 @@ ns for plugin-dialog {
   fn symbol-rows(self: *plugin-dialog, width: size, height: size): size {
     // The action row spans both columns. Reserve it before dividing
     // the remaining height between the list and its preview.
-    if self.project.is-some() and self.actions.non-empty() {
-      return _rows-with-preview(width, _back(_symbol-height(height), 1))
+    if self.project is :some project {
+      if project.toggle or self.actions.non-empty() {
+        return _rows-with-preview(width, _back(_symbol-height(height), 1))
+      }
     }
     if self.preview-hidden _symbol-height(height) else _symbol-results(width, height)
   }

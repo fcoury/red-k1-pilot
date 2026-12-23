@@ -349,6 +349,13 @@ static int store_regular(const char *path, const unsigned char *bytes, size_t le
     if (present && policy == 0) { rc = EXISTS; goto done; }
     if (!present && policy == 1) { rc = CHANGED; goto done; }
     if (present) {
+        // Tracked private writes replace the scanner's exclusion identity.
+        // A byte-identical copy cannot stand in for a renamed state file.
+        if (private_file && policy == 1 && identity &&
+            (identity[0] != (uint64_t)original.st_dev || identity[1] != (uint64_t)original.st_ino)) {
+            rc = CHANGED;
+            goto done;
+        }
         if (S_ISLNK(original.st_mode) || original.st_nlink > 1) { rc = LINK; goto done; }
         if (!S_ISREG(original.st_mode)) { rc = SPECIAL; goto done; }
         if (private_file && (original.st_mode & 0077)) { rc = DENIED; goto done; }
@@ -418,6 +425,8 @@ int red_store(const char *path, const unsigned char *bytes, size_t length,
     return store_regular(path, bytes, length, expected, expected_length, policy, 0, NULL);
 }
 
+// For replacement, identity names the loaded file on entry. On success
+// it receives the committed inode. The untracked API passes NULL.
 int red_store_private_tracked(const char *path, const unsigned char *bytes, size_t length,
                               const unsigned char *expected, size_t expected_length, int policy,
                               uint64_t *identity) {

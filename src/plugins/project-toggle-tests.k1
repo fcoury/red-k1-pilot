@@ -226,3 +226,58 @@ fn(test-runtime) matches-literal-metacharacters-with-smart-case-and-byte-columns
   let huge = string/wrap-byte-buffer(buffer/filled[u8](MAX_SEARCH_BYTES + 1, 97))
   assert(query.configure-project-mode(huge, :literal) is :err "Search too large")
 }
+
+fn(test-runtime) reserves-one-action-row-for-project-toggling-without-splits() {
+  for wide in [false, true] {
+    for toggle in [false, true] {
+      let session = _history-session("{}", false)
+      defer session.release()
+      let plugins = session.plugins.&
+      plugins.dismiss-dialog()
+      if toggle { plugins.project-toggle = plugins.project-command }
+      if wide { session.resize(.{ width = 100, height = 20 }) }
+      let params = if toggle _toggle-picker(true, false) else _json(PROJECT_OPEN)
+      _pending-picker(session.&, :picker, params).!
+      let prompt = plugins.dialog.!
+      assert(prompt.actions.is-empty())
+      prompt.insert("foo.bar".span-bytes()).!
+      let lines = string-builder/new()
+      let count: size = if wide 12 else 9
+      for 0.until(count) { lines.write("foo.bar\n") }
+      _settle-history-query(prompt, lines.build())
+      _dispatch-input(session.&, :page true)
+      let original: size = if wide 11 else 7
+      let expected = if toggle original - 1 else original
+      assert-equals(prompt.marked().!, expected)
+      let selection = _json(prompt.key(ENTER, session.dimensions.width).!.!)
+      assert-equals(_unsigned(selection.get("index")).!, expected + 1)
+      let target = prompt.project.!.query.!.rows.[expected].target.!
+      assert(target.location.line == expected and target.location.column-byte == 0)
+    }
+  }
+}
+
+fn(test-runtime) retains-the-prior-mode-and-file-identity-on-a-failed-preference-write() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-toggle = plugins.project-command
+  let data = plugins.data.&
+  // A full image has room for true but not false. Force a storage
+  // failure without touching a user's file or relying on permissions.
+  let filters = json/to-string(_project-filters(:regex))
+  let head = `{"red_plugin_state":1,"owners":{"one":{"filters":$filters,"padding":"`
+  let tail = `"}}}`
+  let padding = string/wrap-byte-buffer(buffer/filled[u8](MAX_BYTES - head.len() - tail.len(), 97))
+  let image = "$head$padding$tail"
+  data.bytes.append-span-in(heap, image.span-bytes())
+  data.identity = .{ device = 42, inode = 77 }
+  assert(data.remember-mode("one", :literal, u64/max-value) is :err "Plugin storage exceeds 512 KiB")
+  assert-equals(data.bytes.as-span(), image.span-bytes())
+  assert(data.identity.device == 42 and data.identity.inode == 77)
+  assert(data.project-mode("one") is :ok :regex)
+  assert(_pending-picker(session.&, :picker, _toggle-picker(false, false)) is :err)
+  _pending-picker(session.&, :picker, _toggle-picker(true, false)).!
+  assert(plugins.dialog.!.project.!.mode is :regex)
+}

@@ -285,9 +285,19 @@ ns for workspace {
       // flip supersedes the preference too. Drain it before sending again.
       if toggling and project.mode == project.desired {
         let data = self.plugins.data.&
-        if data.path.non-empty() and self.find(data.path).is-some() { return :err PLUGIN_STATE_CONFLICT }
         if not self._current-project-reply(item.*, batch, prompt) { return :err COMMAND_FAILED }
-        data.remember-mode(item.owner, project.mode, item.deadline).try
+        let saved: status = if data.path.non-empty() and self.find(data.path).is-some() {
+          :err PLUGIN_STATE_CONFLICT
+        } else { data.remember-mode(item.owner, project.mode, item.deadline) }
+        if saved is :err reason {
+          // Cancel the suspended callback before another command can
+          // reload the last committed mode. A lost worker still fails closed.
+          if not self._current-project-reply(item.*, batch, prompt) { return :err COMMAND_FAILED }
+          self._answer-dialog(prompt, item, "null").try
+          self.plugins.dismiss-dialog()
+          self.plugins._append-message(reason)
+          return :ok
+        }
       }
       // Paint the first match before starting the next scan block.
       if project.phase is :scanning { return :ok }
