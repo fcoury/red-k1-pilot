@@ -84,7 +84,7 @@ ns for workspace {
     let path = if name.is-empty() "" else _resolve(name).try
     if self.plugins.data.matches(path) { return :err PLUGIN_STATE_CONFLICT }
     if self.find(path) is :some index { return :ok index }
-    let initial: ?span[u8] = if path.is-empty() :none else _load(path).try
+    let initial: ?span[u8] = if path.is-empty() :none else self._load-document(path).try
     let index = self.files.len()
     let file = opened-file/new(self.config, self.dimensions, index, path, initial)
     self.files.append-in(heap, file)
@@ -282,30 +282,39 @@ ns for workspace {
     self._publish-changes(before, if named "${cause}WithFile" else cause)
   }
 
-  fn reload(*self, force: bool): status {
-    let file = self.files.[self.active].&
-    if (not force) and file.editor.file.dirty() { return :err "Unwritten changes. Use :e!" }
-    let path = file.path()
-    if path.is-empty() { return :err "No file name" }
-    if self.plugins.data.matches(path) { return :err PLUGIN_STATE_CONFLICT }
-    require _load(path).try is :some bytes else { return :err "File not found" }
-    // Replace only after the full read succeeds. A search still owns
-    // its navigation position, but reload may have shortened the file.
-    let before = self._event-state()
-    let next = opened-file/new(self.config, self.dimensions, self.active, path, :some bytes)
-    let layout = file.editor.windows
-    let map = next.editor.file.map
+  // Reload invalidates the outline even for unchanged text. In that
+  // case each pane can still use its own cursor and scroll position.
+  fn _reloaded-layout(self: *workspace, next: *editor): window-manager {
+    let current = self.current()
+    let layout = current.windows
+    let map = next.file.map
+    let changed = current.file.map.bytes != map.bytes
+    if self.plugins.breadcrumb-options.split-symbols() and not changed { return layout }
     for i in 0.until(layout.count()) {
       let pane = layout.views.[i].&
-      if pane.buffer != file.editor.file.id { continue }
-      if self.find.term.len() == 0 { pane.* = next.editor.windows.current().* }
-      else if file.editor.file.map.bytes != bytes {
+      if pane.buffer != current.file.id { continue }
+      if self.find.term.len() == 0 { pane.* = next.windows.current().* }
+      else if changed {
         let line = pane.cursor.line.as-size().min(map.last-vim-line())
         let row = map.lines.[line]
         let at = (row.start + pane.cursor.grapheme.as-size()).min(map.horizontal-last(row))
         pane.* = .0 | .{ buffer = pane.buffer, cursor = map.cursor-at(at), top = pane.top.min(line) }
       }
     }
+    layout
+  }
+
+  fn reload(*self, force: bool): status {
+    let file = self.files.[self.active].&
+    if (not force) and file.editor.file.dirty() { return :err "Unwritten changes. Use :e!" }
+    let path = file.path()
+    if path.is-empty() { return :err "No file name" }
+    if self.plugins.data.matches(path) { return :err PLUGIN_STATE_CONFLICT }
+    require self._load-document(path).try is :some bytes else { return :err "File not found" }
+    // Replace only after the full read succeeds.
+    let before = self._event-state()
+    let next = opened-file/new(self.config, self.dimensions, self.active, path, :some bytes)
+    let layout = self._reloaded-layout(next.editor.&)
     if self.plugins.breadcrumb-options.symbols {
       self._expire-outline(self.active)
       next.outline-epoch = file.outline-epoch

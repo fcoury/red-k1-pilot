@@ -226,6 +226,53 @@ int red_load(const char *path, unsigned char *out, size_t capacity) {
     return load_regular(AT_FDCWD, path, out, capacity, O_NOFOLLOW, 0, NULL);
 }
 
+#ifndef O_NOFOLLOW_ANY
+// A single O_NOFOLLOW checks only the last component. On platforms
+// without O_NOFOLLOW_ANY, hold each parent until its child is open.
+static int open_resolved_directory(char *parent) {
+    const int flags = O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW;
+    int dir = open(*parent == '/' ? "/" : ".", flags);
+    if (dir < 0) return -1;
+    char *part;
+    while ((part = strsep(&parent, "/")) != NULL) {
+        if (!*part || !strcmp(part, ".")) continue;
+        if (!strcmp(part, "..")) {
+            close(dir);
+            errno = ELOOP;
+            return -1;
+        }
+        int next = openat(dir, part, flags);
+        int error = errno;
+        close(dir);
+        if (next < 0) {
+            errno = error;
+            return -1;
+        }
+        dir = next;
+    }
+    return dir;
+}
+#endif
+
+// red_path already resolved the user's parent aliases. Never follow
+// replacement links between resolution and the actual document read.
+int red_load_resolved(const char *path, unsigned char *out, size_t capacity) {
+    if (!path || *path != '/') return IO_ERROR;
+#ifdef O_NOFOLLOW_ANY
+    return load_regular(AT_FDCWD, path, out, capacity, O_NOFOLLOW_ANY, 0, NULL);
+#else
+    char parent[PATH_MAX];
+    const char *leaf;
+    int rc = split_path(path, parent, &leaf);
+    if (rc) return rc;
+    int dir = open_resolved_directory(parent);
+    if (dir < 0) return file_error();
+    rc = load_regular(dir, leaf, out, capacity, O_NOFOLLOW, 0, NULL);
+    close(dir);
+    return rc;
+#endif
+}
+
 int red_load_private_tracked(const char *path, unsigned char *out, size_t capacity,
                              uint64_t *identity) {
     int flags = O_NOFOLLOW;
@@ -289,13 +336,11 @@ static int store_regular(const char *path, const unsigned char *bytes, size_t le
     if (rc) return rc;
     // red_path resolves the parent on open. A replacement symlink at any
     // depth must never redirect a later write to a different directory.
-    int flags = O_DIRECTORY | O_RDONLY | O_CLOEXEC;
 #ifdef O_NOFOLLOW_ANY
-    flags |= O_NOFOLLOW_ANY;
+    int dir = open(parent, O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY);
 #else
-    flags |= O_NOFOLLOW;
+    int dir = open_resolved_directory(parent);
 #endif
-    int dir = open(parent, flags);
     if (dir < 0) return file_error();
     int source = -1, staged = -1, created = 0;
     struct stat original, current;

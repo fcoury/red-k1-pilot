@@ -200,3 +200,48 @@ fn(test-runtime) switches-diagnostics-and-lsp-versions-without-crossing-document
   assert-equals(string/wrap-bytes(client.previous.as-span()), "alpha")
   assert-equals(string/wrap-bytes(client.messages.as-span()), "first")
 }
+
+fn(test-runtime) skips-departed-cursor-events-only-for-the-split-symbol-listener() {
+  for close in [true, false] {
+    let session = _outline-session(false)
+    defer session.release()
+    let plugins = session.plugins.&
+    plugins.active.[0].events = ["cursor:moved"]
+    plugins.activate(_subscriber("other")).!
+    session.key(106).!
+    let batch = plugins.queue.[plugins.queue.len() - 1]
+    assert-equals(batch.generations, [1, 2])
+    assert(batch.cursor-origin == :some session._breadcrumb-source(0))
+    if close { session.close-pane().! } else { session.select(0) }
+    assert(session._deliver(plugins.active.[0].&, batch.&) is :ok :some "")
+    let fields = session._delivery-fields(plugins.active.[1], batch.&).!
+    assert(not fields.contains-string("breadcrumbs"))
+    let payload = _json(`{$fields}`).get("payload").!
+    assert(_unsigned(payload.get("buffer_index")) is :some 1)
+    assert(_unsigned(payload.get("window_id")) is :some 1)
+  }
+}
+
+fn(test-runtime) retains-both-shared-cursors-only-for-an-unchanged-split-symbol-reload() {
+  let session = _outline-session(true)
+  defer session.release()
+  session.key(108).!
+  session.focus()
+  session.key(106).!
+  let state = session.current()
+  let next = opened-file/new(.0, session.dimensions, 0, "/a", :some state.file.map.bytes)
+  defer next.editor.release()
+  let layout = session._reloaded-layout(next.editor.&)
+  assert-equals(layout.views.[0].cursor.line, 1)
+  assert-equals(layout.views.[1].cursor.grapheme, 1)
+  session.plugins.breadcrumb-options.symbols = false
+  let legacy = session._reloaded-layout(next.editor.&)
+  assert-equals(legacy.views.[0].cursor.line, 0)
+  assert-equals(legacy.views.[1].cursor.grapheme, 0)
+  session.plugins.breadcrumb-options.symbols = true
+  let short = opened-file/new(.0, session.dimensions, 0, "/a", :some "\n".span-bytes())
+  defer short.editor.release()
+  let reset = session._reloaded-layout(short.editor.&)
+  assert-equals(reset.views.[0].cursor.line, 0)
+  assert-equals(reset.views.[1].cursor.grapheme, 0)
+}

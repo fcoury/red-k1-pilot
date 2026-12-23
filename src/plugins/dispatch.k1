@@ -25,6 +25,7 @@ type plugin-batch = {
   breadcrumb-id: size,
   breadcrumb-success: bool,
   breadcrumb-cursor: ?cursor,
+  cursor-origin: ?breadcrumb-source,
   breadcrumb-epoch: u64,
   press: ?breadcrumb-press,
   redraw-only: bool,
@@ -235,6 +236,13 @@ ns for workspace {
       return :ok :none
     }
     if not batch.sent {
+      // A queued move names its original window and file. Sending it
+      // beside another window's live snapshot can target a closed pane.
+      // Skip this recipient only. Other listeners still see every move.
+      if self.plugins.breadcrumb-options.split-symbols() and item.reads-breadcrumbs and
+          batch.cursor-origin is :some origin and origin != self._breadcrumb-source(0) {
+        return :ok :some ""
+      }
       // Never pair a stale save with another document's live window.
       // Other subscribers still receive their original save notification.
       if batch.operation is :saved and (not self._save-visible(batch)) and

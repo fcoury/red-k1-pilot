@@ -11,6 +11,7 @@ ns(lib("redhost")) host {
   fn(extern("red_path")) path(path: *u8, out: ptr, cap: size): i32
   fn(extern("red_same")) same(a: *u8, b: *u8): i32
   fn(extern("red_load")) load(path: *u8, out: ptr, cap: size): i32
+  fn(extern("red_load_resolved")) load-resolved(path: *u8, out: ptr, cap: size): i32
   fn(extern("red_load_config_tracked")) load-config(path: *u8, out: ptr, cap: size, id: *file-identity): i32
   fn(extern("red_store")) store(path: *u8, bytes: ptr, count: size,
                                expected: ptr, length: size, policy: i32): i32
@@ -49,10 +50,18 @@ fn _resolve(path: string): result[string, string] {
   :ok name
 }
 
-type read-purpose = either { document, settings(*file-identity) }
+type read-purpose = either { document, resolved-document, settings(*file-identity) }
 
 fn _load(path: string): result[?span[u8], string] {
   _read-file(path, :document)
+}
+
+ns for workspace {
+  // Initial open and reload share this boundary. The candidate editor
+  // borrows the bytes only until opened-file/new copies them.
+  fn _load-document(self: *workspace, path: string): result[?span[u8], string] {
+    _read-file(path, if self.plugins.breadcrumb-options.split-symbols() :resolved-document else :document)
+  }
 }
 
 fn _read-file(path: string, purpose: read-purpose): result[?span[u8], string] {
@@ -60,6 +69,7 @@ fn _read-file(path: string, purpose: read-purpose): result[?span[u8], string] {
   let out = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
   let n = if purpose is {
     :document -> host/load(path.to-c(), out.data-ptr(), out.len()),
+    :resolved-document -> host/load-resolved(path.to-c(), out.data-ptr(), out.len()),
     :settings id -> host/load-config(path.to-c(), out.data-ptr(), out.len(), id),
   }
   if n == -2 { return :ok :none }

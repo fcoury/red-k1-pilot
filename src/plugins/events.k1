@@ -121,7 +121,11 @@ ns for workspace {
     // A queued cursor event can predate its live delivery snapshot.
     // Preserve event order but never draw its trail over later input.
     if index < self.plugins.queue.len() and name == "cursor:moved" {
-      self.plugins.queue.[index].breadcrumb-cursor = :some self.current().cursor()
+      let batch = self.plugins.queue.[index].&
+      batch.breadcrumb-cursor = :some self.current().cursor()
+      if self.plugins.breadcrumb-options.split-symbols() {
+        batch.cursor-origin = :some self._breadcrumb-source(0)
+      }
     }
     // An event listener has no document grant, but a host action during
     // Insert can change how that same insertion ends on Escape.
