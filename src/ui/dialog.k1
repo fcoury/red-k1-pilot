@@ -80,12 +80,14 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
   .{ x = (width - w) / 2, y = (height - 2 - h) / 2, width = w, height = h }
 }
 
+type zero-width = either { replace, expand-tabs, skip }
+
 ns for grid {
-  fn _dialog-line(self, x: size, y: size, width: size, clusters: span[grapheme], style, tabs: bool): size {
+  fn _dialog-line(self, x: size, y: size, width: size, clusters: span[grapheme], style, zero: zero-width): size {
     let column = x
     for cluster in clusters {
-      // Controls and isolated combining marks become one safe cell.
-      let tab = tabs and cluster.text == "\t"
+      if zero == :skip and cluster.cells == 0 { continue }
+      let tab = zero == :expand-tabs and cluster.text == "\t"
       let cells = if tab cluster.width(column - x, TABS) else cluster.cells.max(1)
       if column + cells > x + width { break }
       self.fill(column, y, cells, style)
@@ -96,7 +98,7 @@ ns for grid {
   }
 
   fn _dialog-label(self, x: size, y: size, width: size, text: string, style): size {
-    self._dialog-line(x, y, width, grapheme/as-clusters-in(mem/current-arena(), text).!, style, false)
+    self._dialog-line(x, y, width, grapheme/as-clusters-in(mem/current-arena(), text).!, style, :replace)
   }
 
   fn _dialog-frame(self, box: bounds, prompt: *plugin-dialog) {
@@ -135,19 +137,27 @@ ns for grid {
     let text = prompt.as-text()
     let before = string/wrap-bytes(text.span-bytes().take(prompt.caret-byte))
     let left = grapheme/as-clusters-in(mem/current-arena(), before).!
+    // Red fits a full project query before clamping its caret. Zero-cell
+    // clusters still occupy bytes in the prompt but never reach the terminal.
+    let project = prompt.input-mode() == :project
+    let zero: zero-width = if project :skip else :replace
+    let minimum: size = if project 0 else 1
+    let available = width - minimum
     let start = left.len()
-    let used: size = 0
-    while start > 0 and used + left.[start - 1].cells.max(1) < width {
+    while start > 0 {
+      let cells = left.[start - 1].cells.max(minimum)
+      if cells > available { break }
       start = start - 1
-      used = used + left.[start].cells.max(1)
+      available = available - cells
     }
     let ink = if prompt.selected DIALOG_ACTIVE else CURRENT
-    let caret = self.*._dialog-line(x, y, width, left.drop(start), ink, false)
-    self.caret = .{ x = caret, y }
+    let caret = self.*._dialog-line(x, y, width, left.drop(start), ink, zero)
+    self.caret = .{ x = caret.min(x + width - 1), y }
     if text.is-empty() {
       let _ = self.*._dialog-label(x, y, width, prompt.placeholder, DIALOG_EDGE)
-    } else {
-      let _ = self.*._dialog-label(caret, y, x + width - caret, text.drop(prompt.caret-byte), ink)
+    } else if prompt.caret-byte < text.len() {
+      let right = grapheme/as-clusters-in(mem/current-arena(), text.drop(prompt.caret-byte)).!
+      let _ = self.*._dialog-line(caret, y, x + width - caret, right, ink, zero)
     }
   }
 
@@ -183,7 +193,7 @@ ns for grid {
     }
   }
 
-  fn _project-row(self, item: dialog-item, x: size, y: size, width: size, ink: style) {
+  fn _project-row(self, item: dialog-item, x: size, y: size, width: size, ink: style, navigable: bool) {
     let right = x + width
     let muted: style = .{ fg = DIALOG_EDGE.fg, bg = ink.bg, bits = DIALOG_EDGE.bits }
     // FileMatch reserves two cells of separation and at least eight
@@ -202,12 +212,14 @@ ns for grid {
     let highlights = item.highlights
     let scalar: size = 0
     for cluster in grapheme/as-clusters-in(mem/current-arena(), item.detail).! {
-      if at + cluster.cells.max(1) > right { break }
       while highlights.non-empty() and highlights.[0].end <= scalar { highlights = highlights.drop(1) }
       scalar = scalar + utf8/count-code-points(cluster.text)
+      // Highlight ranges count scalars even for a tab with no display cells.
+      if navigable and cluster.cells == 0 { continue }
+      if at + cluster.cells.max(1) > right { break }
       let matched = highlights.non-empty() and highlights.[0].start < scalar
       let color = if matched DIALOG_TITLE | .{ bg = ink.bg } else ink
-      at = self._dialog-line(at, y, right - at, [cluster], color, false)
+      at = self._dialog-line(at, y, right - at, [cluster], color, :replace)
     }
   }
 
@@ -235,7 +247,7 @@ ns for grid {
       rows = rows - 1
     }
     if preview is :some clusters {
-      let _ = self.*._dialog-line(x, divider + rows, width, clusters, CURRENT, true)
+      let _ = self.*._dialog-line(x, divider + rows, width, clusters, CURRENT, :expand-tabs)
       rows = rows - 1
     }
     let columns = prompt.live.columns.fit(_back(prompt.symbol-width(self.width).min(width), 4))
@@ -250,8 +262,8 @@ ns for grid {
         self.*.fill(x - 1, y, width + 2, ink)
         self.*.put(x, y, "›", .{ fg = DIALOG_TITLE.fg, bg = ink.bg, bits = 1 })
       }
-      if prompt.project.is-some() {
-        self.*._project-row(item, x, y, width, ink)
+      if prompt.project is :some project {
+        self.*._project-row(item, x, y, width, ink, project.navigable)
         continue
       }
       if prompt.live.handle != 0 {
@@ -292,7 +304,7 @@ ns for grid {
       let y = area.y + i - top
       let truncated = i + 1 == top + area.height and i + 1 < lines.len()
       let width = if truncated area.width - 3 else area.width
-      let _ = self.*._dialog-line(area.x, y, width, lines.[i].clusters, CURRENT, true)
+      let _ = self.*._dialog-line(area.x, y, width, lines.[i].clusters, CURRENT, :expand-tabs)
       if truncated { self.*.ascii(area.x + width, y, "...", DIALOG_TITLE) }
     }
   }

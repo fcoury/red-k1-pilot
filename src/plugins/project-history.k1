@@ -53,12 +53,15 @@ ns for plugin-data {
   // commit copies both lists before the prompt and old storage expire.
   fn remember-project(*self, owner: string, root: string, raw: string, direction: split, deadline: u64): status {
     if not _valid-project-query(raw) { return :err STORAGE_FAILURE }
-    let query = _trim-prompt(raw)
-    if query.is-empty() { return :ok }
-    if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
     let owners = self.owners().try
     let entries = owners.get(owner) ? :object .0
     let previous = _as-project-history(entries, "history_by_cwd", root).try
+    let old = _as-project-history(entries, PICKER_HISTORY_KEY, root).try
+    // Even a whitespace match needs valid state before opening. It
+    // leaves both lists untouched, so no re-encoding is necessary.
+    let query = _trim-prompt(raw)
+    if query.is-empty() { return :ok }
+    if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
     let history: list[rpc-value] = .0
     history.append(:str query)
     for text in previous {
@@ -68,7 +71,6 @@ ns for plugin-data {
     let directories = entries.get("history_by_cwd") ? :object .0
     let next = _with-field(directories, root, :array history.as-span())
     let updated = _with-field(entries, "history_by_cwd", next)
-    let old = _as-project-history(entries, PICKER_HISTORY_KEY, root).try
     if direction == :single {
       let append = old.is-empty() or old.[old.len() - 1] != raw
       let keep = if append PROJECT_HISTORY_LIMIT - 1 else PROJECT_HISTORY_LIMIT

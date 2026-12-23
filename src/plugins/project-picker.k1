@@ -12,6 +12,7 @@ let PROJECT_ACTIONS: span[picker-action] = [
 type project-phase = either { idle, query, delay, timer, scanning, first, result }
 type project-picker = {
   navigable: bool,
+  browsing: bool,
   accepted: ?project-choice,
   cancelled: bool,
   seq: size,

@@ -175,3 +175,138 @@ fn(test-runtime) rejects-malformed-picker-history-before-loading-or-committing()
   data.commit(_json(`{"one":{"history_by_cwd":{"/root":null}}}`), u64/max-value).!
   data.remember-project("one", "/root", "ok", :single, u64/max-value).!
 }
+
+fn _settle-history-query(prompt: *plugin-dialog, body: string) {
+  let project = prompt.project.!
+  project.seq = prompt.live.seq
+  project.request-id = project.request-id + 1
+  project.text.clear()
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  let query = file-query/new(prompt.generation, prompt.request, prompt.call)
+  project.query = :some query
+  query.configure-project(prompt.as-text()).!
+  query.stamp = :some [1, 2, 3, 4]
+  _feed-search(query, body)
+  for 0.until(4) { if query.length == 0 or query._matches("/root") { break } }
+  query.close-scan()
+  let _ = query.response("/root")
+  let count = query.rows.len()
+  project.phase = :result
+  prompt.batch.waiting = true
+  project.expect-update(prompt, count, "$count matches")
+  let fields = `"request_id":${project.request-id},"count":$count,"status":"$count matches"`
+  project.take-reply(prompt, _workspace-frame("ProjectUpdate", project.seq, fields)).!
+}
+
+fn(test-runtime) refreshes-the-restored-draft-until-an-edit-ends-the-traversal() {
+  let session = _history-session(`{"one":{"picker_history_by_cwd":{"/root":["opens"]}}}`, false)
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let body = "orchid39 one\norchid39 two\n"
+  prompt.insert("orchid39".span-bytes()).!
+  _dispatch-input(session.&, :recall false)
+  assert-equals(prompt.live.seq, 1)
+  _dispatch-input(session.&, :recall true)
+  _dispatch-input(session.&, :recall false)
+  _settle-history-query(prompt, body)
+  prompt.arrow(106, 80)
+  assert(prompt.marked() is :some 1)
+  _dispatch-input(session.&, :recall false)
+  assert(prompt.live.seq == 4 and prompt.as-text() == "orchid39" and prompt.marked() is :none)
+  _settle-history-query(prompt, body)
+  assert(prompt.marked() is :some 0)
+  _dispatch-input(session.&, :key BACKSPACE)
+  _dispatch-input(session.&, :recall false)
+  assert(prompt.live.seq == 5 and prompt.as-text() == "orchid3")
+}
+
+fn(test-runtime) rejects-invalid-state-even-for-a-whitespace-match-without-rewriting-valid-state() {
+  let data: plugin-data = .0
+  defer data.release()
+  for key in ["history_by_cwd", PICKER_HISTORY_KEY] {
+    for previous in ["42", `"bad\\u001b"`, `"valid"`] {
+      let owners = _json(`{"one":{"$key":{"/root":[$previous]}}}`)
+      data.commit(owners, u64/max-value).!
+      let before = data.bytes.as-span().copied-in(mem/current-arena())
+      let result = data.remember-project("one", "/root", " ", :single, u64/max-value)
+      assert((result is :ok) == (previous == `"valid"`))
+      assert-equals(data.bytes.as-span(), before)
+    }
+  }
+}
+
+fn(test-runtime) skips-zero-cell-project-clusters-without-changing-the-query-or-match() {
+  for raw in ["foo\tbar", "́foobar", "‍foobar"] {
+    let owners = `{"one":{"picker_history_by_cwd":{"/root":[${json/to-string(raw)}]}}}`
+    let session = _history-session(owners, false)
+    defer session.release()
+    let prompt = session.plugins.dialog.!
+    _dispatch-input(session.&, :recall true)
+    _settle-history-query(prompt, "$raw\n")
+    let box = _dialog-area(prompt, 80, 24)
+    let image = session.current().as-display().render(mem/current-arena())
+    assert(image.dialog(prompt))
+    assert-equals(prompt.as-text(), raw)
+    assert-equals(prompt.items.[0].detail, raw)
+    assert-equals(image.caret.x, box.x + 10)
+    for cell in image.row(box.y + 1).slice(box.x + 4, box.x + 10) {
+      assert-equals(cell.text, "foobar".slice(it-index, it-index + 1))
+    }
+    let right = box.x + box.width - 2
+    for cell in image.row(box.y + 3).slice(right - 6, right) {
+      assert-equals(cell.text, "foobar".slice(it-index, it-index + 1))
+      assert-equals(cell.style.fg, DIALOG_TITLE.fg)
+    }
+    assert(prompt.key(ENTER, 80) is :ok :some)
+  }
+}
+
+fn(test-runtime) fits-the-entire-project-query-before-clamping-its-caret() {
+  let tail = string/wrap-byte-buffer(buffer/filled[u8](61, 98))
+  for first in ["a", "月"] {
+    let raw = if (first == "a") "$first$tail" else "$first${tail.drop(1)}"
+    let owners = `{"one":{"picker_history_by_cwd":{"/root":[${json/to-string(raw)}]}}}`
+    let session = _history-session(owners, false)
+    defer session.release()
+    let prompt = session.plugins.dialog.!
+    _dispatch-input(session.&, :recall true)
+    let box = _dialog-area(prompt, 80, 24)
+    let image = session.current().as-display().render(mem/current-arena())
+    assert(image.dialog(prompt))
+    assert-equals(image.row(box.y + 1).[box.x + 4].text, first)
+    assert-equals(image.caret.x, box.x + box.width - 3)
+    assert-equals(image.row(box.y + 1).[image.caret.x].text, "b")
+  }
+}
+
+fn(test-runtime) preserves-project-match-highlights-after-an-invisible-tab() {
+  let session = _history-session(`{"one":{"picker_history_by_cwd":{"/root":["bar"]}}}`, false)
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  _dispatch-input(session.&, :recall true)
+  _settle-history-query(prompt, "foo\tbar\n")
+  let box = _dialog-area(prompt, 80, 24)
+  let image = session.current().as-display().render(mem/current-arena())
+  assert(image.dialog(prompt))
+  let right = box.x + box.width - 2
+  let cells = image.row(box.y + 3)
+  assert-equals(cells.[right - 4].style.fg, DIALOG_ACTIVE.fg)
+  assert-equals(cells.[right - 3].style.fg, DIALOG_TITLE.fg)
+  assert-equals(cells.[right - 3].text, "b")
+  assert-equals(cells.[right - 1].text, "r")
+}
+
+fn(test-runtime) keeps-the-glyph-after-a-project-query-variation-selector() {
+  let session = _history-session("{}", false)
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let raw = "A${string/wrap-bytes(_input(0xfe0f))}b"
+  prompt.insert(raw.span-bytes()).!
+  _settle-history-query(prompt, "$raw\n")
+  let box = _dialog-area(prompt, 80, 24)
+  let image = session.current().as-display().render(mem/current-arena())
+  assert(image.dialog(prompt))
+  assert-equals(image.caret.x, box.x + 4 + workspace-columns/_cells(raw))
+  assert-equals(image.row(box.y + 1).[image.caret.x - 1].text, "b")
+  assert-equals(image.row(box.y + 3).[box.x + box.width - 3].text, "b")
+}

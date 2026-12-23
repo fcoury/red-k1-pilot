@@ -31,13 +31,18 @@ ns for plugin-dialog {
   // Depth zero is the draft. Save it once per traversal, along with
   // its original cursor position. Any edit detaches the recalled text.
   fn _recall(*self, older: bool) {
-    if self.recall.len() == 0 or ((not older) and self.depth == 0) { return }
-    if self.depth == 0 {
+    if self.recall.is-empty() { return }
+    // Red keeps the project traversal alive at the draft. Another
+    // Ctrl-L refreshes its results until an edit detaches the draft.
+    let browsing = self.depth > 0 or (self.project is :some project and project.browsing)
+    if not browsing {
+      if not older { return }
+      if self.project is :some project { project.browsing = true }
       self.draft.clear()
       self.draft.append-span-in(self.storage, self.bytes.as-span())
       self.draft-byte = self.caret-byte
     }
-    self.depth = if older (self.depth + 1).min(self.recall.len()) else self.depth - 1
+    self.depth = if older (self.depth + 1).min(self.recall.len()) else _back(self.depth, 1)
     let bytes = if self.depth == 0 self.draft.as-span() else self.recall.[self.depth - 1].span-bytes()
     self.bytes.clear()
     self.bytes.append-span-in(self.storage, bytes)
@@ -60,6 +65,7 @@ ns for plugin-dialog {
     self.bytes.append-span-in(self.storage, tail)
     self.selected = false
     self.depth = 0
+    if self.project is :some project { project.browsing = false }
     self.goal = :none
     if tail.non-empty() {
       // A combining mark or joiner can merge across the splice.
