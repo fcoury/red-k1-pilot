@@ -31,6 +31,20 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Try symbol breadcrumbs
+
+Watch the bar above the text follow the cursor from a module into a method. This [offline demo](examples/symbol-breadcrumbs/preview.py) runs Red’s original `barbecue.lua` with a temporary Rust file and a local server that knows its outline. Build the editor and worker first.
+
+```fish
+env -u NO_COLOR python3 -B examples/symbol-breadcrumbs/preview.py
+```
+
+1. Type `7G` in Normal mode. The file trail expands to **canvas › Brush › stroke**.
+2. Type `11G` to see **clear**, then `17G` to leave the module for **main**.
+3. Type `gg` to return to **canvas** and `:q` to quit.
+
+The [symbol permission](src/cli/README.md#symbol-breadcrumb-permission) is optional and read-only. The bar works in one pane. Clicking a symbol is still out of scope.
+
 ## Try file breadcrumbs
 
 Red’s original `barbecue.lua` shows the current directory and file above the text in a single pane. With the editor and worker built, run the [three-file demo](examples/breadcrumbs/preview.py) in a temporary project.
@@ -346,6 +360,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-10` | [Find references and follow a use across open files](reports/phase-9.5-g-10/README.md) |
 | `phase-9.5-g-11` | [Show type and parameter hints at the ends of lines](reports/phase-9.5-g-11/README.md) |
 | `phase-9.5-g-12` | [Show file breadcrumbs above a single pane](reports/phase-9.5-g-12/README.md) |
+| `phase-9.5-g-13` | [Follow the enclosing symbols as the cursor moves](reports/phase-9.5-g-13/README.md) |
 
 ## Earlier in-memory preview
 

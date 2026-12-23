@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.13 checks
+
+Read the [comparison contract](../phase95g13/contract.md), [protocol](../phase95g13/abi.md) and [findings](../reports/phase-9.5-g-13/README.md#review-and-repairs). Start with the pinned Rust binaries and the local reference. The tests launch isolated projects and a fixture server.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g13/inventory_chain.py --diagnose
+env -u NO_COLOR python3 -B phase95g13/channel_chain.py
+env -u NO_COLOR python3 -B phase95g13/verify_chain.py
+env -u NO_COLOR python3 -B phase95g13/live_chain.py
+env -u NO_COLOR python3 -B phase95g13/inventory_chain.py
+env -u NO_COLOR python3 -B phase95g13/review_chain.py
+env -u NO_COLOR python3 -B phase95g13/regressions_chain.py
+```
+
+The coordinator uses `verify_chain.py --score` for the frozen candidate and `--scored` for the last four scripts. The score checks both version flags and uses the [second reserved cohort](../phase95g13/baseline-v2.json) after the version correction. The public observations are unchanged. Run `env -u NO_COLOR python3 -B reports/phase-9.5-g-13/save_as.py` to check the documented rename difference. After the other terminal runs finish, use `env -u NO_COLOR python3 -B phase95g13/latency.py` to measure the release.
+
 ## Phase 9.5G.12 checks
 
 Read the [single-window contract](../phase95g12/contract.md), [worker protocol](../phase95g12/abi.md) and [review results](../reports/phase-9.5-g-12/README.md#review-and-repairs). The runner uses the pinned Red executables and temporary projects. Run these commands in order at the pilot root.

@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.13 symbol breadcrumbs
+
+Run the same [barbecue script](../../reference/plugins/barbecue.lua) with a [local server](../../phase95g13/server.py). Hold activation replies and compare request method, URI, count, file trail, nested labels, emphasis, colors, document rows, cursor, dirty state and disk bytes. Check both ends of half-open UTF-16 ranges, overlapping scopes, duplicate labels, fallback and refresh. See the [contract](../../phase95g13/contract.md) and [commands](../README.md#phase-95g13-checks).
+
+The [review cases](../../phase95g13/review_chain.py) cover deferred saves, table names and icon colors during theme selection. The [live checks](../../phase95g13/live_chain.py) challenge grants, provider failures, stale messages, cycles, worker loss, coexistence with hints and the separate picker. Measure cursor response and asynchronous bar updates separately.
+
 ## Batch G.12 file breadcrumbs
 
 Run the [unchanged Lua plugin](../../reference/plugins/barbecue.lua) in real terminals without a symbol provider. Compare styled segment text, contents beneath the bar, scroll position, mode, cursor, dirty state and saved bytes. Check blank and closed bars separately. Verify that the active file’s content height changes from 22 to 21 rows at 80 by 24 cells and returns to 22 on unload.

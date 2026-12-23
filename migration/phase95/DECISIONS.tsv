@@ -107,3 +107,7 @@ compatibility	render_window	reference/plugins/barbecue.lua	Keep a bounded trail 
 compatibility	clip_segments	reference/src/plugin/window_bar.rs	Clip by grapheme, advance by whole-segment display width and bound writes to the grid	review-1
 compatibility	file_icon_style	reference/plugins/barbecue.lua	Preview known concrete colors during modal theme selection only when symbol rendering is not deferred	review-1
 compatibility	GetWindows	reference/src/editor.rs	Use a scoped active window snapshot for event callbacks and preserve ordinary command grants	partial
+compatibility	lsp.symbol_chain	reference/src/plugin/document_symbols.rs	Select the deepest half-open UTF-16 range then latest start and earliest end, resolving ties in favor of the last input	partial
+compatibility	symbols_loaded	reference/plugins/barbecue.lua	Deliver the latest matching document outline only to the requesting bar and retain the guest’s empty-result fallback	partial
+compatibility	file_saved	reference/plugins/barbecue.lua	Keep the last painted row across a same-path save and retire the old identity on rename	review-1
+compatibility	file_icon_style	reference/plugins/barbecue.lua	Recolor a cached file icon during theme preview only after an outline was delivered for this document revision	review-2

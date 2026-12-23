@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.13
+
+The two [independent reviews](../../reports/phase-9.5-g-13/README.md#review-and-repairs) found differences during saves, configuration and theme selection. Keep the last painted trail while the original plugin waits for a new outline on a same-file save. Accept quoted and spaced keys in the icon override table.
+
+The theme preview needs to know if the guest has received an outline. An empty successful result counts. A request still in flight does not. Test a return to an already visited file because the guest can render its cache without a new request.
+
+The generic CLI smoke test looked for the product name, so a stale phase number passed. Check the exact output of both `--version` and `-V` on the built editor before freezing a new candidate. Keep this check specific to the current release so earlier public journeys can still run on later versions.
+
 ## Batch G.12
 
 Two independent readers tested [the breadcrumb draft](../../reports/phase-9.5-g-12/README.md#review-and-repairs). A split could replace the surviving window's cached trail. Switching files could also change the top visible line near EOF, even though the caret stayed in the expected place. Keep separate cached trails and check the first and last visible rows after switching back.

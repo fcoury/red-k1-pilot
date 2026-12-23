@@ -105,6 +105,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
 | `--grant-inlay-hints OWNER` | Let one startup Lua script request visible hints and draw end-of-line labels in the focused pane. |
 | `--grant-breadcrumbs OWNER` | Let one explicit startup Lua script display the active file’s path in a top row. |
+| `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -154,7 +155,21 @@ separator = ">"
 truncate_marker = "..."
 ```
 
-`show_directory` and `show_file` default to true. `show_folder_icon` defaults to false. Hiding both file and directory labels leaves a blank bar. Use `enabled = false` to free the row. The pilot accepts `show_symbols` and follows the plugin's unavailable-symbol behavior.
+`show_directory` and `show_file` default to true. `show_folder_icon` defaults to false. Hiding both file and directory labels leaves an empty row when no symbols are visible. Use `enabled = false` to free the row.
+
+### Symbol breadcrumb permission
+
+Try the [offline demo](../../README.md#try-symbol-breadcrumbs). For a project, add `--grant-breadcrumb-symbols barbecue` and `--lsp "$server"` to the file breadcrumb command above. Set `server` to the absolute path of a trusted executable that supports `textDocument/documentSymbol` for the files you open. The editor shares document text with that server. The plugin receives a normalized outline for the active file under the root, including symbol names and ranges.
+
+The two breadcrumb grants must name the same startup script. They grant no navigation or editing rights. Without a provider the file trail still works. Set `show_symbols = false` under `[plugin_config.barbecue]` to suppress outline requests. To customize a specific icon, use a separate table.
+
+```toml
+[plugin_config.barbecue.icons.overrides]
+method = "M"
+module = "P"
+```
+
+The plugin keeps the last visible trail while an update is pending. See the [scope and limits](../../reports/phase-9.5-g-13/README.md#limits-and-rollback) for stale responses and file changes.
 
 ### Inlay hint permission
 

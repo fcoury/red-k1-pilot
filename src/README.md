@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L573). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L587). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a symbol breadcrumb
+
+1. [The workspace](language/breadcrumbs.k1) checks the grant and asks the language server for the active file’s outline. It cancels obsolete requests and checks the plugin, file, revision and window again at delivery.
+2. The [original Lua plugin](../reference/plugins/barbecue.lua) caches the outline. As the cursor moves, the [worker](../native/plugins/src/symbol_chain.lua) passes parent indices, depths and UTF-16 ranges to K1.
+3. [K1](plugins/symbol-chain.k1) finds the deepest containing symbol and follows its parents. The worker returns those original records in outermost-first order. Moving within a file needs no further server requests.
+4. [The bar](plugins/breadcrumbs.k1) validates the displayed segments and emphasizes the innermost symbol. A file remembers which revision has a completed outline so a theme preview can recolor the file icon at the right time.
 
 ## Follow a file breadcrumb
 

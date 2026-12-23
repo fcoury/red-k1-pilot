@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.13.** Bind the extra [symbol permission](../../src/cli/README.md#symbol-breadcrumb-permission) to the same explicit Lua owner. Reuse the document symbol decoder. Match provider replies to the current server request, window, owner generation, document revision and visit. Keep cursor movement independent from those checks. An edit, departure, rename, split or owner replacement retires outstanding work.
+
+Keep the outline, fallback and labels in [barbecue.lua](../../reference/plugins/barbecue.lua). The worker filters by file and maps parents to one-based indices. [K1](../../src/plugins/symbol-chain.k1) ranks only containing ranges and stops on a missing, repeated or non-containing parent. Project the resulting indices back to the original Lua records. Strip action data before returning the displayed segments. See the [protocol](../../phase95g13/abi.md).
+
 **Batch G.12.** Keep file breadcrumb projection separate from workspace commands. The [worker](../../native/plugins/src/breadcrumbs.rs) stages creation and updates, then publishes the current trail on correlated events. Registration permits the original action subscription, but no action dispatch. Preserve the script's deferred configuration and window callbacks. Document-symbol reads in a bar listener receive an unavailable result.
 
 Keep a trail for each of the two possible window IDs even when painting is suspended during a split. A renamed file invalidates just that document’s guest cache. K1 validates the original IDs on the wire and owns the reserved row. Carry forward the destination scroll position only while the incoming buffer and view still match.

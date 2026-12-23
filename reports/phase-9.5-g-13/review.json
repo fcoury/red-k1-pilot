@@ -1,0 +1,68 @@
+{
+  "rust-debug": [
+    "save",
+    "save-error",
+    "quoted",
+    "spaced",
+    "theme",
+    "theme-pending",
+    "theme-edited",
+    "theme-empty",
+    "theme-cached"
+  ],
+  "rust-release": [
+    "save",
+    "save-error",
+    "quoted",
+    "spaced",
+    "theme",
+    "theme-pending",
+    "theme-edited",
+    "theme-empty",
+    "theme-cached"
+  ],
+  "debug": [
+    "save",
+    "save-error",
+    "quoted",
+    "spaced",
+    "theme",
+    "theme-pending",
+    "theme-edited",
+    "theme-empty",
+    "theme-cached"
+  ],
+  "release": [
+    "save",
+    "save-error",
+    "quoted",
+    "spaced",
+    "theme",
+    "theme-pending",
+    "theme-edited",
+    "theme-empty",
+    "theme-cached"
+  ],
+  "sanitize": [
+    "save",
+    "save-error",
+    "quoted",
+    "spaced",
+    "theme",
+    "theme-pending",
+    "theme-edited",
+    "theme-empty",
+    "theme-cached"
+  ],
+  "asan": [
+    "save",
+    "save-error",
+    "quoted",
+    "spaced",
+    "theme",
+    "theme-pending",
+    "theme-edited",
+    "theme-empty",
+    "theme-cached"
+  ]
+}
