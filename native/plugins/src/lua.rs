@@ -301,7 +301,11 @@ fn host_request(
             }
             // Listeners may schedule work or suppress the current search.
             // They never inherit the document grants of a command.
-            let from_listener = matches!(
+            let chain = method == "SymbolChain";
+            if chain && (turn.event_id.is_none() || !turn.bar.as_ref().is_some_and(|bar|bar.has_symbols())) {
+                return Err(mlua::Error::runtime("symbol chain requires a bar listener"));
+            }
+            let from_listener = chain || matches!(
                 method.as_str(),
                 "SetTimeout"
                     | "CancelTimeout"
@@ -336,6 +340,7 @@ fn host_request(
                 method.as_str(),
                 "DocumentSnapshot"
                     | "ClearSearchHighlight"
+                    | "SymbolChain"
                     | "SetTimeout"
                     | "CancelTimeout"
                     | "MonotonicTime"
@@ -657,6 +662,7 @@ impl Plugin {
                 let data = decode_bounded(lua, input, budget).map_err(mlua::Error::runtime)?;
                 lua.to_value(&data)
             })?;
+        let symbol_access = breadcrumbs.is_some_and(|b| b["symbols"] == true);
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
@@ -679,6 +685,16 @@ impl Plugin {
                 lua.load(include_str!("workspace_symbols.lua"))
                     .into_function()?,
                 breadcrumbs.is_some(),
+                if symbol_access {
+                    Some(breadcrumbs::deferred_symbols(&lua, state.clone())?)
+                } else {
+                    None
+                },
+                if symbol_access {
+                    Some(lua.load(include_str!("symbol_chain.lua")).into_function()?)
+                } else {
+                    None
+                },
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;
@@ -1025,7 +1041,33 @@ impl Plugin {
             if name == breadcrumbs::ACTION {
                 return Err(INVALID);
             }
+            let saved = if matches!(name, "file:saved" | "file:reloaded") {
+                self.bar
+                    .as_mut()
+                    .filter(|b| b.has_symbols())
+                    .map(|b| b.refresh(&msg["payload"]))
+                    .transpose()?
+            } else {
+                None
+            };
+            let label = if saved.is_some() { "file:saved" } else { name };
             self.attach_bar(&msg["breadcrumbs"])?;
+            let mut outline = None;
+            if name == breadcrumbs::RESULT {
+                let mut turn = self.state.lock().unwrap();
+                match turn
+                    .bar
+                    .as_mut()
+                    .ok_or(INVALID)?
+                    .take_callback(&msg["payload"])
+                {
+                    Ok(next) => outline = Some(next),
+                    Err(reason) => {
+                        self.bar = turn.bar.take();
+                        return Err(reason);
+                    }
+                }
+            }
             if name == "window:closed"
                 && let Some(id) = msg["payload"]["window_id"].as_u64()
                 && let Some(bar) = self.state.lock().unwrap().bar.as_mut()
@@ -1052,7 +1094,7 @@ impl Plugin {
                 turn.ready = name == "editor:ready";
                 turn.theme = theme;
             }
-            let mut callbacks = self.events.get(name).cloned().unwrap_or_default();
+            let mut callbacks = self.events.get(label).cloned().unwrap_or_default();
             if name == "timeout:callback" || name.starts_with("process:") {
                 let payload = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
                 self.meter.store(0, Ordering::Relaxed);
@@ -1063,6 +1105,11 @@ impl Plugin {
                 callbacks.extend(dynamic);
             }
             let mut failed = false;
+            if let Some((callback, result)) = outline {
+                let data = self.lua.to_value(&result).map_err(|_| INVALID)?;
+                self.meter.store(0, Ordering::Relaxed);
+                callback.call::<()>(data).map_err(|_| FAILED)?;
+            }
             if let Some(callback) = hint_callback {
                 let result = self
                     .lua
@@ -1074,7 +1121,10 @@ impl Plugin {
             }
             for callback in callbacks {
                 self.meter.store(0, Ordering::Relaxed);
-                let args = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
+                let args = self
+                    .lua
+                    .to_value(saved.as_ref().unwrap_or(&msg["payload"]))
+                    .map_err(|_| INVALID)?;
                 let result = callback.call::<(mlua::Value, mlua::Value)>((self.ctx.clone(), args));
                 let ok = result.is_ok_and(|(value, err)| {
                     !(value.is_nil() && err.is_table()) && decode(&self.lua, value).is_ok()
@@ -1086,11 +1136,12 @@ impl Plugin {
             }
             let turn = std::mem::take(&mut *self.state.lock().unwrap());
             let mut reply = json!({"effects":turn.effects.messages});
-            if let Some(bar) = turn.bar {
+            if let Some(mut bar) = turn.bar {
                 if failed {
                     return Err(FAILED);
                 }
                 reply["breadcrumb_bar"] = bar.publish();
+                bar.publish_requests(&mut reply);
                 self.bar = Some(bar);
             }
             if let Some(mut hints) = turn.hints {

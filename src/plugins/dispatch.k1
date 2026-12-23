@@ -18,6 +18,11 @@ type plugin-batch = {
   view: view-binding,
   end-line: size,
   theme: ?bool,
+  breadcrumb-source,
+  breadcrumb-id: size,
+  breadcrumb-cursor: ?cursor,
+  breadcrumb-epoch: u64,
+  redraw-only: bool,
   inlay-id: size,
   has-hints: bool,
 }
@@ -49,6 +54,7 @@ ns for plugin-host {
               fields: string, search-fields: string): status {
     let batch: plugin-batch = .0 | .{
       operation, generations, fields, search-fields, search-epoch = self.search-epoch,
+      breadcrumb-epoch = self.breadcrumb-epoch,
     }
     if self.queue.len() >= MAX_PLUGIN_BATCHES or batch.bytes() > 8 * arena/mb - self.queued-bytes {
       return :err PLUGIN_QUEUE_FULL
@@ -163,6 +169,8 @@ ns for workspace {
     if batch.listener() and item.lua and item.reads-breadcrumbs {
       batch.view = self._view-binding(item.generation)
       batch.view.light = batch.theme ? batch.view.light
+      batch.breadcrumb-source = self._breadcrumb-source(item.generation)
+      if not batch.breadcrumb-cursor.is-some() { batch.breadcrumb-cursor = :some self.current().cursor() }
       fields = "$fields${self._breadcrumb-fields(batch.view.light, false)}"
       if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     } else if batch.listener() and item.lua and item.reads-inlay {
@@ -207,6 +215,7 @@ ns for workspace {
       return :ok :none
     }
     if not batch.sent {
+      if batch.breadcrumb-id != 0 and not self._current-breadcrumb(item.*, batch) { return :ok :some "" }
       if batch.inlay-id != 0 and not self._current-inlay(item.*, batch) { return :ok :some "" }
       if host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
         return :err COMMAND_FAILED

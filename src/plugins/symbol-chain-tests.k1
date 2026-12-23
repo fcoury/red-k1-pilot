@@ -1,0 +1,218 @@
+fn(test) ranks-utf16-ranges-and-follows-only-containing-parents() {
+  let nested = "[[0,0,0,0,9,0],[1,1,2,2,2,7],[2,2,2,3,2,6]]"
+  let overlap = "[[0,0,1,0,4,0],[0,0,2,1,3,0],[0,0,2,1,3,1],[0,0,2,1,3,0]]"
+  let cycle = "[[2,0,0,0,9,0],[1,1,1,0,8,0]]"
+  let separate = "[[0,0,2,1,2,4],[1,1,2,4,2,6]]"
+  let cases: span[{ ranges: string, column: size, answer: string }] = [
+    .{ ranges = nested, column = 2, answer = "[1,2]" },
+    .{ ranges = nested, column = 3, answer = "[1,2,3]" },
+    .{ ranges = nested, column = 6, answer = "[1,2]" },
+    .{ ranges = nested, column = 7, answer = "[1]" },
+    .{ ranges = overlap, column = 2, answer = "[4]" },
+    .{ ranges = cycle, column = 0, answer = "[1,2]" },
+    .{ ranges = separate, column = 4, answer = "[2]" },
+    .{ ranges = separate, column = 6, answer = "[]" },
+    .{ ranges = "[]", column = 0, answer = "[]" },
+  ]
+  for sample in cases {
+    let params = _json(`{"line":2,"character":${sample.column},"candidates":${sample.ranges}}`)
+    assert-equals(_symbol-chain(params).!, `{"ok":true,"value":${sample.answer}}`)
+  }
+}
+
+fn(test) rejects-invalid-chain-shapes-and-out-of-range-coordinates() {
+  let value = _json(`{"line":1,"character":0,"candidates":[]}`)
+  let cases: span[string] = [
+    "{}", "null", "[1,2]", "[0,1,0,0,1,1,1]", "[false,1,0,0,1,1]", "[2,1,0,0,1,1]",
+    "[0,-1,0,0,1,1]", "[0,1,0,0.1,1,1]", "[0,1,2,0,1,1]", "[0,1,0,0,1,2147483648]",
+  ]
+  for bad in cases {
+    assert(_symbol-chain(_with-field(value, "candidates", :array [_json(bad)])) is :err)
+  }
+  assert(_symbol-chain(_with-field(value, "uri", :str "file:///another")) is :err)
+  assert(_symbol-chain(_with-field(value, "line", :int -1)) is :err)
+  assert(_symbol-chain(_with-field(value, "character", :float 1.0)) is :err)
+}
+
+fn(test-runtime) caps-chain-input-before-allocating-records() {
+  let params = _json(`{"line":0,"character":0,"candidates":[]}`)
+  let entries = mem/current-arena().alloc-buffer[rpc-value](SYMBOL_LIMIT + 1)
+  entries.fill(_json("[0,0,0,0,0,1]"))
+  assert(_symbol-chain(_with-field(params, "candidates", :array entries.as-span())) is :err)
+  let allowed = _with-field(params, "candidates", :array entries.take(SYMBOL_LIMIT).as-span())
+  assert-equals(_symbol-chain(allowed).!, `{"ok":true,"value":[4096]}`)
+}
+
+fn(test) gates-symbol-icons-behind-the-additional-breadcrumb-grant() {
+  let table = "[plugin_config.barbecue.icons.overrides]\n"
+  let options: settings = .0 | .{ read-breadcrumbs = true }
+  options.parse("${table}method=false").!
+  assert(not options.breadcrumb-options.to-json().contains-string("icons"))
+  options.breadcrumb-options.symbols = true
+  assert(options.parse("${table}method=false") is :err)
+  assert(options.parse("${table}method='a'\n'method'='b'") is :err)
+  options.breadcrumb-options.icons = .0
+  options.parse("${table}function='F'\nunknown='secret'\n'Method'='ignored'\nmodule='#'").!
+  let icons = _json(options.breadcrumb-options.to-json()).get("icons").!
+  assert(_only-fields(icons, ["overrides"]))
+  let fields = icons.get("overrides").!
+  assert(_only-fields(fields, ["function", "module"]))
+  assert(fields.get("module") is :some :str "#")
+  assert(fields.get("function") is :some :str "F")
+  assert(not _supported-event("lsp:breadcrumb-result"))
+}
+
+fn(test-runtime) requires-the-same-explicit-breadcrumb-owner-and-keeps-private-results-private() {
+  let grant = "--grant-breadcrumb-symbols"
+  let file = "--grant-breadcrumbs"
+  assert(_run([grant]) is :err)
+  assert(_run([grant, "bar"]) is :err)
+  assert(_run([file, "bar", grant, "other", "--plugin-host", "/worker"]) is :err)
+  assert(_run([file, "bar", grant, "bar", grant, "bar"]) is :err)
+  assert(_run([file, "bar", grant, "bar", "--plugin-host", "/worker", "--plugin-dir", "bar.lua"]) is :err)
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugins.active.[0].&
+  item.reads-breadcrumbs = true
+  let catalog = _json(`{"id":1,"commands":[],"events":["editor:ready","lsp:breadcrumb-result"]}`)
+  assert(item.register(catalog) is :err)
+  let start = session._breadcrumb-fields(false, true)
+  assert(not start.contains-string(`"symbols":true`))
+  plugins.breadcrumb-options.symbols = true
+  assert(not plugins.grants-breadcrumb-symbols(item.*))
+  item.breadcrumb-origin = :some session._breadcrumb-source(0)
+  plugins.breadcrumbs = .{ source = item.path, path = item.path }
+  assert(plugins.grants-breadcrumb-symbols(item.*))
+  assert(not plugins.grants-breadcrumb-symbols(item.* | .{ discovered = true }))
+  assert(not plugins.resolve("Mark", "", false).!.symbols)
+  let load = session._breadcrumb-fields(false, true)
+  assert(load.contains-string(`"symbols":true`))
+  assert(load.contains-string(`"icons":{"overrides":{}}`))
+  let listener = session._breadcrumb-fields(false, false)
+  assert(not listener.contains-string("symbols"))
+  assert(not listener.contains-string("options"))
+}
+
+fn(test) permits-only-read-only-symbol-segments-with-final-emphasis() {
+  let value = _json(FILE_TRAIL)
+  let binding: view-binding = .0 | .{ document-id = 1 }
+  let top = _json(`{"id":"symbol:root:0:mod","text":"M mod","current":false}`)
+  let separator = _array(value, "segments").[1]
+  let leaf = _json(`{"id":"symbol:root:0:mod:1:fn","text":"F fn","current":true}`)
+  let bar = _with-field(value, "segments", :array [top, separator, leaf])
+  assert(_read-breadcrumbs(bar, binding, "…") is :err)
+  let segments = _read-trail(bar, binding, "…", true).!.segments
+  assert-equals(segments.[0].style, TEXT)
+  assert-equals(segments.[2].style.bits, 1)
+  assert-equals(segments.[2].style.fg, 0xe8e8ec)
+  assert-equals(_light(segments.[2].style.fg), 0x1f1e24)
+  let malformed: span[rpc-value] = [
+    _with-field(leaf, "id", :str "symbol:"), _with-field(leaf, "id", :str "symbol:root:0:mod"),
+    _with-field(leaf, "id", :str "symbol:bad\n"), _with-field(leaf, "text", :str "x\ny"),
+    _with-field(leaf, "fg", :int 0), _with-field(leaf, "action", :str "jump:forged"),
+    _with-field(leaf, "current", :int 1), _with-field(leaf, "current", :bool false),
+    _with-field(leaf, "detail", :str "not allowed"),
+  ]
+  for wrong in malformed {
+    let bad = _with-field(value, "segments", :array [top, separator, wrong])
+    assert(_read-trail(bad, binding, "…", true) is :err)
+  }
+  let bad = _with-field(value, "segments", :array [leaf, separator, top])
+  assert(_read-trail(bad, binding, "…", true) is :err)
+}
+
+let BREADCRUMB_REQUEST: string = `{"request_id":1,"buffer_index":0,"document_id":1,"revision":0}`
+
+fn(test-runtime) validates-staged-breadcrumb-requests-before-submission() {
+  let session = _state-session(.0)
+  defer session.release()
+  let owner = session.plugins.active.[0].&
+  owner.breadcrumb-origin = :some session._breadcrumb-source(0)
+  let batch: plugin-batch = .0 | .{ operation = :ready, breadcrumb-source = session._breadcrumb-source(1) }
+  let first = _json(BREADCRUMB_REQUEST)
+  let next = _with-field(first, "request_id", :int 2)
+  let invalid: span[rpc-value] = [
+    first, _with-field(next, "request_id", :int 0), _with-field(next, "document_id", :int 2),
+    _with-field(next, "buffer_index", :int 1), _with-field(next, "revision", :int 2),
+    _with-field(next, "request_id", :float 2.0), _with-field(next, "uri", :str "file:///b"),
+  ]
+  for wrong in invalid {
+    assert(_breadcrumb-requests(:array [first, wrong], owner.*, batch.&) is :err)
+  }
+  let pair: rpc-value = :array [first, next]
+  let request = _breadcrumb-requests(pair, owner.*, batch.&).!
+  assert-equals(request.count, 2)
+  assert-equals(request.id, 2)
+  batch.breadcrumb-source.epoch = 1
+  assert-equals(_breadcrumb-requests(pair, owner.*, batch.&).!.count, 1)
+  batch.operation = :event
+  assert(_breadcrumb-requests(pair, owner.*, batch.&) is :err)
+  owner.last-breadcrumb = 2
+  assert(_breadcrumb-requests(:array [next], owner.*, batch.&) is :err)
+}
+
+fn(test-runtime) binds-outlines-to-a-document-across-motion-and-cancels-them-on-departure() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.root = "/"
+  let plugins = session.plugins.&
+  let owner = plugins.active.[0].&
+  owner.reads-breadcrumbs = true
+  owner.breadcrumb-origin = :some session._breadcrumb-source(0)
+  owner.last-id = 1
+  plugins.breadcrumbs = .{ source = owner.path, path = owner.path }
+  plugins.breadcrumb-options.symbols = true
+  let batch: plugin-batch = .0 | .{ operation = :ready, sent = true, generations = [1] }
+  let _ = session._delivery-fields(owner.*, batch.&).!
+  let reply = _json(`{"id":1,"effects":[],"breadcrumb_bar":$FILE_TRAIL,"breadcrumb_requests":[$BREADCRUMB_REQUEST]}`)
+  let _ = session.apply-edit(:key 106)
+  session._publish-theme(true)
+  session.resize(.{ width = 60, height = 12 })
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  assert(plugins.bar.storage is :none)
+  let pending = plugins.pending-breadcrumb.!
+  batch.breadcrumb-id = pending.id
+  assert(session._current-breadcrumb(owner.*, batch.&))
+  session.root = "/other"
+  assert(not session._current-breadcrumb(owner.*, batch.&))
+  session.root = "/"
+  plugins.pending-breadcrumb = :some (pending | .{ server-id = :some 7 })
+  assert(session.apply-edit(:formatted "change".span-bytes()))
+  assert(plugins.pending-breadcrumb is :none)
+  assert(plugins.cancel-breadcrumb is :some 7)
+  assert(not session._current-breadcrumb(owner.*, batch.&))
+  batch.breadcrumb-source = session._breadcrumb-source(1)
+  session.select(1)
+  session.select(0)
+  assert(not session._current-breadcrumb(owner.*, batch.&))
+  batch.breadcrumb-source = session._breadcrumb-source(1)
+  session.split-pane(true, "").!
+  session.close-pane().!
+  assert(not session._current-breadcrumb(owner.*, batch.&))
+}
+
+fn(test-runtime) strips-server-metadata-and-rejects-malformed-outline-trees() {
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let attrs = `"kind":12,"name":"node","range":$SYMBOL_SPAN`
+  let extra = `"detail":"secret","textEdits":[],"command":"secret"`
+  let tree = _json(`{"result":[{$attrs,$extra,"children":[{$attrs}]}]}`)
+  let raw = flow.normalize-value(tree, "abcd", true).!
+  assert(not raw.contains-string("secret"))
+  let answer = _json(raw)
+  let rows = _array(answer, "symbols")
+  assert(rows.[0].get("id") is :some :str "root:0:node")
+  assert(rows.[1].get("parent_id") is :some :str "root:0:node")
+  assert(rows.[1].get("file") is :some :str "a")
+  let bad: span[string] = [
+    `{$attrs,"children":123}`, `{$attrs,"children":[null]}`,
+    `{$attrs,"location":{"uri":"file:///other","range":$SYMBOL_SPAN}}`,
+    `{$attrs,"selectionRange":{"start":{"line":0,"character":1},"end":{"line":0,"character":2}}}`,
+  ]
+  for node in bad {
+    flow = _sample-symbols(storage)
+    assert(flow.normalize-value(_json(`{"result":[$node]}`), "abcd", true) is :err)
+  }
+}

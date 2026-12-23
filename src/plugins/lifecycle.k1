@@ -236,8 +236,11 @@ ns for plugin-host {
       load.candidate.reads-inlay = true
       load.candidate.inlay-origin = snapshot
     }
-    load.candidate.reads-breadcrumbs = access.breadcrumbs and load.candidate.lua and
-      (not load.candidate.packaged) and path == self.breadcrumbs.path
+    if access.breadcrumbs is :some origin and load.candidate.lua and
+        (not load.candidate.packaged) and path == self.breadcrumbs.path {
+      load.candidate.reads-breadcrumbs = true
+      if self.breadcrumb-options.symbols { load.candidate.breadcrumb-origin = :some origin }
+    }
     self.staging = :some load
     :ok
   }

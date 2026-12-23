@@ -39,6 +39,8 @@ ns for workspace {
     if saving { self.plugins.limit-shutdown(host/millis() + PLUGIN_TIMEOUT) }
     self.plugins.invalidate-inlay()
     let _ = self._cancel-inlay()
+    self.plugins.retire-breadcrumb()
+    let _ = self._cancel-breadcrumb()
     self.agent.release()
     self.cancel-format()
     self.search.release()
@@ -262,6 +264,10 @@ ns for workspace {
         pane.* = .0 | .{ buffer = pane.buffer, cursor = map.cursor-at(at), top = pane.top.min(line) }
       }
     }
+    if self.plugins.breadcrumb-options.symbols {
+      self._leave-breadcrumbs()
+      layout.has-breadcrumbs = false
+    }
     next.editor.windows = layout
     self.leave-document()
     self.find.cache.release()
@@ -290,6 +296,7 @@ ns for workspace {
     let previous = file.path()
     let renamed = previous != path
     file.write(path, force).try
+    self.plugins.invalidate-breadcrumb()
     if renamed {
       if self.current().windows.has-breadcrumbs {
         self._leave-breadcrumbs()

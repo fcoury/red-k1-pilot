@@ -1,0 +1,60 @@
+// The guest owns the cached symbols. This operation only ranks its supplied
+// ranges, including those from an older fallback outline. Indices are one-based.
+type chain-candidate = { parent: size, depth: size, start: u64, end: u64, containing: bool }
+
+ns for chain-candidate {
+  // Each LSP coordinate is a nonnegative 31-bit integer. Compare the
+  // line first, then the UTF-16 code unit within that line.
+  fn point(line: size, column-utf16: size): u64 {
+    (line.u() << 32) + column-utf16.u()
+  }
+
+  fn parse(value: rpc-value, cursor: u64, count: size): result[chain-candidate, string] {
+    require value is :array parts and parts.len() == 6 and
+        _unsigned(:some parts.[0]) is :some parent and parent <= count and
+        _unsigned(:some parts.[1]) is :some depth and
+        _unsigned(:some parts.[2]) is :some start-line and
+        _unsigned(:some parts.[3]) is :some start-utf16 and
+        _unsigned(:some parts.[4]) is :some end-line and
+        _unsigned(:some parts.[5]) is :some end-utf16 else { return :err INVALID_DOCUMENT_OPTIONS }
+    let start = point(start-line, start-utf16)
+    let end = point(end-line, end-utf16)
+    if start > end { return :err INVALID_DOCUMENT_OPTIONS }
+    :ok .{ parent, depth, start, end, containing = start <= cursor and cursor < end }
+  }
+
+  fn preferred(self, other: chain-candidate): bool {
+    if self.depth != other.depth { return self.depth > other.depth }
+    if self.start != other.start { return self.start > other.start }
+    // Rust's max_by takes the last input on an exact tie.
+    self.end <= other.end
+  }
+}
+
+fn _symbol-chain(params: rpc-value): result[string, string] {
+  require _only-fields(params, ["line", "character", "candidates"]) and
+      _unsigned(params.get("line")) is :some line and
+      _unsigned(params.get("character")) is :some column-utf16 and
+      params.get("candidates") is :some :array rows and rows.len() <= SYMBOL_LIMIT else {
+    return :err INVALID_DOCUMENT_OPTIONS
+  }
+  let cursor = chain-candidate/point(line, column-utf16)
+  let candidates = mem/current-arena().alloc-buffer[chain-candidate](rows.len())
+  let best: size = 0
+  for row in rows {
+    let entry = chain-candidate/parse(row, cursor, rows.len()).try
+    candidates.[it-index] = entry
+    if entry.containing and (best == 0 or entry.preferred(candidates.[best - 1])) {
+      best = it-index + 1
+    }
+  }
+  let path: list[size] = .0
+  while best != 0 and candidates.[best - 1].containing {
+    path.append(best)
+    // Mark as visited so a cycle stops before repeating a symbol.
+    candidates.[best - 1].containing = false
+    best = candidates.[best - 1].parent
+  }
+  path.as-buffer().reverse()
+  :ok `{"ok":true,"value":${json/to-string(path.as-span())}}`
+}

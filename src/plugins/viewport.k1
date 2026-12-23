@@ -1,7 +1,9 @@
 // Pin the sole direct Lua startup argument and its resolved parent in the
 // startup arena. The ordinary loader still opens the leaf without following links.
 type script-scope = either { viewport, progress, inlay, breadcrumbs, symbols, workspace-symbols, references }
-type script-access = { path: string, fields: string, inlay: ?inlay-origin, breadcrumbs: bool }
+type script-access = {
+  path: string, fields: string, inlay: ?inlay-origin, breadcrumbs: ?breadcrumb-source,
+}
 type script-grant = { source: string, path: string }
 
 ns for script-grant {
@@ -106,7 +108,7 @@ ns for workspace {
       .0 | .{ path = host.progress.path, fields }
     } else if host.breadcrumbs.permits(origin, startup, host.active.as-span(), :breadcrumbs) {
       .0 | .{
-        path = host.breadcrumbs.path, breadcrumbs = true,
+        path = host.breadcrumbs.path, breadcrumbs = :some self._breadcrumb-source(0),
         fields = self._breadcrumb-fields(self.config.light, true),
       }
     } else if host.inlay.permits(origin, startup, host.active.as-span(), :inlay) {

@@ -21,6 +21,65 @@ fn bar_load() -> Value {
 }
 
 #[test]
+fn symbol_breadcrumbs_are_distinct_from_the_file_grant() {
+    let init = bar_load();
+    let (mut guest, _) = Guest::load(&init, None).unwrap();
+    let event = json!({"op":"event","name":"lsp:breadcrumb-result","id":3,"payload":{
+        "request_id":1,"result":{"ok":false}},"breadcrumbs":init["breadcrumbs"]});
+    assert!(guest.dispatch(&event).is_err());
+    for bad in [json!(false), json!("yes"), json!(1), Value::Null] {
+        let mut invalid = init.clone();
+        invalid["breadcrumbs"]["symbols"] = bad;
+        assert!(Guest::load(&invalid, None).is_err());
+    }
+    let mut invalid = init.clone();
+    invalid["breadcrumbs"]["options"]["icons"] = json!({"overrides":{"method":"!"}});
+    assert!(Guest::load(&invalid, None).is_err());
+    invalid["breadcrumbs"]["symbols"] = true.into();
+    assert!(Guest::load(&invalid, None).is_ok());
+    invalid["breadcrumbs"]["options"]["icons"]["overrides"]["method"] = "bad\n".into();
+    assert!(Guest::load(&invalid, None).is_err());
+}
+
+#[test]
+fn stale_or_replayed_outlines_cannot_invoke_the_current_callback() {
+    let mut init = bar_load();
+    init["breadcrumbs"]["symbols"] = true.into();
+    init["source"] = r#"local r=require('red')
+        r.on('editor:ready',function()
+            r.lsp.document_symbols(1,function(result)
+                r.ui.message(result.ok and 'received' or result.error)
+            end)
+        end)"#
+        .into();
+    let (mut vm, _) = Guest::load(&init, None).unwrap();
+    let mut msg = json!({"id":2,"op":"event","name":"editor:ready","payload":{},"breadcrumbs":init["breadcrumbs"]});
+    let reply = vm.dispatch(&msg).unwrap();
+    assert_eq!(
+        reply["breadcrumb_requests"],
+        json!([{"request_id":1,"buffer_index":1,"document_id":2,"revision":3}])
+    );
+    msg["name"] = "lsp:breadcrumb-result".into();
+    msg["payload"] = json!({"request_id":1,"result":{"ok":true,"buffer_index":1,
+         "document_id":2,"file":"lib/a.rs","revision":3,"symbols":[]}});
+    for (k, v) in [
+        ("revision", json!(2)),
+        ("file", json!("x.rs")),
+        ("buffer_index", json!(2)),
+        ("document_id", json!(7)),
+    ] {
+        let mut stale = msg.clone();
+        stale["payload"]["result"][k] = v;
+        assert!(vm.dispatch(&stale).is_err());
+    }
+    assert_eq!(
+        vm.dispatch(&msg).unwrap()["effects"],
+        json!([["Print", "received"]])
+    );
+    assert!(vm.dispatch(&msg).is_err());
+}
+
+#[test]
 fn breadcrumbs_need_a_grant_and_only_supply_the_projected_window() {
     let init = bar_load();
     let (mut vm, catalog) = Guest::load(&init, None).unwrap();

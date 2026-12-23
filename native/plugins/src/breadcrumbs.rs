@@ -1,9 +1,10 @@
-//! The file-only window bar. One script owns the staged configuration
+//! The breadcrumb window bar. One script owns the staged configuration
 //! and cached segments. K1 binds each reply to a live window and document.
 use super::*;
 use serde::Deserialize;
 
 pub(super) const ACTION: &str = "window_bar:action:barbecue";
+pub(super) const RESULT: &str = "lsp:breadcrumb-result";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,6 +41,23 @@ struct Segment {
     id: String,
     text: String,
     style: Value,
+    action: Option<String>,
+}
+
+// The callback never owns an LSP handle. Keep only the newest
+// continuation, while preserving both requests made during activation.
+#[derive(Default)]
+struct Outline {
+    next: u32,
+    pending: Option<Pending>,
+    staged: Vec<Value>,
+}
+
+struct Pending {
+    callback: Function,
+    document: u64,
+    revision: u64,
+    file: String,
 }
 
 struct Trail {
@@ -50,6 +68,7 @@ struct Trail {
 
 #[derive(Default)]
 pub(super) struct Bar {
+    outline: Option<Outline>,
     hide_directory: bool,
     hide_file: bool,
     marker: Option<String>,
@@ -68,11 +87,31 @@ fn printable(s: &str) -> bool {
 }
 
 pub(super) fn options(input: &Value) -> Result<Value> {
+    ensure!(
+        input.get("symbols").is_none_or(|v| v == true),
+        "invalid symbol grant"
+    );
     let options = input["options"]
         .as_object()
         .ok_or_else(|| anyhow::anyhow!("missing bar options"))?;
     for (name, value) in options {
         let valid = match name.as_str() {
+            "icons" if input["symbols"] == true => value.as_object().is_some_and(|icons| {
+                icons.len() == 1
+                    && icons
+                        .get("overrides")
+                        .and_then(Value::as_object)
+                        .is_some_and(|map| {
+                            map.len() <= 32
+                                && map.iter().all(|(k, v)| {
+                                    !k.is_empty()
+                                        && k.len() <= 32
+                                        && k.bytes().all(|c| c.is_ascii_lowercase())
+                                        && v.as_str()
+                                            .is_some_and(|v| v.len() <= 4096 && printable(v))
+                                })
+                        })
+            }),
             "enabled" | "show_file" | "show_directory" | "show_folder_icon" | "show_symbols"
             | "nerd_font" => value.is_boolean(),
             "separator" | "truncate_marker" => value
@@ -89,6 +128,10 @@ impl Bar {
     pub(super) fn new(snapshot: &Value) -> Self {
         let options = &snapshot["options"];
         Self {
+            outline: (snapshot["symbols"] == true
+                && options["show_symbols"] != false
+                && options["enabled"] != false)
+                .then(Outline::default),
             hide_directory: options["show_directory"] == false,
             hide_file: options["show_file"] == false,
             ..Default::default()
@@ -146,11 +189,15 @@ impl Bar {
         Ok(json!({"theme":{"style":{"bg":{"Rgb":{"r":r,"g":g,"b":b}}}}}))
     }
 
+    fn guest_document(&self, w: &Window) -> u64 {
+        let version = self.renamed.get(&w.document_id).copied().unwrap_or(0);
+        (u64::from(version) << 31) | w.document_id
+    }
+
     pub(super) fn windows(&self) -> Option<Value> {
         let w = self.window.as_ref()?;
         let file = w.breadcrumb_components.join("/");
-        let version = self.renamed.get(&w.document_id).copied().unwrap_or(0);
-        let document = (u64::from(version) << 31) | w.document_id;
+        let document = self.guest_document(w);
         Some(json!({"windows":[{
             "id":w.window_id,"window_id":w.window_id,"active":true,
             "buffer_index":w.buffer_index,"document_id":document,
@@ -158,6 +205,110 @@ impl Bar {
             "revision":w.revision,"cursor":{"x":w.cursor.x,"y":w.cursor.y},
             "lsp_position":{"line":w.cursor.y,"character":w.cursor.lsp_character}
         }]}))
+    }
+
+    pub(super) fn has_symbols(&self) -> bool {
+        self.outline.is_some()
+    }
+
+    // Clear the guest's old record before attaching a replacement. A Save
+    // As can cross the root boundary while keeping the same visible name.
+    // Give the next window read a new cache key even in that case.
+    pub(super) fn refresh(&mut self, payload: &Value) -> Reply {
+        let id = payload["document_id"]
+            .as_u64()
+            .filter(|id| *id <= i32::MAX as u64)
+            .ok_or(INVALID)?;
+        let version = self.renamed.entry(id).or_default();
+        let mut saved = payload.clone();
+        saved["document_id"] = ((u64::from(*version) << 31) | id).into();
+        *version = version.checked_add(1).ok_or(INVALID)?;
+        if let Some(pending) = self.outline.as_mut() {
+            pending.pending = None;
+        }
+        Ok(saved)
+    }
+
+    fn schedule(&mut self, index: u32, callback: Function) -> mlua::Result<u32> {
+        let window = self
+            .window
+            .as_ref()
+            .ok_or_else(|| mlua::Error::runtime("no breadcrumb window"))?;
+        let doc = self.guest_document(window);
+        let outline = self
+            .outline
+            .as_mut()
+            .ok_or_else(|| mlua::Error::runtime("no breadcrumb symbols"))?;
+        if window.buffer_index != index
+            || window.breadcrumb_components.is_empty()
+            || outline.staged.len() >= 2
+            || outline.next >= i32::MAX as u32
+        {
+            return Err(mlua::Error::runtime("invalid outline request"));
+        }
+        outline.next += 1;
+        outline.pending = Some(Pending {
+            callback,
+            document: doc,
+            revision: window.revision,
+            file: window.breadcrumb_components.join("/"),
+        });
+        outline
+            .staged
+            .push(json!({"request_id":outline.next,"buffer_index":index,
+            "document_id":window.document_id,"revision":window.revision}));
+        Ok(outline.next)
+    }
+
+    pub(super) fn take_callback(
+        &mut self,
+        payload: &Value,
+    ) -> Result<(Function, Value), &'static str> {
+        let w = self.window.as_ref().ok_or(INVALID)?;
+        let doc = self.guest_document(w);
+        let outline = self.outline.as_mut().ok_or(INVALID)?;
+        let pending = outline.pending.as_ref().ok_or(INVALID)?;
+        if payload["request_id"] != outline.next
+            || pending.document != doc
+            || pending.revision != w.revision
+            || pending.file != w.breadcrumb_components.join("/")
+        {
+            return Err(INVALID);
+        }
+        let mut result = payload["result"].clone();
+        match result["ok"].as_bool() {
+            Some(true)
+                if result["document_id"] == w.document_id
+                    && result["buffer_index"] == w.buffer_index
+                    && result["revision"] == w.revision
+                    && result["file"] == pending.file
+                    && result["symbols"]
+                        .as_array()
+                        .is_some_and(|r| r.len() <= 4096) =>
+            {
+                result["document_id"] = doc.into();
+            }
+            Some(false) => {
+                result = json!({"ok":false,"error":"document symbols unavailable"});
+            }
+            _ => return Err(INVALID),
+        }
+        Ok((outline.pending.take().ok_or(INVALID)?.callback, result))
+    }
+
+    pub(super) fn publish_requests(&mut self, reply: &mut Value) {
+        let (Some(outline), Some(w)) = (&mut self.outline, &self.window) else {
+            return;
+        };
+        let mut current = std::mem::take(&mut outline.staged);
+        current.retain(|r| {
+            r["document_id"] == w.document_id
+                && r["revision"] == w.revision
+                && r["buffer_index"] == w.buffer_index
+        });
+        if !current.is_empty() {
+            reply["breadcrumb_requests"] = Value::Array(current);
+        }
     }
 
     fn create(&mut self, name: &str, raw: Value) -> Result<()> {
@@ -197,19 +348,36 @@ impl Bar {
         let mut segments = Vec::with_capacity(source.len());
         for row in source {
             size += row.text.len();
+            let symbol = row.id.strip_prefix("symbol:");
+            let mut part = json!({"id":row.id,"text":row.text});
+            if let Some(id) = symbol {
+                ensure!(
+                    self.has_symbols()
+                        && !id.is_empty()
+                        && row.action.as_deref()
+                            == Some(format!("jump:{}:{id}", self.guest_document(window)).as_str())
+                        && row.style.get("style").is_none(),
+                    "invalid breadcrumb symbol"
+                );
+                // Navigation stays private to the VM. The display
+                // receives no action string or executable command.
+                part["current"] = Value::Bool(row.style["semantic"]["bold"] == true);
+            } else {
+                ensure!(row.action.is_none(), "unsupported bar action");
+            }
             ensure!(
                 size <= LIMIT
                     && !row.text.is_empty()
                     && printable(&row.text)
                     && printable(&row.id)
                     && ids.insert(row.id.clone())
-                    && (matches!(row.id.as_str(), "file" | "file-icon")
+                    && (symbol.is_some()
+                        || matches!(row.id.as_str(), "file" | "file-icon")
                         || row.id.starts_with("separator:")
                         || row.id.starts_with("directory:"))
                     && row.style["semantic"].is_object(),
                 "invalid breadcrumb segment"
             );
-            let mut part = json!({"id":row.id,"text":row.text});
             if let Some(style) = row.style.get("style") {
                 let [r, g, b] = viewport::channels(&style["fg"])
                     .ok_or_else(|| anyhow::anyhow!("invalid bar color"))?;
@@ -251,6 +419,16 @@ impl Bar {
         }
         json!({"window_id":w.window_id,"document_id":w.document_id,"marker":marker,"segments":trail.segments})
     }
+}
+
+pub(super) fn deferred_symbols(lua: &Lua, state: State) -> mlua::Result<Function> {
+    lua.create_function(move |_, (index, callback): (u32, Function)| {
+        let mut turn = state.lock().unwrap();
+        let Some(bar) = turn.bar.as_mut().filter(|b| b.has_symbols()) else {
+            return Ok(None);
+        };
+        bar.schedule(index, callback).map(Some)
+    })
 }
 
 pub(super) fn install(lua: &Lua, ctx: &Table, state: State) -> Result<()> {

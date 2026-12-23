@@ -14,7 +14,7 @@ type symbol-target = {
   line: size, column-utf16: size, start-byte: size,
 }
 
-type symbol-range = { line: size, column-utf16: size, end-line: size, start-byte: size, json: string }
+type symbol-range = { line: size, column-utf16: size, end-line: size, start-byte: size, end-byte: size, json: string }
 
 fn _symbol-range(index: text/document, value: ?rpc-value): result[symbol-range, string] {
   require value is :some range and
@@ -29,14 +29,14 @@ fn _symbol-range(index: text/document, value: ?rpc-value): result[symbol-range, 
   }
   let from = `{"line":$line,"character":$column-utf16}`
   let to = `{"line":$end-line,"character":$end-utf16}`
-  :ok .{ line, column-utf16, end-line, start-byte, json = `{"start":$from,"end":$to}` }
+  :ok .{ line, column-utf16, end-line, start-byte, end-byte, json = `{"start":$from,"end":$to}` }
 }
 
 // All wire strings and the UTF-16 index expire with the response frame.
 type symbol-decoder = {
   flow: *symbol-flow, index: text/document, file-json: string,
   frame: *arena, records: list[string], record-bytes: size,
-  picker-bytes: size, display-bytes: size, workspace: bool,
+  picker-bytes: size, display-bytes: size, workspace: bool, breadcrumbs: bool,
 }
 
 // Signatures and container names may wrap or use tabs. Keep them on one
@@ -75,10 +75,19 @@ ns for symbol-decoder {
         require location.get("uri") is :some :str uri and uri == flow.uri else { return :err WRONG_SYMBOL_URI }
         source = location
       }
+      if self.breadcrumbs {
+        if name.is-empty() or not _safe-breadcrumb(name) { return :err INVALID_SYMBOL_TEXT }
+        if value.get("children") is :some children {
+          if flat or not (children is :array) { return :err "invalid document symbol children" }
+        }
+      }
       let range = _symbol-range(self.index, source.get("range")).try
       let selection = range
       if (not flat) and value.get("selectionRange") is :some selected and not (selected is :null) {
         selection = _symbol-range(self.index, :some selected).try
+        if self.breadcrumbs and (selection.start-byte < range.start-byte or selection.end-byte > range.end-byte) {
+          return :err BAD_SYMBOL_POSITION
+        }
       }
       require _unsigned(value.get("kind")) is :some kind else { return :err "missing numeric field `kind`" }
       if kind == 0 or kind > SYMBOL_NAMES.len() {
@@ -88,7 +97,7 @@ ns for symbol-decoder {
       // preorder needs IDs, display records or navigation authority.
       let annotation = ""
       let detail = "null"
-      if value.get(if flat "containerName" else "detail") is :some :str text {
+      if (not self.breadcrumbs) and value.get(if flat "containerName" else "detail") is :some :str text {
         if text.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
         annotation = _symbol-annotation(text).try
         detail = json/to-string(annotation)
@@ -149,6 +158,13 @@ ns for symbol-decoder {
 
 ns for symbol-flow {
   fn normalize(*self, message: rpc-value, source: string): result[string, string] {
+    let value = self.normalize-value(message, source, false).try
+    let answer = `{"ok":true,"value":$value}`
+    if answer.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    :ok answer
+  }
+
+  fn normalize-value(*self, message: rpc-value, source: string, breadcrumbs: bool): result[string, string] {
     if not _only-fields(message, ["jsonrpc", "id", "result", "error"]) {
       return :err "invalid document symbol response"
     }
@@ -167,7 +183,7 @@ ns for symbol-flow {
       let scratch = arena/init(64 * arena/kb)
       defer scratch.release()
       let decoder: symbol-decoder = .{
-        workspace = false, frame, records = .0, picker-bytes = 0, display-bytes = 0, record-bytes = 0,
+        workspace = false, breadcrumbs, frame, records = .0, picker-bytes = 0, display-bytes = 0, record-bytes = 0,
         flow = self, index = text/document/new-in(scratch, source), file-json = file,
       }
       {
@@ -179,7 +195,7 @@ ns for symbol-flow {
     } else if not (result is :null) { return :err "document symbol response was not an array" }
     let info = `"file":$file,"buffer_index":${self.file},"document_id":${self.file + 1}`
     let data = `"revision":${self.revision},"total":${self.total},"symbols":[$rows]`
-    let answer = `{"ok":true,"value":{"ok":true,$info,$data}}`
+    let answer = `{"ok":true,$info,$data}`
     if answer.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     :ok answer
   }

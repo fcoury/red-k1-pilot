@@ -75,7 +75,7 @@ ns for workspace {
     let indexes = frame.alloc-buffer[?text/document](search.sources.len())
     indexes.fill(:none)
     let decoder: symbol-decoder = .{
-      frame, flow, workspace = true, records = .0, index = .0, file-json = "",
+      frame, flow, workspace = true, breadcrumbs = false, records = .0, index = .0, file-json = "",
       picker-bytes = 0, display-bytes = 0, record-bytes = 0,
     }
     {

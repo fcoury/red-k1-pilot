@@ -1,0 +1,191 @@
+// A bar can move, resize and change theme while its outline is loading.
+// An epoch invalidates the identity on a replacement, edit or departure,
+// even when the same file and revision become active again.
+type breadcrumb-source = {
+  generation: u64, epoch: u64, buffer-index: size, document-id: size, revision: u64, window-id: size,
+}
+
+type breadcrumb-request = {
+  source: breadcrumb-source, id: size, count: size, deadline: u64, server-id: ?size,
+}
+
+ns for plugin-host {
+  fn grants-breadcrumb-symbols(self: *plugin-host, item: plugin): bool {
+    self.breadcrumb-options.symbols and item.lua and item.reads-breadcrumbs and
+      item.breadcrumb-origin.is-some() and item.path == self.breadcrumbs.path and
+      not (item.packaged or item.discovered)
+  }
+
+  fn retire-breadcrumb(*self) {
+    if self.pending-breadcrumb is :some request and request.server-id is :some id {
+      self.cancel-breadcrumb = :some id
+    }
+    self.pending-breadcrumb = :none
+  }
+
+  fn invalidate-breadcrumb(*self) {
+    self.breadcrumb-epoch = self.breadcrumb-epoch + 1
+    self.retire-breadcrumb()
+  }
+}
+
+ns for breadcrumb-source {
+  fn matches(self, value: rpc-value): bool {
+    _unsigned(value.get("buffer_index")) is :some buffer and buffer == self.buffer-index and
+      _unsigned(value.get("document_id")) is :some document and document == self.document-id and
+      _document-revision(value.get("revision")) is :some revision and revision == self.revision
+  }
+}
+
+// During initialization the first request can belong to the load snapshot.
+// Validate it there without ever rebasing stale work onto another document.
+fn _breadcrumb-requests(value: rpc-value, item: plugin, batch: *plugin-batch):
+    result[breadcrumb-request, string] {
+  let ready = batch.operation is :ready
+  let limit: size = if ready 2 else 1
+  require value is :array requests and requests.non-empty() and requests.len() <= limit else {
+    return :err COMMAND_FAILED
+  }
+  let source = batch.breadcrumb-source
+  let id = item.last-breadcrumb
+  let count: size = 0
+  for request in requests {
+    require _only-fields(request, ["request_id", "buffer_index", "document_id", "revision"]) and
+        _unsigned(request.get("request_id")) is :some next and next > id else { return :err COMMAND_FAILED }
+    id = next
+    if ready and it-index == 0 and item.breadcrumb-origin is :some initial and initial.matches(request) {
+      if (initial | .{ generation = item.generation }) != source { continue }
+    } else if not source.matches(request) { return :err COMMAND_FAILED }
+    count = count + 1
+  }
+  :ok .{ source, id, count, deadline = 0, server-id = :none }
+}
+
+ns for workspace {
+  fn _breadcrumb-source(self: *workspace, generation: u64): breadcrumb-source {
+    let editor = self.current()
+    .{
+      generation, epoch = self.plugins.breadcrumb-epoch, buffer-index = self.active,
+      document-id = editor.file.id.number, revision = editor.file.revision(),
+      window-id = self.window-ids.[editor.windows.active],
+    }
+  }
+
+  // Borrow the resolved active file name only through the current editor
+  // turn. No server-provided name is opened, resolved or retained.
+  fn _breadcrumb-path(self: *workspace): ?string {
+    let options = self.plugins.breadcrumb-options
+    if self.quit or self.root.is-empty() or self.current().windows.split != :single or
+        options.enabled is :some false or options.show-symbols is :some false { return :none }
+    let path = self.files.[self.active].path()
+    let prefix = if self.root.ends-with("/") self.root else "${self.root}/"
+    if (not path.starts-with(prefix)) or path.len() == prefix.len() { return :none }
+    :some path.drop(prefix.len())
+  }
+
+  fn _stage-breadcrumb(*self, item: *plugin, batch: *plugin-batch, value: rpc-value, visible: bool): status {
+    let request = _breadcrumb-requests(value, item.*, batch).try
+    item.last-breadcrumb = request.id
+    if request.count == 0 or (not visible) or batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch or
+        request.source != self._breadcrumb-source(item.generation) or not self._breadcrumb-path().is-some() {
+      return :ok
+    }
+    // A layout or theme refresh may ask for the same outline while the
+    // server initializes. Keep both activation submissions and the original
+    // deadline, then deliver their newest result to the latest callback.
+    if batch.redraw-only and self.plugins.pending-breadcrumb is :some pending and pending.source == request.source {
+      self.plugins.pending-breadcrumb = :some (pending | .{ id = request.id })
+      return :ok
+    }
+    request.deadline = host/millis() + SERVICE_TIMEOUT
+    self.plugins.retire-breadcrumb()
+    self.plugins.pending-breadcrumb = :some request
+    :ok
+  }
+
+  fn _current-breadcrumb(self: *workspace, item: plugin, batch: *plugin-batch): bool {
+    self.plugins.grants-breadcrumb-symbols(item) and item.last-breadcrumb == batch.breadcrumb-id and
+      batch.breadcrumb-source == self._breadcrumb-source(item.generation) and self._breadcrumb-path().is-some()
+  }
+
+  fn _breadcrumb-live(self: *workspace, request: breadcrumb-request): bool {
+    let generation = request.source.generation
+    require request.source == self._breadcrumb-source(generation) and
+        self.plugins.locate(generation) is :some index else { return false }
+    let item = self.plugins.active.[index]
+    self.plugins.grants-breadcrumb-symbols(item) and item.last-breadcrumb == request.id and
+      self._breadcrumb-path().is-some() and host/child-alive(item.child) == 1
+  }
+
+  // Private delivery copies the normalized result into exactly one queue
+  // entry before the server frame expires. Never forward server errors.
+  fn _finish-breadcrumb(*self, pending: breadcrumb-request, result: result[string, string]) {
+    let plugins = self.plugins.&
+    plugins.pending-breadcrumb = :none
+    if not self._breadcrumb-live(pending) { return }
+    let value = if result is :ok body body else `{"ok":false,"error":"Document symbols unavailable"}`
+    let payload = `{"request_id":${pending.id},"result":$value}`
+    let fields = `"op":"event","name":"lsp:breadcrumb-result","payload":$payload`
+    if plugins.enqueue(:event, [pending.source.generation], fields) is :err reason {
+      self.notice = reason
+      return
+    }
+    let batch = plugins.queue.[plugins.queue.len() - 1].&
+    batch.breadcrumb-source = pending.source
+    batch.breadcrumb-id = pending.id
+  }
+
+  fn _receive-breadcrumb(*self, pending: breadcrumb-request, message: rpc-value) {
+    require self._breadcrumb-live(pending) and self._breadcrumb-path() is :some path else {
+      self.plugins.pending-breadcrumb = :none
+      return
+    }
+    let flow: symbol-flow = .{
+      storage = mem/current-arena(), file = self.active, path,
+      uri = self.server.as-uri(), revision = pending.source.revision,
+      generation = pending.source.generation, epoch = pending.source.epoch,
+      request = pending.id, call = 0, pending = false, server-id = :none,
+      answer = "", failure = "", total = 0, targets = .0, accepted = :none, icons = .0,
+    }
+    let source = string/wrap-bytes(self.current().file.map.bytes)
+    self._finish-breadcrumb(pending, flow.normalize-value(message, source, true))
+  }
+
+  fn _cancel-breadcrumb(*self): status {
+    if self.plugins.cancel-breadcrumb is :some id {
+      self.plugins.cancel-breadcrumb = :none
+      if self.server.running() { self.server.cancel(id).try }
+    }
+    :ok
+  }
+
+  fn _poll-breadcrumb(*self): status {
+    self._cancel-breadcrumb().try
+    require self.plugins.pending-breadcrumb is :some pending else { return :ok }
+    if not self._breadcrumb-live(pending) {
+      self.plugins.retire-breadcrumb()
+      return self._cancel-breadcrumb()
+    }
+    let client = self.server.&
+    if host/millis() >= pending.deadline or not client.running() {
+      if pending.server-id is :some id and client.running() { client.cancel(id).try }
+      self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE)
+      return :ok
+    }
+    if pending.server-id.is-some() or not client.initialized { return :ok }
+    if (not client.can-read-symbols) or (not client.tracking) or client.uri.is-empty() or
+        client.revision != pending.source.revision or client.as-uri() != file-uri(self.files.[self.active].path()) {
+      self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE)
+      return :ok
+    }
+    let params = `{"textDocument":{"uri":"${client.as-uri()}"}}`
+    let latest = pending
+    for 0.until(pending.count) {
+      let id = client.request("textDocument/documentSymbol", params).try
+      if latest.server-id is :some earlier { client.cancel(earlier).try }
+      latest.server-id = :some id
+    }
+    self.plugins.pending-breadcrumb = :some latest
+    :ok
+  }
+}

@@ -77,6 +77,7 @@ ns for settings {
     let section = ""
     let inlay-table = false
     let breadcrumb-table = false
+    let icon-table = false
     for line in source.split("\n") {
       let text = line.split-once("#").before.trim-ascii-space()
       if text.is-empty() { continue }
@@ -88,11 +89,16 @@ ns for settings {
           breadcrumb-table = true
           section = "[plugin_config.barbecue]"
         }
+        if self.breadcrumb-options.symbols and section == "[plugin_config.barbecue.icons.overrides]" {
+          if icon-table { return :err "Duplicate config table plugin_config.barbecue.icons.overrides" }
+          icon-table = true
+        }
         if self.read-inlay and section == "[plugin_config.inlay_hints]" { inlay-table = true }
         continue
       }
       if section.non-empty() {
-        if self.read-breadcrumbs and section == "[plugin_config.barbecue]" {
+        let icons = self.breadcrumb-options.symbols and section == "[plugin_config.barbecue.icons.overrides]"
+        if self.read-breadcrumbs and (icons or section == "[plugin_config.barbecue]") {
           // A '#' inside either quoted string belongs to the label.
           let assignment = line.split-once("=")
           let key = assignment.before.trim-ascii-space()
@@ -100,6 +106,10 @@ ns for settings {
           if key.starts-with("\"") or key.starts-with("'") {
             require symbol-icons/_quoted(key) is :ok name else { return :err "Invalid config key" }
             key = name
+          }
+          if icons {
+            self.breadcrumb-options.icons.add-override(key, raw.trim-ascii-space(), true).try
+            continue
           }
           if not BREADCRUMB_KEYS.position(key).is-some() { continue }
           if breadcrumb-keys.position(key).is-some() { return :err "Duplicate config setting $key" }

@@ -50,8 +50,12 @@ ns for symbol-icons {
       self.enabled = :some settings/_boolean(raw.split-once("#").before.trim-ascii-space()).try
       return :ok
     }
+    self.add-override(key, raw.trim-ascii-space(), false)
+  }
+
+  fn add-override(*self, key: string, raw: string, breadcrumb: bool): status {
     for c in key { if c != c.to-ascii-lower() { return :ok } }
-    let known = key == "reference"
+    let known = (not breadcrumb) and key == "reference"
     for name in SYMBOL_NAMES {
       if name.equals-ignore-ascii-case(key) { known = true; break }
     }
@@ -59,16 +63,25 @@ ns for symbol-icons {
     for entry in self.overrides {
       if entry.key == key { return :err "Duplicate config setting $key" }
     }
-    let value = _quoted(raw.trim-ascii-space()).try
+    let value = if breadcrumb {
+      require breadcrumb-options/_label(raw) is :some icon and _safe-breadcrumb(icon) else {
+        return :err "Invalid symbol icon"
+      }
+      icon
+    } else _quoted(raw).try
     if value.len() > MAX_DIALOG_LABEL or _safe(value) != value { return :err "Invalid symbol icon" }
     self.overrides.append(.{ key, value })
     :ok
   }
 
-  fn to-json(self): string {
+  fn overrides-json(self): string {
     let values: list[string] = .0
     for entry in self.overrides { values.append(`"${entry.key}":${json/to-string(entry.value)}`) }
     let fields = string/join(values, ",")
-    `{"enabled":${self.enabled ? true},"overrides":{$fields}}`
+    `{$fields}`
+  }
+
+  fn to-json(self): string {
+    `{"enabled":${self.enabled ? true},"overrides":${self.overrides-json()}}`
   }
 }

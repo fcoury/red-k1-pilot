@@ -1,6 +1,7 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace, breadcrumbs = ...
+local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace,
+    breadcrumbs, defer_symbols, install_chain = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -172,8 +173,13 @@ function red.lsp.document_symbols(callback, buffer_index)
     end
     assert(type(callback) == "function", "expected a document symbol callback")
     assert(buffer_index == nil or math.type(buffer_index) == "integer")
+    if defer_symbols and buffer_index ~= nil then
+        local id = defer_symbols(buffer_index, callback)
+        if id then return id end
+    end
     return call("DocumentSymbols", { buffer_index = buffer_index }, callback)
 end
+if install_chain then red.lsp.symbol_chain = install_chain(request, array) end
 bind(red.editor, "windows", "GetWindows")
 bind(red.editor, "viewport", "GetViewportLayout")
 bind(red.editor, "state", "GetEditorState")

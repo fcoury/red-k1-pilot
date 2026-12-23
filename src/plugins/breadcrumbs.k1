@@ -5,6 +5,8 @@ let BREADCRUMB_KEYS: span[string] = [
 
 // These strings borrow startup configuration storage through the final reload.
 type breadcrumb-options = {
+  symbols: bool,
+  icons: symbol-icons,
   enabled: ?bool,
   nerd-font: ?bool,
   show-directory: ?bool,
@@ -99,7 +101,8 @@ ns for breadcrumb-options {
     let separator = json/to-string(self.separator ? "")
     let flags = `"enabled":$enabled,"nerd_font":$font,"show_directory":$dirs,"show_folder_icon":$folders`
     let labels = `"separator":$separator,"truncate_marker":${json/to-string(self.marker())}`
-    `{$flags,"show_file":$file,"show_symbols":$symbols,$labels}`
+    let icons = if self.symbols `,"icons":{"overrides":${self.icons.overrides-json()}}` else ""
+    `{$flags,"show_file":$file,"show_symbols":$symbols,$labels$icons}`
   }
 }
 
@@ -141,12 +144,13 @@ ns for workspace {
     let target = `"window_id":$id,"buffer_index":${self.active},"document_id":${file.editor.file.id.number}`
     let window = `{$target,"revision":${file.editor.file.revision()},"breadcrumb_components":$parts,"cursor":$cursor}`
     let config = if startup `,"options":${self.plugins.breadcrumb-options.to-json()}` else ""
-    `,"breadcrumbs":{"light":$light,"window":$window$config}`
+    let grant = if startup and self.plugins.breadcrumb-options.symbols `,"symbols":true` else ""
+    `,"breadcrumbs":{"light":$light,"window":$window$config$grant}`
   }
 }
 
-// Only the file trail vocabulary is allowed. Guest text is independent
-// of the identifier, including custom icons, spaces and separators.
+// File trail text is independent of the identifier, including custom
+// icons, spaces and separators. Symbol records have a separate schema.
 fn _breadcrumb-style(id: string, fg: ?rpc-value, index: size): result[style, string] {
   if fg is :some {
     require id == "file-icon" and _unsigned(fg) is :some color and color <= 0xffffff else {
@@ -182,6 +186,11 @@ type breadcrumb-bar = {
 }
 
 fn _read-breadcrumbs(value: rpc-value, binding: view-binding, marker: string): result[breadcrumb-content, string] {
+  _read-trail(value, binding, marker, false)
+}
+
+fn _read-trail(value: rpc-value, binding: view-binding, marker: string, symbols: bool):
+    result[breadcrumb-content, string] {
   require _only-fields(value, ["window_id", "document_id", "marker", "segments"]) and
       _unsigned(value.get("window_id")) is :some window and window == binding.window-id and
       _unsigned(value.get("document_id")) is :some document and document == binding.document-id and
@@ -193,14 +202,24 @@ fn _read-breadcrumbs(value: rpc-value, binding: view-binding, marker: string): r
   let names = frame.alloc-buffer[string](entries.len())
   let segments = frame.alloc-buffer[overlay-line](entries.len())
   let remaining = 64 * arena/kb - label.len()
+  let in-chain = false
   for entry in entries {
-    require _only-fields(entry, ["id", "text", "fg"]) and
-        entry.get("id") is :some :str id and (not names.take(it-index).as-span().position(id).is-some()) and
+    require entry.get("id") is :some :str id and (not names.take(it-index).as-span().position(id).is-some()) and
         entry.get("text") is :some :str text and text.non-empty() and
         text.len() <= remaining and _safe-breadcrumb(text) else {
       return :err COMMAND_FAILED
     }
-    let style = _breadcrumb-style(id, entry.get("fg"), it-index).try
+    let style = if id.starts-with("symbol:") {
+      require symbols and id.len() > "symbol:".len() and _safe-breadcrumb(id) and
+          _only-fields(entry, ["id", "text", "current"]) and entry.get("current") is :some :bool current and
+          current == (it-index + 1 == entries.len()) else { return :err COMMAND_FAILED }
+      in-chain = true
+      if current (TEXT | .{ fg = 0xe8e8ec, bits = 1 }) else TEXT
+    } else {
+      if (in-chain and ((not id.starts-with("separator:")) or it-index + 1 == entries.len())) or
+          not _only-fields(entry, ["id", "text", "fg"]) { return :err COMMAND_FAILED }
+      _breadcrumb-style(id, entry.get("fg"), it-index).try
+    }
     names.[it-index] = id
     segments.[it-index] = .{ text, style }
     remaining = remaining - text.len()
@@ -283,9 +302,10 @@ ns for workspace {
     require batch.listener() and batch.sent and batch.index < batch.generations.len() and
         binding.generation == generation and batch.generations.[batch.index] == generation and
         self.plugins.locate(generation) is :some index else { return :err COMMAND_FAILED }
-    let item = self.plugins.active.[index]
+    let item = self.plugins.active.[index].&
+    let granted = self.plugins.grants-breadcrumb-symbols(item.*)
     require item.lua and item.reads-breadcrumbs and
-        _only-fields(reply, ["id", "effects", "breadcrumb_bar"]) and
+        _only-fields(reply, ["id", "effects", "breadcrumb_bar", "breadcrumb_requests"]) and
         _unsigned(reply.get("id")) is :some id and id == item.last-id and
         reply.get("effects") is :some effects and reply.get("breadcrumb_bar") is :some bar else {
       return :err COMMAND_FAILED
@@ -294,7 +314,21 @@ ns for workspace {
     let content: ?breadcrumb-content = if (bar is :null) :none else {
       let options = self.plugins.breadcrumb-options
       if options.enabled is :some false { return :err COMMAND_FAILED }
-      :some _read-breadcrumbs(bar, binding, options.marker()).try
+      if granted and not (options.show-symbols is :some false) {
+        :some _read-trail(bar, binding, options.marker(), true).try
+      } else :some _read-breadcrumbs(bar, binding, options.marker()).try
+    }
+    if reply.get("breadcrumb_requests") is :some requests {
+      if not granted { return :err COMMAND_FAILED }
+      self._stage-breadcrumb(item, batch, requests, content.is-some()).try
+    }
+    if granted {
+      if batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch or
+          batch.breadcrumb-source != self._breadcrumb-source(generation) or
+          batch.breadcrumb-cursor != :some self.current().cursor() { return :ok message }
+      if content is :some next and not self._breadcrumb-path().is-some() {
+        for segment in next.segments { if segment.style.bits == 1 { return :ok message } }
+      }
     }
     if self.quit or self._view-binding(generation) != binding or self.current().windows.split != :single {
       return :ok message
@@ -341,7 +375,8 @@ ns for workspace {
   // in the frame only and never replace the worker's committed colors.
   fn as-breadcrumbs(self: *workspace): breadcrumb-content {
     let bar = self.plugins.bar
-    require bar.owner != 0 and self.plugins.breadcrumb-options.show-symbols is :some false else {
+    let options = self.plugins.breadcrumb-options
+    require bar.owner != 0 and (options.symbols or options.show-symbols is :some false) else {
       return bar.content
     }
     let light = self._preview-theme() ? self.config.light

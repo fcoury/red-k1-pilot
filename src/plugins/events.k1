@@ -67,7 +67,10 @@ ns for plugin-host {
     }
     if recipients.len() == 0 { return :ok }
     let fields = `"op":"event","name":"$name","payload":$payload`
-    self.enqueue(if name == "file:saved" :saved else :event, recipients.as-span(), fields)
+    self.enqueue(if name == "file:saved" :saved else :event, recipients.as-span(), fields).try
+    let batch = self.queue.[self.queue.len() - 1].&
+    batch.redraw-only = name == "window:layout_changed" or name == "editor:resize" or name == "theme:changed"
+    :ok
   }
 
   fn notify-file(*self, name: string, path: string, index: size): status {
@@ -103,6 +106,11 @@ ns for workspace {
   fn _publish(*self, name: string, payload: string) {
     let index = self.plugins.queue.len()
     if self.plugins.notify(name, payload) is :err reason { self.notice = reason; return }
+    // A queued cursor event can predate its live delivery snapshot.
+    // Preserve event order but never draw its trail over later input.
+    if index < self.plugins.queue.len() and name == "cursor:moved" {
+      self.plugins.queue.[index].breadcrumb-cursor = :some self.current().cursor()
+    }
     // An event listener has no document grant, but a host action during
     // Insert can change how that same insertion ends on Escape.
     if index < self.plugins.queue.len() and self.current().mode == :insert {
