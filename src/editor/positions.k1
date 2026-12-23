@@ -80,6 +80,13 @@ ns for positions {
     if n > 0 and self.lines.[n].start == self.len() n - 1 else n
   }
 
+  // An insert cursor may occupy the empty row following a final newline.
+  // Only its focused window extends the visible line count.
+  fn last-display-line(self, pos: cursor, inserting: bool): size {
+    let last = self.last-vim-line()
+    if inserting last.max(pos.line.as-size()) else last
+  }
+
   fn line-at(self, at: size): size {
     let lo: size = 0
     let hi = self.lines.len()

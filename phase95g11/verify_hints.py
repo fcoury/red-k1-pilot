@@ -73,7 +73,7 @@ def check(score):
                 require(data[label] == receipts(cases, results), "commitment mismatch")
             except Exception:
                 if label == "reserved":
-                    raise RuntimeError("private reference comparison failed") from None
+                    raise RuntimeError("private inlay comparison failed") from None
                 raise
             info[label][mode] = dict(passed=len(results), failed=0, skipped=0)
             print(label, mode, info[label][mode], flush=True)

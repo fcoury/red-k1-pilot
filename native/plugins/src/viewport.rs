@@ -1,5 +1,5 @@
 //! One generation's viewport effects. Lua sees copied tables, and the
-//! terminal receives only typed, bounded whitespace decoration data.
+//! terminal receives bounded guide or inlay data under distinct grants.
 use super::*;
 use serde::{Deserialize, Serialize};
 

@@ -72,12 +72,14 @@ ns for settings {
   fn parse(*self, source: string): status {
     let seen: list[string] = .0
     let section = ""
+    let inlay-table = false
     for line in source.split("\n") {
       let text = line.split-once("#").before.trim-ascii-space()
       if text.is-empty() { continue }
       if text.starts-with("[") {
         if not (self.read-symbols or self.read-inlay) { break }
         section = text
+        if self.read-inlay and section == "[plugin_config.inlay_hints]" { inlay-table = true }
         continue
       }
       if section.non-empty() {
@@ -101,6 +103,9 @@ ns for settings {
         return :err "Invalid config setting $key ($reason)"
       }
     }
+    // Red runs the configuration callback for a present table, even
+    // when no explicit parameter setting overrides the default.
+    if inlay-table and not self.parameter-hints.is-some() { self.parameter-hints = :some false }
     :ok
   }
 

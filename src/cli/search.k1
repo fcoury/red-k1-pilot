@@ -56,7 +56,9 @@ ns for workspace {
   fn _preview-search(*self) {
     require self.find.origin is :some origin else { return }
     // Red edits the draft while resolving input, before action dispatch.
-    // Repaint the preview silently. CancelSearch reports any return motion.
+    // CancelSearch reports any return motion. Only the live hint
+    // layer needs to refresh while the draft scrolls the preview.
+    let before = self._event-state()
     let state = self.current()
     let map = state.file.map
     let draft = self.command-line.as-span()
@@ -70,6 +72,7 @@ ns for workspace {
       state.windows.current().* = origin
       state.prepare()
     }
+    self._refresh-inlay-scroll(before, "PreviewSearch")
   }
 
   fn _search-key(*self, key: u32): status {

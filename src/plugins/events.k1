@@ -10,6 +10,7 @@ type event-state = {
   top: size,
   left: size,
   skip-column: size,
+  last-display-line: size,
   wrap: bool,
   area: bounds,
   revision: u64,
@@ -87,6 +88,7 @@ ns for workspace {
       dimensions = self.dimensions,
       mode = if self.find.active() :search else state.mode,
       cursor = state.cursor(),
+      last-display-line = state.file.map.last-display-line(state.cursor(), state.mode == :insert),
       top = windows.current().top,
       left = windows.current().left,
       skip-column = windows.current().skip-column,
@@ -135,7 +137,10 @@ ns for workspace {
     let viewport = changed or before.top != after.top or before.left != after.left or
       before.skip-column != after.skip-column or before.wrap != after.wrap or
       before.area.width != after.area.width or before.area.height != after.area.height
-    if viewport or layout or before.revision != after.revision or cause == "ReloadFile" {
+    // Escape or an insert arrow can hide a trailing row without an
+    // edit or scroll. A cursor move within the same rows keeps its hints.
+    let eof-changed = before.last-display-line != after.last-display-line and before.revision == after.revision
+    if viewport or layout or eof-changed or before.revision != after.revision or cause == "ReloadFile" {
       self.plugins.invalidate-inlay()
     }
     if viewport or focus or before.cursor.line != after.cursor.line or
@@ -167,25 +172,54 @@ ns for workspace {
       let target = `"buffer_index":${self.active},"window_id":${after.window-id},"viewport_top":${after.top}`
       self._publish("cursor:moved", `{$change,$cursor,$target,"mode":"${_mode-name(after.mode)}"}`)
     }
-    if viewport or before.dimensions != after.dimensions { self._publish-viewport(after, cause, if (cause == "Resize") "editor:resize" else "") }
+    if viewport or before.dimensions != after.dimensions {
+      self._publish-viewport(after, cause, if (cause == "Resize") "editor:resize" else "")
+    }
     else if cause == "ReloadFile" { self._publish-viewport(after, cause, "file:reloaded") }
     else if focus { self._publish-viewport(after, cause, "window:focused") }
+    else if eof-changed { self._notify-inlay-viewport(after, cause) }
+  }
+
+  // A preview or same-file jump can move the viewport outside normal
+  // action publication. A file switch already queued the regular event.
+  fn _refresh-inlay-scroll(*self, before: event-state, cause: string) {
+    if before.buffer-index != self.active { return }
+    let after = self._event-state()
+    if before.top == after.top and before.left == after.left and before.skip-column == after.skip-column { return }
+    self.plugins.invalidate-inlay()
+    self._notify-inlay-viewport(after, cause)
+  }
+
+  fn _notify-inlay-viewport(*self, after: event-state, cause: string) {
+    for item in self.plugins.active {
+      if item.reads-inlay and item.events.position("viewport:changed").is-some() {
+        self._send-viewport(item.generation, _viewport-payload(after, cause))
+      }
+    }
+  }
+
+  fn _viewport-payload(after: event-state, cause: string): string {
+    let offsets = `"vtop":${after.top},"vleft":${after.left},"skipcol":${after.skip-column}`
+    let size = `"width":${after.area.width},"height":${after.area.height},"wrap":${after.wrap}`
+    let target = `"window_id":${after.window-id},"buffer_index":${after.buffer-index}`
+    `{$offsets,$size,$target,"cause":"$cause"}`
+  }
+
+  fn _send-viewport(*self, generation: u64, payload: string) {
+    let fields = `"op":"event","name":"viewport:changed","payload":$payload`
+    if self.plugins.enqueue(:event, [generation], fields) is :err reason { self.notice = reason }
   }
 
   // A replacement can invalidate the drawing even at identical coordinates.
   // Only refresh a granted owner that did not receive the original event.
   fn _publish-viewport(*self, after: event-state, cause: string, original: string) {
     if not self.plugins.subscribed("viewport:changed") { return }
-    let offsets = `"vtop":${after.top},"vleft":${after.left},"skipcol":${after.skip-column}`
-    let size = `"width":${after.area.width},"height":${after.area.height},"wrap":${after.wrap}`
-    let target = `"window_id":${after.window-id},"buffer_index":${after.buffer-index}`
-    let payload = `{$offsets,$size,$target,"cause":"$cause"}`
+    let payload = _viewport-payload(after, cause)
     if original.is-empty() { return self._publish("viewport:changed", payload) }
     for item in self.plugins.active {
       if (item.reads-viewport or item.reads-inlay) and item.events.position("viewport:changed").is-some() and
           not item.events.position(original).is-some() {
-        let fields = `"op":"event","name":"viewport:changed","payload":$payload`
-        if self.plugins.enqueue(:event, [item.generation], fields) is :err reason { self.notice = reason }
+        self._send-viewport(item.generation, payload)
       }
     }
   }

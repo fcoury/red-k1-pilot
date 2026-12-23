@@ -239,6 +239,7 @@ ns for workspace {
         not actual.equals-ignore-ascii-case(matcher.pattern) {
       return :err "Search result changed"
     }
+    let before = self._event-state()
     self.select(file)
     // A byte hit inside a combining cluster points to its leading cell.
     let lo: size = 0
@@ -249,6 +250,7 @@ ns for workspace {
     }
     self.current().jump(lo)
     self.current().prepare()
+    self._refresh-inlay-scroll(before, "SearchResult")
     self.search.current = index
     let more = if self.search.truncated "+" else ""
     self.set-notice("${index + 1}/${self.search.rows.len()}$more ${_safe(hit.path)}")

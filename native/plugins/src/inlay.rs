@@ -3,6 +3,7 @@
 use super::*;
 use serde::Deserialize;
 use std::collections::BTreeSet;
+use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) const RESULT: &str = "lsp:inlay-result";
 const NAMESPACE: &str = "inlay-hints";
@@ -89,12 +90,9 @@ impl Hints {
             self.result && name == NAMESPACE && value.as_array().is_some_and(|v| v.len() <= 64),
             "unexpected hint layer"
         );
-        let source: Vec<Source> = serde_json::from_value(value)?;
+        let mut source: Vec<Source> = serde_json::from_value(value)?;
         let mut seen = BTreeSet::new();
-        let mut size = 0;
-        let mut rows = Vec::with_capacity(source.len());
-        for mark in source {
-            size += mark.text.len();
+        for mark in &source {
             ensure!(
                 mark.anchor == "eol"
                     && mark.column == 0
@@ -104,13 +102,19 @@ impl Hints {
                     && mark.style.italic
                     && !mark.style.bold
                     && mark.style.bg.is_none()
-                    && size <= LIMIT
                     && !mark.text.is_empty()
                     && !mark.text.chars().any(char::is_control),
                 "invalid inlay decoration"
             );
+        }
+        fit_layer(&mut source);
+        let mut rows = Vec::with_capacity(source.len());
+        for mark in source {
             let [r, g, b] = viewport::channels(&mark.style.fg)
                 .ok_or_else(|| anyhow::anyhow!("missing inlay color"))?;
+            if mark.text.is_empty() {
+                continue;
+            }
             let fg = u32::from_be_bytes([0, r, g, b]);
             rows.push(
                 json!({"buffer_index":buffer,"line":mark.line,"fg":fg,"bold":false,
@@ -132,4 +136,52 @@ struct Source {
     priority: u32,
     style: viewport::Style,
     text: String,
+}
+
+// Lua adds arrows and separators after the input size check. Trim the
+// longest row first so one large label cannot displace shorter hints
+// or retire the plugin. At most 64 rows share this budget.
+fn fit_layer(marks: &mut [Source]) {
+    let mut total: usize = marks.iter().map(|m| m.text.len()).sum();
+    while total > LIMIT {
+        let Some(mark) = marks.iter_mut().max_by_key(|m| m.text.len()) else {
+            return;
+        };
+        let old = mark.text.len();
+        let budget = old.saturating_sub(total - LIMIT);
+        let end = mark
+            .text
+            .grapheme_indices(true)
+            .map(|(i, _)| i)
+            .take_while(|i| *i <= budget)
+            .last()
+            .unwrap_or(0);
+        mark.text.truncate(end);
+        total -= old - end;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expansion_cannot_split_a_grapheme_or_erase_a_shorter_row() {
+        let mut hints = Hints {
+            result: true,
+            ..Default::default()
+        };
+        let row = |line: u32, text: String| {
+            json!({
+                "buffer_index":0,"line":line,"text":text,"column":0,"priority":1001,
+                "anchor":"eol","style":{"fg":"#313138","italic":true}
+            })
+        };
+        let prefix = "x".repeat(LIMIT - 4);
+        let items = json!([row(1, format!("{prefix}é")), row(2, "abc".to_owned())]);
+        hints.set(NAMESPACE, items, 0).unwrap();
+        let marks = hints.marks.unwrap();
+        assert_eq!(marks[0]["text"], prefix);
+        assert_eq!(marks[1]["text"], "abc");
+    }
 }

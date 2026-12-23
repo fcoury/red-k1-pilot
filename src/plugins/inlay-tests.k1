@@ -243,3 +243,131 @@ fn(test-runtime) bounds-inlay-labels-and-decoration-bytes-before-copying() {
   assert(_inlay-marks(_with-field(marks, "items", :array [mark]), batch.&) is :ok)
   assert(_inlay-marks(_with-field(marks, "items", :array [mark, extra]), batch.&) is :err)
 }
+
+fn(test) distinguishes-an-empty-inlay-table-from-no-configuration() {
+  let options: settings = .0 | .{ read-inlay = true }
+  options.parse("[plugin_config.other]\n# no hints").!
+  assert(options.parameter-hints is :none)
+  for extra in ["", " # options\n# only a comment\n", "\nother = true"] {
+    let settings: settings = .0 | .{ read-inlay = true }
+    settings.parse("[plugin_config.inlay_hints]$extra").!
+    assert(settings.parameter-hints is :some false)
+  }
+  let table = "[plugin_config.inlay_hints]\nparameter_hints = true\nparameter_hints = false"
+  assert(options.parse(table) is :err)
+}
+
+fn(test-runtime) never-sends-isolated-zero-width-or-directional-controls-to-the-terminal() {
+  let marks = `"\u200b","\u200e","\u200f","\u061c"`
+  let embeddings = `"\u202a","\u202b","\u202c","\u202d","\u202e"`
+  let isolates = `"\u2066","\u2067","\u2068","\u2069"`
+  let samples = _array(_json(`{"values":[$marks,$embeddings,$isolates]}`), "values")
+  for value in samples {
+    require value is :str mark else { crash("expected text") }
+    let row = mem/current-arena().alloc-buffer[cell](8)
+    row.fill(.{ text = " ", style = TEXT })
+    display/_paint-inlay(row, 0, .0 | .{ text = "a${mark}bé🌐" })
+    assert-equals(row.[0].text, "a")
+    assert-equals(row.[1].text, " ")
+    assert-equals(row.[1].style, TEXT)
+    assert-equals(row.[2].text, "b")
+    assert-equals(row.[3].text, "é")
+    assert-equals(row.[4].text, "🌐")
+    assert(not _paint-row(row, 0, false).contains-string(mark))
+    display/_paint-inlay(row.take(7), 6, .0 | .{ text = "a${mark}b" })
+    assert-equals(row.[6].text, "a")
+    assert-equals(row.[7].style, TEXT)
+  }
+}
+
+fn(test-runtime) shows-hints-on-the-insert-eof-row-until-escape() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let file = opened-file/new(.0, session.dimensions, 0, "/a", :some "x".span-bytes())
+  session.files.append-in(heap, file)
+  let plugins = session.plugins.&
+  let item = plugin/new("hints", "/hints.lua", ptr/null)
+  item.reads-inlay = true
+  item.register(_json(`{"id":1,"commands":[],"events":["viewport:changed"]}`)).!
+  plugins.activate(item).!
+  session.key(65).!
+  session.key(ENTER).!
+  assert-equals(session._inlay-fields(false).end-line, 2)
+  assert-equals(_array(_json(session.plugin-viewport()), "rows").len(), 2)
+  let view = session._inlay-binding(1)
+  plugins.pending-inlay = :some (.0 | .{ view, end-line = 2, id = 1, server-id = :some 21 })
+  plugins.replace-hints(view, [.{ line = 1, text = " => EOF", fg = 0x313138 }])
+  let display = session.current().as-display()
+  display.hints = session.as-inlay-marks()
+  let image = display.render(mem/current-arena())
+  assert-equals(image.caret.y, 1)
+  assert-equals(image.row(1).[5].text, "=")
+  session.key(ESCAPE).!
+  assert-equals(session._inlay-fields(false).end-line, 1)
+  assert(plugins.pending-inlay is :none)
+  assert(plugins.cancel-inlay is :some 21)
+  assert(session.as-inlay-marks().is-empty())
+  assert(view != session._inlay-binding(1))
+  let after = session.current().as-display()
+  after.hints = [.{ line = 1, text = " => stale", fg = 0x313138 }]
+  assert-equals(after.render(mem/current-arena()).row(1).[5].text, " ")
+  _expect-events(plugins, ["viewport:changed"])
+}
+
+fn(test-runtime) clamps-hints-to-the-horizontal-origin-and-keeps-visible-source-cells() {
+  let wide = string/wrap-byte-buffer(buffer/filled[u8](100, 120))
+  let tail = string/wrap-byte-buffer(buffer/filled[u8](30, 122))
+  let source = "$wide\ny\n$tail\n"
+  let state = editor/new(.0, .{ width = 80, height = 24 }, "notes.txt", source.span-bytes())
+  defer state.release()
+  let _ = state.update(:key 36)
+  let screen = state.as-display()
+  let left = state.windows.current().left
+  assert(left > 1 and left < 30)
+  let mark: inlay-mark = .{ line = 0, fg = 0x313138, text = " => T" }
+  screen.hints = [mark, mark | .{ line = 1 }, mark | .{ line = 2 }]
+  let image = screen.render(mem/current-arena())
+  let x = state.windows.gutter
+  assert-equals(image.row(0).[79].text, "x")
+  assert-equals(image.row(1).[x + 1].text, "=")
+  let end = x + 30 - left
+  assert-equals(image.row(2).[end - 1].text, "z")
+  assert-equals(image.row(2).[end + 1].text, "=")
+}
+
+fn(test-runtime) refreshes-only-the-inlay-owner-after-silent-search-scrolls() {
+  let source = string-builder/new()
+  for 0.until(21) { source.write("a\n") }
+  source.write("x\nfindme\n")
+  let session: workspace = .0 | .{ root = "/", dimensions = .{ width = 80, height = 24 } }
+  defer session.release()
+  let file = opened-file/new(.0, session.dimensions, 0, "/sample", :some source.build().span-bytes())
+  session.files.append-in(heap, file)
+  let plugins = session.plugins.&
+  for name in ["hints", "peer"] {
+    let item = plugin/new(name, "/$name.lua", ptr/null)
+    item.reads-inlay = name == "hints"
+    item.reads-viewport = name == "peer"
+    item.register(_json(`{"id":1,"commands":[],"events":["viewport:changed","cursor:moved"]}`)).!
+    plugins.activate(item).!
+  }
+  let initial = session._inlay-binding(1)
+  plugins.replace-hints(initial, [.{ line = 21, text = " => X", fg = 0x313138 }])
+  session.key(47).!
+  session.paste("findme".span-bytes()).!
+  session.key(ENTER).!
+  assert(session.current().windows.current().top > 0)
+  assert(plugins.hints.storage is :none)
+  _expect-events(plugins, ["viewport:changed"])
+  assert-equals(plugins.queue.[0].generations, [1])
+  plugins.remove-first()
+  let frame = mem/current-arena()
+  session.search.matcher = matcher/new-in(frame, "a")
+  session.search.rows.append(.0 | .{ path = "sample", byte = 0 })
+  session._jump-to(0).!
+  session._jump-to(0).!
+  _expect-events(plugins, ["viewport:changed"])
+  assert-equals(plugins.queue.[0].generations, [1])
+  assert-equals(session.current().windows.current().top, 0)
+  assert(initial != session._inlay-binding(1))
+}

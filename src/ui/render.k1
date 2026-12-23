@@ -54,7 +54,9 @@ ns for display {
         if span.end == range.caret() { helix-caret = :some x }
       }
     }
-    .{ head = helix-caret, end-cell = if column >= origin x else cells.len() }
+    // A shorter line to the left of the horizontal origin ends at
+    // the pane's first content cell. Keep offscreen right ends clipped.
+    .{ head = helix-caret, end-cell = x.min(cells.len()) }
   }
 
   // Append to a final visible run only. A whole grapheme, including
@@ -64,7 +66,10 @@ ns for display {
     require grapheme/as-clusters-in(mem/current-arena(), mark.text) is :some clusters else { return }
     let x = start
     for cluster in clusters {
-      if cluster.cells == 0 { continue }
+      if x == cells.len() { break }
+      // Red reserves a plain cell for an isolated zero-width cluster.
+      // Never emit its raw bytes, including directional controls.
+      if cluster.cells == 0 { x = x + 1; continue }
       if cluster.cells > cells.len() - x { break }
       for i in x.until(x + cluster.cells) {
         cells.[i].text = " "
@@ -113,8 +118,7 @@ ns for display {
     let y = area.y
     let bottom = area.y + area.height
     let x = area.x + gutter
-    let last = map.last-vim-line()
-    if current and self.mode == :insert { last = last.max(cursor-line) }
+    let last = map.last-display-line(pos, current and self.mode == :insert)
     for row in area.y.until(bottom) {
       image.fill(area.x, row, gutter, GUTTER)
       image.fill(x, row, width, TEXT)
@@ -149,7 +153,7 @@ ns for display {
           if n > 0 {
             _paint-guides(cells, guides.take(n), segment, indent, pane.left, segment.start == rows.source.start)
           }
-          if final and hints.non-empty() and hints.[0].line == line {
+          if final and line <= last and hints.non-empty() and hints.[0].line == line {
             _paint-inlay(cells, painted.end-cell, hints.[0])
           }
           if highlighted and column >= segment.column and

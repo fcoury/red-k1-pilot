@@ -145,7 +145,7 @@ ns for workspace {
     let pane = windows.current().*
     let area = windows.bounds-at(windows.active)
     let width = area.width - windows.gutter
-    let count = map.last-vim-line() + 1
+    let count = map.last-display-line(pane.cursor, source.mode == :insert) + 1
     let rows = mem/current-arena().alloc-buffer[viewport-row](area.height)
     let row: size = 0
     for y in pane.top.until(count) {
@@ -180,7 +180,7 @@ ns for workspace {
     let pane = windows.current().*
     let area = windows.bounds-at(windows.active)
     let width = area.width - windows.gutter
-    let count = map.last-vim-line() + 1
+    let count = map.last-display-line(pane.cursor, source.editor.mode == :insert) + 1
     let out = string-builder/new()
     let key = string-builder/new()
     let end-line = pane.top
