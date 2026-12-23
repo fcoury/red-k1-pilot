@@ -1,0 +1,26 @@
+{
+  "debug": [
+    "open",
+    "replace",
+    "signal-idle",
+    "signal-busy"
+  ],
+  "release": [
+    "open",
+    "replace",
+    "signal-idle",
+    "signal-busy"
+  ],
+  "sanitize": [
+    "open",
+    "replace",
+    "signal-idle",
+    "signal-busy"
+  ],
+  "asan": [
+    "open",
+    "replace",
+    "signal-idle",
+    "signal-busy"
+  ]
+}

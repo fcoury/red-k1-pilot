@@ -111,6 +111,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
 | `--grant-project-search OWNER/COMMAND` | Let one startup Lua command search saved project files and preview matching lines. |
+| `--grant-project-open OWNER/COMMAND` | Open a verified final result in the current pane. Requires the same project search command. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -151,7 +152,24 @@ Enter `:ProjectSearch` and type a regular expression. Lowercase literals match e
 
 **What you share.** A trusted startup Lua script receives the search text, matching file paths, line contents and match locations. Set `--root` explicitly. The grant covers the named command under that root. It does not grant ordinary listing, navigation, editing or saving. Unrelated plugin grants still apply independently.
 
-**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening the selected file, changing filters, exporting to a panel and query history are outside this batch. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Filter controls and panel export remain unsupported. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+
+### Open a project search result
+
+Try the [temporary navigation project](../../README.md#open-a-search-result). To use a real project, add `--grant-project-open` for the same explicit startup Lua script and command as `--grant-project-search`. From the pilot root in fish, the following example restricts search to `src/`.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-open project_search/ProjectSearch src/editor.k1
+```
+
+Enter `:ProjectSearch` and type a regex. Wait for the final count, use Up or Down to highlight a row, then press Enter. The result opens in the current pane. Escape or Ctrl-C cancels. During the initial search, Enter has no effect. A changed, moved, missing or newly ignored target requires a new search. Resolve unsaved edits in the target before trying again. Edits to other buffers remain intact.
+
+The grant shares the resolved root with the script. Each successful selection moves the trimmed query to the front of a per-root list of up to 100 entries. History stays in memory unless you explicitly configure `--plugin-state`. That option writes to private plugin storage and can record sensitive searches. Omitting the open grant keeps the previous preview-only behavior.
+
+The grant cannot open arbitrary paths, create files or choose a new split. See the [selection limits](../../reports/phase-9.5-g-19/README.md#limits-and-rollback).
 
 ### Breadcrumb permission
 

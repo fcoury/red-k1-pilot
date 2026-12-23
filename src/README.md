@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L681). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L705). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Enter on a project search result
+
+1. The [picker](plugins/project-open.k1) requires an acknowledged result list for the current query. It freezes the selected row and sends the handle, query sequence, request ID, row index and result ID to the worker.
+2. The [Lua adapter](../native/plugins/src/project_search.lua) runs the plugin’s selection callback. It returns the proposed location and remembered query. K1 compares every field with its retained row.
+3. The [native scanner](platform/walk.c) rechecks the saved file under the project root. The [workspace](cli/workspace.k1) reuses a matching clean buffer or publishes a new one using those verified bytes. It never reopens the worker’s path.
+4. The [location converter](plugins/project-open.k1) translates the verified byte column to a grapheme index. The editor retains the original pane and the source buffer’s undo history. [Plugin storage](plugins/storage.k1) holds successful query history per workspace.
 
 ## Follow a Find in Files query
 

@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.19.** [K1](../../src/plugins/project-open.k1) owns the highlighted result. The [worker](../../native/plugins/src/project_search.lua) verifies its ID, runs the selected callback and returns a proposal only after the command finishes. Keep the picker modal while that proposal is pending. Escape or Ctrl-C cancels it. Ignore additional selection and editing input during that interval.
+
+Keep a compact, host-owned [fingerprint](../../src/platform/walk.c) of the saved bytes, exact path and descriptor identities. Verify the same target under the current visibility and private file rules. Stage an editor from those bytes or reuse an identical clean buffer. Validate cursor bounds before updating history. Preserve the destination editor until publication and release it on any failed check. The query arena owns target strings and stamps through dismissal. Copy persistent values into their destination owners.
+
 **Batch G.18.** Keep one [picker](../../src/plugins/project-picker.k1) per command. The editor owns query edits and the 100 ms delay. The [Lua adapter](../../native/plugins/src/project_search.lua) keeps guest callbacks and reports their output count and status. Only K1’s scanner can supply a displayed line or preview. A query edit releases its scanner, matcher and stored rows. Drain a late reply against the old sequence before submitting a new one.
 
 Compile the [line matcher](../../native/search.rs) once per search. Limit each poll to a bounded scan, yielding on the first match. Return byte columns for file locations and scalar ranges in the clipped detail. Apply [directory ignore rules](../../src/platform/walk.c) through the same descriptors used for traversal. Compare private file identity even after a rename or atomic save.

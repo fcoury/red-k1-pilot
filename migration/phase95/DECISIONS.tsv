@@ -139,3 +139,8 @@ compatibility	CancelWorkspaceSearch	reference/plugins/project_search.lua	Release
 compatibility	SearchWorkspaceContent	reference/crates/red-workspace-search/src/lib.rs	Preserve parsed smart case and empty spans with a compiled line matcher	review-1
 compatibility	FileMatch	reference/src/ui/picker.rs	Reserve detail cells beside long paths and retain byte columns separately from scalar highlights	review-1
 compatibility	private_state	src/platform/host.c	Exclude private plugin state using its current path and last published file identity	review-1
+compatibility	project_open	phase95g19/abi.md	Bind the explicit current-pane opening grant to the same startup script and command as project search	partial
+compatibility	OpenLocation	reference/src/editor.rs	Require a matching visible row and revalidate the original saved file before publishing its destination	partial
+compatibility	history_by_cwd	reference/plugins/project_search.lua	Keep up to 100 trimmed submitted queries per owner and resolved project root after a valid choice	partial
+compatibility	byte_to_grapheme	reference/src/unicode_utils.rs	Clamp a verified search column to the editor line and reject offsets inside UTF-8 scalars	review-1
+compatibility	project_selection	native/plugins/src/project_search.lua	Require integer callback line and column before comparing the proposed location	review-1

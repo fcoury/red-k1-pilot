@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Open a search result
+
+After building both programs, try the [navigation demo](examples/open-result/preview.py) in a temporary project.
+
+```fish
+env -u NO_COLOR python3 -B examples/open-result/preview.py
+```
+
+1. **Search.** Enter `:ProjectSearch`, then type `stroke`. Wait for **4 matches**.
+2. **Open the definition.** Press Enter on the first row. The picker closes and the current pane shows `canvas.rs` at line 8, column 12.
+3. **Return.** Enter `:bp` to go back to `main.rs`. Search again and use Down to highlight a different match.
+4. **Cancel.** Escape closes the picker without adding history. Use `:qa!` to leave the demo.
+
+[Opening a result](src/cli/README.md#open-a-project-search-result) requires a separate grant. If the target changed or has unsaved edits, the editor keeps your current file open.
+
 ## Find in Files
 
 The [offline demo](examples/find-in-files/preview.py) loads Red’s original `project_search.lua` in a disposable project. Build the editor and plugin worker first.
@@ -44,7 +59,7 @@ env -u NO_COLOR python3 -B examples/find-in-files/preview.py
 3. **Refine the regex.** Append `[(]3` to find just `sky.stroke(3)`. Backspace removes a character. Clear the field to clear the results.
 4. **Dismiss the picker.** Press Escape or Ctrl-C. Use `:qa!` to exit.
 
-This [read-only search](src/cli/README.md#project-search-permission) uses saved file contents. Enter does not open results yet.
+This [read-only search](src/cli/README.md#project-search-permission) uses saved file contents. Enter stays inactive in this demo. Use the [navigation demo](#open-a-search-result) to open results.
 
 ## Click a symbol in either pane
 
@@ -382,7 +397,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L681) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L705) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -442,6 +457,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-17` | [Click an enclosing symbol in either pane](reports/phase-9.5-g-17/README.md) |
 | `phase-9.5-g-17-colors` | [Match the editor background across both split headers and the divider](tests/split_colors.py) |
 | `phase-9.5-g-18` | [Find matching lines in saved project files](reports/phase-9.5-g-18/README.md) |
+| `phase-9.5-g-19` | [Open a selected result in the current pane](reports/phase-9.5-g-19/README.md) |
 
 ## Earlier in-memory preview
 

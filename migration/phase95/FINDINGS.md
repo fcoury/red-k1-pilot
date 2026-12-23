@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.19
+
+Both reviewers reproduced these cases on `a7ac183`. See the [review probes](../../phase95g19/review_open.py) and [report](../../reports/phase-9.5-g-19/README.md#review-and-repairs).
+
+- **Line endings.** Search counts LF-delimited rows. A logical editor row can also end at a bare CR, VT, FF, NEL or Unicode separator. Rust clamps a verified byte offset to that row, keeping the non-LF terminator as a cursor stop. The draft rejected a valid result. G.19 applies this conversion only to a verified project match.
+- **Numeric types.** A Lua callback could replace a column with an equal-valued float. The worker now checks integer types as well as field equality. The host still validates the exact selection, coordinates and direction.
+- **Inherited failure.** The byte regex `(?-u:\x9f)orchid39` can start inside `ß` in `hello ßorchid39`. Rust recorded history then exited with status 101. K1 checks the source and editor-relative UTF-8 boundaries, rejects the invalid opening without changing history and accepts a subsequent valid choice.
+
 ## Batch G.18
 
 Two independent readers reproduced these problems on `dc502b9`. See [the review cases](../../phase95g18/review_find.py) and [results](../../reports/phase-9.5-g-18/README.md#review-and-repairs).

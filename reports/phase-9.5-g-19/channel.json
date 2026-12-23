@@ -1,0 +1,48 @@
+{
+  "debug": {
+    "proposal": {
+      "id": 2,
+      "effects": [],
+      "project_open": {
+        "handle": 1,
+        "seq": 1,
+        "request_id": 1,
+        "index": 2,
+        "row_id": "/project/lib/blue.txt:3:3",
+        "location": {
+          "path": "/project/lib/blue.txt",
+          "line": 3,
+          "column": 3,
+          "column_encoding": "utf8-byte"
+        },
+        "direction": "current",
+        "history_query": "abc"
+      }
+    },
+    "rejections": 28,
+    "cancelled": true
+  },
+  "release": {
+    "proposal": {
+      "id": 2,
+      "effects": [],
+      "project_open": {
+        "handle": 1,
+        "seq": 1,
+        "request_id": 1,
+        "index": 2,
+        "row_id": "/project/lib/blue.txt:3:3",
+        "location": {
+          "path": "/project/lib/blue.txt",
+          "line": 3,
+          "column": 3,
+          "column_encoding": "utf8-byte"
+        },
+        "direction": "current",
+        "history_query": "abc"
+      }
+    },
+    "rejections": 28,
+    "cancelled": true
+  }
+}

@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.19 opening a selected project result
+
+Drive Enter through the [original Lua selection handler](../../reference/plugins/project_search.lua#L288) in a temporary workspace. Compare the marked row, active file and text, Vim position, dirty state, mode, errors and query history. Keep identical saved bytes on disk. The [contract](../../phase95g19/contract.md) lists allowable presentation differences. Compare stored history within the same project, independent of the enclosing file format.
+
+The [host probes](../../phase95g19/live_open.py) hold the final reply, substitute result fields and change the path or its contents. The [worker probes](../../phase95g19/channel_open.py) exercise a genuine selection and require immediate rejection of invalid choices. Keep stricter stale-target protection and the inherited non-boundary panic separate from parity totals. See [the protocol](../../phase95g19/abi.md) and [commands](../README.md#phase-95g19-checks).
+
 ## Batch G.18 Find in Files
 
 Drive the unchanged [project search plugin](../../reference/plugins/project_search.lua) on the original Rust releases and K1 with local fixtures. Compare the title, typed query, status, selected match, filename, annotation, detail, final editor state and bytes on disk. Normalize only the differences in the [comparison agreement](../../phase95g18/contract.md). Check multi-file membership independently of the parallel traversal order. Require the marked first result before comparing a sorted copy.

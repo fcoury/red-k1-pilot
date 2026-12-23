@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.19 checks
+
+Read the [contract](../phase95g19/contract.md), [protocol](../phase95g19/abi.md) and [review results](../reports/phase-9.5-g-19/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g19/inventory_open.py --diagnose
+env -u NO_COLOR python3 -B phase95g19/channel_open.py
+env -u NO_COLOR python3 -B phase95g19/verify_open.py
+env -u NO_COLOR python3 -B phase95g19/live_open.py
+env -u NO_COLOR python3 -B phase95g19/inventory_open.py
+env -u NO_COLOR python3 -B phase95g19/review_open.py
+env -u NO_COLOR python3 -B phase95g19/regressions_open.py
+```
+
+Use `verify_open.py --score` only after freezing the candidate. Add `--scored` to the four checks that follow it. The [terminal](../reports/phase-9.5-g-19/terminal_open.py), [boundary](../reports/phase-9.5-g-19/boundaries.py) and [leak](../reports/phase-9.5-g-19/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-19/quiet_check.py) after all other terminal checks exit.
+
 ## Phase 9.5G.18 checks
 
 Read the [contract](../phase95g18/contract.md), [wire protocol](../phase95g18/abi.md) and [review results](../reports/phase-9.5-g-18/README.md#review-and-repairs). Use the pinned Rust programs and run these commands from the pilot root in fish.
