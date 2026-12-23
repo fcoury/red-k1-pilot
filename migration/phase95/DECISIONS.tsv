@@ -123,3 +123,9 @@ compatibility	render_window_bar	reference/src/editor/rendering.rs	Clip the heade
 compatibility	window:closed	reference/plugins/barbecue.lua	Copy the remaining window’s trail before releasing the pair and keep its surviving window ID	partial
 compatibility	remember_active_position	reference/src/editor.rs	Remember the last departed cursor and viewport on the file while keeping focused views independent	review-1
 compatibility	check_bounds	reference/src/editor.rs	Apply the additional live terminal checks for overlapping scroll margins without changing core action replay	review-1
+compatibility	DocumentSymbols	reference/plugins/barbecue.lua	Deduplicate requests by visible document and revision while retaining a separate cursor per window	partial
+compatibility	lsp.symbol_chain	reference/src/plugin/document_symbols.rs	Rank the enclosing symbols at each window’s UTF-16 position using the corresponding document’s outline	partial
+compatibility	GetWindows	reference/plugins/barbecue.lua	Project both windows but allow outline callbacks only for eligible startup files visible to the owner	partial
+compatibility	file:reloaded	reference/src/editor.rs	Refresh the outline on reload and preserve each view when the document bytes are unchanged	review-1
+compatibility	cursor:moved	reference/plugins/barbecue.lua	Discard cursor callbacks bound to departed windows or files for the bar recipient only	review-1
+compatibility	document_sync	reference/src/lsp/manager.rs	Keep per-file previous text and diagnostics as focus changes on one language server connection	partial

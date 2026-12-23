@@ -1,0 +1,120 @@
+{
+  "debug": {
+    "activation": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        4
+      ]
+    ],
+    "orders": [
+      [
+        [
+          0,
+          1,
+          "src \uf460 \ue68b paint.rs \uf460 \uf487 paint"
+        ],
+        [
+          7,
+          2,
+          "lib \uf460 \ue68b scale.rs \uf460 \uf487 scale"
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          "src \uf460 \ue68b paint.rs \uf460 \uf487 paint"
+        ],
+        [
+          7,
+          2,
+          "lib \uf460 \ue68b scale.rs \uf460 \uf487 scale"
+        ]
+      ]
+    ],
+    "shared": [
+      [
+        0,
+        1,
+        "src \uf460 \ue68b paint.rs \uf460 \uf487 paint"
+      ],
+      [
+        7,
+        1,
+        "src \uf460 \ue68b paint.rs \uf460 \uf487 paint \uf460 \udb80\uddbc Box \uf460 \udb80\ude95 draw"
+      ]
+    ],
+    "denied": 17
+  },
+  "release": {
+    "activation": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        4
+      ]
+    ],
+    "orders": [
+      [
+        [
+          0,
+          1,
+          "src \uf460 \ue68b paint.rs \uf460 \uf487 paint"
+        ],
+        [
+          7,
+          2,
+          "lib \uf460 \ue68b scale.rs \uf460 \uf487 scale"
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          "src \uf460 \ue68b paint.rs \uf460 \uf487 paint"
+        ],
+        [
+          7,
+          2,
+          "lib \uf460 \ue68b scale.rs \uf460 \uf487 scale"
+        ]
+      ]
+    ],
+    "shared": [
+      [
+        0,
+        1,
+        "src \uf460 \ue68b paint.rs \uf460 \uf487 paint"
+      ],
+      [
+        7,
+        1,
+        "src \uf460 \ue68b paint.rs \uf460 \uf487 paint \uf460 \udb80\uddbc Box \uf460 \udb80\ude95 draw"
+      ]
+    ],
+    "denied": 17
+  }
+}

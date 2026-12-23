@@ -89,7 +89,7 @@ No language service starts by default. Pass an absolute executable path to opt i
 ./bin/red-k1 --lsp /absolute/path/to/language-server sample.rs
 ```
 
-The formatter reads UTF-8 from stdin and writes the formatted document to stdout. Use a wrapper executable if it needs arguments. With both flags set, `:format` prefers the external formatter. Otherwise the editor can request whole-document formatting from the server. The language server uses standard input and output for JSON-RPC. It follows the active document, negotiates full or incremental sync and publishes diagnostics. Changing the document or switching buffers invalidates a pending formatting request. A successful edit is one undo step. The editor never saves it automatically.
+The formatter reads UTF-8 from stdin and writes the formatted document to stdout. Use a wrapper executable if it needs arguments. With both flags set, `:format` prefers the external formatter. Otherwise the editor can request whole-document formatting from the server. The language server uses standard input and output for JSON-RPC. It negotiates full or incremental sync and publishes diagnostics. By default it follows the active document. [Split symbol mode](#symbols-in-split-panes) can synchronize two authorized documents at once. Changing the document or switching buffers invalidates a pending formatting request. A successful edit is one undo step. The editor never saves it automatically.
 
 Press Escape in Normal mode or use `:cancel` to stop pending work. Formatting and server startup each have a four-second timeout. Saving while the server starts queues a notification. If you quit immediately after saving, Red can wait for the rest of that startup window to deliver it. The write to disk completes independently.
 
@@ -106,8 +106,9 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-inlay-hints OWNER` | Let one startup Lua script request visible hints and draw end-of-line labels in the focused pane. |
 | `--grant-breadcrumbs OWNER` | Let one explicit startup Lua script display the active file’s path in a top row. |
 | `--grant-split-breadcrumbs OWNER` | Include both visible panes in that script’s window snapshots and display a file trail above each. |
+| `--grant-split-symbols OWNER` | Add read-only symbol trails for eligible startup files in both views. Requires the two file trail grants. |
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
-| `--grant-breadcrumb-jumps OWNER` | Enable mouse reports and let a click move to a visible symbol within the active file. Requires both breadcrumb grants above. |
+| `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -172,7 +173,24 @@ env -u NO_COLOR ./bin/red-k1 --root src \
 
 Open `:vsplit src/app.k1` or `:split src/app.k1`. Each pane reserves one row for its file trail. Ctrl-W then `w` changes focus. Close either pane with `:close` or remove both trails with `:plugin-unload barbecue`.
 
-Both grants must name the same explicit Lua startup script. It receives both panes’ stable window and buffer identifiers, revisions, cursor positions and file components. Paths outside the root expose just their basename in these snapshots. This display-only mode excludes document text, symbol requests, clicks and editing permissions. The editor rejects combining the split grant with symbol or jump grants. Earlier grants alone still hide the bar while split.
+Both grants must name the same explicit Lua startup script. It receives both panes’ stable window and buffer identifiers, revisions, cursor positions and file components. Paths outside the root expose just their basename in these snapshots. Those two grants alone permit no text reads, symbol requests, clicks or edits.
+
+### Symbols in split panes
+
+Use the [temporary demo](../../README.md#follow-symbols-in-two-panes) first. For a project, set `server` to the absolute path of a trusted stdio language server supporting `textDocument/documentSymbol`. From the pilot root, this example uses two Rust source files.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root native --lsp "$server" \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/barbecue.lua \
+    --grant-breadcrumbs barbecue --grant-split-breadcrumbs barbecue \
+    --grant-split-symbols barbecue native/unicode.rs native/search.rs
+```
+
+Enter `:split native/search.rs`. All three grants must name the same startup script. The editor rejects combining split trails with the single-pane `--grant-breadcrumb-symbols` or `--grant-breadcrumb-jumps` options.
+
+**What you share.** In this mode the existing files you name on the command line under `--root` are the authorized set. The configured server receives their text, including unsaved edits, while they are visible. The bar plugin receives their validated outlines. Scratch buffers, paths opened later, renamed destinations and files outside the root receive file labels only. Omit `--lsp` to avoid sending text to a server. Setting `show_symbols = false` disables the plugin’s outline requests while the configured server can still provide other services.
+
+A failed initial lookup leaves a file trail. After an edit, an unsuccessful refresh can leave the previous symbol visible until the next successful refresh. These labels cannot navigate. See the [G.16 limits](../../reports/phase-9.5-g-16/README.md#limits-and-rollback).
 
 ### Symbol breadcrumb permission
 

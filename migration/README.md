@@ -2,6 +2,26 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.16 checks
+
+Read the [contract](../phase95g16/contract.md), [protocol](../phase95g16/abi.md) and [review results](../reports/phase-9.5-g-16/README.md#review-and-repairs). Use the pinned Rust programs and run these commands at the pilot root in fish. The server and project files are local fixtures.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g16/inventory_scopes.py --diagnose
+env -u NO_COLOR python3 -B phase95g16/channel_scopes.py
+env -u NO_COLOR python3 -B phase95g16/verify_scopes.py
+env -u NO_COLOR python3 -B phase95g16/live_scopes.py
+env -u NO_COLOR python3 -B phase95g16/inventory_scopes.py
+env -u NO_COLOR python3 -B phase95g16/review_scopes.py
+env -u NO_COLOR python3 -B phase95g16/regressions_scopes.py
+env -u NO_COLOR python3 -B reports/phase-9.5-g-16/paths.py
+```
+
+The coordinator uses `verify_scopes.py --score` on the frozen candidate and adds `--scored` to the four following Phase G.16 scripts. Run `env -u NO_COLOR python3 -B phase95g16/latency.py` after the other terminal suites finish.
+
 ## Phase 9.5G.15 checks
 
 Read the [comparison contract](../phase95g15/contract.md), [window protocol](../phase95g15/abi.md) and [review results](../reports/phase-9.5-g-15/README.md#review-and-repairs). Use the pinned Rust builds and run the following from the pilot root in fish.

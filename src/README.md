@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L628). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L642). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow two symbol trails
+
+1. [Startup](main.k1) records eligible files. [The workspace](language/visible-documents.k1) keeps at most two distinct visible documents synchronized over one language server connection. Two views of one file share its revision and outline.
+2. [The request handler](language/split-symbols.k1) checks each requested buffer against its startup path, document ID and revision. Requests expire independently when a file leaves both views or its contents change.
+3. [The worker](../native/plugins/src/breadcrumbs.rs) keeps the newest callback for each buffer. The [Lua plugin](../reference/plugins/barbecue.lua) selects a chain for each cursor, even when the two replies arrive out of order.
+4. [K1](plugins/breadcrumbs.k1) checks both displayed views before publishing the two trails together. Job identity follows the file. A rendered label also depends on the window and cursor.
 
 ## Follow a split-pane file trail
 

@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.16 split-pane symbol trails
+
+Use the original [barbecue.lua](../../reference/plugins/barbecue.lua) with the [isolated stdio fixture](../../phase95g16/server.py). Compare both trails, colors, current-symbol emphasis, visible rows, focus, cursor, mode, dirty state and disk bytes. Compare the two startup submissions and distinct requested files after splitting. Allow duplicate requests for a revision to coalesce. Verify no lookup on cursor motion once resolved.
+
+The [crossed reply cases](../../phase95g16/regressions_scopes.py) deliver the two outlines in both orders. The [live probes](../../phase95g16/live_scopes.py) inspect the actual document traffic for denied files. The [review suite](../../phase95g16/review_scopes.py) also replays delayed initialization, incremental updates and saves containing text. Keep stronger path isolation separate from matching Rust behavior. See the [protocol](../../phase95g16/abi.md), [contract](../../phase95g16/contract.md) and [commands](../README.md#phase-95g16-checks).
+
 ## Batch G.15 split-pane file trails
 
 Run the [original plugin](../../reference/plugins/barbecue.lua) with shared and distinct documents. In each frame compare both trail texts, foreground and background colors, divider placement, visible document lines, focus, mode, cursor, dirty state and errors. Check files after exit. Use the [contract](../../phase95g15/contract.md), [worker protocol](../../phase95g15/abi.md) and [commands](../README.md#phase-95g15-checks).

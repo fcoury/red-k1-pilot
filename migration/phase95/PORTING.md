@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.16.** Keep one [stdio connection](../../src/language/server.k1) and at most two synchronized [visible documents](../../src/language/visible-documents.k1). Each document owns its previous text, version and diagnostic messages. Keep request IDs and the server process on the connection. A view change can reorder documents without closing them. Queue focus changes with document notifications until initialization completes.
+
+Use [one pending outline per buffer](../../src/language/split-symbols.k1). Validate the entire group before scheduling either lookup. A document can remain current after focus moves. A rendered pair also needs the original window bindings, positions and dimensions. Retire only affected work when a file changes or disappears. New requests must never expand the startup path list. Preserve the existing single-pane and file-only envelopes.
+
+**Review correction.** Bind queued cursor events to their original document and window. Skip expired notifications only for the breadcrumb listener. Resolve aliases once on initial open, then reject link substitutions during the actual descriptor open on initial reads and reloads in this mode. Keep both views when a reload returns identical bytes.
+
 **Batch G.15.** Bind the [split grant](../../src/cli/README.md#split-pane-breadcrumbs) to one explicit Lua source and preserve the active window projection. Add its sibling only in a split. Two panes can share a document but must have different window IDs. Preserve both views independently through focus changes and buffer switches.
 
 The worker keeps at most two trails. K1 owns the paired labels from publication through replacement or retirement. Validate both views and the complete reply before installing either half. Clip inside the pane’s outer bounds and derive document height, cursor and inlay ranges from the remaining rows. An empty trail reserves a row. Closing the bar releases both rows.

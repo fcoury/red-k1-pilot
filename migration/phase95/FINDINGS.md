@@ -1,5 +1,15 @@
 # Findings
 
+## Batch G.16
+
+Both readers confirmed three issues. See the [review cases](../../phase95g16/review_scopes.py) and [evidence](../../reports/phase-9.5-g-16/README.md#review-and-repairs).
+
+- Replacing a parent directory with a link before `:e!` redirected the document read in Rust and the draft. Both then sent the outside text to the language server. G.16 rejects that read and leaves the previous buffer intact. The [native path test](../../reports/phase-9.5-g-16/paths.py) also exercises the component-by-component fallback.
+- A burst of moves followed by `:close` or `:bn` could deliver a queued cursor event against a newer window snapshot. The worker then rejected the outdated update and lost the surviving trail. The editor checks the event’s original binding before delivery.
+- Reloading unchanged bytes reset each view to line 1 in K1. Red kept independent cursor positions. G.16 now requests a fresh outline while preserving both views for unchanged text.
+
+On initial lookup failure both editors show only the file. A failed refresh after a successful lookup can leave an old symbol visible, even after deleting its definition. This is inherited from the original guest. The read-only grant cannot use such a label to move the cursor.
+
 ## Batch G.15
 
 Both independent readers reproduced two earlier split-view differences. They are easier to see after reserving a header row. See the [review cases](../../phase95g15/review_panes.py) and [results](../../reports/phase-9.5-g-15/README.md#review-and-repairs).

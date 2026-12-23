@@ -1,0 +1,98 @@
+{
+  "case": "wrapped-jump",
+  "first_rust_debug": [
+    "1:1",
+    "1:1",
+    "51:131",
+    "49:131"
+  ],
+  "first_rust_release": [
+    "1:1",
+    "51:1",
+    "51:131",
+    "49:131"
+  ],
+  "first_debug_screens_identical": true,
+  "subsequent_screens_equal": true,
+  "repeats": [
+    {
+      "profile": "release",
+      "trial": 0,
+      "position": "51:1",
+      "observation_seconds": 0.198
+    },
+    {
+      "profile": "debug",
+      "trial": 0,
+      "position": "51:1",
+      "observation_seconds": 0.2
+    },
+    {
+      "profile": "release",
+      "trial": 1,
+      "position": "51:1",
+      "observation_seconds": 0.196
+    },
+    {
+      "profile": "debug",
+      "trial": 1,
+      "position": "51:1",
+      "observation_seconds": 0.205
+    },
+    {
+      "profile": "release",
+      "trial": 2,
+      "position": "51:1",
+      "observation_seconds": 0.21
+    },
+    {
+      "profile": "debug",
+      "trial": 2,
+      "position": "51:1",
+      "observation_seconds": 0.209
+    },
+    {
+      "profile": "release",
+      "trial": 3,
+      "position": "51:1",
+      "observation_seconds": 0.215
+    },
+    {
+      "profile": "debug",
+      "trial": 3,
+      "position": "51:1",
+      "observation_seconds": 0.214
+    },
+    {
+      "profile": "release",
+      "trial": 4,
+      "position": "51:1",
+      "observation_seconds": 0.198
+    },
+    {
+      "profile": "debug",
+      "trial": 4,
+      "position": "51:1",
+      "observation_seconds": 0.209
+    },
+    {
+      "profile": "release",
+      "trial": 5,
+      "position": "51:1",
+      "observation_seconds": 0.212
+    },
+    {
+      "profile": "debug",
+      "trial": 5,
+      "position": "51:1",
+      "observation_seconds": 0.199
+    }
+  ],
+  "retry": [
+    "debug 19 additional Rust comparisons passed",
+    "release 19 additional Rust comparisons passed",
+    "sanitize 19 additional Rust comparisons passed",
+    "asan 19 additional Rust comparisons passed",
+    "wrapped-center: recorded the known 12 vs 22 guide difference"
+  ]
+}
