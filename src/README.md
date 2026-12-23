@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L657). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L681). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a Find in Files query
+
+1. [Startup](main.k1) binds one explicit Lua script and command to the project search grant. A [dialog](plugins/dialog-host.k1) owns the input and preview.
+2. [Editing the query](plugins/dialog-input.k1) clears the previous view. The [picker](plugins/project-picker.k1) assigns a sequence and waits 100 ms from the last edit. The [Lua adapter](../native/plugins/src/project_search.lua) invokes the original plugin’s callbacks and correlates each request.
+3. [The file query](plugins/file-queries.k1) advances a bounded [directory scan](platform/walk.c). K1 supplies one line at a time to a [compiled matcher](plugins/project-regex.k1). Returned byte ranges locate the original file position. Scalar ranges highlight the displayed detail.
+4. K1 sends one first hit and the final list. [Rendering](ui/dialog.k1) uses the rows K1 retained after the matching callback. Editing or dismissing the query invalidates its results and releases its scan.
 
 ## Follow a click across panes
 

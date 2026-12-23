@@ -133,3 +133,9 @@ compatibility	window_bar:action:barbecue	reference/plugins/barbecue.lua	Check th
 compatibility	MousePress	reference/src/editor/mouse.rs	Focus the clicked header before dispatch and keep split navigation separate from display authority	partial
 compatibility	InsertCharAtCursorPos	reference/src/editor.rs	Across files preserve the original Insert entry for Escape and open undo at the actual edit	review-1
 compatibility	cleanup_generated_indent	reference/src/editor.rs	Remove only original generated whitespace and cancel remaining counted insertions at the press	review-1
+compatibility	ProjectSearch	reference/plugins/project_search.lua	Require one explicit startup owner and command with a separate read-only grant	partial
+compatibility	workspace_search:first_match	reference/src/editor/workspace_search.rs	Send only the first row before completion and reject superseded request IDs	partial
+compatibility	CancelWorkspaceSearch	reference/plugins/project_search.lua	Release pending search state on a new query and drain any in-flight reply before the next turn	partial
+compatibility	SearchWorkspaceContent	reference/crates/red-workspace-search/src/lib.rs	Preserve parsed smart case and empty spans with a compiled line matcher	review-1
+compatibility	FileMatch	reference/src/ui/picker.rs	Reserve detail cells beside long paths and retain byte columns separately from scalar highlights	review-1
+compatibility	private_state	src/platform/host.c	Exclude private plugin state using its current path and last published file identity	review-1

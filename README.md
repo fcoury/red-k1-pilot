@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Find in Files
+
+The [offline demo](examples/find-in-files/preview.py) loads Red’s original `project_search.lua` in a disposable project. Build the editor and plugin worker first.
+
+```fish
+env -u NO_COLOR python3 -B examples/find-in-files/preview.py
+```
+
+1. **Open the picker.** Enter `:ProjectSearch` and type `stroke`. Four results appear in three files. The generated file under `target/` stays hidden.
+2. **Preview a result.** Use Down and Up to move between matching lines.
+3. **Refine the regex.** Append `[(]3` to find just `sky.stroke(3)`. Backspace removes a character. Clear the field to clear the results.
+4. **Dismiss the picker.** Press Escape or Ctrl-C. Use `:qa!` to exit.
+
+This [read-only search](src/cli/README.md#project-search-permission) uses saved file contents. Enter does not open results yet.
+
 ## Click a symbol in either pane
 
 After building the editor and plugin worker, launch the [offline demo](examples/split-jumps/preview.py) in a mouse-capable terminal. It uses temporary files and a local outline provider.
@@ -367,7 +382,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L657) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L681) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -425,6 +440,8 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-15` | [Show independent file trails in split panes](reports/phase-9.5-g-15/README.md) |
 | `phase-9.5-g-16` | [Follow independent symbols in two panes](reports/phase-9.5-g-16/README.md) |
 | `phase-9.5-g-17` | [Click an enclosing symbol in either pane](reports/phase-9.5-g-17/README.md) |
+| `phase-9.5-g-17-colors` | [Match the editor background across both split headers and the divider](tests/split_colors.py) |
+| `phase-9.5-g-18` | [Find matching lines in saved project files](reports/phase-9.5-g-18/README.md) |
 
 ## Earlier in-memory preview
 

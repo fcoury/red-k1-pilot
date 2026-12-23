@@ -1,0 +1,166 @@
+{
+  "debug": {
+    "cancelled": 5,
+    "rejections": 25,
+    "updates": [
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectQuery",
+        "params": {
+          "delay_ms": 100,
+          "handle": 1,
+          "query": "abc",
+          "seq": 1,
+          "status": "Searching (0/500)",
+          "timer_id": "p-1-1"
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectSearch",
+        "params": {
+          "handle": 1,
+          "preview": true,
+          "query": "abc",
+          "regex": true,
+          "request_id": 1,
+          "seq": 1
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectUpdate",
+        "params": {
+          "count": 1,
+          "handle": 1,
+          "request_id": 1,
+          "seq": 1,
+          "status": "Searching (1/500)"
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectUpdate",
+        "params": {
+          "count": 1,
+          "handle": 1,
+          "request_id": 1,
+          "seq": 1,
+          "status": "1 matches"
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectQuery",
+        "params": {
+          "delay_ms": 0,
+          "handle": 1,
+          "query": "",
+          "seq": 2,
+          "status": "Type to search"
+        }
+      }
+    ],
+    "limit": 500,
+    "replacement": {
+      "call": 3,
+      "id": 2,
+      "method": "ProjectSearch",
+      "params": {
+        "handle": 1,
+        "preview": true,
+        "query": "xyz",
+        "regex": true,
+        "request_id": 2,
+        "seq": 4
+      }
+    }
+  },
+  "release": {
+    "cancelled": 5,
+    "rejections": 25,
+    "updates": [
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectQuery",
+        "params": {
+          "delay_ms": 100,
+          "handle": 1,
+          "query": "abc",
+          "seq": 1,
+          "status": "Searching (0/500)",
+          "timer_id": "p-1-1"
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectSearch",
+        "params": {
+          "handle": 1,
+          "preview": true,
+          "query": "abc",
+          "regex": true,
+          "request_id": 1,
+          "seq": 1
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectUpdate",
+        "params": {
+          "count": 1,
+          "handle": 1,
+          "request_id": 1,
+          "seq": 1,
+          "status": "Searching (1/500)"
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectUpdate",
+        "params": {
+          "count": 1,
+          "handle": 1,
+          "request_id": 1,
+          "seq": 1,
+          "status": "1 matches"
+        }
+      },
+      {
+        "call": 3,
+        "id": 2,
+        "method": "ProjectQuery",
+        "params": {
+          "delay_ms": 0,
+          "handle": 1,
+          "query": "",
+          "seq": 2,
+          "status": "Type to search"
+        }
+      }
+    ],
+    "limit": 500,
+    "replacement": {
+      "call": 3,
+      "id": 2,
+      "method": "ProjectSearch",
+      "params": {
+        "handle": 1,
+        "preview": true,
+        "query": "xyz",
+        "regex": true,
+        "request_id": 2,
+        "seq": 4
+      }
+    }
+  }
+}

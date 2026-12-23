@@ -1,5 +1,17 @@
 # Findings
 
+## Batch G.18
+
+Two independent readers reproduced these problems on `dc502b9`. See [the review cases](../../phase95g18/review_find.py) and [results](../../reports/phase-9.5-g-18/README.md#review-and-repairs).
+
+- **Search semantics.** `^$` missed empty lines. `\x41mber` matched lowercase text and `\S+mber` missed uppercase text. The draft tested the source spelling for uppercase letters. Red derives smart case from parsed regex literals. Use the same line matcher, including zero-width ranges and rejection of embedded newlines.
+- **File visibility.** The scanner missed nested exclusions, repository-local excludes and internal `**` components. Resolve rules from open directory descriptors, scope them to each subtree and expire them on ascent.
+- **Private state.** The configured path alone failed after a rename. Track the descriptor identity at load and after successful atomic replacement. Reject it on enumeration and read.
+- **Protocol.** Invalid fields could survive until the worker saw EOF. Require the response to fail immediately on that same turn. A later stream error cannot count as rejection.
+- **Display.** Long paths crowded out the matching text. Check the actual selected line at terminal width, including cases where the clipped path cannot be parsed into fields.
+
+The 512 KiB per-file limit still omits some Rust matches. See [the documented scope](../../src/cli/README.md#project-search-permission).
+
 ## Batch G.17
 
 **Split background follow-up.** A light terminal exposed a cream stripe through the dark editor. K1 cleared the lower bar’s background and let the terminal choose the divider background. Rust painted both in the editor theme. The original full-screen tmux captures missed this because ANSI colors carry across newlines. A row without a background escape may inherit the previous row’s color.

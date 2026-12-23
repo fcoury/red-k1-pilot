@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.18.** Keep one [picker](../../src/plugins/project-picker.k1) per command. The editor owns query edits and the 100 ms delay. The [Lua adapter](../../native/plugins/src/project_search.lua) keeps guest callbacks and reports their output count and status. Only K1’s scanner can supply a displayed line or preview. A query edit releases its scanner, matcher and stored rows. Drain a late reply against the old sequence before submitting a new one.
+
+Compile the [line matcher](../../native/search.rs) once per search. Limit each poll to a bounded scan, yielding on the first match. Return byte columns for file locations and scalar ranges in the clipped detail. Apply [directory ignore rules](../../src/platform/walk.c) through the same descriptors used for traversal. Compare private file identity even after a rename or atomic save.
+
 **Batch G.17.** Map a left press using [pane bounds](../../src/window.k1) and the renderer’s clipped segments. [Focus the pane](../../src/cli/workspace.k1) before requesting a symbol action. A focus swap preserves the same two stable window identities. The [worker](../../native/plugins/src/breadcrumbs.rs) checks the pair and the previously published symbol. The [host](../../src/plugins/breadcrumb-jumps.k1) queues a cell and identities, never views into outline or label storage. It resolves the cell at send and reply and permits only the verified selection in the focused file.
 
 **Review correction.** Keep Escape’s entry position separate from the undo cursor. Shared views keep the same transaction. On a document change, commit prior edits and let the destination [open its own transaction](../../src/editor/input.k1) on input. The editor owns whitespace cleanup through the usual update and notification path. A mouse action cannot supply replacement text.

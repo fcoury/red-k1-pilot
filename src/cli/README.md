@@ -110,6 +110,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-split-jumps OWNER` | Focus a pane by its header and jump to visible symbols. Requires all three split symbol and file grants. |
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
+| `--grant-project-search OWNER/COMMAND` | Let one startup Lua command search saved project files and preview matching lines. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -135,6 +136,22 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+### Project search permission
+
+Start with the [temporary project](../../README.md#find-in-files). From the pilot directory, the following example lets one named command search saved files in `src/`.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch src/editor.k1
+```
+
+Enter `:ProjectSearch` and type a regular expression. Lowercase literals match either case. An uppercase literal makes the search case-sensitive. For example, `^fn` matches declarations at the beginning of a line. After 100 ms without edits, the picker shows the first hit and then the completed results. Each matching line counts once. Arrow keys change the one-line preview. Escape or Ctrl-C cancels the search.
+
+**What you share.** A trusted startup Lua script receives the search text, matching file paths, line contents and match locations. Set `--root` explicitly. The grant covers the named command under that root. It does not grant ordinary listing, navigation, editing or saving. Unrelated plugin grants still apply independently.
+
+**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening the selected file, changing filters, exporting to a panel and query history are outside this batch. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
 
 ### Breadcrumb permission
 

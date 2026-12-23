@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.18 Find in Files
+
+Drive the unchanged [project search plugin](../../reference/plugins/project_search.lua) on the original Rust releases and K1 with local fixtures. Compare the title, typed query, status, selected match, filename, annotation, detail, final editor state and bytes on disk. Normalize only the differences in the [comparison agreement](../../phase95g18/contract.md). Check multi-file membership independently of the parallel traversal order. Require the marked first result before comparing a sorted copy.
+
+The [protocol tests](../../phase95g18/channel_find.py) check the exact responses from the guest. The [live checks](../../phase95g18/live_find.py) hold individual request stages, alter replies and verify that an obsolete match never replaces the new result. The [review cases](../../phase95g18/review_find.py) cover ignored files, renamed state, line regex behavior and truncated labels. See the [commands](../README.md#phase-95g18-checks).
+
 ## Batch G.17 split-pane symbol clicks
 
 Send the same terminal press to Rust and K1 with the [original plugin](../../reference/plugins/barbecue.lua) and temporary projects. Compare both bars and their styling, hit coordinates, pane and document identity, cursor positions before and after switching back, mode, file contents and request counts. Resolve a symbol only from the clicked window’s visible chain. A non-action header cell can still change focus.
