@@ -5,6 +5,7 @@ let BREADCRUMB_KEYS: span[string] = [
 
 // These strings borrow startup configuration storage through the final reload.
 type breadcrumb-options = {
+  split: bool,
   symbols: bool,
   jumps: bool,
   icons: symbol-icons,
@@ -141,24 +142,49 @@ fn _breadcrumb-components(root: string, path: string): string {
   json/to-string(parts.as-span())
 }
 
+// The active view and breadcrumb source already pin the generation and
+// epoch. Save As, reload and focus changes advance that epoch, even if
+// both paths later match again. Retain no views into either file's name.
+type breadcrumb-sibling = { window-id: size, view, revision: u64, split, dimensions }
+
 ns for workspace {
-  fn _breadcrumb-fields(self: *workspace, light: bool, startup: bool): string {
-    self._breadcrumb-snapshot(light, startup, false)
+  fn _breadcrumb-sibling(self: *workspace): ?breadcrumb-sibling {
+    let windows = self.current().windows.&
+    if (not self.plugins.breadcrumb-options.split) or windows.split is :single { return :none }
+    let slot = 1 - windows.active
+    let view = windows.views.[slot]
+    let file = self.files.[view.buffer.number - 1].&
+    :some .{
+      window-id = self.window-ids.[slot], view, revision = file.editor.file.revision(),
+      split = windows.split, dimensions = windows.dimensions,
+    }
   }
 
-  fn _breadcrumb-snapshot(self: *workspace, light: bool, startup: bool, renamed: bool): string {
-    let file = self.files.[self.active].&
-    let windows = file.editor.windows.&
-    let id = self.window-ids.[windows.active]
-    let cursor = file.json-cursor(windows.current().*, false)
+  // Two panes can share a file while retaining different cursor positions.
+  fn _breadcrumb-window(self: *workspace, id: size, pane: view): string {
+    let index = pane.buffer.number - 1
+    let file = self.files.[index].&
+    let cursor = file.json-cursor(pane, false)
     let parts = _breadcrumb-components(self.root, file.path())
-    let target = `"window_id":$id,"buffer_index":${self.active},"document_id":${file.editor.file.id.number}`
-    let window = `{$target,"revision":${file.editor.file.revision()},"breadcrumb_components":$parts,"cursor":$cursor}`
+    let target = `"window_id":$id,"buffer_index":$index,"document_id":${file.editor.file.id.number}`
+    `{$target,"revision":${file.editor.file.revision()},"breadcrumb_components":$parts,"cursor":$cursor}`
+  }
+
+  fn _breadcrumb-fields(self: *workspace, light: bool, startup: bool): string {
+    self._breadcrumb-snapshot(light, startup, false, self._breadcrumb-sibling())
+  }
+
+  fn _breadcrumb-snapshot(self: *workspace, light: bool, startup: bool, renamed: bool,
+                          other: ?breadcrumb-sibling): string {
+    let windows = self.current().windows.&
+    let window = self._breadcrumb-window(self.window-ids.[windows.active], windows.current().*)
+    let sibling = if other is :some peer `,"sibling":${self._breadcrumb-window(peer.window-id, peer.view)}` else ""
+    let split = if startup and self.plugins.breadcrumb-options.split `,"split":true` else ""
     let config = if startup `,"options":${self.plugins.breadcrumb-options.to-json()}` else ""
     let grant = if startup and self.plugins.breadcrumb-options.symbols `,"symbols":true` else ""
     let jumps = if grant.non-empty() and self.plugins.breadcrumb-options.jumps `,"jumps":true` else ""
     let change = if renamed `,"renamed":true` else ""
-    `,"breadcrumbs":{"light":$light,"window":$window$config$grant$jumps$change}`
+    `,"breadcrumbs":{"light":$light,"window":$window$sibling$config$split$grant$jumps$change}`
   }
 }
 
@@ -190,6 +216,7 @@ fn _breadcrumb-style(id: string, fg: ?rpc-value, index: size): result[style, str
 // owns the published text until close, replacement, a switch or owner loss.
 type breadcrumb-content = { marker: string, segments: span[overlay-line] }
 type breadcrumb-trail = { content: breadcrumb-content, ids: span[string] }
+type sibling-bar = { window-id: size, document-id: size, content: breadcrumb-content }
 type breadcrumb-bar = {
   owner: u64,
   window-id: size,
@@ -197,9 +224,32 @@ type breadcrumb-bar = {
   light: bool,
   storage: ?*arena,
   content: breadcrumb-content,
+  sibling: ?sibling-bar,
   ids: span[string],
   source: breadcrumb-source,
   cursor,
+}
+
+ns for breadcrumb-content {
+  fn copied-in(self, storage: *arena): breadcrumb-content {
+    let parts = storage.alloc-buffer[overlay-line](self.segments.len())
+    for part in self.segments {
+      parts.[it-index] = .{ text = part.text.copied-in(storage), style = part.style }
+    }
+    .{ marker = self.marker.copied-in(storage), segments = parts.as-span() }
+  }
+}
+
+ns for breadcrumb-bar {
+  // A focus change reorders the existing trails without borrowing new
+  // text. The pair is display-only, so neither pane has clickable IDs.
+  fn focus(*self, id: size) {
+    require self.sibling is :some peer and peer.window-id == id else { return }
+    self.sibling = :some .{ window-id = self.window-id, document-id = self.document-id, content = self.content }
+    self.window-id = peer.window-id
+    self.document-id = peer.document-id
+    self.content = peer.content
+  }
 }
 
 fn _read-breadcrumbs(value: rpc-value, binding: view-binding, marker: string): result[breadcrumb-content, string] {
@@ -270,27 +320,28 @@ ns for plugin-host {
   }
 
   fn replace-breadcrumbs(*self, binding: view-binding, content: breadcrumb-content) {
-    self.replace-trail(binding, .{ content, ids = [] })
+    self.replace-bars(binding, .{ content, ids = [] }, :none)
   }
 
-  fn replace-trail(*self, binding: view-binding, trail: breadcrumb-trail) {
+  // Copy both before releasing the previous arena. Closing one pane
+  // can promote a surviving trail that still borrows that arena.
+  fn replace-bars(*self, binding: view-binding, trail: breadcrumb-trail, sibling: ?sibling-bar) {
     let content = trail.content
     let ids: span[string] = if self.breadcrumb-options.jumps trail.ids else []
     if self.bar.owner == binding.generation and self.bar.window-id == binding.window-id and
         self.bar.document-id == binding.document-id and self.bar.light == binding.light and
-        self.bar.content == content and self.bar.ids == ids { return }
-    self.clear-breadcrumbs()
+        self.bar.content == content and self.bar.ids == ids and self.bar.sibling == sibling { return }
     let storage = arena/init(16 * arena/kb)
-    let parts = storage.alloc-buffer[overlay-line](content.segments.len())
-    for part in content.segments {
-      parts.[it-index] = .{ text = part.text.copied-in(storage), style = part.style }
-    }
-    let owned: breadcrumb-content = .{ marker = content.marker.copied-in(storage), segments = parts.as-span() }
+    let owned = content.copied-in(storage)
+    let other: ?sibling-bar = if sibling is :some peer {
+      :some (peer | .{ content = peer.content.copied-in(storage) })
+    } else :none
     let names = storage.alloc-buffer[string](ids.len())
     for id in ids { names.[it-index] = id.copied-in(storage) }
+    self.clear-breadcrumbs()
     self.bar = .0 | .{
       owner = binding.generation, window-id = binding.window-id, document-id = binding.document-id,
-      light = binding.light, storage = :some storage, content = owned, ids = names.as-span(),
+      light = binding.light, storage = :some storage, content = owned, sibling = other, ids = names.as-span(),
     }
     self.repaint = true
   }
@@ -305,17 +356,25 @@ ns for workspace {
     self.current().windows.has-breadcrumbs = false
   }
 
+  fn _bars-match(self: *workspace): bool {
+    let bar = self.plugins.bar
+    let windows = self.current().windows.&
+    if bar.window-id != self.window-ids.[windows.active] or bar.document-id != self.current().file.id.number {
+      return false
+    }
+    if windows.split is :single { return not bar.sibling.is-some() }
+    let slot = 1 - windows.active
+    self.plugins.breadcrumb-options.split and bar.sibling is :some peer and
+      peer.window-id == self.window-ids.[slot] and peer.document-id == windows.views.[slot].buffer.number
+  }
+
   // A callback or retirement changes the content bounds, never the terminal.
   // Let the normal viewport event update guides and inlay ranges in order.
   fn _sync-breadcrumbs(*self) {
     if self.files.is-empty() { return }
     let plugins = self.plugins.&
     let state = self.current()
-    if plugins.bar.owner != 0 and (state.windows.split != :single or
-        plugins.bar.window-id != self.window-ids.[state.windows.active] or
-        plugins.bar.document-id != state.file.id.number) {
-      plugins.clear-breadcrumbs()
-    }
+    if plugins.bar.owner != 0 and not self._bars-match() { plugins.clear-breadcrumbs() }
     let visible = plugins.bar.owner != 0
     if state.windows.has-breadcrumbs == visible { return }
     let before = self._event-state()
@@ -338,18 +397,38 @@ ns for workspace {
         self.plugins.locate(generation) is :some index else { return :err COMMAND_FAILED }
     let item = self.plugins.active.[index].&
     let granted = self.plugins.grants-breadcrumb-symbols(item.*)
+    let allowed: span[string] = if batch.sibling.is-some() {
+      ["id", "effects", "breadcrumb_bar", "sibling_bar"]
+    } else ["id", "effects", "breadcrumb_bar", "breadcrumb_requests"]
     require item.lua and item.reads-breadcrumbs and
-        _only-fields(reply, ["id", "effects", "breadcrumb_bar", "breadcrumb_requests"]) and
+        _only-fields(reply, allowed) and
         _unsigned(reply.get("id")) is :some id and id == item.last-id and
         reply.get("effects") is :some effects and reply.get("breadcrumb_bar") is :some bar else {
       return :err COMMAND_FAILED
     }
     let message = _effect-messages(effects, item.owner, true).try
+    let options = self.plugins.breadcrumb-options
     let content: ?breadcrumb-trail = if (bar is :null) :none else {
-      let options = self.plugins.breadcrumb-options
       if options.enabled is :some false { return :err COMMAND_FAILED }
       let symbols = granted and not (options.show-symbols is :some false)
       :some _parse-trail(bar, binding, options.marker(), symbols).try
+    }
+    let sibling: ?sibling-bar = :none
+    if batch.sibling is :some peer {
+      require options.split and (not granted) and peer.window-id != binding.window-id and
+          reply.get("sibling_bar") is :some other and (other is :null) == (bar is :null) else {
+        return :err COMMAND_FAILED
+      }
+      if content.is-some() {
+        let document-id = peer.view.buffer.number
+        let target = binding | .{ window-id = peer.window-id, document-id }
+        sibling = :some .{
+          window-id = peer.window-id, document-id, content = _read-breadcrumbs(other, target, options.marker()).try,
+        }
+      }
+      if batch.breadcrumb-source != self._breadcrumb-source(generation) or
+          batch.breadcrumb-cursor != :some self.current().cursor() or
+          batch.sibling != self._breadcrumb-sibling() { return :ok message }
     }
     if reply.get("breadcrumb_requests") is :some requests {
       if not granted { return :err COMMAND_FAILED }
@@ -370,11 +449,12 @@ ns for workspace {
         for segment in next.content.segments { if segment.style.bits == 1 { return :ok message } }
       }
     }
-    if self.quit or self._view-binding(generation) != binding or self.current().windows.split != :single {
+    if self.quit or self._view-binding(generation) != binding or
+        batch.sibling.is-some() != (self.current().windows.count() == 2) {
       return :ok message
     }
     if content is :some next {
-      self.plugins.replace-trail(binding, next)
+      self.plugins.replace-bars(binding, next, sibling)
       self.plugins.bar.source = batch.breadcrumb-source
       self.plugins.bar.cursor = self.current().cursor()
     } else {
@@ -417,26 +497,35 @@ ns for workspace {
   // The preview borrows labels from the published bar. Its styles live
   // in the frame only and never replace the worker's committed colors.
   fn as-breadcrumbs(self: *workspace): breadcrumb-content {
+    self._as-breadcrumbs(self.plugins.bar.content, self.active)
+  }
+
+  fn as-sibling-breadcrumbs(self: *workspace): breadcrumb-content {
+    require self.plugins.bar.sibling is :some peer else { return .0 }
+    self._as-breadcrumbs(peer.content, peer.document-id - 1)
+  }
+
+  fn _as-breadcrumbs(self: *workspace, content: breadcrumb-content, index: size): breadcrumb-content {
     let bar = self.plugins.bar
     let options = self.plugins.breadcrumb-options
     let light = self._preview-theme() ? self.config.light
-    if bar.owner == 0 or light == bar.light { return bar.content }
+    if bar.owner == 0 or light == bar.light { return content }
+    let file = self.files.[index].&
     if not (options.show-symbols is :some false) {
       // A deferred trail keeps its last concrete icon until the active
       // guest accepts a successful outline for this document.
-      let file = self.files.[self.active].&
       require file.loaded-breadcrumb is :some loaded and loaded.generation == bar.owner and
-          loaded.revision == file.editor.file.revision() else { return bar.content }
+          loaded.revision == file.editor.file.revision() else { return content }
     }
-    let parts = bar.content.segments
+    let parts = content.segments
     for part in parts {
       if part.style.bits != LITERAL_FG { continue }
-      let color = _preview-icon(self.files.[self.active].path(), part.style.fg, light)
+      let color = _preview-icon(file.path(), part.style.fg, light)
       if color == part.style.fg { break }
       let copy = parts.copied().inner-buffer()
       copy.[it-index].style.fg = color
-      return bar.content | .{ segments = copy.as-span() }
+      return content | .{ segments = copy.as-span() }
     }
-    bar.content
+    content
   }
 }

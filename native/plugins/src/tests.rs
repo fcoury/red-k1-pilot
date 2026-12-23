@@ -21,6 +21,58 @@ fn bar_load() -> Value {
 }
 
 #[test]
+fn split_bar_requires_distinct_windows_and_a_file_only_grant() {
+    let mut init = bar_load();
+    let sibling = init["breadcrumbs"]["window"].clone();
+    init["breadcrumbs"]["sibling"] = sibling;
+    assert!(Guest::load(&init, None).is_err());
+    init["breadcrumbs"]["split"] = true.into();
+    assert!(Guest::load(&init, None).is_err());
+    init["breadcrumbs"]["sibling"]["window_id"] = 9.into();
+    assert!(Guest::load(&init, None).is_ok());
+    for (key, value) in [
+        ("document_id", json!(3)),
+        ("revision", json!(1)),
+        ("buffer_index", json!(2)),
+        ("breadcrumb_components", json!(["other.rs"])),
+    ] {
+        let mut bad = init.clone();
+        bad["breadcrumbs"]["sibling"][key] = value;
+        assert!(Guest::load(&bad, None).is_err());
+    }
+    init["breadcrumbs"]["symbols"] = true.into();
+    assert!(Guest::load(&init, None).is_err());
+}
+
+#[test]
+fn split_bar_exposes_only_the_two_projected_windows() {
+    let mut init = bar_load();
+    let mut other = init["breadcrumbs"]["window"].clone();
+    other["window_id"] = 0.into();
+    other["cursor"]["y"] = 17.into();
+    init["breadcrumbs"]["split"] = true.into();
+    init["breadcrumbs"]["sibling"] = other;
+    init["source"] = r#"local r=require("red")
+        r.on("editor:ready",function()
+            r.editor.windows(function(v)
+                assert(#v.windows==2)
+                local a,b=v.windows[1],v.windows[2]
+                assert(a.active and not b.active and a.id==7 and b.id==0)
+                assert(a.document_id==b.document_id and a.cursor.y==0 and b.cursor.y==17)
+                assert(not b.path and not b.text and b.buffer_path=="lib/a.rs")
+                r.ui.message("checked")
+            end)
+        end)"#
+        .into();
+    let (mut vm, _) = Guest::load(&init, None).unwrap();
+    let ready = json!({"id":2,"op":"event","name":"editor:ready","payload":{},"breadcrumbs":init["breadcrumbs"]});
+    assert_eq!(
+        vm.dispatch(&ready).unwrap(),
+        json!({"effects":[["Print","checked"]],"breadcrumb_bar":null,"sibling_bar":null})
+    );
+}
+
+#[test]
 fn navigation_requires_symbols_and_a_published_segment() {
     let mut init = bar_load();
     init["breadcrumbs"]["jumps"] = true.into();

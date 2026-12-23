@@ -47,6 +47,19 @@ fn _layout-breadcrumbs(content: breadcrumb-content, width: size): breadcrumb-lay
 }
 
 ns for grid {
+  // Bound even the last grapheme to its pane. This one-row grid borrows
+  // the frame's cells only during the synchronous paint.
+  fn paint-window-bar(self, area: bounds, content: breadcrumb-content) {
+    let cells = self.row(area.y).slice(area.x, area.x + area.width)
+    let row: grid = .0 | .{ width = area.width, cells }
+    row.paint-breadcrumbs(content)
+    // The first terminal row carries Red's theme background across
+    // the divider. A lower window bar uses the terminal background.
+    if area.y > 0 {
+      for i in 0.until(cells.len()) { cells.[i].style.bg = 0xffffffff }
+    }
+  }
+
   fn paint-breadcrumbs(self, content: breadcrumb-content) {
     self.fill(0, 0, self.width, TEXT)
     let layout = _layout-breadcrumbs(content, self.width)

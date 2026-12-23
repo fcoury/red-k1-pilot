@@ -113,7 +113,14 @@ ns for workspace {
 
   fn _resize-views(*self) {
     let state = self.current()
+    let resized = state.windows.dimensions != self.dimensions
     let _ = state.update(:resize self.dimensions)
+    // A split trail can be absent while its new pair is in flight.
+    // Never backfill an inactive pane into that temporary extra row.
+    if self.plugins.breadcrumb-options.split and state.windows.count() == 2 {
+      if resized { state.windows.fit-inactive-height() }
+      return
+    }
     if self.sibling() is :some index {
       let other = self.files.[index].editor.&
       other.windows = state.windows
@@ -165,7 +172,7 @@ ns for workspace {
     self._resize-views()
     // A temporary extra row can pull the target back one line at EOF.
     // Retain its previous scroll offsets until the same owner replies.
-    if bar-owner != 0 and layout.split is :single {
+    if bar-owner != 0 and (layout.split is :single or self.plugins.breadcrumb-options.split) {
       self.plugins.breadcrumb-scroll = :some .{
         owner = bar-owner, epoch = self.document-epoch, fitted = self._event-state(),
         top = pane.top, skip-column = pane.skip-column,
@@ -192,17 +199,29 @@ ns for workspace {
       if state.windows.count() > 1 { self.leave-view() }
       let _ = state.update(:focus-next)
     }
+    self.plugins.bar.focus(self.window-ids.[self.current().windows.active])
   }
 
   fn close-pane(*self): status {
     if self.current().windows.count() == 1 { return :err "Cannot close the only view" }
     let before = self._event-state()
+    let prior = self.current().windows.views.[1 - self.current().windows.active]
     self._focus()
     for i in 0.until(self.files.len()) { self.files.[i].remembered = .0 }
     let state = self.current()
     let remaining = state.windows.current().*
+    let paired = self.plugins.bar.sibling.is-some()
+    if paired {
+      // Retain only the survivor's trail. Fit its original position at
+      // the final height, without the transient focus step's scroll.
+      remaining = prior | .{ cursor = remaining.cursor }
+      let bar = self.plugins.bar
+      let binding = self._view-binding(bar.owner) | .{ light = bar.light }
+      self.plugins.replace-breadcrumbs(binding, bar.content)
+    }
     self.window-ids.[0] = self.window-ids.[state.windows.active]
     state.windows = window-manager/new(self.dimensions, state.file.id)
+    state.windows.has-breadcrumbs = paired
     state.windows.views.[0] = remaining
     state.prepare()
     self._publish-changes(before, "CloseWindow")

@@ -1184,7 +1184,7 @@ impl Plugin {
                 if failed {
                     return Err(FAILED);
                 }
-                reply["breadcrumb_bar"] = bar.publish();
+                bar.publish(&mut reply);
                 bar.publish_requests(&mut reply);
                 self.bar = Some(bar);
             }

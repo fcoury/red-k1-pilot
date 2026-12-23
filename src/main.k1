@@ -11,7 +11,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
               [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-inlay-hints OWNER]
               [--grant-breadcrumbs OWNER] [--grant-breadcrumb-symbols OWNER]
-              [--grant-breadcrumb-jumps OWNER]
+              [--grant-breadcrumb-jumps OWNER] [--grant-split-breadcrumbs OWNER]
               [--grant-symbols OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
@@ -43,6 +43,8 @@ trail above a single pane. The plugin receives the active path relative
 to --root, or just the filename outside it. Configure the trail in
 [plugin_config.barbecue]. Use a separate owner from viewport, progress
 and inlay hints. This grant excludes buffer text, symbols and navigation.
+Add --grant-split-breadcrumbs OWNER for that same Lua source to display
+the file trail in each pane. This option excludes symbol and jump grants.
 Add --grant-breadcrumb-symbols OWNER for that same Lua source and --lsp
 to include symbol ancestors in the active file under --root. Set lowercase
 kind names in [plugin_config.barbecue.icons.overrides] to customize icons.
@@ -286,6 +288,7 @@ fn _run(args: span[string]): status {
   let progress-owner = ""
   let inlay-owner = ""
   let breadcrumb-owner = ""
+  let split-breadcrumb-owner = ""
   let breadcrumb-symbol-owner = ""
   let breadcrumb-jump-owner = ""
   let symbol-command = ""
@@ -342,6 +345,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-symbols requires OWNER/COMMAND" }
         if symbol-command.non-empty() { return :err "Duplicate symbols grant" }
         symbol-command = arg
+      } else if option == "--grant-split-breadcrumbs" {
+        if not _valid-owner(arg) { return :err "--grant-split-breadcrumbs requires OWNER" }
+        if split-breadcrumb-owner.non-empty() { return :err "Duplicate split breadcrumbs grant" }
+        split-breadcrumb-owner = arg
       } else if option == "--grant-breadcrumb-jumps" {
         if not _valid-owner(arg) { return :err "--grant-breadcrumb-jumps requires OWNER" }
         if breadcrumb-jump-owner.non-empty() { return :err "Duplicate breadcrumb jumps grant" }
@@ -411,7 +418,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.14)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.15)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
@@ -419,7 +426,8 @@ fn _run(args: span[string]): status {
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
       "--grant-references" or "--grant-workspace-symbols" or "--grant-symbols" or
-      "--grant-breadcrumb-jumps" or "--grant-breadcrumb-symbols" or "--grant-breadcrumbs" or
+      "--grant-split-breadcrumbs" or "--grant-breadcrumb-jumps" or
+      "--grant-breadcrumb-symbols" or "--grant-breadcrumbs" or
       "--grant-inlay-hints" or "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
       "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
@@ -482,6 +490,15 @@ fn _run(args: span[string]): status {
   if inlay-owner.non-empty() and (inlay-owner == viewport-owner or inlay-owner == progress-owner) {
     return :err "Inlay hints, progress and viewport require different owners"
   }
+  if option == "--grant-split-breadcrumbs" { return :err "--grant-split-breadcrumbs requires OWNER" }
+  if split-breadcrumb-owner.non-empty() {
+    if split-breadcrumb-owner != breadcrumb-owner {
+      return :err "--grant-split-breadcrumbs requires --grant-breadcrumbs for the same owner"
+    }
+    if breadcrumb-symbol-owner.non-empty() or breadcrumb-jump-owner.non-empty() {
+      return :err "--grant-split-breadcrumbs cannot be combined with breadcrumb symbols or jumps"
+    }
+  }
   if option == "--grant-breadcrumb-jumps" { return :err "--grant-breadcrumb-jumps requires OWNER" }
   if breadcrumb-jump-owner.non-empty() and breadcrumb-jump-owner != breadcrumb-symbol-owner {
     return :err "--grant-breadcrumb-jumps requires --grant-breadcrumb-symbols for the same owner"
@@ -531,6 +548,7 @@ fn _run(args: span[string]): status {
   settings.read-symbols = symbol-command.non-empty() or workspace-command.non-empty() or reference-command.non-empty()
   settings.read-inlay = inlay-owner.non-empty()
   settings.read-breadcrumbs = breadcrumb-owner.non-empty()
+  settings.breadcrumb-options.split = split-breadcrumb-owner.non-empty()
   settings.breadcrumb-options.symbols = breadcrumb-symbol-owner.non-empty()
   settings.breadcrumb-options.jumps = breadcrumb-jump-owner.non-empty()
   settings.read(config-path).try

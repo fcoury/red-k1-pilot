@@ -70,6 +70,8 @@ struct Trail {
 pub(super) struct Bar {
     outline: Option<Outline>,
     jumps: bool,
+    split: bool,
+    sibling: Option<Window>,
     hide_directory: bool,
     hide_file: bool,
     marker: Option<String>,
@@ -88,6 +90,12 @@ fn printable(s: &str) -> bool {
 }
 
 pub(super) fn options(input: &Value) -> Result<Value> {
+    ensure!(
+        input
+            .get("split")
+            .is_none_or(|v| v == true && input.get("symbols").is_none()),
+        "split breadcrumbs are file-only"
+    );
     ensure!(
         input
             .get("jumps")
@@ -135,6 +143,7 @@ impl Bar {
     pub(super) fn new(snapshot: &Value) -> Self {
         let options = &snapshot["options"];
         Self {
+            split: snapshot["split"] == true,
             jumps: snapshot["jumps"] == true,
             outline: (snapshot["symbols"] == true
                 && options["show_symbols"] != false
@@ -159,10 +168,8 @@ impl Bar {
         &parts[start..end]
     }
 
-    pub(super) fn attach(&mut self, snapshot: &Value) -> Reply {
-        let light = snapshot["light"].as_bool().ok_or(INVALID)?;
-        let window: Window =
-            serde_json::from_value(snapshot["window"].clone()).map_err(|_| INVALID)?;
+    fn parse_window(raw: &Value) -> Result<Window, &'static str> {
+        let window: Window = serde_json::from_value(raw.clone()).map_err(|_| INVALID)?;
         if window.document_id > i32::MAX as u64
             || window
                 .breadcrumb_components
@@ -177,12 +184,49 @@ impl Bar {
         {
             return Err(INVALID);
         }
-        if self.window.as_ref().is_some_and(|w| {
-            w.document_id == window.document_id
-                && w.breadcrumb_components != window.breadcrumb_components
-        }) {
-            let version = self.renamed.entry(window.document_id).or_default();
-            *version = version.checked_add(1).ok_or(INVALID)?;
+        Ok(window)
+    }
+
+    pub(super) fn attach(&mut self, snapshot: &Value) -> Reply {
+        let light = snapshot["light"].as_bool().ok_or(INVALID)?;
+        let window = Self::parse_window(&snapshot["window"])?;
+        let sibling = snapshot
+            .get("sibling")
+            .map(Self::parse_window)
+            .transpose()?;
+        if let Some(other) = &sibling {
+            let shared = other.document_id == window.document_id;
+            if !self.split
+                || other.window_id == window.window_id
+                || shared != (other.buffer_index == window.buffer_index)
+                || (shared
+                    && (other.breadcrumb_components != window.breadcrumb_components
+                        || other.revision != window.revision))
+            {
+                return Err(INVALID);
+            }
+        }
+        // A renamed document can appear in both panes. Give the Lua cache
+        // one new identity for it, even if focus changed in the same turn.
+        let old = self.window.iter().chain(&self.sibling);
+        for next in std::iter::once(&window).chain(
+            sibling
+                .iter()
+                .filter(|s| s.document_id != window.document_id),
+        ) {
+            if old.clone().any(|prev| {
+                prev.document_id == next.document_id
+                    && prev.breadcrumb_components != next.breadcrumb_components
+            }) {
+                let version = self.renamed.entry(next.document_id).or_default();
+                *version = version.checked_add(1).ok_or(INVALID)?;
+            }
+        }
+        if self.split {
+            self.rendered.retain(|t| {
+                t.window == window.window_id
+                    || sibling.as_ref().is_some_and(|s| s.window_id == t.window)
+            });
         }
         if let Some(index) = self
             .rendered
@@ -193,6 +237,7 @@ impl Bar {
             self.rendered.push(latest);
         }
         self.window = Some(window);
+        self.sibling = sibling;
         let (r, g, b) = if light { (250, 248, 247) } else { (16, 16, 20) };
         Ok(json!({"theme":{"style":{"bg":{"Rgb":{"r":r,"g":g,"b":b}}}}}))
     }
@@ -202,17 +247,24 @@ impl Bar {
         (u64::from(version) << 31) | w.document_id
     }
 
-    pub(super) fn windows(&self) -> Option<Value> {
-        let w = self.window.as_ref()?;
+    fn guest_window(&self, w: &Window, active: bool) -> Value {
         let file = w.breadcrumb_components.join("/");
         let document = self.guest_document(w);
-        Some(json!({"windows":[{
-            "id":w.window_id,"window_id":w.window_id,"active":true,
+        json!({
+            "id":w.window_id,"window_id":w.window_id,"active":active,
             "buffer_index":w.buffer_index,"document_id":document,
             "buffer_path":file,"breadcrumb_components":w.breadcrumb_components,
             "revision":w.revision,"cursor":{"x":w.cursor.x,"y":w.cursor.y},
             "lsp_position":{"line":w.cursor.y,"character":w.cursor.lsp_character}
-        }]}))
+        })
+    }
+
+    pub(super) fn windows(&self) -> Option<Value> {
+        let mut windows = vec![self.guest_window(self.window.as_ref()?, true)];
+        if let Some(sibling) = &self.sibling {
+            windows.push(self.guest_window(sibling, false));
+        }
+        Some(json!({"windows":windows}))
     }
 
     pub(super) fn has_symbols(&self) -> bool {
@@ -349,13 +401,16 @@ impl Bar {
     }
 
     fn update(&mut self, name: &str, id: u64, raw: Value) -> Result<()> {
-        let Some(window) = &self.window else {
+        let Some(window) = self
+            .window
+            .iter()
+            .chain(&self.sibling)
+            .find(|w| w.window_id == id)
+        else {
             anyhow::bail!("missing window")
         };
         ensure!(
-            name == "barbecue"
-                && id == window.window_id
-                && raw.as_array().is_some_and(|a| a.len() <= 512),
+            name == "barbecue" && raw.as_array().is_some_and(|a| a.len() <= 512),
             "invalid breadcrumb update"
         );
         // A deferred window read may finish after configuration closed
@@ -440,7 +495,7 @@ impl Bar {
             || symbol.is_empty()
             || payload.as_object().is_none_or(|map| map.len() != 2)
             || payload["window_id"] != window.window_id
-            || !self.current_trail().is_some_and(|trail| {
+            || !self.trail(window).is_some_and(|trail| {
                 trail
                     .segments
                     .as_array()
@@ -458,20 +513,35 @@ impl Bar {
         self.rendered.retain(|entry| entry.window != id);
     }
 
-    fn current_trail(&self) -> Option<&Trail> {
-        let window = self.window.as_ref()?;
-        self.rendered.last().filter(|t| {
+    fn trail(&self, window: &Window) -> Option<&Trail> {
+        self.rendered.iter().find(|t| {
             window.window_id == t.window && self.visible(&window.breadcrumb_components) == t.path
         })
     }
 
-    pub(super) fn publish(&self) -> Value {
-        let (Some(w), Some(marker), Some(trail)) =
-            (&self.window, &self.marker, self.current_trail())
-        else {
+    fn publication(&self, w: &Window) -> Value {
+        let (Some(marker), Some(trail)) = (&self.marker, self.trail(w)) else {
             return Value::Null;
         };
         json!({"window_id":w.window_id,"document_id":w.document_id,"marker":marker,"segments":trail.segments})
+    }
+
+    pub(super) fn publish(&self, reply: &mut Value) {
+        let mut active = self
+            .window
+            .as_ref()
+            .map_or(Value::Null, |w| self.publication(w));
+        if let Some(other) = &self.sibling {
+            let sibling = self.publication(other);
+            // Never install a partial pair between a split and its refresh.
+            if active.is_null() || sibling.is_null() {
+                active = Value::Null;
+                reply["sibling_bar"] = Value::Null;
+            } else {
+                reply["sibling_bar"] = sibling;
+            }
+        }
+        reply["breadcrumb_bar"] = active;
     }
 }
 

@@ -19,6 +19,7 @@ type plugin-batch = {
   end-line: size,
   theme: ?bool,
   breadcrumb-source,
+  sibling: ?breadcrumb-sibling,
   breadcrumb-id: size,
   breadcrumb-success: bool,
   breadcrumb-cursor: ?cursor,
@@ -174,10 +175,11 @@ ns for workspace {
       batch.view = self._view-binding(item.generation)
       batch.view.light = batch.theme ? batch.view.light
       batch.breadcrumb-source = self._breadcrumb-source(item.generation)
+      batch.sibling = self._breadcrumb-sibling()
       if not batch.breadcrumb-cursor.is-some() { batch.breadcrumb-cursor = :some self.current().cursor() }
       let renamed = batch.operation is :saved and batch.renamed and
         batch.breadcrumb-epoch == self.plugins.breadcrumb-epoch and self.plugins.grants-breadcrumb-symbols(item)
-      fields = "$fields${self._breadcrumb-snapshot(batch.view.light, false, renamed)}"
+      fields = "$fields${self._breadcrumb-snapshot(batch.view.light, false, renamed, batch.sibling)}"
       if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     } else if batch.listener() and item.lua and item.reads-inlay {
       batch.view = self._inlay-binding(item.generation)
@@ -250,7 +252,8 @@ ns for workspace {
     }
     let message = if batch.press.is-some() or reply.get("breadcrumb_jump").is-some() {
       self._jump-reply(item.*, batch, reply).try
-    } else if (item.reads-breadcrumbs and batch.listener()) or reply.get("breadcrumb_bar").is-some() {
+    } else if (item.reads-breadcrumbs and batch.listener()) or
+        reply.get("breadcrumb_bar").is-some() or reply.get("sibling_bar").is-some() {
       self._breadcrumb-reply(item.generation, batch, reply).try
     } else if batch.inlay-id != 0 or reply.get("inlay_requests").is-some() or
         reply.get("inlay_marks").is-some() {
@@ -297,6 +300,7 @@ ns for workspace {
       }
       batch.sent = false
       batch.view = .0
+      batch.sibling = :none
       batch.end-line = 0
       batch.documents.calls = 0
       batch.read-latest = false

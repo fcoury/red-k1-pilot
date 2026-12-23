@@ -112,6 +112,7 @@ ns for painter {
     state.matches = session.as-search-ink()
     state.guides = session.as-guides()
     state.breadcrumbs = session.as-breadcrumbs()
+    state.sibling-breadcrumbs = session.as-sibling-breadcrumbs()
     state.hints = session.as-inlay-marks()
     if state.label.is-empty() { state.label = "[No Name]" }
     else {

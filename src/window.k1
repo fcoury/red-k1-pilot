@@ -101,7 +101,8 @@ ns for window-manager {
 
   fn count(self): size { if (self.split is :single) 1 else 2 }
 
-  fn content-top(self): size { if self.has-breadcrumbs and (self.split is :single) 1 else 0 }
+  // A two-pane publication is atomic. Both panes reserve a row or neither does.
+  fn content-top(self): size { if self.has-breadcrumbs 1 else 0 }
 
   fn bounds-at(self, index: size): bounds {
     let area = self.dimensions.window(self.split, index)
@@ -113,6 +114,19 @@ ns for window-manager {
 
   // Borrow this view only until focus changes or the editor is released.
   fn current(*self): *view { self.views.[self.active].& }
+
+  // Window::fit_height preserves the inactive cursor's row on resize,
+  // scrolling only when the smaller viewport would hide the cursor.
+  fn fit-inactive-height(*self) {
+    let index = 1 - self.active
+    let pane = self.views.[index].&
+    let first = _back(pane.cursor.line.as-size() + 1, self.bounds-at(index).height)
+    if first > pane.top {
+      pane.top = first
+      pane.skip = 0
+      pane.skip-column = 0
+    }
+  }
 
   fn open-split(*self, split) {
     if self.split != :single { return }

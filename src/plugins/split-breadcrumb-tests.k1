@@ -1,0 +1,235 @@
+fn(test) scrolls-the-inactive-cursor-by-only-the-rows-lost-to-resize-and-its-bar() {
+  let windows = window-manager/new(.{ width = 80, height = 24 }, .{ number = 1 })
+  windows.open-split(:horizontal)
+  windows.has-breadcrumbs = true
+  windows.views.[0].cursor.line = 14
+  windows.views.[0].top = 5
+  windows.fit-inactive-height()
+  assert-equals(windows.views.[0].top, 6)
+  windows.dimensions.height = 32
+  windows.fit-inactive-height()
+  assert-equals(windows.views.[0].top, 6)
+}
+
+fn(test-runtime) requires-the-same-file-trail-owner-and-excludes-symbols-and-jumps() {
+  let grant = "--grant-split-breadcrumbs"
+  assert(_run([grant]) is :err "--grant-split-breadcrumbs requires OWNER")
+  assert(_run([grant, "one.lua"]) is :err)
+  assert(_run([grant, "one", grant, "one"]) is :err "Duplicate split breadcrumbs grant")
+  assert(_run([grant, "one"]) is :err)
+  assert(_run([grant, "one", "--grant-breadcrumbs", "two"]) is :err)
+  assert(_run([grant, "one", "--grant-breadcrumbs", "one", "--plugin-host", "/worker",
+               "--plugin-dir", "one.lua"]) is :err)
+  for other in ["--grant-breadcrumb-symbols", "--grant-breadcrumb-jumps"] {
+    assert(_run([grant, "one", "--grant-breadcrumbs", "one", other, "one"]) is
+      :err "--grant-split-breadcrumbs cannot be combined with breadcrumb symbols or jumps")
+  }
+}
+
+fn _split-session(vertical: bool, shared: bool): workspace {
+  let session = _state-session(.0)
+  session.plugins.breadcrumb-options.split = true
+  session.plugins.active.[0].reads-breadcrumbs = true
+  session.plugins.active.[0].last-id = 2
+  session._split-into(vertical, if shared 0 else 1, not shared, :none)
+  session
+}
+
+fn _split-delivery(session: *workspace): plugin-batch {
+  let batch: plugin-batch = .0 | .{
+    operation = :event, fields = `"op":"event"`, sent = true, generations = [1],
+  }
+  let _ = session._delivery-fields(session.plugins.active.[0], batch.&).!
+  batch
+}
+
+fn(test-runtime) projects-both-cursors-with-stable-window-ids-only-for-the-split-owner() {
+  let session = _split-session(true, true)
+  defer session.release()
+  _press(session.current(), "2l")
+  let startup = session._breadcrumb-fields(false, true)
+  assert(startup.contains-string(`"split":true`))
+  let batch = _split-delivery(session.&)
+  let fields = session._delivery-fields(session.plugins.active.[0], batch.&).!
+  let snapshot = _json(`{$fields}`).get("breadcrumbs").!
+  assert(_only-fields(snapshot, ["light", "window", "sibling"]))
+  let active = snapshot.get("window").!
+  let peer = snapshot.get("sibling").!
+  for pane in [active, peer] {
+    assert(_only-fields(pane, ["window_id", "buffer_index", "document_id", "revision", "cursor", "breadcrumb_components"]))
+    assert(_unsigned(pane.get("document_id")) is :some 1)
+    assert-equals(json/to-string(pane.get("breadcrumb_components").!), `["a"]`)
+  }
+  assert(_unsigned(active.get("window_id")) is :some 1)
+  assert(_unsigned(active.get("cursor").!.get("lsp_character")) is :some 3)
+  assert(_unsigned(peer.get("window_id")) is :some 0)
+  assert(_unsigned(peer.get("cursor").!.get("lsp_character")) is :some 0)
+  assert(session._mouse-epoch() is :none)
+  let other = _example-plugin("other", "Tick")
+  defer other.release()
+  assert(not session._delivery-fields(other, batch.&).!.contains-string("breadcrumbs"))
+  session.focus()
+  session.close-pane().!
+  assert(not session._breadcrumb-fields(false, true).contains-string("sibling"))
+  session.split-pane(false, "").!
+  batch = _split-delivery(session.&)
+  assert-equals(batch.view.window-id, 2)
+  assert-equals(batch.sibling.!.window-id, 1)
+  session.plugins.breadcrumb-options.split = false
+  assert(not session._breadcrumb-fields(false, true).contains-string("sibling"))
+}
+
+let PEER_TRAIL: string = `{"window_id":1,"document_id":2,"marker":"…","segments":[{"id":"file","text":"雪.md"}]}`
+let BOTH_TRAILS: string = `{"id":2,"effects":[],"breadcrumb_bar":$PEER_TRAIL,"sibling_bar":$FILE_TRAIL}`
+let NO_TRAILS: string = `{"id":2,"effects":[],"breadcrumb_bar":null,"sibling_bar":null}`
+
+fn(test-runtime) accepts-both-trails-or-neither-and-owns-both-until-retirement() {
+  let session = _split-session(false, false)
+  defer session.release()
+  let batch = _split-delivery(session.&)
+  let reply = _json(BOTH_TRAILS)
+  let first = reply.get("sibling_bar").!
+  let second = reply.get("breadcrumb_bar").!
+  let forged: span[rpc-value] = [
+    _json(`{"id":2,"effects":[],"breadcrumb_bar":$PEER_TRAIL}`),
+    _json(`{"id":2,"effects":[],"breadcrumb_bar":$FILE_TRAIL,"sibling_bar":$PEER_TRAIL}`),
+    _json(`{"id":2,"effects":[],"breadcrumb_bar":null,"sibling_bar":null,"sibling_bar":null}`),
+    _with-field(reply, "sibling_bar", second),
+    _with-field(reply, "sibling_bar", _with-field(first, "document_id", :int 2)),
+    _with-field(reply, "sibling_bar", _with-field(first, "action", :str "click")),
+    _with-field(reply, "sibling_bar", _with-field(first, "segments", :array [
+      _json(`{"id":"symbol:1","text":"jump","current":true}`),
+    ])),
+    _with-field(reply, "sibling_bar", :null),
+    _with-field(reply, "breadcrumb_bar", :null),
+    _with-field(reply, "breadcrumb_requests", :array []),
+  ]
+  for bad in forged {
+    assert(session._breadcrumb-reply(1, batch.&, bad) is :err)
+    assert(session.plugins.bar.storage is :none)
+  }
+  let scratch = arena/init(32 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  let _ = session._breadcrumb-reply(1, batch.&, _json(BOTH_TRAILS.copied-in(scratch))).!
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](16 * arena/kb).fill(0)
+  session._sync-breadcrumbs()
+  assert-equals(session.as-breadcrumbs().segments.[0].text, "雪.md")
+  assert-equals(session.as-sibling-breadcrumbs().segments.[3].text, "name.rs")
+  session.focus()
+  assert-equals(session.as-breadcrumbs().segments.[3].text, "name.rs")
+  assert-equals(session.as-sibling-breadcrumbs().segments.[0].text, "雪.md")
+  session.focus()
+  batch = _split-delivery(session.&)
+  let _ = session._breadcrumb-reply(1, batch.&, _json(NO_TRAILS)).!
+  session._sync-breadcrumbs()
+  assert(session.plugins.bar.storage is :none)
+  assert-equals(session.current().windows.content-top(), 0)
+  let empty = _with-field(reply, "sibling_bar", _with-field(first, "segments", :array []))
+  batch = _split-delivery(session.&)
+  let _ = session._breadcrumb-reply(1, batch.&, empty).!
+  session._sync-breadcrumbs()
+  assert-equals(session.current().windows.bounds-at(0).height, 9)
+  assert-equals(session.current().windows.bounds-at(1).height, 10)
+  session.plugin-command("plugin-unload", "one").!
+  assert(session.plugins.bar.storage is :none)
+  assert(session.plugins.bar.sibling is :none)
+  assert-equals(session.current().windows.bounds-at(0).height, 10)
+  assert-equals(session.current().windows.bounds-at(1).height, 11)
+}
+
+fn(test-runtime) expires-both-trails-on-a-round-trip-or-an-inactive-view-change() {
+  let session = _split-session(true, false)
+  defer session.release()
+  let reply = _json(BOTH_TRAILS)
+  for action in ["focus", "resize", "cursor", "sibling", "buffer", "reload"] {
+    let batch = _split-delivery(session.&)
+    if action is {
+      "focus" -> { session.focus(); session.focus() },
+      "resize" -> {
+        session.resize(.{ width = 81, height = 24 })
+        session.resize(.{ width = 80, height = 24 })
+      },
+      "cursor" -> { session.key(108).!; session.key(104).! },
+      "sibling" -> { session.current().windows.views.[0].cursor.grapheme = 1 },
+      "buffer" -> { session.select(0); session.select(1) },
+      _ -> session.leave-document(),
+    }
+    let _ = session._breadcrumb-reply(1, batch.&, reply).!
+    require session.plugins.bar.storage is :none else { crash("stale $action reply") }
+  }
+}
+
+fn(test-runtime) fits-bars-to-outer-bounds-and-inlay-ranges-to-the-active-body() {
+  for vertical in [true, false] {
+    let session = _split-session(vertical, false)
+    defer session.release()
+    let text = string-builder/new()
+    for 0.until(45) { text.write("item\n") }
+    assert(session.apply-edit(:formatted text.build().span-bytes()))
+    let batch = _split-delivery(session.&)
+    let _ = session._breadcrumb-reply(1, batch.&, _json(BOTH_TRAILS)).!
+    session._sync-breadcrumbs()
+    let state = session.current().as-display()
+    state.breadcrumbs = session.as-breadcrumbs()
+    state.sibling-breadcrumbs = session.as-sibling-breadcrumbs()
+    let image = state.render-with(mem/current-arena(), :some session.files.[0].editor.as-display())
+    assert-equals(image.row(0).[0].text, "s")
+    if vertical {
+      assert-equals(image.row(0).[39].text, "│")
+      assert-equals(image.row(0).[39].style.bg, TEXT.bg)
+      assert-equals(image.row(0).[40].text, "雪")
+      assert-equals(image.row(21).[39].text, "│")
+      assert-equals(image.caret.y, 1)
+    } else {
+      assert-equals(image.row(10).[0].text, "─")
+      assert-equals(image.row(11).[0].text, "雪")
+      assert-equals(image.row(11).[0].style.bg, 0xffffffff)
+      assert-equals(image.caret.y, 12)
+    }
+    let height: size = if vertical 21 else 10
+    assert-equals(session._inlay-fields(false).end-line, height)
+    assert-equals(_unsigned(_json(session.plugin-viewport()).get("height")).!, height)
+    session.resize(.{ width = 49, height = 17 })
+    assert-equals(session._inlay-fields(false).end-line, if vertical 14 else 6)
+  }
+}
+
+fn(test-runtime) closes-either-pane-with-the-other-window-id-trail-and-scroll-position() {
+  for keep-second in [true, false] {
+    let session = _state-session(.0)
+    defer session.release()
+    let plugins = session.plugins.&
+    plugins.breadcrumb-options.split = true
+    plugins.active.[0].reads-breadcrumbs = true
+    plugins.active.[0].last-id = 2
+    let text = string-builder/new()
+    for 0.until(45) { text.write("item\n") }
+    let source = text.build().span-bytes()
+    assert(session.apply-edit(:formatted source))
+    plugins.replace-breadcrumbs(session._view-binding(1), .0)
+    session._sync-breadcrumbs()
+    _press(session.current(), "G4k")
+    assert-equals(session.current().windows.current().top, 24)
+    session._split-into(true, 1, true, :none)
+    assert(session.apply-edit(:formatted source))
+    let batch = _split-delivery(session.&)
+    let _ = session._breadcrumb-reply(1, batch.&, _json(BOTH_TRAILS)).!
+    session._sync-breadcrumbs()
+    _press(session.current(), "G4k")
+    assert-equals(session.current().windows.current().top, 24)
+    if keep-second { session.focus() }
+    session.close-pane().!
+    assert-equals(session.active, if keep-second 1 else 0)
+    assert-equals(session.window-ids.[0], session.active)
+    assert-equals(session.current().windows.current().top, 24)
+    assert-equals(session.current().cursor().line, 40)
+    assert-equals(session.current().windows.bounds-at(0).height, 21)
+    assert-equals(session.as-breadcrumbs().segments.[0].text, if keep-second "雪.md" else "src")
+    assert(plugins.bar.sibling is :none)
+    let _ = session._breadcrumb-reply(1, batch.&, _json(NO_TRAILS)).!
+    assert(plugins.bar.storage.is-some())
+  }
+}

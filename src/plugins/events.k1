@@ -152,6 +152,11 @@ ns for workspace {
     let layout = focus or before.count != after.count or before.dimensions != after.dimensions
     let moved = changed or before.cursor != after.cursor or before.top != after.top
     if moved or layout or before.mode != after.mode { self.plugins.invalidate-presses() }
+    // A horizontal move or a resize affecting only the inactive pane
+    // leaves the active viewport unchanged. Retire the old pair anyway.
+    if self.plugins.breadcrumb-options.split and after.count == 2 and (layout or before.cursor != after.cursor) {
+      self.plugins.invalidate-breadcrumb()
+    }
     let viewport = changed or before.top != after.top or before.left != after.left or
       before.skip-column != after.skip-column or before.wrap != after.wrap or
       before.area.width != after.area.width or before.area.height != after.area.height
