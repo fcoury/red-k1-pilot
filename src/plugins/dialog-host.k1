@@ -83,6 +83,9 @@ ns for workspace {
     }
     let item = plugins.active.[index].&
     if plugins.queue.non-empty() and self._owns-dialog(prompt, item.*, plugins.queue.[0].&) {
+      if value != "null" and prompt.project is :some project and prompt.queued.cancels-selection() {
+        project.cancelled = true
+      }
       if prompt.batch.waiting {
         // Freeze this selection and keep the modal input owner until
         // the outstanding callback returns or the worker is retired.

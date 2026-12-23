@@ -348,11 +348,19 @@ function red.on(name, callback)
     events[#events + 1] = {name, (breadcrumbs or name == "editor:ready") and wrap(callback) or callback}
 end
 
+-- Guest assignments to library fields must not replace the functions
+-- used by the private validators (for example math.type on row IDs).
+local function guest_library(source)
+    local copy = {}
+    for k, v in next, source do copy[k] = v end
+    return copy
+end
+
 local env = {
     assert = assert, error = error, ipairs = ipairs, pairs = pairs, next = next,
     select = select, tonumber = tonumber, tostring = tostring, type = type,
-    rawequal = rawequal, rawget = rawget, math = math, table = table,
-    string = string, utf8 = utf8, _VERSION = _VERSION,
+    rawequal = rawequal, rawget = rawget, math = guest_library(math), table = guest_library(table),
+    string = guest_library(string), utf8 = guest_library(utf8), _VERSION = _VERSION,
 }
 
 return env, red, function()

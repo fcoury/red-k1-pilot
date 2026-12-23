@@ -129,6 +129,7 @@ ns for workspace {
   fn poll-plugins(*self): bool {
     let changed = self._poll-plugins()
     self.plugins.reap-bar-owner()
+    self._sync-panel-width()
     self._sync-breadcrumbs()
     let repaint = self.plugins.repaint
     self.plugins.repaint = false

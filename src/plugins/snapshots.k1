@@ -121,7 +121,7 @@ ns for workspace {
       let file = self.files.[index].&
       let path = file.json-path()
       let area = windows.bounds-at(i)
-      let outer = windows.dimensions.window(windows.split, i)
+      let outer = windows.outer-at(i)
       let top = windows.content-top()
       let width = area.width - file.editor.windows.gutter
       let bounds = `"x":${outer.x},"y":${outer.y},"width":${outer.width},"height":${outer.height}`

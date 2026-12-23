@@ -279,3 +279,118 @@ fn(test-runtime) keeps-a-settled-error-empty-with-the-last-search-id() {
   session.plugins.results-panel = :some panel
   assert(panel.rows.is-empty())
 }
+
+fn(test-runtime) keeps-an-exported-panel-beside-both-panes-after-a-split-and-escape() {
+  let session = _panel-session()
+  defer session.release()
+  session.resize(.{ width = 120, height = 24 })
+  let plugins = session.plugins.&
+  let panel = results-panel/from-picker(plugins.dialog.!, 1).!
+  plugins.results-panel = :some panel
+  plugins.dismiss-dialog()
+  plugins.remove-first()
+  session._sync-panel-width()
+  session._split-into(true, 1, true, :none)
+  for focused in [true, false] {
+    if not focused { _dispatch-input(session.&, :key ESCAPE) }
+    assert(panel.focused == focused)
+    let state = session.current().as-display()
+    let other = session.files.[0].editor.as-display()
+    let image = state.render-with(mem/current-arena(), :some other)
+    let available = state.windows.pane-width()
+    assert(image.width == 120 and available == 55)
+    image.paint-results(panel.rows, panel.selected, panel.scroll, 24, panel.focused or available < image.width)
+    let row = image.row(0)
+    assert(row.[4].text == "a" and row.[27].text == "│" and row.[32].text == "é")
+    assert(row.[55].text == " " and row.[56].text == "P")
+    assert(image.caret.x == 32 and image.row(22).[118].text == "]")
+    let windows = state.windows
+    windows.has-breadcrumbs = true
+    assert(windows.header-at(.{ x = 26, y = 0 }).!.slot == 0)
+    assert(windows.header-at(.{ x = 27, y = 0 }) is :none)
+    assert(windows.header-at(.{ x = 28, y = 0 }).!.column == 0)
+    assert(windows.header-at(.{ x = 54, y = 0 }).!.column == 26)
+    assert(windows.header-at(.{ x = 55, y = 0 }) is :none)
+    assert(windows.header-at(.{ x = 56, y = 0 }) is :none)
+    let views = _array(_json(session.plugin-windows()), "windows")
+    assert(_unsigned(views.[1].get("x")) == :some 28 and _unsigned(views.[1].get("width")) == :some 27)
+  }
+  session.resize(.{ width = 60, height = 24 })
+  let state = session.current().as-display()
+  assert(state.windows.pane-width() == 60 and not panel.focused)
+  assert(state.windows.views.[0].cursor.line == 0 and state.windows.views.[1].cursor.line == 0)
+  session.resize(.{ width = 120, height = 24 })
+  session.close-pane().!
+  assert(session.current().windows.pane-width() == 55)
+  plugins.clear-results-panel()
+  session._sync-panel-width()
+  assert(session.current().windows.pane-width() == 120)
+}
+
+fn(test-runtime) reserves-room-for-the-source-cursor-across-edits-and-narrow-resizes() {
+  let session = _panel-session()
+  defer session.release()
+  session.resize(.{ width = 120, height = 24 })
+  let plugins = session.plugins.&
+  let panel = results-panel/from-picker(plugins.dialog.!, 1).!
+  plugins.results-panel = :some panel
+  plugins.dismiss-dialog()
+  plugins.remove-first()
+  let contents = buffer/filled[u8](91, 97)
+  let file = opened-file/new(.0, session.dimensions, 2, "/long", :some contents.as-span())
+  session._publish-file(file)
+  session.select(2)
+  session._sync-panel-width()
+  session.key(ESCAPE).!
+  session.key(36).!
+  let state = session.current()
+  assert(state.windows.current().left == 40)
+  let image = state.as-display().render(mem/current-arena())
+  assert(image.caret.x == 54 and image.row(0).[54].style == BLOCK)
+  session.key(104).!
+  assert(state.windows.current().left == 40)
+  session.resize(.{ width = 48, height = 10 })
+  assert(state.windows.pane-width() == 48)
+  session.key(105).!
+  session.key(120).!
+  session.key(ESCAPE).!
+  assert(state.file.dirty() and not panel.focused)
+  session.key(117).!
+  assert(not state.file.dirty())
+  session.resize(.{ width = 120, height = 24 })
+  assert(state.windows.pane-width() == 55 and state.cursor().grapheme == 89)
+}
+
+fn(test-runtime) cancels-deferred-selection-before-an-open-can-write-history() {
+  let cases: span[{ choose: terminal-input, later: terminal-input, cancel: bool }] = [
+    .{ choose = :key ENTER, later = :key ESCAPE, cancel = true },
+    .{ choose = :picker-action :ctrl-v, later = :key CTRL_C, cancel = true },
+    .{ choose = :picker-action :ctrl-s, later = :paste [27, 3], cancel = false },
+  ]
+  for sample in cases {
+    let session = _preview-session()
+    defer session.release()
+    let plugins = session.plugins.&
+    plugins.dismiss-dialog()
+    plugins.project-panel = plugins.project-command
+    let picker = _with-preview(_toggle-picker(true, true), _json(PREVIEW_ACTION))
+    _pending-picker(session.&, :picker, _panel-picker(picker)).!
+    let prompt = plugins.dialog.!
+    let project = prompt.project.!
+    _select-second-project-row(prompt)
+    _dispatch-input(session.&, :key CTRL_Q)
+    prompt.batch.waiting = true
+    _dispatch-input(session.&, sample.choose)
+    _dispatch-input(session.&, :key 120)
+    _dispatch-input(session.&, sample.later)
+    assert(prompt.next-queued() is :none)
+    project.take-reply(prompt, _panel-reply(prompt)).!
+    // A preview wait keeps the selection suspended without a real child.
+    _dispatch-input(session.&, :picker-action :alt-p-f4)
+    let _ = _pending-preview(prompt)
+    _dispatch-input(session.&, prompt.next-queued().!)
+    assert(prompt.submitted and project.accepted.is-some())
+    assert(project.cancelled == sample.cancel)
+    assert(prompt.next-queued() is :none)
+  }
+}

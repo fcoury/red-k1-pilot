@@ -167,6 +167,20 @@ fn _panel-closed(reply: rpc-value, id: size): bool {
 }
 
 ns for workspace {
+  // The live window manager owns the viewport. Preserve both pane
+  // cursors while refitting it once on export, close or owner loss.
+  fn _sync-panel-width(*self) {
+    if self.files.is-empty() { return }
+    let state = self.current()
+    let inset: size = if self.plugins.results-panel.is-some() RESULTS_WIDTH + 1 else 0
+    if state.windows.right-inset == inset { return }
+    let before = self._event-state()
+    state.windows.right-inset = inset
+    self.plugins.invalidate-presses()
+    self._resize-views()
+    self._publish-changes(before, "Panel")
+  }
+
   // Recheck authority and deadline after copying, before replacing the
   // previous snapshot. No worker-supplied text or path is retained.
   fn _publish-panel(*self, item: plugin, batch: *plugin-batch,

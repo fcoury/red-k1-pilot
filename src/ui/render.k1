@@ -198,11 +198,15 @@ ns for display {
         other._window(image.&, i, inactive.windows.gutter)
       } else { self._window(image.&, i, self.windows.gutter) }
     }
-    let first = self.windows.dimensions.window(self.windows.split, 0)
+    let right = self.windows.pane-width()
+    if right < width {
+      for y in 0.until(self.windows.dimensions.height - 2) { image.fill(right, y, width - right, TEXT) }
+    }
+    let first = self.windows.outer-at(0)
     image.divide(self.windows.split, first)
     if self.windows.content-top() > 0 {
       for i in 0.until(self.windows.count()) {
-        let area = self.windows.dimensions.window(self.windows.split, i)
+        let area = self.windows.outer-at(i)
         let trail = if i == self.windows.active self.breadcrumbs else self.sibling-breadcrumbs
         image.paint-window-bar(area, trail)
       }

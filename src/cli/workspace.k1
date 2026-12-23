@@ -291,7 +291,9 @@ ns for workspace {
       self.plugins.replace-breadcrumbs(binding, bar.content)
     }
     self.window-ids.[0] = self.window-ids.[state.windows.active]
+    let inset = state.windows.right-inset
     state.windows = window-manager/new(self.dimensions, state.file.id)
+    state.windows.right-inset = inset
     state.windows.has-breadcrumbs = paired
     state.windows.views.[0] = remaining
     state.prepare()

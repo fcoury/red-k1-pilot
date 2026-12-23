@@ -133,7 +133,8 @@ ns for painter {
     let height = session.dimensions.height
     image.paint-overlay(session.plugins.overlay.lines, height)
     if session.plugins.results-panel is :some panel {
-      image.paint-results(panel.rows, panel.selected, panel.scroll, height, panel.focused)
+      let visible = panel.focused or state.windows.pane-width() < image.width
+      image.paint-results(panel.rows, panel.selected, panel.scroll, height, visible)
     }
     let typed = session.command-line.as-span()
     let message = if session.find.active() and not session.invalid-command {

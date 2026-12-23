@@ -8,6 +8,19 @@ type picker-input = {
   overflow: bool,
 }
 
+ns for picker-input {
+  // A deferred Enter or split can submit before the next input turn.
+  // Consume a later cancellation from that same burst before publishing.
+  fn cancels-selection(self): bool {
+    for event in self.events.as-span().drop(self.next) {
+      if event is :key key {
+        if key == ESCAPE or key == CTRL_C { return true }
+      }
+    }
+    false
+  }
+}
+
 ns for plugin-dialog {
   fn queue-input(*self, event: terminal-input) {
     let queue = self.queued.&

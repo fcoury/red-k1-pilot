@@ -3,6 +3,7 @@
 -- already owns the saved matches, so no path or row comes back to it.
 local red, project, freeze, null = ...
 local panel = {}
+local array_mt = getmetatable(red.array())
 local ID, TITLE = "project-search-results", "Project Search Results"
 local pending, active, closing
 
@@ -19,7 +20,7 @@ local function sequence(t, count)
 end
 
 function panel.binding(bindings)
-    assert(getmetatable(bindings) == getmetatable(red.array()))
+    assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
     local found
     for _, entry in ipairs(bindings) do
         local export = entry.action == "export"

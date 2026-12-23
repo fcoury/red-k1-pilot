@@ -205,6 +205,7 @@ struct Turn {
     picker_ticks: u32,
     live_picker: bool,
     project_picker: bool,
+    exporting_panel: bool,
     project_selection: bool,
     project_open: Option<Value>,
     has_symbols: bool,
@@ -353,9 +354,12 @@ fn host_request(
                 "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols" | "ReferenceDone"
                     | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle" | "ProjectPreview" | "ProjectPanel"
             );
-            if method == "ProjectPanel" && !turn.effects.messages.is_empty() {
-                return Err(mlua::Error::runtime("unexpected panel effects"));
+            if turn.exporting_panel != (method == "ProjectPanel")
+                || turn.exporting_panel && !turn.effects.messages.is_empty()
+            {
+                return Err(mlua::Error::runtime("unexpected panel continuation"));
             }
+            turn.exporting_panel = false;
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
             }
@@ -491,6 +495,7 @@ fn host_request(
                 }
                 turn.picker_ticks += 1;
                 turn.picker_tick = true;
+                turn.exporting_panel = turn.project_picker && value["kind"] == "panel";
                 if turn.live_picker && value["kind"] == "result" {
                     turn.has_symbols = value["result"]["symbols"].is_array()
                         || value["result"]["references"].is_array();
@@ -1075,7 +1080,11 @@ impl Plugin {
         }
         // No command or event grant is active while notifying a local close.
         self.begin(&Value::Null);
-        close.call::<()>((handle, turn)).map_err(|_| FAILED)?;
+        let outcome = close.call::<()>((handle, turn));
+        let state = std::mem::take(&mut *self.state.lock().unwrap());
+        if outcome.is_err() || !state.effects.messages.is_empty() {
+            return Err(FAILED);
+        }
         Ok(json!({"effects":[]}))
     }
 
@@ -1318,6 +1327,11 @@ impl Plugin {
         }
         let outcome = self.command(name, raw, cmd);
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
+        // A failed guest may have emitted messages before its export
+        // was validated. Never attach those effects to an error reply.
+        if turn.exporting_panel {
+            return Err(FAILED);
+        }
         let mut result = json!({"effects":turn.effects.messages});
         if let Err(reason) = outcome {
             result["error"] = json!(reason);

@@ -3,6 +3,7 @@
 local red, request, current, tick, null, access, freeze = ...
 local root = access and access.root
 local project, listeners = {}, {}
+local array_mt = getmetatable(red.array())
 local first_match = "workspace_search:first_match"
 project.split = access and access.split
 project.toggle = access and access.toggle
@@ -24,7 +25,7 @@ end
 -- Preserve legacy pickers that never registered a preview action. A
 -- registered binding must own both aliases, with no competing shortcut.
 function project.preview_action(bindings)
-    assert(type(bindings) == "table" and getmetatable(bindings) == getmetatable(red.array()))
+    assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
     local found
     for _, entry in ipairs(bindings) do
         local preview = entry.action == "toggle_preview"
@@ -41,7 +42,7 @@ function project.preview_action(bindings)
 end
 
 function project.toggle_action(bindings)
-    assert(type(bindings) == "table" and getmetatable(bindings) == getmetatable(red.array()))
+    assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
     local found
     for _, entry in ipairs(bindings) do
         if entry.key == "Alt-r" or entry.action == "toggle_regex" then
@@ -189,7 +190,7 @@ local function validate_result(result, request_preview)
     local fields = {items=true, total=true, generation=true, root=true,
         preview_enabled=true, error=true, truncated=true}
     assert(type(result) == "table" and type(result.items) == "table"
-        and getmetatable(result.items) == getmetatable(red.array())
+        and getmetatable(result.items) == array_mt
         and math.type(result.total) == "integer" and result.total >= #result.items
         and result.total <= 500 and math.type(result.generation) == "integer"
         and result.generation == 0 and type(result.root) == "string"

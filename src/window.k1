@@ -84,6 +84,8 @@ type window-manager = {
   // changes without changing the user's settings or future load config.
   wrap-override: ?bool,
   has-breadcrumbs: bool,
+  // The frame and both bottom rows keep the terminal dimensions.
+  right-inset: size,
   dimensions,
   split,
   active: size,
@@ -104,12 +106,26 @@ ns for window-manager {
   // A two-pane publication is atomic. Both panes reserve a row or neither does.
   fn content-top(self): size { if self.has-breadcrumbs 1 else 0 }
 
+  // Share the available columns between wrapping, split dividers and
+  // header hit testing. A pane needs room for the largest six-digit
+  // gutter plus one text cell. Fall back to a full-width view if cramped.
+  fn pane-width(self): size {
+    let width = _back(self.dimensions.width, self.right-inset)
+    let minimum: size = if (self.split is :vertical) 21 else 10
+    if width < minimum self.dimensions.width else width
+  }
+
+  fn outer-at(self, index: size): bounds {
+    let area = self.dimensions | .{ width = self.pane-width() }
+    area.window(self.split, index)
+  }
+
   // The header uses the same unclipped pane bounds as paint-window-bar.
   // Terminal cells are zero based and the divider belongs to neither view.
   fn header-at(self, cell: point): ?{ slot: size, column: size } {
     if not self.has-breadcrumbs { return :none }
     for slot in 0.until(self.count()) {
-      let area = self.dimensions.window(self.split, slot)
+      let area = self.outer-at(slot)
       if cell.y == area.y and cell.x >= area.x and cell.x < area.x + area.width {
         return :some .{ slot, column = cell.x - area.x }
       }
@@ -118,7 +134,7 @@ ns for window-manager {
   }
 
   fn bounds-at(self, index: size): bounds {
-    let area = self.dimensions.window(self.split, index)
+    let area = self.outer-at(index)
     let top = self.content-top()
     area.y = area.y + top
     area.height = area.height - top

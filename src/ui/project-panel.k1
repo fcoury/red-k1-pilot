@@ -3,11 +3,11 @@ let PANEL_SELECTED: style = .{ fg = 0xdbdbe0, bg = 0x606065, bits = 0 }
 ns for grid {
   // Labels borrow the frozen list through this frame only. Leave the
   // two bottom rows untouched and clip each label at whole clusters.
-  fn paint-results(self, rows: span[string], selected: size, scroll: size, height: size, focused: bool) {
+  fn paint-results(self, rows: span[string], selected: size, scroll: size, height: size, visible: bool) {
     let left = _back(self.width, RESULTS_WIDTH)
     let gap = _back(left, 1)
     // Give the source cursor priority if the two cannot fit together.
-    if (not focused) and self.caret.x + 1 >= gap { return }
+    if not visible { return }
     for y in 0.until(_back(height, 2)) {
       self._clip-left(gap, y)
       self.fill(gap, y, self.width - gap, TEXT)
