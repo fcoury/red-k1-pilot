@@ -1,6 +1,7 @@
 """Control one real worker's timing and inject malformed frames in a disposable home."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -92,6 +93,8 @@ with subprocess.Popen([spec["worker"]], stdin=subprocess.PIPE, stdout=subprocess
                 break
             if reply.get("method") == "UpdatePickerItems":
                 index += 1
+                if scenario == "paced":
+                    time.sleep(0.018)
                 if index == spec["index"]:
                     alter(reply)
                 with (root / "trace").open("a") as log:
@@ -99,6 +102,18 @@ with subprocess.Popen([spec["worker"]], stdin=subprocess.PIPE, stdout=subprocess
                     log.write(json.dumps([p["offset"], len(p["items"]), p["status"]]) + "\n")
             if reply.get("method") == "OpenLocation":
                 (root / "target").write_text(json.dumps(reply["params"]))
+                if scenario.startswith("orphan"):
+                    # Model a helper retaining the stream after the actual
+                    # registered worker exits. Never use any external process.
+                    parent = os.getpid()
+                    if os.fork():
+                        os._exit(0)
+                    while os.getppid() == parent:
+                        time.sleep(0.001)
+                    time.sleep(0.08)
+                    send(sys.stdout.buffer, reply)
+                    time.sleep(0.3)
+                    os._exit(0)
             send(sys.stdout.buffer, reply)
             if scenario == "duplicate" and index == spec["index"]:
                 send(sys.stdout.buffer, reply)

@@ -93,7 +93,7 @@ def check(vm):
             require(
                 params["batch"] == dict(handle=1, timer_id="s-1-1")
                 and not rows
-                and statuses == [f"Loading 0/{count} symbols"],
+                and statuses == [f"Loading 0/{n} symbols"],
                 "initial state",
             )
         for i, update in zip(ticks, updates, strict=True):

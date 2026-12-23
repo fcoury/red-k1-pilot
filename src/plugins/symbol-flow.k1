@@ -81,7 +81,7 @@ ns for workspace {
   fn _advance-symbols(*self, flow: *symbol-flow, item: plugin, batch: *plugin-batch): status {
     let binding = batch.documents.&
     if (not batch.sent) or item.generation != flow.generation or item.last-id != flow.request or
-        binding.calls != flow.call or host/child-quiet(item.child) != 1 {
+        binding.calls != flow.call or host/child-current(item.child) != 1 {
       return :err COMMAND_FAILED
     }
     let reason = flow.failure

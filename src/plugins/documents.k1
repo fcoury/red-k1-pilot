@@ -216,7 +216,9 @@ ns for workspace {
           self.plugins.locate(item.generation) is :some index and
           self.plugins.active.[index].last-id == item.last-id and
           host/child-quiet(item.child) == 1 else { return :err COMMAND_FAILED }
-      if ready-read and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      let symbols = binding.symbols and (request.method is :symbols or
+        (self.plugins.outline.is-some() and (request.method is :dialog or request.method is :workspace "OpenLocation")))
+      if (ready-read or symbols) and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     }
     binding.calls = binding.calls + 1
     if request.method is :clear-search {

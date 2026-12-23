@@ -184,7 +184,7 @@ ns for grid {
       let _ = self.*._dialog-line(x, divider + rows, width, clusters, CURRENT, true)
       rows = rows - 1
     }
-    let start = _back(prompt.row + 1, rows)
+    let start = if prompt.guides.non-empty() prompt.symbol-top else _back(prompt.row + 1, rows)
     if prompt.matches.len() == 0 { self.*.ascii(x + 2, divider + 1, "No matches", DIALOG_EDGE) }
     for i in start.until((start + rows).min(prompt.matches.len())) {
       let item = prompt.items.[prompt.matches.[i].index]
@@ -200,7 +200,9 @@ ns for grid {
         let prefix = _symbol-prefix(prompt.guides.take(prompt.items.len()), prompt.matches.[i].index)
         text = "$prefix ${_as-symbol-icon(symbol.icon)} $text"
       }
-      let label = _fit-tail(text, width - 2, "...")
+      // Clip symbol names on the right at a whole grapheme. File paths
+      // still need the suffix to distinguish similarly named directories.
+      let label = if item.symbol.is-some() text else _fit-tail(text, width - 2, "...")
       let end = self.*._dialog-label(x + 2, y, width - 2, label, ink)
       let annotation = if _show-annotation(item, x + width - end) item.annotation else ""
       let secondary: span[string] = [annotation, item.detail]

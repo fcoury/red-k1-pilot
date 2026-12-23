@@ -106,6 +106,11 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
         if session._submit-dialog(prompt, answer) is :err message { session.notice = message }
       }
     },
+    :page down -> {
+      if (not session.agent.modal()) and session.plugins.dialog is :some prompt {
+        prompt.page-symbols(down)
+      }
+    },
     :arrow key -> {
       if session.agent.approval is :some plan {
         plan.arrow(_command(key))

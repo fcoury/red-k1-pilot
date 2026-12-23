@@ -195,6 +195,7 @@ struct Turn {
     calls: u32,
     picker_tick: bool,
     picker_ticks: u32,
+    has_symbols: bool,
     windows: Option<Value>,
     viewport: Option<Value>,
     theme: Option<Value>,
@@ -376,6 +377,11 @@ fn host_request(
             .map_err(mlua::Error::external)?
             .ok_or_else(|| mlua::Error::runtime("document channel closed"))?;
         let response = document_response(&reply, id, call).map_err(mlua::Error::external)?;
+        if method == "DocumentSymbols" {
+            state.lock().unwrap().has_symbols = response["ok"] == true
+                && response["value"]["ok"] == true
+                && response["value"]["symbols"].is_array();
+        }
         if incremental && response["ok"] == true && response["value"].is_object() {
             // Only a correlated host response can authorize a further
             // callback. Allow at most 4096 / 64 ticks per command.
@@ -552,20 +558,32 @@ impl Plugin {
         let dialog_state = state.clone();
         // Freeze callback data before control returns to the script. No
         // handles, plugin data or callbacks ever need to cross into K1.
-        let freeze_dialog = lua.create_function(move |lua, input: mlua::Value| {
-            {
-                let mut turn = dialog_state.lock().unwrap();
-                if readonly {
-                    turn.violation = true;
-                    return Err(mlua::Error::runtime(READONLY));
-                }
-                if turn.command_id.is_none() {
-                    return Err(mlua::Error::runtime("dialog requires a command"));
-                }
-            }
-            let data = decode_bounded(lua, input, 512 * 1024).map_err(mlua::Error::runtime)?;
-            lua.to_value(&data)
-        })?;
+        let freeze_dialog =
+            lua.create_function(move |lua, (input, items): (mlua::Value, Option<bool>)| {
+                let budget = {
+                    let mut turn = dialog_state.lock().unwrap();
+                    if readonly {
+                        turn.violation = true;
+                        return Err(mlua::Error::runtime(READONLY));
+                    }
+                    if turn.command_id.is_none() {
+                        return Err(mlua::Error::runtime("dialog requires a command"));
+                    }
+                    // Private selection data includes normalized symbols in
+                    // addition to the projected rows. A single batch may
+                    // exceed the 512 KiB wire limit before that projection.
+                    if items == Some(true)
+                        && turn.has_symbols
+                        && input.as_table().is_some_and(|rows| rows.raw_len() <= 64)
+                    {
+                        2 * 1024 * 1024
+                    } else {
+                        512 * 1024
+                    }
+                };
+                let data = decode_bounded(lua, input, budget).map_err(mlua::Error::runtime)?;
+                lua.to_value(&data)
+            })?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,

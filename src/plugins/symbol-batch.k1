@@ -18,6 +18,7 @@ fn _symbol-timer(handle: size, offset: size): string {
 ns for symbol-flow {
   fn _symbol-status(self: *symbol-flow, offset: size): string {
     let count = self.targets.len()
+    if offset == 0 { return "Loading 0/${self.total} symbols" }
     if offset < count { return "Loading $offset/$count symbols" }
     if self.total > count { return "$count symbols (results truncated: first $count of ${self.total})" }
     "$count symbols"

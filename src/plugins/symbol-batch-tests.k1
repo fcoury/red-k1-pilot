@@ -164,6 +164,8 @@ fn(test-runtime) keeps-the-first-4096-targets-and-counts-truncated-descendants()
   assert(answer.contains-string(`"total":4098`))
   assert-equals(flow.targets.len(), 4096)
   assert-equals(flow.targets.[4095].id, "root:4095:x")
+  assert-equals(flow._symbol-status(0), "Loading 0/4098 symbols")
+  assert-equals(flow._symbol-status(64), "Loading 64/4096 symbols")
   assert-equals(flow._symbol-status(4032), "Loading 4032/4096 symbols")
   assert-equals(flow._symbol-status(4096), "4096 symbols (results truncated: first 4096 of 4098)")
 }
@@ -225,4 +227,81 @@ fn(test-runtime) rejects-forged-symbol-timeouts-and-positions() {
   }
   assert-equals(prompt.items.len(), 64)
   assert-equals(prompt.status-text, "Loading 64/65 symbols")
+}
+
+fn(test-runtime) keeps-symbol-pages-visible-and-scrolls-only-at-an-edge() {
+  let session = _batch-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let flow = session.plugins.outline.!
+  let map = session.current().file.map
+  _dispatch-input(session.&, :page true)
+  assert(prompt.marked() is :none)
+  prompt.batch.waiting = true
+  prompt._take-chunk(flow, map, _batch-update(false)).!
+  _dispatch-input(session.&, :page true)
+  assert(prompt.key(ENTER, 80) is :ok :some "8")
+  assert-equals(prompt.symbol-top, 1)
+  _dispatch-input(session.&, :arrow 106)
+  _dispatch-input(session.&, :arrow 107)
+  assert(prompt.marked() is :some 7)
+  assert-equals(prompt.symbol-top, 2)
+  prompt.batch.waiting = true
+  prompt._take-chunk(flow, map, _batch-update(true)).!
+  assert-equals(prompt.symbol-top, 2)
+  _dispatch-input(session.&, :page false)
+  assert(prompt.marked() is :some 0)
+  assert-equals(prompt.symbol-top, 0)
+  for 0.until(8) { _dispatch-input(session.&, :arrow 106) }
+  _dispatch-input(session.&, :arrow 107)
+  assert-equals(prompt.symbol-top, 2)
+  session.resize(.{ width = 48, height = 10 })
+  assert-equals(prompt.symbol-top, 7)
+  _dispatch-input(session.&, :page false)
+  assert(prompt.marked() is :some 6)
+  _dispatch-input(session.&, :key 122)
+  assert(prompt.marked() is :none)
+  assert-equals(prompt.symbol-top, 0)
+  let ordinary = plugin-dialog/new(:picker, _json(PICKER_PARAMS)).!
+  defer ordinary.storage.release()
+  ordinary.page-symbols(true)
+  assert(ordinary.marked() is :some 1)
+}
+
+fn(test-runtime) clips-long-symbol-names-without-losing-the-tree-or-leading-text() {
+  let session = _batch-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  prompt.batch.waiting = true
+  prompt._take-chunk(session.plugins.outline.!, session.current().file.map, _batch-update(false)).!
+  let long = string/wrap-byte-buffer(buffer/filled[u8](1900, 120))
+  prompt.batch.rows.[0].label = "HEAD$long"
+  let image = session.current().as-display().render(mem/current-arena())
+  let box = _dialog-area(prompt, 80, 24)
+  assert(image.dialog-with-preview(prompt, session.as-picker-preview(prompt)))
+  let row = image.row(box.y + 3)
+  assert-equals(row.[box.x + 4].text, "├")
+  assert-equals(row.[box.x + 5].text, "╴")
+  assert-equals(row.[box.x + 7].text, SYMBOL_ICONS.[11])
+  let visible = string-builder/new()
+  for cell in row { visible.write(cell.text) }
+  assert(visible.build().contains-string("HEADxxx"))
+  assert-equals(row.[box.x + box.width - 1].text, "│")
+}
+
+fn(test-runtime) denies-a-correct-symbol-location-without-a-live-owner() {
+  let session = _batch-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let flow = plugins.outline.!
+  plugins.dismiss-dialog()
+  flow.accepted = :some 0
+  let binding = plugins.queue.[0].documents.&
+  binding.calls = 3
+  let params = _json(`{"location":{"path":"a","line":0,"column":3,"column_encoding":"utf-16"}}`)
+  assert(plugins.active.[0].child.is-null())
+  let before = session.current().cursor()
+  assert(session._open-symbol(plugins.active.[0], binding, params) is :err reason and reason == COMMAND_FAILED)
+  assert-equals(session.current().cursor(), before)
+  assert(not flow.accepted.is-some())
 }

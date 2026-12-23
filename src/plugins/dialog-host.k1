@@ -73,8 +73,7 @@ ns for workspace {
         prompt.submitted = true
         return :ok
       }
-      let ready = if prompt.batch.handle == 0 host/child-quiet(item.child) else host/child-current(item.child)
-      if ready == 1 {
+      if host/child-quiet(item.child) == 1 {
         if not prompt.batch.loading(prompt.items.len()) { item.deadline = host/millis() + prompt.remaining }
         if self._answer-dialog(prompt, item, value) is :ok {
           if not prompt.submitted { plugins.dismiss-dialog() }
@@ -87,6 +86,7 @@ ns for workspace {
   }
 
   fn _answer-dialog(*self, prompt: *plugin-dialog, item: *plugin, value: string): status {
+    if prompt.guides.non-empty() and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`).try
     if value == "true" and prompt.preview-light() is :some light {
       self.config.light = light

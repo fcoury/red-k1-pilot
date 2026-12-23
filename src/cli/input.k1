@@ -1,7 +1,7 @@
 // One logical terminal event per frame. Incomplete UTF-8, escape sequences
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
-  key(u32), arrow(u32), picker-action(picker-key), paste(span[u8]), resize, closed, ignored, idle, warning(string),
+  key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]), resize, closed, ignored, idle, warning(string),
 }
 type decoder = { held: ?i32, resized: bool }
 
@@ -107,6 +107,7 @@ ns for decoder {
       "B" -> :arrow 106,
       "C" -> :arrow 108,
       "D" -> :arrow 104,
+      "5~" or "6~" -> if kind == 91 :page (text == "6~") else :ignored,
       "200~" -> if kind == 91 self._paste() else :ignored,
       _ -> :ignored,
     }

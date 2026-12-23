@@ -32,7 +32,7 @@ from reference_z import (
 )
 from verify_z import host, require, verify
 from verify_g import expect, dismissed
-from cases_y import functions, symbol
+from cases_y import case, symbol
 
 INVALID = [
     "wrong-id",
@@ -71,7 +71,7 @@ OTHER = [
     "oversized-batch",
     "invalid-last",
 ]
-ALL = [*INVALID, *CONTROL, *OTHER]
+ALL = [*INVALID, *CONTROL, *OTHER, "orphan", "orphan-small"]
 
 
 def proxy(root, worker, scenario, index=2):
@@ -110,7 +110,7 @@ def fresh(root, run, index):
 
 
 def controlled(exe, worker, name):
-    c = outline(name, 129)
+    c = outline(name, 64 if name == "orphan-small" else 129)
     at = 1 if name in ("first", "empty-cancel") else 3 if name == "late-end" else 2
     if name == "hold-row":
         # A later exact match outranks the selected, already visible prefix.
@@ -122,6 +122,18 @@ def controlled(exe, worker, name):
         with opened(exe, c, peer) as (root, run):
             respond(root, result=c["symbols"])
             command(run, "LspDocumentSymbols")
+            if name.startswith("orphan"):
+                settled(run, "")
+                keys(run, ["Down", "Enter"])
+                wait(
+                    run,
+                    lambda s: (gate / "target").exists()
+                    and not showing(s)
+                    and "failed" in s[-1].lower(),
+                )
+                time.sleep(0.15)
+                require(position(rows(run), "1:1"), "orphan moved cursor")
+                return
             if name in INVALID:
                 wait(
                     run,
@@ -132,10 +144,13 @@ def controlled(exe, worker, name):
                     "invalid batch moved",
                 )
                 return
-            screen = wait(run, lambda s: showing(s) and (gate / "waiting").exists())
-            require(
-                status(screen) == f"Loading {(at-1)*64}/129 symbols",
-                f"wrong loading state: {status(screen)}",
+            # The worker can reach the gate between a terminal capture
+            # and the filesystem probe. Wait for both sides to agree.
+            screen = wait(
+                run,
+                lambda s: (gate / "waiting").exists()
+                and showing(s)
+                and status(s) == f"Loading {(at-1)*64}/129 symbols",
             )
             if name in ("cancel", "empty-cancel", "restart"):
                 keys(run, ["Escape"])
@@ -191,7 +206,7 @@ def controlled(exe, worker, name):
 
 
 def other(exe, worker, name):
-    c = outline(name, 129)
+    c = case("too-many") if name == "limit" else outline(name, 129)
     with opened(exe, c, worker) as (root, run):
         if name in ("oversized-batch", "invalid-last"):
             if name == "oversized-batch":

@@ -110,6 +110,7 @@ local function call(method, params, callback, document)
             value = reply.value
             if method == "DocumentSymbols" and value.ok and #value.symbols > 64 then
                 queue.outline = #value.symbols
+                queue.total = value.total
             elseif method == "GetEditorInfo" or method == "GetViewportLayout" or method == "EditHistory" then
                 value.request_id = id
             end

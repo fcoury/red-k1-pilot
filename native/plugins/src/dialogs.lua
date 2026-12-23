@@ -123,8 +123,15 @@ end
 -- The host schedules a zero-delay continuation only for a large outline.
 -- Every reply either ends this picker or authorizes exactly one more
 -- chunk on the same call. Keep earlier private rows for selection.
-local function batch_timer()
+local function batch_timer(cancel)
     local work = current()
+    if cancel ~= nil then
+        if work and work.cancel_tick == cancel then
+            work.cancel_tick = nil
+            return true
+        end
+        return false
+    end
     local d = work and work.outline and work.dialog
     if not d or d.method ~= "OpenPicker" or not d.rows then return end
     if not d.batch and #d.rows > 0 then return end
@@ -136,6 +143,11 @@ end
 
 local function batch_answer(work, d)
     local params = d.params
+    -- The host retains only the prefix. Red's initial count describes
+    -- the original result before the plugin slices its first 4096 entries.
+    if work.total > work.outline and params.status == "Loading 0/" .. work.outline .. " symbols" then
+        params.status = "Loading 0/" .. work.total .. " symbols"
+    end
     params.batch = { handle = d.handle, timer_id = d.timer }
     local reply = request("OpenPicker", params)
     while reply.ok and type(reply.value) == "table" do
@@ -155,7 +167,8 @@ local function batch_answer(work, d)
             status = params.status, next_timer_id = d.timer,
         })
     end
-    work.outline = nil
+    work.cancel_tick = d.timer
+    work.outline, work.total = nil, nil
     assert(reply.ok, reply.error)
     if reply.value == null then return end
     assert(math.type(reply.value) == "integer" and d.rows[reply.value], "invalid picker selection")
@@ -222,7 +235,7 @@ local function set_items(dialog, items)
                "invalid picker update size")
         items = table.move(items, offset + 1, #items, 1, array())
     end
-    local rows = freeze(items)
+    local rows = freeze(items, true)
     local display = array()
     for i, row in ipairs(rows) do
         fields(row, { id=true, label=true, detail=true, annotation=true, kind=true, data=true, preview=true, icon=true })

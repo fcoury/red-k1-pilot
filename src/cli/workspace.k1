@@ -99,6 +99,7 @@ ns for workspace {
   fn resize(*self, dimensions) {
     let before = self._event-state()
     self.dimensions = dimensions
+    if self.plugins.dialog is :some prompt { prompt.resize-symbols(dimensions) }
     self._resize-views()
     if before.dimensions != dimensions {
       self._publish("editor:resize", "[${dimensions.width},${dimensions.height}]")

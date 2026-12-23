@@ -93,7 +93,7 @@ end
 
 function clock.cancel_timeout(id)
     -- Picker timers end when the host answers or retires the dialog.
-    if type(id) == "string" and id:match("^s%-%d+%-%d+$") then return nil end
+    if type(id) == "string" and batch_timer(id) then return nil end
     local _, err = execute("CancelTimeout", { timer_id = text(id) })
     if err then return nil, err end
     return nil

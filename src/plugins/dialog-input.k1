@@ -125,6 +125,7 @@ ns for plugin-dialog {
     } else if self.picker() and self.matches.non-empty() {
       if direction == 'j' { self.row = (self.row + 1).min(self.matches.len() - 1) }
       if direction == 'k' { self.row = _back(self.row, 1) }
+      self._keep-symbol-visible()
     }
   }
 

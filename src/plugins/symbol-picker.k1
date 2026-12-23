@@ -6,6 +6,30 @@ type symbol-row = {
 }
 
 ns for plugin-dialog {
+  fn resize-symbols(*self, viewport: dimensions) {
+    if self.guides.is-empty() { return }
+    self.symbol-height = _symbol-results(viewport.width, viewport.height).max(1)
+    self._keep-symbol-visible()
+  }
+
+  // Scrolling follows the filtered selection. Moving inside the visible
+  // page leaves its first row unchanged, even after another chunk arrives.
+  fn _keep-symbol-visible(*self) {
+    if self.symbol-height == 0 { return }
+    let last-top = _back(self.matches.len(), self.symbol-height)
+    self.symbol-top = self.symbol-top.min(self.row).min(last-top)
+    if self.row >= self.symbol-top + self.symbol-height {
+      self.symbol-top = self.row + 1 - self.symbol-height
+    }
+  }
+
+  fn page-symbols(*self, down: bool) {
+    if self.symbol-height == 0 or self.matches.is-empty() { return }
+    self.row = if down (self.row + self.symbol-height).min(self.matches.len() - 1)
+      else _back(self.row, self.symbol-height)
+    self._keep-symbol-visible()
+  }
+
   fn _symbol(self: *plugin-dialog, item: rpc-value, symbol: rpc-value): result[symbol-row, string] {
     require _only-fields(symbol, ["id", "parent_id", "kind", "icon"]) and
         item.get("preview") is :some preview and _only-fields(preview, ["path", "line", "column"]) and
@@ -84,7 +108,9 @@ ns for workspace {
     if prompt.batch.handle != 0 {
       if count <= SYMBOL_CHUNK or count > SYMBOL_LIMIT or prompt.items.non-empty() or
           _safe(flow.path) != flow.path or _safe(prompt.title) != prompt.title or
-          _safe(prompt.placeholder) != prompt.placeholder or prompt.status-text != flow._symbol-status(0) { return :err SYMBOL_DENIED }
+          _safe(prompt.placeholder) != prompt.placeholder or prompt.status-text != flow._symbol-status(0) {
+        return :err SYMBOL_DENIED
+      }
       prompt.batch.rows = prompt.storage.alloc-buffer[dialog-item](count)
       prompt.matches = prompt.storage.alloc-list[dialog-match](count)
     } else if prompt.items.len() != count or count > SYMBOL_CHUNK { return :err SYMBOL_DENIED }
@@ -97,6 +123,7 @@ ns for workspace {
       }
     }
     prompt.guides = flow.copy-guides-in(prompt.storage)
+    prompt.resize-symbols(self.dimensions)
     :ok
   }
 
@@ -119,6 +146,8 @@ ns for workspace {
     let map = self.current().file.map
     require target.at(map) is :some at else { return :err SYMBOL_STALE }
     let row = line.min(map.last-vim-line())
+    // A descendant can keep the socket open after its owner exits.
+    if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     self._place-plugin-cursor(at - map.lines.[row].start, row, true)
     :ok `{"ok":true,"value":null}`
   }

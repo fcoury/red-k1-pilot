@@ -180,6 +180,8 @@ ns for workspace {
       if not self._owns-dialog(prompt, item.*, batch) { return :err COMMAND_FAILED }
       if prompt.batch.handle != 0 {
         self._advance-picker(prompt, item, batch).try
+      } else if prompt.guides.non-empty() {
+        if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
       } else if host/child-quiet(item.child) != 1 {
         return :err COMMAND_FAILED
       }
