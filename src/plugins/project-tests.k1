@@ -1,0 +1,205 @@
+let PROJECT_OPEN: string = `{"title":"Find in Files","query":"","selection":"","items":[],
+  "placeholder":"Search workspace files","status":"Type to search","project_search":{"handle":7}}`
+
+fn(test) requires-one-explicit-project-search-command() {
+  let option = "--grant-project-search"
+  assert(_run([option]) is :err "--grant-project-search requires OWNER/COMMAND")
+  assert(_run([option, "one"]) is :err "--grant-project-search requires OWNER/COMMAND")
+  assert(_run([option, "one/Mark"]) is :err "--grant-project-search requires --plugin-host")
+  assert(_run([option, "one/Mark", option, "other/Mark"]) is :err "Duplicate project search grant")
+  assert(_run([option, "one/Mark", "--plugin-host", "/vm", "--plugin-dir", "/one.lua"]) is
+    :err "--grant-project-search requires an explicit --plugin OWNER.lua")
+}
+
+fn _project-session(): workspace {
+  let session = _state-session(.0)
+  let plugins = session.plugins.&
+  plugins.workspace-grants = []
+  let item = plugins.active.[0].&
+  plugins.project-search = .{ source = item.path, path = item.path }
+  plugins.project-command = "one/Mark"
+  item.reads-project = true
+  item.last-id = 1
+  session.invoke-plugin("Mark", false).!
+  let batch = plugins.queue.[0].&
+  batch.sent = true
+  batch.documents.calls = 1
+  session._open-dialog(item.*, batch, :picker, _json(PROJECT_OPEN)).!
+  session
+}
+
+fn(test-runtime) isolates-the-project-picker-grant-from-ordinary-file-and-buffer-requests() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugins.active.[0]
+  let binding = plugins.queue.[0].documents.&
+  assert(session._current-project(item, binding))
+  assert(not (binding.files or binding.workspace or binding.granted or binding.provider or binding.symbols))
+  assert(session._start-query(item, binding, "ListDirectory", _json(`{"path":"."}`)) is :err)
+  assert(not session._current-project(item | .{ packaged = true }, binding))
+  assert(not session._current-project(item | .{ discovered = true }, binding))
+  assert(not session._current-project(item | .{ path = "/two.lua" }, binding))
+  assert(not session._current-project(item | .{ reads-project = false }, binding))
+  let source: plugin-source = .0 | .{ path = item.path, reload = true }
+  assert(plugins.project-search.permits(source, false, plugins.active.as-span(), :project-search))
+  assert(not plugins.project-search.permits(source, false, [], :project-search))
+  plugins.project-command = "one/Other"
+  assert(not session._current-project(item, binding))
+  assert(plugins.resolve("Mark", "", false).!.project-command.is-empty())
+  let params = _json(PROJECT_OPEN)
+  for key in ["items", "title", "selection", "query", "status", "placeholder", "actions", "extra", "project_search"] {
+    assert(plugin-dialog/new(:picker, _with-field(params, key, :uint 0)) is :err)
+  }
+  for json in [`{"handle":0}`, `{"handle":7,"path":"a"}`, `{"handle":7,"handle":7}`] {
+    assert(plugin-dialog/new(:picker, _with-field(params, "project_search", _json(json))) is :err)
+  }
+}
+
+fn(test-runtime) requires-exact-query-timer-and-request-even-after-a-newer-edit() {
+  let session = _project-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  prompt.insert("a".span-bytes()).!
+  project.seq = prompt.live.seq
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  project.phase = :query
+  prompt.batch.waiting = true
+  let fields = `"query":"a","delay_ms":100,"timer_id":"p-7-1","status":"Searching (0/500)"`
+  let reply = _workspace-frame("ProjectQuery", 1, fields)
+  for field in ["id", "call", "method", "extra"] {
+    assert(project.take-reply(prompt, _with-field(reply, field, :uint 44)) is :err)
+  }
+  for field in ["handle", "seq", "query", "timer_id", "delay_ms", "status", "hidden", "path"] {
+    let params = _with-field(reply.get("params").!, field, :uint 44)
+    assert(project.take-reply(prompt, _with-field(reply, "params", params)) is :err)
+  }
+  project.take-reply(prompt, reply).!
+  assert(project.phase is :delay)
+  assert(project.take-reply(prompt, reply) is :err)
+  project.phase = :timer
+  prompt.batch.waiting = true
+  let start = _workspace-frame("ProjectSearch", 1, `"query":"a","request_id":1,"regex":true,"preview":true`)
+  for field in ["query", "request_id", "preview", "regex", "ignored", "path"] {
+    let params = _with-field(start.get("params").!, field, :uint 2)
+    assert(project.take-reply(prompt, _with-field(start, "params", params)) is :err)
+  }
+  let _ = prompt.key(BACKSPACE, 80).!
+  project.take-reply(prompt, start).!
+  assert(project.phase is :idle)
+  assert-equals(project.request-id, 1)
+  assert(not project.query.is-some())
+  project.seq = prompt.live.seq
+  project.text.clear()
+  project.phase = :query
+  prompt.batch.waiting = true
+  let clear = `"query":"","delay_ms":0,"status":"Type to search"`
+  assert(project.take-reply(prompt, _workspace-frame("ProjectQuery", 2, `$clear,"timer_id":"p-7-2"`)) is :err)
+  project.take-reply(prompt, _workspace-frame("ProjectQuery", 2, clear)).!
+  assert(project.phase is :idle)
+  assert-equals(prompt.status-text, PROJECT_IDLE)
+}
+
+fn(test-runtime) collects-line-regex-with-byte-columns-and-scalar-highlights() {
+  let samples: span[{ pattern: string, count: size }] = [
+    .{ pattern = "café", count = 2 }, .{ pattern = "CAFÉ", count = 1 },
+    .{ pattern = "^x|y$", count = 2 }, .{ pattern = "[0-9]+", count = 1 },
+    .{ pattern = "x\\s+y", count = 0 }, .{ pattern = "Y$", count = 0 },
+  ]
+  for sample in samples {
+    let query = file-query/new(1, 1, 1)
+    defer query.release()
+    query.configure-project(sample.pattern).!
+    _feed-search(query, "x\ny\n雪 café CAFÉ\r\n42 café")
+    for 0.until(8) { if query.length == 0 or query._matches("/root") { break } }
+    assert-equals(query.total, sample.count)
+    if sample.pattern != "café" { continue }
+    let result = _json(query.response("/root"))
+    assert(result.get("preview_enabled") is :some :bool true)
+    assert(_unsigned(result.get("generation")) is :some 0)
+    let row = _array(result, "items").[0]
+    assert(row.get("annotation") is :some :str "sub/:3:5")
+    assert(row.get("detail") is :some :str "雪 café CAFÉ")
+    assert-equals(json/to-string(row.get("detail_matches").!), "[[2,6],[7,11]]")
+    assert-equals(json/to-string(row.get("preview").!.get("matches").!), "[[4,9],[10,15]]")
+    let display = query.rows.[0].display.!
+    assert-equals(display.detail, "雪 café CAFÉ")
+    assert-equals(display.highlights.[1].start, 7)
+  }
+  let invalid = file-query/new(1, 1, 1)
+  defer invalid.release()
+  assert(invalid.configure-project("[") is :err "Invalid regex")
+}
+
+fn(test-runtime) limits-project-search-work-before-truncating-dense-results() {
+  let query = file-query/new(1, 1, 1)
+  defer query.release()
+  query.configure-project("a").!
+  let text = string-builder/new()
+  for 0.until(SPANS_PER_LINE + 1) { text.write("a") }
+  for 0.until(ROW_LIMIT + 1) { text.write("\na") }
+  _feed-search(query, text.build())
+  assert(not query._matches("/root"))
+  assert-equals(query.total, 1)
+  assert(query.truncated)
+  assert-equals(query.rows.[0].display.!.highlights.len(), SPANS_PER_LINE)
+  assert(not query._matches("/root"))
+  assert-equals(query.total, 17)
+  for 0.until(ROW_LIMIT) { if query._matches("/root") { break } }
+  assert-equals(query.rows.len(), ROW_LIMIT)
+  assert(query.truncated)
+  assert(query.bytes <= FILE_REPLY_BYTES)
+}
+
+fn(test-runtime) publishes-only-approved-host-rows-and-retires-them-at-edit-time() {
+  let session = _project-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  prompt.insert("^a".span-bytes()).!
+  project.seq = prompt.live.seq
+  project.request-id = 1
+  project.phase = :first
+  prompt.batch.waiting = true
+  let query = file-query/new(1, 1, 1)
+  project.query = :some query
+  query.configure-project(prompt.as-text()).!
+  _feed-search(query, "apple\napricot")
+  assert(not query._matches("/root"))
+  project.expect-update(prompt, 1, PROJECT_FIRST)
+  let first = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":1,"status":"Searching (1/500)"`)
+  for field in ["request_id", "count", "status", "items", "path"] {
+    let fields = _with-field(first.get("params").!, field, :uint 2)
+    assert(project.take-reply(prompt, _with-field(first, "params", fields)) is :err)
+  }
+  assert(prompt.items.is-empty())
+  project.take-reply(prompt, first).!
+  assert-equals(prompt.items.len(), 1)
+  assert-equals(prompt.items.[0].detail, "apple")
+  let preview = session.as-picker-preview(prompt)
+  assert(preview.is-some())
+  let image = session.current().as-display().render(mem/current-arena())
+  assert(image.dialog-with-preview(prompt, preview))
+  let box = _dialog-area(prompt, 80, 24)
+  let visible = string-builder/new()
+  for cell in image.row(box.y + 3) { visible.write(cell.text) }
+  assert(visible.build().contains-string("› α.txt sub/:1:1  apple"))
+  assert(not _dialog-hint(prompt).contains-string("Enter"))
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  assert(prompt.key(ESCAPE, 80) is :ok :some "null")
+  assert(prompt.key(CTRL_C, 80) is :ok :some "null")
+  assert(not query._matches("/root"))
+  project.phase = :result
+  prompt.batch.waiting = true
+  project.expect-update(prompt, 2, "2 matches")
+  assert-equals(prompt.status-text, PROJECT_FIRST)
+  prompt.insert("z".span-bytes()).!
+  assert(prompt.items.is-empty())
+  assert(not project.query.is-some())
+  let final = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":2,"status":"2 matches"`)
+  project.take-reply(prompt, final).!
+  assert(prompt.items.is-empty())
+  assert-equals(prompt.status-text, PROJECT_WAIT)
+  assert(not session.as-picker-preview(prompt).is-some())
+}

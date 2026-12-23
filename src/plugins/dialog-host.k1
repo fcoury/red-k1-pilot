@@ -5,6 +5,7 @@ ns for plugin-host {
     if self.dialog is :some prompt {
       if (prompt.submitted or prompt.batch.handle != 0 or prompt.live.handle != 0) and not resumed { self.discard-picker-input = true }
       self.dialog = :none
+      if prompt.project is :some project { project.release-query() }
       prompt.storage.release()
     }
   }
@@ -41,7 +42,10 @@ ns for workspace {
     prompt.remaining = item.deadline - now
     let overflow = prompt.queued.overflow
     if overflow { prompt.queued = .0 }
-    if prompt.live.handle != 0 { self._start-symbol-search(prompt, item, batch.documents.&).try }
+    if prompt.project.is-some() {
+      if not self._current-project(item, batch.documents.&) { return :err FILE_DENIED }
+      prompt.resize-symbols(self.dimensions)
+    } else if prompt.live.handle != 0 { self._start-symbol-search(prompt, item, batch.documents.&).try }
     self.plugins._release-dialog(prompt.continuation.is-some() and not overflow)
     self.plugins.dialog = :some prompt
     installed = true
@@ -87,7 +91,11 @@ ns for workspace {
   }
 
   fn _answer-dialog(*self, prompt: *plugin-dialog, item: *plugin, value: string): status {
-    if prompt.live.handle != 0 { return self._finish-symbol-search(prompt, item, value) }
+    if prompt.project.is-some() {
+      if value != "null" or (not self._current-project(item.*, self.plugins.queue.[0].documents.&)) or
+          host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      item.deadline = host/millis() + PLUGIN_TIMEOUT
+    } else if prompt.live.handle != 0 { return self._finish-symbol-search(prompt, item, value) }
     if prompt.guides.non-empty() and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`).try
     if value == "true" and prompt.preview-light() is :some light {

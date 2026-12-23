@@ -34,6 +34,7 @@ ns for plugin-load {
     self.root = host/package-open(path.to-c())
     if not self.root.is-null() {
       item.packaged = true
+      item.reads-project = false
       let source = _package-source(self.root, PACKAGE_MANIFEST, 64 * arena/kb).try
       return item.send(`"op":"manifest","source":${json/to-string(source)}`)
     }
@@ -226,6 +227,7 @@ ns for plugin-host {
     if self.receive.len() == 0 { self.receive = buffer/allocate-in(heap, PLUGIN_REPLY_BYTES) }
     let load = plugin-load/new(plugin/new(owner, path, child), config, previous)
     load.candidate.discovered = origin.discovered
+    load.candidate.reads-project = access.project and not source.package-only
     load.candidate.explicit-startup = startup and not (origin.discovered or origin.reload or previous.is-some())
     if load._start(self, source.package-only, access.fields) is :err reason {
       load.release()

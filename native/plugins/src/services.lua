@@ -1,6 +1,6 @@
 -- A service ID is opaque. Only K1 can start an operation or deliver its
 -- events. This generation holds the Lua callbacks, never a native handle.
-local red, request, array, call, batch_timer = ...
+local red, request, array, call, batch_timer, project = ...
 local clock, process, workspace = {}, {}, {}
 red.time, red.process, red.workspace = clock, process, workspace
 
@@ -161,6 +161,7 @@ end
 function workspace.search_content(spec, callback)
     options(spec, { pattern=true, regex=true, preview=true, generation=true,
                     hidden=true, ignored=true, follow=true })
+    if project and project.active() then return project.register(spec, callback) end
     local params = {
         pattern = text(spec.pattern), regex = spec.regex or false,
         preview = spec.preview ~= false, generation = spec.generation or 0,
@@ -170,6 +171,8 @@ function workspace.search_content(spec, callback)
     end
     return call("SearchWorkspaceContent", params, callback)
 end
+
+if project then workspace.cancel_search = project.cancel end
 
 -- Capture callbacks once at event entry. A listener installed by a
 -- callback starts with the following event. Exit retires the topic.

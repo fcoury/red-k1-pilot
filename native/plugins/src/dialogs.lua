@@ -1,6 +1,6 @@
 -- The editor owns input and focus. Only display fields leave this VM. Each
 -- answer names an original row, even after filtering or with duplicate labels.
-local ui, request, array, null, freeze, current, wait_dialog, tick, workspace = ...
+local ui, request, array, null, freeze, current, wait_dialog, tick, workspace, project = ...
 local search = workspace(request, current, tick, array, null)
 local create = coroutine.create
 local next_handle = 0
@@ -127,6 +127,9 @@ end
 -- chunk on the same call. Keep earlier private rows for selection.
 local function batch_timer(cancel, delay)
     local work = current()
+    if work and work.dialog and work.dialog.project then
+        return project.timer(work.dialog, cancel, delay)
+    end
     if work and work.dialog and (work.dialog.query_handler or work.dialog.references) then
         return search.timer(work.dialog, cancel, delay)
     end
@@ -189,7 +192,7 @@ local function schedule(dialog, handlers, picker)
     fields(handlers, { [success]=true, cancelled=true, action=dialog.method == "OpenPicker",
                        query=dialog.method == "OpenPicker" })
     if handlers.query ~= nil then
-        assert(type(handlers.query) == "function" and dialog.params.busy == true)
+        assert(type(handlers.query) == "function" and (dialog.project or dialog.params.busy == true))
         dialog.query_handler = handlers.query
     end
     local submit, cancel = handlers[success], handlers.cancelled
@@ -205,7 +208,9 @@ local function schedule(dialog, handlers, picker)
     work.dialog = dialog
     local function deliver()
         local value, call
-        if dialog.query_handler or dialog.references then
+        if dialog.project then
+            return project.answer(work, dialog, cancel)
+        elseif dialog.query_handler or dialog.references then
             local finished
             value, finished = search.answer(work, dialog)
             if finished then return end
@@ -300,6 +305,12 @@ local function set_items(dialog, items)
 end
 
 function ui.open_picker(title, items, options, handlers)
+    if project and options and options.external_filter then
+        fields(options, {external_filter=true, placeholder=true, status=true, actions=true, badges=true})
+        assert(options.external_filter == true and #items == 0 and #options.badges == 0)
+        local params = picker(title, {placeholder=options.placeholder, status=options.status})
+        return schedule({ method="OpenPicker", params=params, project=true }, handlers, true)
+    end
     local d = { method = "OpenPicker", params = picker(title, options) }
     set_items(d, items)
     return schedule(d, handlers, true)
@@ -339,7 +350,17 @@ function ui.close_picker(id)
     end
 end
 
-function ui.update_picker_items(id, items) set_items(pending(id), items) end
+function ui.update_picker_items(id, items)
+    local d = pending(id)
+    if d.project then return project.items(d, items) end
+    set_items(d, items)
+end
+if project then
+    function ui.update_picker_badges(id, badges)
+        assert(pending(id).project and type(badges) == "table" and next(badges) == nil,
+               "unsupported project filters")
+    end
+end
 function ui.update_picker_query(id, text) pending(id).params.query = string_arg(text) end
 function ui.update_picker_status(id, text) pending(id).params.status = string_arg(text) end
 function ui.update_picker_busy(id, busy)

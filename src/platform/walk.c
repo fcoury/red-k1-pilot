@@ -314,7 +314,13 @@ struct plugin_scan *red_scan_open(const char *root, const char *relative, int re
     if (!s) return NULL;
     s->rules = calloc(1, sizeof *s->rules);
     s->recursive = recursive;
+    // The workspace root was resolved at startup. Reject a substituted
+    // symlink in any ancestor before reading ignore rules or opening files.
+#ifdef O_NOFOLLOW_ANY
+    int fd = open(root, O_DIRECTORY | O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC);
+#else
     int fd = open(root, scan_flags);
+#endif
     if (fd < 0 || !s->rules || read_rules(s->rules, fd, ".gitignore") ||
         read_rules(s->rules, fd, ".ignore") || read_rules(s->rules, fd, ".rgignore")) goto fail;
     if (strcmp(relative, ".")) {

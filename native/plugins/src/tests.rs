@@ -1,5 +1,37 @@
 use super::*;
 
+#[test]
+fn project_search_topics_are_private_to_explicit_lua() {
+    let mut msg = json!({"id":1,"op":"load","language":"lua","owner":"lookup",
+        "source":r#"local r=require('red')
+        r.command {name='Go',run=function() end}
+        r.on('workspace_search:first_match', function() end)
+        r.on('editor:panes_restore', function() end)
+        r.on('panel:event:project-search-results', function() end)"#});
+    assert!(Guest::load(&msg, None).is_err());
+    msg["config"] = json!({"project_search":true});
+    assert!(Guest::load(&msg, None).is_err());
+    msg["project_search"] = true.into();
+    let (_, info) = Guest::load(&msg, None).unwrap();
+    assert_eq!(info["events"], json!([]));
+    for key in [
+        "discovered",
+        "progress",
+        "view",
+        "inlay",
+        "symbols",
+        "breadcrumbs",
+    ] {
+        let mut bad = msg.clone();
+        bad[key] = true.into();
+        assert!(Guest::load(&bad, None).is_err());
+    }
+    for value in [json!(1), json!("true"), json!(false), Value::Null] {
+        msg["project_search"] = value;
+        assert!(Guest::load(&msg, None).is_err());
+    }
+}
+
 fn bar_load() -> Value {
     json!({"id":1,"op":"load","language":"lua","owner":"crumb",
         "source":r#"local r=require('red')

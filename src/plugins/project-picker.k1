@@ -1,0 +1,235 @@
+let PROJECT_IDLE: string = "Type to search"
+let PROJECT_WAIT: string = "Searching (0/500)"
+let PROJECT_FIRST: string = "Searching (1/500)"
+
+// The prompt owns this record and its two fixed-capacity buffers. A query
+// owns its scanner and rows separately. An edit can drop them immediately
+// because pending validation needs only the submitted text, count and status.
+type project-phase = either { idle, query, delay, timer, scanning, first, result }
+type project-picker = {
+  seq: size,
+  request-id: size,
+  phase: project-phase,
+  text: list[u8],
+  count: size,
+  expected: list[u8],
+  query: ?*file-query,
+}
+
+ns for plugin-dialog {
+  fn _decode-project(*self, params: rpc-value, info: rpc-value): status {
+    let keys: span[string] = ["title", "placeholder", "status", "items", "query", "selection", "project_search"]
+    require _only-fields(params, keys) and self.title == "Find in Files" and
+        params.get("placeholder") is :some :str "Search workspace files" and
+        params.get("status") is :some :str label and label == PROJECT_IDLE and
+        params.get("query") is :some :str "" and params.get("selection") is :some :str "" and
+        params.get("items") is :some :array rows and rows.is-empty() and
+        _only-fields(info, ["handle"]) and _unsigned(info.get("handle")) is :some handle and handle > 0
+      else { return :err INVALID_DIALOG }
+    self.live.handle = handle
+    self.placeholder = "Search workspace files"
+    self.status-text = PROJECT_IDLE
+    self.matches = self.storage.alloc-list[dialog-match](ROW_LIMIT)
+    self.project = :some self.storage.push[project-picker](.0 | .{
+      text = self.storage.alloc-list[u8](MAX_PROMPT_BYTES),
+      expected = self.storage.alloc-list[u8](256),
+    })
+    :ok
+  }
+}
+
+ns for project-picker {
+  fn release-query(*self) {
+    if self.query is :some query {
+      self.query = :none
+      query.release()
+    }
+  }
+
+  fn invalidate(*self, prompt: *plugin-dialog) {
+    prompt.items = []
+    prompt.matches.clear()
+    prompt.row = 0
+    prompt.symbol-top = 0
+    prompt.status-text = if prompt.bytes.is-empty() PROJECT_IDLE else PROJECT_WAIT
+    self.release-query()
+  }
+
+  fn timer(self: *project-picker, handle: size): string { "p-$handle-${self.seq}" }
+
+  fn send(*self, prompt: *plugin-dialog, item: *plugin, phase: project-phase, fields: string): status {
+    let kind = if phase is {
+      :query -> "query",
+      :timer -> "timer",
+      :first -> "first",
+      :result -> "result",
+      _ -> return :err COMMAND_FAILED,
+    }
+    let event = `{"kind":"$kind","handle":${prompt.live.handle},"seq":${self.seq},$fields}`
+    if prompt.batch.waiting or event.len() + 32 > MAX_PLUGIN_PAYLOAD { return :err COMMAND_FAILED }
+    item.deadline = host/millis() + PLUGIN_TIMEOUT
+    item.*.respond(prompt.call, :ok `{"ok":true,"value":$event}`).try
+    prompt.batch.waiting = true
+    self.phase = phase
+    :ok
+  }
+
+  fn expect-update(*self, prompt: *plugin-dialog, count: size, status: string) {
+    self.count = count
+    self.expected.clear()
+    self.expected.append-span-in(prompt.storage, status.span-bytes())
+  }
+
+  // Never decode rows from a worker update. Both representations of a
+  // match were produced by the same scan and expire together on the next edit.
+  fn _publish(self: *project-picker, prompt: *plugin-dialog): status {
+    let rows: span[dialog-item] = []
+    if self.count > 0 {
+      require self.query is :some query and self.count <= query.rows.len() else { return :err COMMAND_FAILED }
+      let display = query.storage.alloc-buffer[dialog-item](self.count)
+      for row in query.rows.as-span().take(self.count) {
+        require row.display is :some item else { return :err COMMAND_FAILED }
+        display.[it-index] = item.*
+      }
+      rows = display.as-span()
+    }
+    prompt.items = rows
+    prompt.matches.clear()
+    for i in 0.until(self.count) { prompt.matches.append-in(prompt.storage, .{ index = i, rank = 0 }) }
+    prompt.row = 0
+    prompt.symbol-top = 0
+    prompt.status-text = if (self.phase is :first) PROJECT_FIRST else string/wrap-bytes(self.expected.as-span())
+    :ok
+  }
+
+  fn take-reply(*self, prompt: *plugin-dialog, reply: rpc-value): status {
+    require prompt.batch.waiting and _only-fields(reply, ["id", "call", "method", "params"]) and
+        _unsigned(reply.get("id")) == :some prompt.request and _unsigned(reply.get("call")) == :some prompt.call and
+        reply.get("method") is :some :str method and reply.get("params") is :some params and
+        _unsigned(params.get("handle")) == :some prompt.live.handle and
+        _unsigned(params.get("seq")) == :some self.seq else { return :err COMMAND_FAILED }
+    let current = (not prompt.submitted) and self.seq == prompt.live.seq
+    let query = string/wrap-bytes(self.text.as-span())
+    if self.phase is {
+      :query -> {
+        require method == "ProjectQuery" and
+            _only-fields(params, ["handle", "seq", "query", "delay_ms", "timer_id", "status"]) and
+            params.get("query") is :some :str echo and echo == query and
+            params.get("status") is :some :str label else { return :err COMMAND_FAILED }
+        if query.is-empty() {
+          require label == PROJECT_IDLE and _unsigned(params.get("delay_ms")) is :some 0 and
+              not params.get("timer_id").is-some() else { return :err COMMAND_FAILED }
+          self.phase = :idle
+        } else {
+          require label == PROJECT_WAIT and _unsigned(params.get("delay_ms")) is :some 100 and
+              params.get("timer_id") is :some :str timer and timer == self.timer(prompt.live.handle)
+            else { return :err COMMAND_FAILED }
+          self.phase = :delay
+        }
+      },
+      :timer -> {
+        require method == "ProjectSearch" and
+            _only-fields(params, ["handle", "seq", "request_id", "query", "regex", "preview"]) and
+            params.get("query") is :some :str echo and echo == query and query.non-empty() and
+            params.get("regex") is :some :bool true and params.get("preview") is :some :bool true and
+            _unsigned(params.get("request_id")) is :some id and id == self.request-id + 1
+          else { return :err COMMAND_FAILED }
+        // A superseded timer also allocated a request ID in the Lua worker.
+        self.request-id = id
+        self.phase = if current :scanning else :idle
+      },
+      :first or :result -> {
+        require method == "ProjectUpdate" and
+            _only-fields(params, ["handle", "seq", "request_id", "count", "status"]) and
+            _unsigned(params.get("request_id")) == :some self.request-id and
+            _unsigned(params.get("count")) == :some self.count and
+            params.get("status") is :some :str label and label == string/wrap-bytes(self.expected.as-span())
+          else { return :err COMMAND_FAILED }
+        if current { self._publish(prompt).try }
+        self.phase = if current and (self.phase is :first) :scanning else :idle
+      },
+      _ -> return :err COMMAND_FAILED,
+    }
+    prompt.batch.waiting = false
+    :ok
+  }
+
+  fn _step(*self, prompt: *plugin-dialog, root: string, state: plugin-data): result[bool, string] {
+    if not self.query.is-some() {
+      let query = file-query/new(prompt.generation, prompt.request, prompt.call)
+      self.query = :some query
+      query.configure-project(string/wrap-bytes(self.text.as-span())).try
+      query.open(root, state.path).try
+    }
+    require self.query is :some query and query.project is :some regex else { return :err FILE_DENIED }
+    let done = query.advance(root, state).try
+    if regex.failure.non-empty() { return :err regex.failure }
+    :ok done
+  }
+
+  fn advance(*self, prompt: *plugin-dialog, item: *plugin, root: string, state: plugin-data): status {
+    if self.seq != prompt.live.seq {
+      self.seq = prompt.live.seq
+      self.text.clear()
+      self.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+      return self.send(prompt, item, :query, `"query":${json/to-string(prompt.as-text())}`)
+    }
+    if self.phase is :delay and host/millis() >= prompt.live.edited-at + 100 {
+      return self.send(prompt, item, :timer, `"timer_id":"${self.timer(prompt.live.handle)}"`)
+    }
+    if not (self.phase is :scanning) { return :ok }
+    let id = `"request_id":${self.request-id}`
+    let result = ""
+    if self._step(prompt, root, state) is {
+      :err reason -> {
+        self.invalidate(prompt)
+        self.expect-update(prompt, 0, reason)
+        let fields = `"preview_enabled":false,"generation":0,"root":"","items":[],"total":0,"truncated":false`
+        result = `{$fields,"error":${json/to-string(reason)}}`
+      },
+      :ok done -> {
+        require self.query is :some query else { return :err COMMAND_FAILED }
+        if prompt.items.is-empty() and query.rows.non-empty() {
+          self.expect-update(prompt, 1, PROJECT_FIRST)
+          return self.send(prompt, item, :first, `$id,"item":${query.rows.[0].json}`)
+        }
+        if not done { return :ok }
+        host/scan-close(query.scan)
+        query.scan = ptr/null
+        let count = query.rows.len()
+        let suffix = if query.truncated " (limit reached)" else ""
+        self.expect-update(prompt, count, "$count matches$suffix")
+        result = query.response(root)
+      },
+    }
+    self.send(prompt, item, :result, `$id,"result":$result`)
+  }
+}
+
+ns for workspace {
+  fn _current-project(self: *workspace, item: plugin, binding: *document-binding): bool {
+    self.plugins.permits-project(item, binding.project-command) and (not binding.cancelled) and
+      self._current-binding(binding) and not self.agent.modal()
+  }
+
+  fn _advance-project(*self, prompt: *plugin-dialog, project: *project-picker,
+                      item: *plugin, batch: *plugin-batch): status {
+    if not self._current-project(item.*, batch.documents.&) { return :err COMMAND_FAILED }
+    if prompt.batch.waiting {
+      require item.*.read(self.plugins.receive).try is :some reply else { return :ok }
+      if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      project.take-reply(prompt, reply).try
+      if host/millis() >= item.deadline { return :err COMMAND_FAILED }
+      self.plugins.repaint = true
+      if prompt.submitted {
+        self._answer-dialog(prompt, item, prompt.batch.answer).try
+        self.plugins.dismiss-dialog()
+        return :ok
+      }
+      // Paint the first match before starting the next scan block.
+      if project.phase is :scanning { return :ok }
+    }
+    if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+    project.advance(prompt, item, self.root, self.plugins.data)
+  }
+}

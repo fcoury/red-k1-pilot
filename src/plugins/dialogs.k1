@@ -21,6 +21,7 @@ type dialog-item = {
   search-path: ?string,
   preview: ?picker-location,
   symbol: ?symbol-row,
+  highlights: span[hit-range],
 }
 type dialog-match = { index: size, rank: size }
 type plugin-dialog = {
@@ -42,6 +43,7 @@ type plugin-dialog = {
   preview-hidden: bool,
   batch: symbol-batch,
   live: live-picker,
+  project: ?*project-picker,
   actions: span[picker-action],
   continuation: ?size,
   submitted: bool,
@@ -106,7 +108,7 @@ ns for plugin-dialog {
     }
     :ok .{
       id = self._label(value, "id").try,
-      label, detail, annotation, search-path, preview, symbol,
+      label, detail, annotation, search-path, preview, symbol, highlights = [],
     }
   }
 
@@ -178,6 +180,7 @@ ns for plugin-dialog {
     self.bytes.append-span-in(self.storage, self._prompt-lines(initial.span-bytes()))
     self.caret-byte = self.bytes.len()
     if picker {
+      if params.get("project_search") is :some info { return self._decode-project(params, info) }
       let keys: span[string] = [
         "title", "items", "query", "selection", "selection_set", "status", "placeholder",
         "item_layout", "actions", "continuation", "batch", "workspace", "references", "busy",
@@ -262,7 +265,7 @@ ns for plugin-dialog {
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
       items = .0, guides = .0, symbol-top = 0, symbol-height = 0, preview-hidden = false,
-      batch = .0, live = .0,
+      batch = .0, live = .0, project = :none,
       actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
       continuation = :none, submitted = false, queued = .0,
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,

@@ -352,6 +352,7 @@ ns for workspace {
     if (not self.plugins.dialog.is-some()) and self.command-line.len() == 0 and self.search.pending() { return 0 }
     if self.plugins.query.is-some() { return 0 }
     if self.plugins.dialog is :some prompt {
+      if prompt.project is :some project and project.phase is :scanning { return 0 }
       if prompt.live.handle != 0 and (prompt.batch.waiting or prompt.live.chunk) { return 1 }
       if prompt.batch.loading(prompt.items.len()) { return if prompt.batch.waiting 1 else 0 }
       return if prompt.submitted 1 else 8

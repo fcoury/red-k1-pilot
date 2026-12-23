@@ -9,6 +9,7 @@ type document-binding = {
   symbols: bool,
   workspace-symbols: bool,
   references: bool,
+  project-command: string,
   cancelled: bool,
   files: bool,
   provider: bool,
@@ -232,7 +233,8 @@ ns for workspace {
           host/child-quiet(item.child) == 1 else { return :err COMMAND_FAILED }
       let symbols = binding.symbols and (request.method is :symbols or
         (self.plugins.outline.is-some() and (request.method is :dialog or request.method is :workspace "OpenLocation")))
-      if (chain or ready-read or symbols or binding.workspace-symbols or binding.references) and
+      if (chain or ready-read or symbols or binding.workspace-symbols or binding.references or
+          binding.project-command.non-empty()) and
           host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     }
     binding.calls = binding.calls + 1

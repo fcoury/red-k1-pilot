@@ -224,7 +224,9 @@ ns for workspace {
     }
     if self.plugins.dialog is :some prompt and prompt.paused() {
       if not self._owns-dialog(prompt, item.*, batch) { return :err COMMAND_FAILED }
-      if prompt.live.handle != 0 {
+      if prompt.project is :some project {
+        self._advance-project(prompt, project, item, batch).try
+      } else if prompt.live.handle != 0 {
         self._advance-symbol-search(prompt, item, batch).try
       } else if prompt.batch.handle != 0 {
         self._advance-picker(prompt, item, batch).try

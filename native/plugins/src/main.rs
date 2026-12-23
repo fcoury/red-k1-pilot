@@ -88,6 +88,19 @@ impl Guest {
     fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
+        if let Some(grant) = msg.get("project_search") {
+            ensure!(
+                grant == true
+                    && msg["language"] == "lua"
+                    && manifest.is_none()
+                    && msg["discovered"] != true
+                    && ["view", "progress", "symbols", "inlay", "breadcrumbs"]
+                        .iter()
+                        .all(|key| msg.get(*key).is_none())
+                    && (msg["config"].is_object() || msg["config"].is_null()),
+                "invalid project search grant"
+            );
+        }
         let (mut guest, catalog) = match msg["language"].as_str() {
             Some("lua") => {
                 let mut config = msg["config"].clone();
@@ -95,6 +108,10 @@ impl Guest {
                     fields.remove("symbol_icons");
                     fields.remove("inlay");
                     fields.remove("breadcrumbs");
+                    fields.remove("project_search");
+                }
+                if msg["project_search"] == true {
+                    config["project_search"] = true.into();
                 }
                 if let Some(snapshot) = msg.get("breadcrumbs") {
                     ensure!(

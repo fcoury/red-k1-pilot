@@ -1,7 +1,7 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
 local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace,
-    breadcrumbs, defer_symbols, install_chain = ...
+    breadcrumbs, defer_symbols, install_chain, install_project = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -38,8 +38,10 @@ local function tick(id)
         end
     end
 end
+local function current() return queue end
+local project = install_project and install_project(red, request, current, tick, null)
 local batch_timer, workspace_symbols, references = dialogs(red.ui, request, array, null, freeze,
-    function() return queue end, wait_dialog, tick, workspace)
+    current, wait_dialog, tick, workspace, project)
 local initializing
 local latest, tags = {}, {}
 local function wrap(run)
@@ -322,11 +324,12 @@ function red.command(spec)
     commands[#commands + 1] = spec
 end
 
-local listen, service_handlers = services(red, request, array, call, batch_timer)
+local listen, service_handlers = services(red, request, array, call, batch_timer, project)
 
 function red.on(name, callback)
     assert(type(callback) == "function")
     if not loading then return listen(name, callback) end
+    if project and project.listen(name, callback) then return end
     assert(#events < 128)
     -- Snapshot reads inside a bar callback use the same deferred
     -- delivery order as the ready listener's configuration reads.

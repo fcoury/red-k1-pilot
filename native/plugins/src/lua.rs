@@ -338,6 +338,7 @@ fn host_request(
             let update = matches!(
                 method.as_str(),
                 "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols" | "ReferenceDone"
+                    | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate"
             );
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
@@ -373,6 +374,9 @@ fn host_request(
                     | "WorkspaceQuery"
                     | "WorkspaceSymbols"
                     | "ReferenceDone"
+                    | "ProjectQuery"
+                    | "ProjectSearch"
+                    | "ProjectUpdate"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
                     | "DocumentSymbols"
@@ -424,13 +428,15 @@ fn host_request(
         let incremental = {
             let mut turn = state.lock().unwrap();
             if method == "OpenPicker" {
-                turn.live_picker =
-                    params.get("workspace").is_some() || params.get("references").is_some();
+                turn.live_picker = params.get("workspace").is_some()
+                    || params.get("references").is_some()
+                    || params.get("project_search").is_some();
                 turn.live_picker || params.get("batch").is_some()
             } else {
                 matches!(
                     method.as_str(),
                     "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols"
+                        | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate"
                 )
             }
         };
@@ -677,6 +683,14 @@ impl Plugin {
                 lua.to_value(&data)
             })?;
         let symbol_access = breadcrumbs.is_some_and(|b| b["symbols"] == true);
+        let project_search = if config["project_search"] == true && !readonly {
+            Some(
+                lua.load(include_str!("project_search.lua"))
+                    .into_function()?,
+            )
+        } else {
+            None
+        };
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
@@ -709,6 +723,7 @@ impl Plugin {
                 } else {
                     None
                 },
+                project_search,
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;

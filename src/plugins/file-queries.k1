@@ -4,7 +4,7 @@ let MAX_DIRECTORY_ENTRIES: size = 4096
 let MATCH_DETAIL_BYTES: size = 2048
 
 type directory-error = either { regular-file, missing }
-type file-result = { group: size, key: string, line: size, json: string }
+type file-result = { group: size, key: string, line: size, json: string, display: ?*dialog-item }
 
 // The host owns a single suspended call. Only the query arena retains
 // its arguments, matcher, current file and encoded rows. The pending row
@@ -22,6 +22,7 @@ type file-query = {
   preview: bool,
   generation: i64,
   matcher,
+  project: ?*project-regex,
   progress: search-progress,
   row: search-row,
   entry: buffer[u8],
@@ -51,7 +52,9 @@ fn _directory-path(path: string): result[string, string] {
 
 // A picker detail uses scalar indices into a clipped, UTF-8 aligned
 // window. The location and stored preview always use full-line bytes.
-fn _picker-match(root: string, row: search-row, text: string, preview: bool): string {
+// Both representations borrow the file and frame until _record-match copies them.
+fn _picker-match(root: string, row: search-row, text: string, preview: bool):
+    { json: string, display: dialog-item } {
   let ranges = row.ranges.as-span()
   let column = ranges.[0].start
   let line-start = row.byte - column
@@ -65,6 +68,7 @@ fn _picker-match(root: string, row: search-row, text: string, preview: bool): st
   while detail.ends-with("\r") { detail = detail.take(detail.len() - 1) }
   let spans = string-builder/new()
   let marks = string-builder/new()
+  let highlights: list[hit-range] = .0
   let byte = start
   let scalar: size = 0
   for hit in ranges {
@@ -76,7 +80,8 @@ fn _picker-match(root: string, row: search-row, text: string, preview: bool): st
     let lo = scalar + utf8/count-code-points(string/wrap-bytes(bytes.slice(byte, left)))
     scalar = lo + utf8/count-code-points(string/wrap-bytes(bytes.slice(left, right)))
     byte = right
-    if it-index > 0 { marks.write(",") }
+    if highlights.non-empty() { marks.write(",") }
+    highlights.append(.{ start = lo, end = scalar })
     marks.write(`[$lo,$scalar]`)
   }
   let path = workspace-path(root, row.path)
@@ -91,11 +96,14 @@ fn _picker-match(root: string, row: search-row, text: string, preview: bool): st
   let location = `{$common,"column_encoding":"utf8-byte"}`
   let data = `{"location":$location,"preview":$stored}`
   let id = json/to-string("$path:${row.line}:$column")
-  let annotation = json/to-string("${parent.build()}:${row.line + 1}:${column + 1}")
-  let info = `"label":${json/to-string(label)},"kind":"FileMatch","annotation":$annotation`
+  let annotation = "${parent.build()}:${row.line + 1}:${column + 1}"
+  let info = `"label":${json/to-string(label)},"kind":"FileMatch","annotation":${json/to-string(annotation)}`
   let display = `"detail":${json/to-string(detail)},"detail_matches":[${marks.build()}]`
   let shown = if preview stored else "null"
-  `{"id":$id,$info,$display,"data":$data,"preview":$shown}`
+  .{
+    json = `{"id":$id,$info,$display,"data":$data,"preview":$shown}`,
+    display = .0 | .{ label, annotation, detail, highlights = highlights.as-span() },
+  }
 }
 
 ns for file-query {
@@ -103,7 +111,7 @@ ns for file-query {
     let storage = arena/init(64 * arena/kb)
     storage.push[file-query](.{
       storage, owner, request, call, scan = ptr/null, path = "", relative = ".", content = false, preview = false,
-      generation = 0, matcher = .0, progress = .0, row = .0, entry = storage.alloc-buffer[u8](4096),
+      generation = 0, project = :none, matcher = .0, progress = .0, row = .0, entry = storage.alloc-buffer[u8](4096),
       file = .0, length = 0, rows = .0, bytes = 0, total = 0, truncated = false, cancelled = false, issue = :none,
     })
   }
@@ -144,7 +152,7 @@ ns for file-query {
     :ok
   }
 
-  fn _add(*self, group: size, key: string, line: size, json: string) {
+  fn _add(*self, group: size, key: string, line: size, json: string, display: ?dialog-item) {
     self.total = self.total + 1
     if json.len() > FILE_REPLY_BYTES - self.bytes {
       self.truncated = true
@@ -152,8 +160,17 @@ ns for file-query {
       return
     }
     self.bytes = self.bytes + json.len()
+    let stored: ?*dialog-item = :none
+    if display is :some item {
+      stored = :some self.storage.push[dialog-item](.0 | .{
+        label = item.label.copied-in(self.storage),
+        annotation = item.annotation.copied-in(self.storage),
+        detail = item.detail.copied-in(self.storage),
+        highlights = item.highlights.copied-in(self.storage),
+      })
+    }
     self.rows.append-in(self.storage, .{
-      group, key = key.copied-in(self.storage), line, json = json.copied-in(self.storage),
+      group, key = key.copied-in(self.storage), line, json = json.copied-in(self.storage), display = stored,
     })
   }
 
@@ -164,7 +181,23 @@ ns for file-query {
     let entry = `{"name":${json/to-string(name)},"path":$path,"kind":"$kind"}`
     let key = string-builder/new()
     for c in name { key.write-char(c.to-ascii-lower()) }
-    self._add(if directory 0 else 1, key.build(), self.total, entry)
+    self._add(if directory 0 else 1, key.build(), self.total, entry, :none)
+  }
+
+  fn _record-match(*self, root: string, text: string): bool {
+    if self.total >= ROW_LIMIT { self.truncated = true; return true }
+    let frame = mem/current-arena()
+    let mark = frame.mark()
+    defer frame.pop-to-mark(mark)
+    if self.bytes < FILE_REPLY_BYTES {
+      let item = _picker-match(root, self.row, text, self.preview)
+      self._add(0, self.row.path, self.row.line, item.json, if self.project.is-some() :some item.display else :none)
+    } else {
+      self.truncated = true
+      self.total = self.total + 1
+    }
+    self.row.ranges.clear()
+    false
   }
 
   // Bound both scanning and JSON work. A long line can span turns and
@@ -172,19 +205,10 @@ ns for file-query {
   fn _matches(*self, root: string): bool {
     let text = string/wrap-byte-buffer(self.file.take(self.length))
     let stop = (self.progress.byte + 16 * arena/kb).min(text.len())
-    let frame = mem/current-arena()
+    if self.project is :some regex { return regex.collect(self, root, text) }
     for 0.until(16) {
       if not self.progress.read-row(self.storage, self.matcher, text, stop, self.row.&) { break }
-      if self.total >= ROW_LIMIT { self.truncated = true; return true }
-      let mark = frame.mark()
-      defer frame.pop-to-mark(mark)
-      if self.bytes < FILE_REPLY_BYTES {
-        self._add(0, self.row.path, self.row.line, _picker-match(root, self.row, text, self.preview))
-      } else {
-        self.truncated = true
-        self.total = self.total + 1
-      }
-      self.row.ranges.clear()
+      if self._record-match(root, text) { return true }
     }
     if self.progress.truncated { self.truncated = true }
     if self.progress.byte == text.len() { self.length = 0 }
@@ -206,7 +230,7 @@ ns for file-query {
   // A single regular file or a short group of directory entries per poll.
   // The native scanner reads only from the last entry's pinned parent.
   fn advance(*self, root: string, state: plugin-data): result[bool, string] {
-    if self.content and self.matcher.pattern.is-empty() { return :ok true }
+    if self.content and (not self.project.is-some()) and self.matcher.pattern.is-empty() { return :ok true }
     let frame = mem/current-arena()
     if self.length > 0 { return :ok self._matches(root) }
     let out = self.entry
@@ -246,6 +270,19 @@ ns for file-query {
     :ok false
   }
 
+  fn open(*self, root: string, private: string): status {
+    let target = workspace-path(root, self.relative)
+    if private.non-empty() and (target == private or target.starts-with("$private/")) { return :err FILE_DENIED }
+    self.scan = host/scan-open(root.to-c(), self.relative.to-c(), if self.content 1 else 0)
+    if self.scan.is-null() { return :err FILE_DENIED }
+    :ok
+  }
+
+  fn release(self: *file-query) {
+    host/scan-close(self.scan)
+    self.storage.release()
+  }
+
   fn response(*self, root: string): string {
     self.rows.as-buffer().sort-with(fn(a, b) {
       if a.group != b.group { return a.group.compare(b.group) }
@@ -273,8 +310,7 @@ ns for plugin-host {
   fn close-query(*self) {
     if self.query is :some query {
       self.query = :none
-      host/scan-close(query.scan)
-      query.storage.release()
+      query.release()
     }
   }
 }
@@ -286,14 +322,7 @@ ns for workspace {
     }
     let query = file-query/new(item.generation, item.last-id, binding.calls)
     if query.configure(name, params) is :err reason { query.storage.release(); return :err reason }
-    let target = workspace-path(self.root, query.relative)
-    let private = self.plugins.data.path
-    if private.non-empty() and (target == private or target.starts-with("$private/")) {
-      query.storage.release()
-      return :err FILE_DENIED
-    }
-    query.scan = host/scan-open(self.root.to-c(), query.relative.to-c(), if query.content 1 else 0)
-    if query.scan.is-null() { query.storage.release(); return :err FILE_DENIED }
+    if query.open(self.root, self.plugins.data.path) is :err reason { query.release(); return :err reason }
     self.plugins.query = :some query
     :ok
   }

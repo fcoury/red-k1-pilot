@@ -1,0 +1,110 @@
+// The bridge reports nonempty byte ranges. Keep them in the query arena:
+// more than one display turn may consume the same block of complete lines.
+// A new block replaces this view only after the previous one is exhausted.
+type project-regex = {
+  pattern: string,
+  grouped: bool,
+  output: buffer[search-hit],
+  hits: span[search-hit],
+  base: size,
+  stop: size,
+  failure: string,
+}
+
+ns for file-query {
+  // Only a validated picker timer can request regex matching. The ordinary
+  // SearchWorkspaceContent grant continues to accept literal patterns only.
+  fn configure-project(*self, query: string): status {
+    if query.is-empty() or query.span-bytes().position(0).is-some() or
+        query.contains-string("\n") { return :err "Invalid regex" }
+    if query.len() > MAX_SEARCH_BYTES { return :err "Search too large" }
+    let uppercase = mem/current-arena().alloc-buffer[search-hit](query.len())
+    let sensitive = _find-matches(query.span-bytes(), "\\p{Uppercase}".span-bytes(), uppercase).try > 0
+    let flags = if sensitive "(?m)" else "(?im)"
+    let pattern = "$flags$query"
+    if pattern.len() > MAX_SEARCH_BYTES { return :err "Search too large" }
+    // Compile even when the workspace is empty, so an invalid pattern
+    // always reaches Lua as an error result.
+    if _find-matches([], pattern.span-bytes(), .0) is :err { return :err "Invalid regex" }
+    // Escapes, character classes or inline flags can admit a newline or
+    // change anchoring. Give those expressions one isolated line at a time.
+    let grouped = not (query.contains-string("\\") or query.contains-string("[") or query.contains-string("(?"))
+    self.project = :some self.storage.push[project-regex](.0 | .{
+      pattern = pattern.copied-in(self.storage), grouped, output = self.storage.alloc-buffer[search-hit](MAX_BYTES),
+    })
+    self.content = true
+    self.preview = true
+    self.path = "."
+    self.file = self.storage.alloc-buffer[u8](MAX_BYTES)
+    :ok
+  }
+}
+
+ns for project-regex {
+  fn _block(*self, bytes: span[u8], start: size): status {
+    self.base = start
+    let end = start
+    if self.grouped {
+      end = (start + 16 * arena/kb).min(bytes.len())
+      if end < bytes.len() {
+        while end > start and bytes.[end - 1] != 10 { end = end - 1 }
+      }
+    }
+    // A long line belongs to a single bounded file, at most MAX_BYTES.
+    if end == start {
+      end = if bytes.drop(start).position(10) is :some lf start + lf + 1 else bytes.len()
+    }
+    self.stop = end
+    if bytes.[end - 1] == 10 { end = end - 1 }
+    let n = _find-matches(bytes.slice(start, end), self.pattern.span-bytes(), self.output).try
+    self.hits = self.output.take(n).as-span()
+    :ok
+  }
+
+  fn _line(*self, query: *file-query, end: size) {
+    let start = query.progress.byte
+    let row = query.row.&
+    row.line = query.progress.line
+    let consumed: size = 0
+    for hit in self.hits {
+      let byte = self.base + hit.start.as-size()
+      if byte >= end { break }
+      if consumed == 0 { row.byte = byte }
+      if consumed < SPANS_PER_LINE {
+        row.ranges.append-in(query.storage, .{ start = byte - start, end = self.base + hit.end.as-size() - start })
+      } else { query.truncated = true }
+      consumed = consumed + 1
+    }
+    self.hits = self.hits.drop(consumed)
+    query.progress.line = query.progress.line + 1
+    query.progress.byte = (end + 1).min(self.stop)
+  }
+
+  // Share the original row budget and yield after a block or a short
+  // group of individual line calls. Poll the terminal between turns.
+  fn collect(*self, query: *file-query, root: string, text: string): bool {
+    let bytes = text.span-bytes()
+    let start = query.progress.byte
+    let rows = query.total
+    let until = host/millis() + 4
+    for 0.until(16) {
+      if query.progress.byte >= bytes.len() { break }
+      if self.hits.is-empty() {
+        if self._block(bytes, query.progress.byte) is :err reason {
+          self.failure = reason
+          return true
+        }
+      }
+      while query.progress.byte < self.stop {
+        let byte = query.progress.byte
+        let end = if bytes.slice(byte, self.stop).position(10) is :some lf byte + lf else self.stop
+        self._line(query, end)
+        if query.row.ranges.non-empty() and query._record-match(root, text) { return true }
+        if query.total - rows >= 16 or (rows == 0 and query.total == 1) { return false }
+      }
+      if self.grouped or query.progress.byte - start >= 16 * arena/kb or host/millis() >= until { break }
+    }
+    if query.progress.byte == bytes.len() { query.length = 0 }
+    false
+  }
+}

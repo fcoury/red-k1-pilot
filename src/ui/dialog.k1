@@ -5,6 +5,7 @@ let DIALOG_TITLE: style = .{ fg = 0xf2a4a6, bg = 0x16161b, bits = 1 }
 let DIALOG_ACTIVE: style = .{ fg = 0xe0e0e4, bg = 0x34313d, bits = 1 }
 
 fn _dialog-hint(prompt: *plugin-dialog): string {
+  if prompt.project.is-some() { return " Esc / Ctrl-C cancel " }
   if prompt.kind is :confirm and prompt.generation == 0 and prompt.remaining > 0 {
     return " y accept   Enter / n / Esc cancel "
   }
@@ -56,7 +57,7 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
       let extra: size = if prompt.actions.non-empty() 1 else 0
       if (not prompt.preview-hidden) and prompt.marked() is :some index {
         let item = prompt.items.[index]
-        if item.preview.is-some() or item.symbol.is-some() { extra = extra + 1 }
+        if prompt.project.is-some() or item.preview.is-some() or item.symbol.is-some() { extra = extra + 1 }
       }
       let limit = if prompt.guides.non-empty() or prompt.live.handle != 0 prompt.symbol-rows(width, height) else 9
       4 + prompt.items.len().max(3).min(limit) + extra
@@ -174,6 +175,26 @@ ns for grid {
     }
   }
 
+  fn _project-row(self, item: dialog-item, x: size, y: size, width: size, ink: style) {
+    let right = x + width
+    let muted: style = .{ fg = DIALOG_EDGE.fg, bg = ink.bg, bits = DIALOG_EDGE.bits }
+    let at = self._dialog-label(x + 2, y, width - 2, item.label, ink)
+    if at + 1 >= right { return }
+    at = self._dialog-label(at + 1, y, right - at - 1, item.annotation, muted)
+    if at + 2 >= right { return }
+    at = at + 2
+    let highlights = item.highlights
+    let scalar: size = 0
+    for cluster in grapheme/as-clusters-in(mem/current-arena(), item.detail).! {
+      if at + cluster.cells.max(1) > right { break }
+      while highlights.non-empty() and highlights.[0].end <= scalar { highlights = highlights.drop(1) }
+      scalar = scalar + utf8/count-code-points(cluster.text)
+      let matched = highlights.non-empty() and highlights.[0].start < scalar
+      let color = if matched DIALOG_TITLE | .{ bg = ink.bg } else ink
+      at = self._dialog-line(at, y, right - at, [cluster], color, false)
+    }
+  }
+
   fn _picker(*self, prompt: *plugin-dialog, box: bounds, preview: ?span[grapheme]) {
     let x = box.x + 2
     let width = box.width - 4
@@ -186,7 +207,7 @@ ns for grid {
     // and space while busy. Keep the truncation total ahead of the count.
     let status-width = _back(width, count.len())
     let needed = prompt.status-text.len() + (if prompt.live.busy 2 else 0)
-    if prompt.live.references and needed > status-width { status-width = width }
+    if prompt.project.is-some() or (prompt.live.references and needed > status-width) { status-width = width }
     else { self.*.ascii(x + status-width, divider, count, DIALOG_EDGE) }
     if prompt.status-text.non-empty() {
       let status = if prompt.live.busy "${prompt.live.spinner()} ${prompt.status-text}" else prompt.status-text
@@ -212,6 +233,10 @@ ns for grid {
       if active {
         self.*.fill(x - 1, y, width + 2, ink)
         self.*.put(x, y, "›", .{ fg = DIALOG_TITLE.fg, bg = ink.bg, bits = 1 })
+      }
+      if prompt.project.is-some() {
+        self.*._project-row(item, x, y, width, ink)
+        continue
       }
       if prompt.live.handle != 0 {
         self.*._workspace-row(item, columns, x, y, ink)

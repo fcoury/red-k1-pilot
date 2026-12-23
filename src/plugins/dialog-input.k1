@@ -73,7 +73,8 @@ ns for plugin-dialog {
       self.live.seq = self.live.seq + 1
       self.live.edited-at = host/millis()
     }
-    if self.picker() { self._filter() }
+    if self.project is :some project { project.invalidate(self) }
+    else if self.picker() { self._filter() }
     :ok
   }
 
@@ -177,6 +178,7 @@ ns for plugin-dialog {
     if key == ENTER {
       if self.picker() {
         require self.marked() is :some index else { return :ok :none }
+        if self.project.is-some() { return :ok :none }
         if self.kind is :themes { return :ok :some "true" }
         if self.live.handle != 0 { return :ok :some self.live.selection(index) }
         return :ok :some "${index + 1}"

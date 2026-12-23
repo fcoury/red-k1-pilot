@@ -1,9 +1,9 @@
 // Pin the sole direct Lua startup argument and its resolved parent in the
 // startup arena. The ordinary loader still opens the leaf without following links.
-type script-scope = either { viewport, progress, inlay, breadcrumbs, symbols, workspace-symbols, references }
+type script-scope = either { viewport, progress, inlay, breadcrumbs, symbols, workspace-symbols, references, project-search }
 type script-access = {
   path: string, fields: string, inlay: ?inlay-origin, breadcrumbs: ?breadcrumb-source,
-  outline-origins: outline-sources,
+  outline-origins: outline-sources, project: bool,
 }
 type script-grant = { source: string, path: string }
 
@@ -37,6 +37,7 @@ ns for script-grant {
           :symbols -> item.reads-symbols,
           :workspace-symbols -> item.reads-workspace-symbols,
           :references -> item.reads-references,
+          :project-search -> item.reads-project,
         }
       }
     }
@@ -128,6 +129,11 @@ ns for workspace {
     if outline or search or references {
       access.path = if outline host.symbols.path else if search host.workspace-symbols.path else host.references.path
       access.fields = `${access.fields},"symbols":${host.symbol-icons.to-json()}`
+    }
+    if host.project-search.permits(origin, startup, host.active.as-span(), :project-search) {
+      access.path = host.project-search.path
+      access.project = true
+      access.fields = `${access.fields},"project_search":true`
     }
     host.stage(origin, self.root, self.config, startup, access)
   }

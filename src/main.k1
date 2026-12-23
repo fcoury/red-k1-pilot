@@ -13,7 +13,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-breadcrumbs OWNER] [--grant-breadcrumb-symbols OWNER]
               [--grant-breadcrumb-jumps OWNER] [--grant-split-breadcrumbs OWNER]
               [--grant-split-symbols OWNER] [--grant-split-jumps OWNER]
-              [--grant-symbols OWNER/COMMAND]
+              [--grant-symbols OWNER/COMMAND] [--grant-project-search OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--agent-provider PATH [--agent-read FILE [--agent-write FILE]]]
@@ -68,6 +68,9 @@ grant lsp_symbols/LspReferences and run :plugin LspReferences.
 A sole match opens automatically. Type to filter, press Enter to jump
 or Escape to cancel while waiting for the language server. Toggle the
 preview in symbol and reference pickers with Alt-p or F4.
+Use --grant-project-search OWNER/COMMAND with --plugin OWNER.lua to search
+saved text under --root from Find in Files. Type a regex. Escape or Ctrl-C
+closes the picker. This grant allows previews only, with no file navigation.
 Use --grant-search OWNER to include search terms in that Lua plugin’s events.
 
 Search with :grep text, then :cn and :cp to navigate matching lines.
@@ -156,7 +159,7 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
       if prompt.action-answer(key) is :some answer {
         prompt.submitted = true
         if session._submit-dialog(prompt, answer) is :err message { session.notice = message }
-      } else if key is :alt-p-f4 and prompt.symbol-height != 0 {
+      } else if key is :alt-p-f4 and prompt.symbol-height != 0 and not prompt.project.is-some() {
         prompt.preview-hidden = not prompt.preview-hidden
         prompt.resize-symbols(session.dimensions)
       }
@@ -304,6 +307,7 @@ fn _run(args: span[string]): status {
   let symbol-command = ""
   let workspace-command = ""
   let reference-command = ""
+  let project-command = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -343,6 +347,10 @@ fn _run(args: span[string]): status {
         if not _valid-owner(arg) { return :err "--grant-restore requires OWNER" }
         if restore-owner.non-empty() { return :err "Duplicate restore grant" }
         restore-owner = arg
+      } else if option == "--grant-project-search" {
+        if not _valid-grant(arg) { return :err "--grant-project-search requires OWNER/COMMAND" }
+        if project-command.non-empty() { return :err "Duplicate project search grant" }
+        project-command = arg
       } else if option == "--grant-references" {
         if not _valid-grant(arg) { return :err "--grant-references requires OWNER/COMMAND" }
         if reference-command.non-empty() { return :err "Duplicate references grant" }
@@ -436,14 +444,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.17)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.18)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-references" or "--grant-workspace-symbols" or "--grant-symbols" or
+      "--grant-project-search" or "--grant-references" or "--grant-workspace-symbols" or "--grant-symbols" or
       "--grant-split-jumps" or "--grant-split-symbols" or "--grant-split-breadcrumbs" or
       "--grant-breadcrumb-jumps" or
       "--grant-breadcrumb-symbols" or "--grant-breadcrumbs" or
@@ -471,6 +479,12 @@ fn _run(args: span[string]): status {
     if plugin-host.is-empty() { return :err "--grant-restore requires --plugin-host" }
     if state-path.is-empty() { return :err "--grant-restore requires --plugin-state" }
   }
+  if option == "--grant-project-search" { return :err "--grant-project-search requires OWNER/COMMAND" }
+  if project-command.non-empty() and plugin-host.is-empty() {
+    return :err "--grant-project-search requires --plugin-host"
+  }
+  let project-search = script-grant/resolve("project-search",
+    project-command.split-once("/").before, sources.as-span()).try
   if option == "--grant-references" { return :err "--grant-references requires OWNER/COMMAND" }
   if reference-command.non-empty() and plugin-host.is-empty() {
     return :err "--grant-references requires --plugin-host"
@@ -541,6 +555,16 @@ fn _run(args: span[string]): status {
       return :err "Breadcrumbs, inlay hints, progress and viewport require different owners"
     }
   }
+  let project-owner = project-command.split-once("/").before
+  if project-owner.non-empty() {
+    let other: span[string] = [
+      viewport-owner, progress-owner, inlay-owner, breadcrumb-owner, reference-owner,
+      workspace-command.split-once("/").before, symbol-command.split-once("/").before,
+    ]
+    if other.position(project-owner).is-some() {
+      return :err "Project search requires a separate owner from viewport, progress, inlay, breadcrumbs and symbols"
+    }
+  }
   let breadcrumbs = script-grant/resolve("breadcrumbs", breadcrumb-owner, sources.as-span()).try
   let inlay = script-grant/resolve("inlay-hints", inlay-owner, sources.as-span()).try
   let viewport = script-grant/resolve("viewport", viewport-owner, sources.as-span()).try
@@ -597,7 +621,7 @@ fn _run(args: span[string]): status {
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
-      symbol-icons = settings.symbol-icons,
+      project-search, project-command, symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
       search-grants = search-grants.as-span(),
