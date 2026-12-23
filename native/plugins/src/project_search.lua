@@ -142,7 +142,8 @@ end
 -- Only the submitted query can become history. The host reconstructs
 -- the bounded list in its own storage after rechecking the selected file.
 function project.history(choice, key, value)
-    assert(choice.query ~= "" and not choice.history_query and key == "history_by_cwd"
+    assert(current().dialog and not choice.opened and choice.query ~= ""
+        and not choice.history_query and key == "history_by_cwd"
         and type(value) == "table" and type(value[root]) == "table"
         and value[root][1] == choice.query, "invalid project history")
     choice.history_query = choice.query
@@ -150,7 +151,8 @@ end
 
 function project.open(choice, location, direction)
     assert(not current().dialog and not choice.opened and direction == "current"
-        and type(location) == "table", "invalid project direction")
+        and type(location) == "table" and math.type(location.line) == "integer"
+        and math.type(location.column) == "integer", "invalid project location")
     for key in pairs(location) do assert(choice.location[key] ~= nil) end
     for key, value in pairs(choice.location) do assert(location[key] == value) end
     choice.opened = true

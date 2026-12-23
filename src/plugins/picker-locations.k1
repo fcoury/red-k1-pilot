@@ -17,6 +17,10 @@ ns for picker-location {
   fn at(self, map: positions): ?size {
     if self.line > map.last-vim-line() { return :none }
     let row = map.lines.[self.line]
+    self._at-in-row(map, row, map.horizontal-last(row))
+  }
+
+  fn _at-in-row(self, map: positions, row, last: size): ?size {
     let start = map.edges.[row.start].byte
     if self.column-byte > map.edges.[row.end].byte - start { return :none }
     let byte = start + self.column-byte
@@ -27,7 +31,7 @@ ns for picker-location {
       let mid = (lo + hi) / 2
       if map.edges.[mid].byte < byte { lo = mid + 1 } else { hi = mid }
     }
-    :some lo.min(map.horizontal-last(row))
+    :some lo.min(last)
   }
 }
 

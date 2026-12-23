@@ -73,14 +73,22 @@ fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-c
   assert(project.check-reply(prompt, reply) is :err)
   prompt.submitted = true
   project.accepted = :some 1
+  let before = session._event-state()
   _dispatch-input(session.&, :arrow 107)
   _dispatch-input(session.&, :paste "other".span-bytes())
   _dispatch-input(session.&, :key ENTER)
+  _dispatch-input(session.&, :key 105)
+  _dispatch-input(session.&, :key 120)
+  _dispatch-input(session.&, :page false)
+  assert(before == session._event-state())
+  assert(not session.current().file.dirty())
+  assert(prompt.queued.events.is-empty())
   assert(prompt.key(ENTER, 80) is :ok :none)
   assert-equals(prompt.as-text(), " a ")
   let selected = project.check-reply(prompt, reply).!
   assert-equals(selected.key, "sub/α.txt")
   assert-equals(selected.target.!.stamp.[3], 4)
+  assert-equals(selected.target.!.byte, 8)
   for key in ["id", "call", "extra", "project_open", "effects"] {
     assert(project.check-reply(prompt, _with-field(reply, key, :uint 99)) is :err)
   }
@@ -101,6 +109,44 @@ fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-c
   assert(project.cancelled)
   prompt.live.seq = 2
   assert(project.check-reply(prompt, reply) is :err)
+  plugins.remove-first()
+  assert(plugins.discard-picker-input and not plugins.dialog.is-some())
+}
+
+fn(test-runtime) clamps-project-columns-to-editor-lines-without-relaxing-ordinary-pickers() {
+  let endings: span[span[u8]] = [
+    [13], [11], [12], [0xc2, 0x85], [0xe2, 0x80, 0xa8], [0xe2, 0x80, 0xa9], [13, 10],
+  ]
+  for ending in endings {
+    let session = _state-session(.0)
+    defer session.release()
+    let separator = string/wrap-bytes(ending)
+    let crlf = separator == "\r\n"
+    let contents = if crlf "abc\r\n" else "foo${separator}orchid39\n"
+    let column = if crlf 4 else 3 + ending.len()
+    let location: picker-location = .{ path = "/blue.txt", line = 0, column-byte = column }
+    let destination = session._stage-project(location, contents.span-bytes()).!
+    defer destination.release()
+    destination.publish(session.&)
+    assert-equals(session.current().cursor().line, 0)
+    assert-equals(session.current().cursor().grapheme, 3)
+    assert(not location.at(session.current().file.map).is-some())
+  }
+}
+
+fn(test-runtime) rejects-interior-scalar-offsets-in-both-search-and-editor-text() {
+  let bytes = "hello ßorchid39".span-bytes()
+  assert(_project-boundary(bytes, 6))
+  assert(not _project-boundary(bytes, 7))
+  assert(_project-boundary(bytes, 8))
+  let session = _state-session(.0)
+  defer session.release()
+  let bom = string/wrap-bytes([0xef, 0xbb, 0xbf])
+  let location: picker-location = .{ path = "/blue.txt", line = 0, column-byte = 1 }
+  assert(session._stage-project(location, "${bom}xorchid39".span-bytes()) is :err)
+  assert(session._stage-project(location | .{ column-byte = 7 }, bytes) is :err)
+  assert-equals(session.files.len(), 2)
+  assert(session.plugins.data.bytes.is-empty())
 }
 
 fn(test-runtime) stages-project-files-before-publication-and-preserves-dirty-split-undo() {

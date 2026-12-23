@@ -1,7 +1,7 @@
 // The scanner writes an opaque 32-byte stamp. The query owns a copy
 // with each selected file's name and byte position through dismissal.
 type(alias) project-stamp = array[u64, 4]
-type project-target = { stamp: project-stamp, id: string, location: picker-location }
+type project-target = { stamp: project-stamp, byte: size, id: string, location: picker-location }
 let PROJECT_STALE: string = "Cannot open result. File changed or unavailable"
 let PROJECT_DIRTY: string = "Cannot open result. Target has unsaved changes"
 
@@ -99,7 +99,7 @@ ns for plugin-data {
 
 // A staged file owns its editor until publish transfers it to the
 // workspace. Reuse keeps only an index, never a view into the file list.
-type project-destination = { index: size, line: size, grapheme: size, fresh: ?*opened-file }
+type project-destination = { index: size, line: size, at: size, fresh: ?*opened-file }
 
 ns for project-destination {
   fn release(*self) {
@@ -112,7 +112,31 @@ ns for project-destination {
       self.fresh = :none
     }
     if session.active != self.index { session.select(self.index) }
-    session._place-plugin-cursor(self.grapheme, self.line, true)
+    session._place-plugin-at(self.at, self.line, true)
+  }
+}
+
+// A byte regex can begin inside a scalar. Reject it at the original
+// search hit, even when a shorter editor row would hide that offset.
+fn _project-boundary(bytes: span[u8], byte: size): bool {
+  byte == bytes.len() or (byte < bytes.len() and bytes.[byte].bit-and(0xc0) != 0x80)
+}
+
+ns for picker-location {
+  // Search counts LF-delimited lines. Red opens the same numbered editor
+  // row, which may end earlier at CR, VT, FF, NEL, LS or PS. OpenLocation
+  // removes only LF, so the other separators count as cursor stops.
+  fn project-at(self, map: positions): ?size {
+    if self.line > map.last-vim-line() { return :none }
+    let row = map.lines.[self.line]
+    let start = map.edges.[row.start].byte
+    let end = map.edges.[row.end].byte
+    let limit = map.edges.[row.next].byte
+    if limit > end and map.bytes.[limit - 1] == 10 { limit = limit - 1 }
+    let byte = start + self.column-byte.min(limit - start)
+    if not _project-boundary(map.bytes, byte) { return :none }
+    let bounded = self | .{ column-byte = byte.min(end) - start }
+    bounded._at-in-row(map, row, if limit > end row.end else row.last())
   }
 }
 
@@ -131,7 +155,9 @@ ns for workspace {
       bytes.data-ptr(), bytes.len())
     if n <= 0 or n.as-size() > bytes.len() { return :err PROJECT_STALE }
     let text = bytes.take(n.as-size()).as-span()
-    if text.position(0).is-some() or not utf8/is-valid(text) { return :err PROJECT_STALE }
+    if text.position(0).is-some() or (not utf8/is-valid(text)) or not _project-boundary(text, target.byte) {
+      return :err PROJECT_STALE
+    }
     :ok text
   }
 
@@ -159,11 +185,11 @@ ns for workspace {
       fresh
     }
     let map = file.editor.file.map
-    require location.at(map) is :some at else {
+    require location.project-at(map) is :some at else {
       destination.release()
       return :err PROJECT_STALE
     }
-    destination.grapheme = at - map.lines.[location.line].start
+    destination.at = at
     :ok destination
   }
 

@@ -93,6 +93,21 @@ def check(vm):
         invalid.append(
             [dict(startup, source=source.replace(before, after)), *flow[1:], value(choice)]
         )
+    target = 'red.editor.open_location(util.get(item, "data", "location"), target)'
+    for field in ("column", "line"):
+        for change in (f"loc.{field} + 0.0", f"tostring(loc.{field})"):
+            replacement = (
+                f'local loc = util.get(item, "data", "location")\n'
+                f"    loc.{field} = {change}\n"
+                "    red.editor.open_location(loc, target)"
+            )
+            invalid.append(
+                [
+                    dict(startup, source=startup["source"].replace(target, replacement)),
+                    *flow[1:],
+                    value(choice),
+                ]
+            )
     for i, messages in enumerate(invalid):
         replies = exchange(vm, messages)
         require(

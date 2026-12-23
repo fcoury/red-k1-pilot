@@ -84,8 +84,15 @@ ns for workspace {
     let map = state.file.map
     let target = y.min(map.last-vim-line())
     let line = map.lines.[target]
+    self._place-plugin-at((line.start + x).min(map.horizontal-last(line)), target, jump)
+  }
+
+  // The caller has already bounded the absolute grapheme for this row.
+  fn _place-plugin-at(*self, at: size, target: size, jump: bool) {
+    let state = self.current()
+    let map = state.file.map
     let before = self._event-state()
-    state.jump((line.start + x).min(map.horizontal-last(line)))
+    state.jump(at)
     let windows = state.windows.&
     let pane = windows.current()
     let height = windows.bounds-at(windows.active).height

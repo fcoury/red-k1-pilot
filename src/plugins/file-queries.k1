@@ -180,7 +180,7 @@ ns for file-query {
     if display is :some item {
       if self.stamp is :some stamp and item.preview is :some location {
         target = :some self.storage.push[project-target](.{
-          stamp, id = item.id.copied-in(self.storage),
+          stamp, byte = self.row.byte, id = item.id.copied-in(self.storage),
           location = location | .{ path = location.path.copied-in(self.storage) },
         })
       }
