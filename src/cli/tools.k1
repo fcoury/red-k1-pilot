@@ -313,7 +313,10 @@ ns for workspace {
     if self.agent.modal() { return self.plugins.services.wait(8) }
     if (not self.plugins.dialog.is-some()) and self.command-line.len() == 0 and self.search.pending() { return 0 }
     if self.plugins.query.is-some() { return 0 }
-    if self.plugins.dialog is :some prompt { return if prompt.submitted 1 else 8 }
+    if self.plugins.dialog is :some prompt {
+      if prompt.batch.loading(prompt.items.len()) { return if prompt.batch.waiting 1 else 0 }
+      return if prompt.submitted 1 else 8
+    }
     if self.plugins.pending() or self.agent.active() { return 1 }
     if self.server.running() and self.plugins.progress.path.non-empty() { return self.plugins.services.wait(4) }
     if self.job.is-some() or self.server.running() { return self.plugins.services.wait(15) }

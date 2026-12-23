@@ -36,7 +36,8 @@ type plugin-dialog = {
   cancel: string,
   accepting: bool,
   items: span[dialog-item],
-  prefixes: span[string],
+  guides: span[symbol-guide],
+  batch: symbol-batch,
   actions: span[picker-action],
   continuation: ?size,
   submitted: bool,
@@ -65,6 +66,8 @@ fn _dialog-string(value: rpc-value, key: string, limit: size): result[string, st
 
 ns for plugin-dialog {
   fn picker(self: *plugin-dialog): bool { self.kind is :picker or self.kind is :themes }
+
+  fn paused(self: *plugin-dialog): bool { self.batch.waiting or not self.submitted }
 
   fn marked(self: *plugin-dialog): ?size {
     if self.row >= self.matches.len() { return :none }
@@ -171,7 +174,7 @@ ns for plugin-dialog {
     if picker {
       let keys: span[string] = [
         "title", "items", "query", "selection", "selection_set", "status", "placeholder",
-        "item_layout", "actions", "continuation",
+        "item_layout", "actions", "continuation", "batch",
       ]
       require _only-fields(params, keys) and
           params.get("items") is :some :array values and values.len() <= MAX_DIALOG_ROWS else {
@@ -186,9 +189,19 @@ ns for plugin-dialog {
         require field is :bool present else { return :err INVALID_DIALOG }
         select = select or present
       }
+      if params.get("batch") is :some batch {
+        require (not select) and initial.is-empty() and values.len() == 0 and
+            (not self.continuation.is-some()) and self.actions.len() == 0 and
+            _only-fields(batch, ["handle", "timer_id"]) and
+            _unsigned(batch.get("handle")) is :some handle and handle > 0 and
+            batch.get("timer_id") is :some :str timer and timer == _symbol-timer(handle, 0) else {
+          return :err INVALID_DIALOG
+        }
+        self.batch.handle = handle
+      }
       let rows = self.storage.alloc-buffer[dialog-item](values.len())
       for value in values {
-        if values.len() > SYMBOL_LIMIT and value.get("symbol").is-some() { return :err INVALID_DIALOG }
+        if values.len() > SYMBOL_CHUNK and value.get("symbol").is-some() { return :err INVALID_DIALOG }
         rows.[it-index] = self._item(value).try
       }
       self.items = rows.as-span()
@@ -223,7 +236,7 @@ ns for plugin-dialog {
     storage.push[plugin-dialog](.{
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
-      items = .0, prefixes = .0, actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
+      items = .0, guides = .0, batch = .0, actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
       continuation = :none, submitted = false, queued = .0,
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,
       recall = .0, depth = 0, draft = .0, draft-byte = 0,
@@ -240,18 +253,46 @@ ns for plugin-dialog {
   fn as-text(self: *plugin-dialog): string { string/wrap-bytes(self.bytes.as-span()) }
 
   fn _filter(*self) {
-    let query = picker-query/new(self.as-text())
     self.row = 0
     self.matches.clear()
-    for item in self.items {
+    self._filter-from(0)
+  }
+
+  // With an unchanged query, existing ranks are still valid. Score only
+  // the appended rows and preserve selection by original item index.
+  fn _filter-from(*self, offset: size) {
+    let query = picker-query/new(self.as-text())
+    let previous = self.matches.len()
+    for item in self.items.drop(offset) {
       if query.rank(item) is :some rank {
-        self.matches.append-in(self.storage, .{ index = it-index, rank })
+        self.matches.append-in(self.storage, .{ index = offset + it-index, rank })
       }
     }
-    if query.text.non-empty() {
-      self.matches.as-buffer().sort-with(fn(a, b) {
-        if a.rank == b.rank a.index.compare(b.index) else a.rank.compare(b.rank)
-      })
+    if query.text.is-empty() or self.matches.len() == previous { return }
+    let matches = self.matches.as-buffer()
+    matches.drop(previous).sort-with(fn(a, b) {
+      if a.rank == b.rank a.index.compare(b.index) else a.rank.compare(b.rank)
+    })
+    if previous == 0 or matches.[previous - 1].rank <= matches.[previous].rank { return }
+
+    // Merge backwards using only the short incoming run as scratch.
+    // Prior indices win ties. Only strictly better ranks move the cursor.
+    let incoming = matches.as-span().drop(previous).copied-in(mem/current-arena())
+    let rank = matches.[self.row].rank
+    for entry in incoming {
+      if entry.rank >= rank { break }
+      self.row = self.row + 1
+    }
+    let left = previous
+    let right = incoming.len()
+    while right > 0 {
+      if left > 0 and matches.[left - 1].rank > incoming.[right - 1].rank {
+        left = left - 1
+        matches.[left + right] = matches.[left]
+      } else {
+        right = right - 1
+        matches.[left + right] = incoming.[right]
+      }
     }
   }
 }

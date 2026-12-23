@@ -27,7 +27,17 @@ local create, resume = coroutine.create, coroutine.resume
 local status, yield = coroutine.status, coroutine.yield
 local queue, next_id = nil, 0
 local wait_dialog = {}
-dialogs(red.ui, request, array, null, freeze, function() return queue end, wait_dialog)
+-- Only resume the timeout listeners for this VM. A picker tick is a
+-- continuation of its command, never a second concurrent invocation.
+local function tick(id)
+    for _, listener in ipairs(events) do
+        if listener[1] == "timeout:callback" then
+            local value, err = listener[2](red, { timer_id = id })
+            assert(value ~= nil or type(err) ~= "table", "picker timer failed")
+        end
+    end
+end
+local batch_timer = dialogs(red.ui, request, array, null, freeze, function() return queue end, wait_dialog, tick)
 local initializing
 local latest, tags = {}, {}
 local function wrap(run)
@@ -98,7 +108,9 @@ local function call(method, params, callback, document)
             value = reply
         else
             value = reply.value
-            if method == "GetEditorInfo" or method == "GetViewportLayout" or method == "EditHistory" then
+            if method == "DocumentSymbols" and value.ok and #value.symbols > 64 then
+                queue.outline = #value.symbols
+            elseif method == "GetEditorInfo" or method == "GetViewportLayout" or method == "EditHistory" then
                 value.request_id = id
             end
         end
@@ -291,7 +303,7 @@ function red.command(spec)
     commands[#commands + 1] = spec
 end
 
-local listen, service_handlers = services(red, request, array, call)
+local listen, service_handlers = services(red, request, array, call, batch_timer)
 
 function red.on(name, callback)
     assert(type(callback) == "function")

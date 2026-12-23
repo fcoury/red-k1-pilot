@@ -1,13 +1,15 @@
-let SYMBOL_LIMIT: size = 64
+let SYMBOL_CHUNK: size = 64
+let SYMBOL_LIMIT: size = 4096
+let SYMBOL_DEPTH: size = 64
 let WRONG_SYMBOL_URI: string = "document symbol response belongs to another document"
 let BAD_SYMBOL_POSITION: string = "invalid document symbol range"
 let INVALID_SYMBOL_TEXT: string = "invalid document symbol text"
-let SYMBOL_OVERFLOW: string = "too many document symbols (limit 64)"
 
 // Only these checked targets outlive the server read. The flow arena owns
 // their IDs and labels until the command finishes or its owner retires.
+type symbol-guide = { parent: ?size, sibling: ?size }
 type symbol-target = {
-  id: string, name: string, kind: size, parent: ?size,
+  id: string, name: string, annotation: string, kind: size, guide: symbol-guide,
   line: size, column-utf16: size, start-byte: size,
 }
 
@@ -32,7 +34,8 @@ fn _symbol-range(index: text/document, value: ?rpc-value): result[symbol-range, 
 // All wire strings and the UTF-16 index expire with the response frame.
 type symbol-decoder = {
   flow: *symbol-flow, index: text/document, file-json: string,
-  records: list[string], picker-bytes: size,
+  frame: *arena, records: list[string], record-bytes: size,
+  picker-bytes: size, display-bytes: size,
 }
 
 // Signatures and container names may wrap or use tabs. Keep them on one
@@ -50,17 +53,21 @@ fn _symbol-annotation(text: string): result[string, string] {
 
 ns for symbol-decoder {
   fn append(*self, values: span[rpc-value], parent: ?size, depth: size): status {
+    if values.len() == 0 { return :ok }
+    if depth >= SYMBOL_DEPTH { return :err PLUGIN_TOO_LARGE }
     let flow = self.flow
-    let prefix = if parent is :some i flow.targets.[i].id else "root"
+    let prefix = if parent is :some i and i < SYMBOL_LIMIT flow.targets.[i].id else "root"
     let parent-json = if parent.is-some() json/to-string(prefix) else "null"
+    let previous: ?size = :none
+    let scratch = mem/current-arena()
     for value in values {
-      let n = self.records.len()
-      if n >= SYMBOL_LIMIT { return :err SYMBOL_OVERFLOW }
+      let mark = scratch.mark()
+      defer scratch.pop-to-mark(mark)
+      let n = flow.total
+      flow.total = n + 1
       require value.get("name") is :some :str name else { return :err "missing string field `name`" }
       if name.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
       if _safe(name) != name { return :err INVALID_SYMBOL_TEXT }
-      let id = "$prefix:$it-index:$name"
-      if id.len() >= MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
       let source = value
       let flat = value.get("location").is-some()
       if value.get("location") is :some location {
@@ -73,36 +80,59 @@ ns for symbol-decoder {
         selection = _symbol-range(self.index, :some selected).try
       }
       require _unsigned(value.get("kind")) is :some kind else { return :err "missing numeric field `kind`" }
-      if kind == 0 or kind > SYMBOL_NAMES.len() { return :err "invalid symbol kind `$kind`" }
+      if kind == 0 or kind > SYMBOL_NAMES.len() {
+        return :err "invalid symbol kind `$kind`".copied-in(self.frame)
+      }
+      // Count and validate the truncated suffix too. Only the retained
+      // preorder needs IDs, display records or navigation authority.
+      let annotation = ""
+      let detail = "null"
+      if value.get(if flat "containerName" else "detail") is :some :str text {
+        if text.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
+        annotation = _symbol-annotation(text).try
+        detail = json/to-string(annotation)
+      }
+      if n >= SYMBOL_LIMIT {
+        if (not flat) and value.get("children") is :some :array children {
+          self.append(children, :some n, depth + 1).try
+        }
+        continue
+      }
+      let id = "$prefix:$it-index:$name"
+      if id.len() >= MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
       let kind-name = SYMBOL_NAMES.[kind - 1]
       // Lua assembles this second ID for the picker. Reject it before
       // sending a result that the dialog decoder cannot accept.
       let picker-id = "symbol:$kind-name:${flow.path}:${selection.line}:${selection.column-utf16}:$name"
       if picker-id.len() >= MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
-      let detail = "null"
-      if value.get(if flat "containerName" else "detail") is :some :str text {
-        if text.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
-        detail = json/to-string(_symbol-annotation(text).try)
-      }
       let id-json = json/to-string(id)
       let name-json = json/to-string(name)
-      // The worker's picker frame is smaller than the outgoing result.
-      // Reserve space for the envelope and fixed fields in every row.
-      self.picker-bytes = self.picker-bytes + 256 + json/to-string(picker-id).len() +
+      // Bound each worker frame and the aggregate display data separately.
+      // A repeated icon override is absent from the normalized LSP result.
+      if n % SYMBOL_CHUNK == 0 { self.picker-bytes = 1024 }
+      let row-bytes = 256 + json/to-string(picker-id).len() +
         name-json.len() + detail.len() + id-json.len() + parent-json.len() + self.file-json.len()
       for override in flow.icons.overrides {
         if kind-name.equals-ignore-ascii-case(override.key) {
-          self.picker-bytes = self.picker-bytes + json/to-string(override.value).len()
+          row-bytes = row-bytes + json/to-string(override.value).len()
         }
       }
-      if self.picker-bytes > PLUGIN_REPLY_BYTES { return :err PLUGIN_TOO_LARGE }
+      if row-bytes > PLUGIN_REPLY_BYTES - self.picker-bytes or
+          row-bytes > MAX_PLUGIN_PAYLOAD - self.display-bytes { return :err PLUGIN_TOO_LARGE }
+      self.picker-bytes = self.picker-bytes + row-bytes
+      self.display-bytes = self.display-bytes + row-bytes
       let identity = `"id":$id-json,"parent_id":$parent-json,"name":$name-json`
       let info = `"detail":$detail,"kind":$kind,"kind_name":"$kind-name","depth":$depth`
       let fields = `"file":${self.file-json},"range":${range.json},"selection_range":${selection.json}`
       let record = `{$identity,$info,$fields}`
-      self.records.append(record)
+      if record.len() + 1 > MAX_PLUGIN_PAYLOAD - self.record-bytes { return :err PLUGIN_TOO_LARGE }
+      self.record-bytes = self.record-bytes + record.len() + 1
+      self.records.append-in(self.frame, record.copied-in(self.frame))
+      if previous is :some last { flow.targets.[last].guide.sibling = :some n }
+      previous = :some n
       flow.targets.append-in(flow.storage, .{
-        id = id.copied-in(flow.storage), name = name.copied-in(flow.storage), kind, parent,
+        id = id.copied-in(flow.storage), name = name.copied-in(flow.storage), kind,
+        annotation = annotation.copied-in(flow.storage), guide = .{ parent, sibling = :none },
         line = selection.line, column-utf16 = selection.column-utf16, start-byte = selection.start-byte,
       })
       if (not flat) and value.get("children") is :some :array children {
@@ -127,15 +157,24 @@ ns for symbol-flow {
     let file = json/to-string(self.path)
     let rows = ""
     if result is :array values {
+      // Temporary JSON fragments expire per row. The serialized records
+      // persist in the caller's frame through the final envelope check.
+      let frame = mem/current-arena()
+      let scratch = arena/init(64 * arena/kb)
+      defer scratch.release()
       let decoder: symbol-decoder = .{
-        records = .0, picker-bytes = 1024,
-        flow = self, index = text/document/new-in(mem/current-arena(), source), file-json = file,
+        frame, records = .0, picker-bytes = 0, display-bytes = 0, record-bytes = 0,
+        flow = self, index = text/document/new-in(scratch, source), file-json = file,
       }
-      decoder.append(values, :none, 0).try
+      {
+        mem/push-arena(scratch)
+        defer { mem/pop-arena() }
+        decoder.append(values, :none, 0).try
+      }
       rows = string/join(decoder.records, ",")
     } else if not (result is :null) { return :err "document symbol response was not an array" }
     let info = `"file":$file,"buffer_index":${self.file},"document_id":${self.file + 1}`
-    let data = `"revision":${self.revision},"total":${self.targets.len()},"symbols":[$rows]`
+    let data = `"revision":${self.revision},"total":${self.total},"symbols":[$rows]`
     let answer = `{"ok":true,"value":{"ok":true,$info,$data}}`
     if answer.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     :ok answer

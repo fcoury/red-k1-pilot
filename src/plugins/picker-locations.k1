@@ -43,6 +43,8 @@ ns for workspace {
   }
 
   fn _validate-previews(self: *workspace, prompt: *plugin-dialog, binding: *document-binding): status {
+    if prompt.batch.handle != 0 { return self._validate-symbols(prompt, binding) }
+    if self.plugins.outline is :some flow and flow.targets.len() > SYMBOL_CHUNK { return :err SYMBOL_DENIED }
     for entry in prompt.items {
       if entry.symbol.is-some() { return self._validate-symbols(prompt, binding) }
       if entry.preview is :some location {

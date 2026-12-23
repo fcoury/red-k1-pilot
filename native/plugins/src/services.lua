@@ -1,6 +1,6 @@
 -- A service ID is opaque. Only K1 can start an operation or deliver its
 -- events. This generation holds the Lua callbacks, never a native handle.
-local red, request, array, call = ...
+local red, request, array, call, batch_timer = ...
 local clock, process, workspace = {}, {}, {}
 red.time, red.process, red.workspace = clock, process, workspace
 
@@ -84,10 +84,16 @@ function clock.set_timeout(delay)
     -- nonnegative fractions before scheduling integer milliseconds.
     if type(delay) == "string" and delay:match("^%+?%d+$") then delay = tonumber(delay) end
     if type(delay) == "number" and delay >= 0 then delay = math.floor(delay) end
+    if delay == 0 then
+        local id = batch_timer()
+        if id then return id end
+    end
     return execute("SetTimeout", { delay_ms = delay })
 end
 
 function clock.cancel_timeout(id)
+    -- Picker timers end when the host answers or retires the dialog.
+    if type(id) == "string" and id:match("^s%-%d+%-%d+$") then return nil end
     local _, err = execute("CancelTimeout", { timer_id = text(id) })
     if err then return nil, err end
     return nil

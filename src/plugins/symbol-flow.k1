@@ -8,7 +8,7 @@ type symbol-flow = {
   storage: *arena, generation: u64, request: size, call: size,
   file: size, epoch: u64, revision: u64, uri: string, path: string,
   pending: bool, server-id: ?size, answer: string, failure: string,
-  targets: list[symbol-target], accepted: ?size, icons: symbol-icons,
+  total: size, targets: list[symbol-target], accepted: ?size, icons: symbol-icons,
 }
 
 ns for plugin-host {
@@ -52,7 +52,7 @@ ns for workspace {
     let file = if path.starts-with(prefix) path.drop(prefix.len()) else path
     let storage = arena/init(8192)
     self.plugins.outline = :some storage.push[symbol-flow](.{
-      server-id = :none, answer = "", failure = "", targets = .0, accepted = :none,
+      server-id = :none, answer = "", failure = "", total = 0, targets = .0, accepted = :none,
       storage, icons = self.plugins.symbol-icons, generation = item.generation, request = item.last-id, call = binding.calls,
       file = self.active, epoch = binding.epoch, revision = binding.revision,
       uri = file-uri(path).copied-in(storage), path = file.copied-in(storage), pending = true,

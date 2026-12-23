@@ -25,30 +25,34 @@ ns for plugin-dialog {
   }
 }
 
+// The prompt owns the full guide table. Only already published siblings
+// count, and filtering must not alter ancestry. Build just the painted rows.
+fn _symbol-prefix(guides: span[symbol-guide], row: size): string {
+  let current = row
+  let segments: list[string] = .0
+  loop {
+    let guide = guides.[current]
+    let last = not (guide.sibling is :some next and next < guides.len())
+    let segment = if current == row {
+      if last "└╴" else "├╴"
+    } else if last "  " else "│ "
+    segments.append(segment)
+    require guide.parent is :some previous else { break }
+    current = previous
+  }
+  segments.as-buffer().reverse()
+  string/join(segments, "")
+}
+
 ns for symbol-flow {
-  // Derive guides from the complete preorder, so filtering leaves the
-  // original ancestry and last-sibling markers intact.
-  fn prefix(self: *symbol-flow, row: size): string {
-    let current = row
-    let result = ""
-    loop {
-      let parent = self.targets.[current].parent
-      let last = true
-      for i in (current + 1).until(self.targets.len()) {
-        if self.targets.[i].parent == parent { last = false; break }
-      }
-      let segment = if current == row {
-        if last "└╴" else "├╴"
-      } else if last "  " else "│ "
-      result = "$segment$result"
-      require parent is :some previous else { break }
-      current = previous
-    }
-    result
+  fn copy-guides-in(self: *symbol-flow, storage: *arena): span[symbol-guide] {
+    let guides = storage.alloc-buffer[symbol-guide](self.targets.len())
+    for target in self.targets { guides.[it-index] = target.guide }
+    guides.as-span()
   }
 
   fn _matches(self: *symbol-flow, target: symbol-target, row: symbol-row): bool {
-    let parent = if target.parent is :some index self.targets.[index].id else ""
+    let parent = if target.guide.parent is :some index self.targets.[index].id else ""
     row.id == target.id and row.parent == parent and row.kind == SYMBOL_NAMES.[target.kind - 1] and
       row.path == self.path and row.line == target.line and row.column-utf16 == target.column-utf16
   }
@@ -75,10 +79,15 @@ ns for workspace {
     require self.plugins.outline is :some flow and (not flow.pending) and
         self._current-symbols(flow, binding) and prompt.generation == flow.generation and
         prompt.request == flow.request and prompt.call == flow.call + 1 and
-        prompt.items.len() == flow.targets.len() and prompt.actions.len() == 0 else {
-      return :err SYMBOL_DENIED
-    }
-    let prefixes = prompt.storage.alloc-list[string](prompt.items.len())
+        prompt.actions.len() == 0 else { return :err SYMBOL_DENIED }
+    let count = flow.targets.len()
+    if prompt.batch.handle != 0 {
+      if count <= SYMBOL_CHUNK or count > SYMBOL_LIMIT or prompt.items.non-empty() or
+          _safe(flow.path) != flow.path or _safe(prompt.title) != prompt.title or
+          _safe(prompt.placeholder) != prompt.placeholder or prompt.status-text != flow._symbol-status(0) { return :err SYMBOL_DENIED }
+      prompt.batch.rows = prompt.storage.alloc-buffer[dialog-item](count)
+      prompt.matches = prompt.storage.alloc-list[dialog-match](count)
+    } else if prompt.items.len() != count or count > SYMBOL_CHUNK { return :err SYMBOL_DENIED }
     for item in prompt.items {
       let target = flow.targets.[it-index]
       require item.symbol is :some row and flow._matches(target, row) and
@@ -86,9 +95,8 @@ ns for workspace {
           item.label == target.name and target.at(self.current().file.map).is-some() else {
         return :err SYMBOL_DENIED
       }
-      prefixes.append-in(prompt.storage, flow.prefix(it-index).copied-in(prompt.storage))
     }
-    prompt.prefixes = prefixes.as-span()
+    prompt.guides = flow.copy-guides-in(prompt.storage)
     :ok
   }
 

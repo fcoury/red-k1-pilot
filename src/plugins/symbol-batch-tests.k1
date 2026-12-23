@@ -1,0 +1,228 @@
+fn(test) keeps-symbol-ticks-out-of-the-normal-call-budget() {
+  assert-equals(_symbol-timer(7, 0), "s-7-1")
+  assert-equals(_symbol-timer(7, 4032), "s-7-64")
+  let reply = _json(`{"id":1,"call":2,"method":"UpdatePickerItems","params":{}}`)
+  assert(_document-call(reply, 1, 1) is :err)
+  assert(_document-call(reply, 1, 2) is :err)
+}
+
+let BATCH_OPEN: string = `{"title":"Document Symbols","query":"","selection":"","items":[],
+  "placeholder":"Filter document symbols","status":"Loading 0/65 symbols",
+  "item_layout":"label_first","batch":{"handle":7,"timer_id":"s-7-1"}}`
+
+// One real modal owner and a simulated stdio receive frame. The final
+// exact match must sort ahead of the first 64 fuzzy ones.
+fn _batch-session(): workspace {
+  let session = _state-session(.0)
+  let plugins = session.plugins.&
+  let item = plugins.active.[0].&
+  plugins.workspace-grants = []
+  item.reads-symbols = true
+  item.last-id = 1
+  plugins.symbol-command = "one/Mark"
+  session.invoke-plugin("Mark", false).!
+  let batch = plugins.queue.[0].&
+  batch.sent = true
+  batch.documents.calls = 2
+  let storage = arena/init(8192)
+  let flow = storage.push[symbol-flow](_sample-symbols(storage))
+  plugins.outline = :some flow
+  let nodes: list[string] = .0
+  for i in 0.until(65) {
+    let label = if i == 64 "ab" else "a_b"
+    nodes.append(`{"name":"$label","kind":12,"range":$SYMBOL_SPAN}`)
+  }
+  let data = _json(`{"result":[${string/join(nodes, ",")}]}`)
+  let _ = flow.normalize(data, "a👋b\nsecond\n").!
+  session._open-dialog(item.*, batch, :picker, _json(BATCH_OPEN)).!
+  session
+}
+
+fn _batch-update(final: bool): rpc-value {
+  let header = `"id":1,"call":2,"method":"UpdatePickerItems"`
+  let timer = if final `"offset":64,"timer_id":"s-7-2","status":"65 symbols"`
+    else `"offset":0,"timer_id":"s-7-1","status":"Loading 64/65 symbols","next_timer_id":"s-7-2"`
+  let name = if final "ab" else "a_b"
+  let start: size = if final 64 else 0
+  let rows: list[string] = .0
+  for i in start.until(if final 65 else 64) {
+    let text = `"id":"symbol:Function:a:0:3:$name","label":"$name","detail":"1:4"`
+    let symbol = `{"kind":"Function","id":"root:$i:$name"}`
+    let preview = `{"path":"a","line":0,"column":3}`
+    rows.append(`{$text,"symbol":$symbol,"preview":$preview}`)
+  }
+  _json(`{$header,"params":{"handle":7,$timer,"items":[${string/join(rows, ",")}]}}`)
+}
+
+fn(test-runtime) preserves-filter-caret-preview-and-selection-during-appends() {
+  let session = _batch-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let flow = session.plugins.outline.!
+  let map = session.current().file.map
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  prompt.insert("ab".span-bytes()).!
+  let scratch = arena/init(8192)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  let reply = _batch-update(false)
+  assert(prompt._take-chunk(flow, map, reply) is :err)
+  prompt.batch.waiting = true
+  prompt._take-chunk(flow, map, reply).!
+  assert(prompt._take-chunk(flow, map, reply) is :err)
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](8192).fill(0)
+  assert-equals(prompt.status-text, "Loading 64/65 symbols")
+  assert(prompt.key(CTRL_N, 80) is :ok :none)
+  assert(prompt.marked() is :some 1)
+  prompt.batch.waiting = true
+  prompt._take-chunk(flow, map, _batch-update(true)).!
+  assert-equals(prompt.as-text(), "ab")
+  assert-equals(prompt.caret-byte, 2)
+  assert-equals(prompt.status-text, "65 symbols")
+  assert-equals(prompt.matches.[0].index, 64)
+  assert-equals(prompt.row, 2)
+  assert(prompt.key(ENTER, 80) is :ok :some "2")
+  assert(session.as-picker-preview(prompt).is-some())
+  assert-equals(session.plugins.queue.[0].documents.calls, 2)
+}
+
+fn(test-runtime) rejects-uncorrelated-and-malformed-updates-atomically() {
+  let session = _batch-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let flow = session.plugins.outline.!
+  let map = session.current().file.map
+  let first = _batch-update(false)
+  prompt.batch.waiting = true
+  for field in ["id", "call", "method", "extra"] {
+    assert(prompt._take-chunk(flow, map, _with-field(first, field, :uint 3)) is :err)
+  }
+  for field in ["handle", "offset", "timer_id", "next_timer_id", "status", "items", "extra"] {
+    let params = _with-field(first.get("params").!, field, :uint 3)
+    assert(prompt._take-chunk(flow, map, _with-field(first, "params", params)) is :err)
+  }
+  assert(prompt.items.is-empty())
+  assert-equals(prompt.status-text, "Loading 0/65 symbols")
+  prompt._take-chunk(flow, map, first).!
+  prompt.batch.waiting = true
+  assert(prompt._take-chunk(flow, map, first) is :err)
+  let last = _batch-update(true)
+  let params = last.get("params").!
+  let row = _array(params, "items").[0]
+  for field in ["id", "label", "detail", "annotation", "search_path", "symbol", "preview"] {
+    let forged = _with-field(row, field, :str "bad")
+    let changed = _with-field(params, "items", :array [forged])
+    assert(prompt._take-chunk(flow, map, _with-field(last, "params", changed)) is :err)
+  }
+  let extra = _with-field(params, "next_timer_id", :null)
+  assert(prompt._take-chunk(flow, map, _with-field(last, "params", extra)) is :err)
+  assert-equals(prompt.items.len(), 64)
+  assert-equals(prompt.status-text, "Loading 64/65 symbols")
+}
+
+fn(test-runtime) captures-early-choice-or-cancellation-before-the-next-tick() {
+  for key in [ENTER, ESCAPE] {
+    let session = _batch-session()
+    defer session.release()
+    let prompt = session.plugins.dialog.!
+    let flow = session.plugins.outline.!
+    let map = session.current().file.map
+    prompt.batch.waiting = true
+    prompt._take-chunk(flow, map, _batch-update(false)).!
+    prompt.batch.waiting = true
+    _dispatch-input(session.&, :paste "ab".span-bytes())
+    _dispatch-input(session.&, :key CTRL_N)
+    _dispatch-input(session.&, :key key)
+    _dispatch-input(session.&, :key 105)
+    _dispatch-input(session.&, :paste "unexpected".span-bytes())
+    assert(prompt.submitted)
+    assert-equals(prompt.batch.answer, if key == ENTER "2" else "null")
+    prompt._take-chunk(flow, map, _batch-update(true)).!
+    assert(prompt.marked() is :some 1)
+    assert-equals(prompt.items.len(), 64)
+    assert-equals(prompt.as-text(), "ab")
+    assert(not flow.accepted.is-some())
+    assert-equals(string/wrap-bytes(session.current().file.map.bytes), "a👋b\nsecond\n")
+    session.plugins.dismiss-dialog()
+    assert(session.plugins.discard-picker-input)
+  }
+}
+
+fn(test-runtime) keeps-the-first-4096-targets-and-counts-truncated-descendants() {
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let node = _json(`{"kind":12,"name":"x","range":$SYMBOL_SPAN}`)
+  let tail = _with-field(node, "children", :array [node, node])
+  let records = mem/current-arena().alloc-buffer[rpc-value](4096)
+  records.fill(node)
+  records.[4095] = tail
+  let reply = _with-field(_json("{}"), "result", :array records.as-span())
+  let answer = flow.normalize(reply, "abcd").!
+  assert(answer.contains-string(`"total":4098`))
+  assert-equals(flow.targets.len(), 4096)
+  assert-equals(flow.targets.[4095].id, "root:4095:x")
+  assert-equals(flow._symbol-status(4032), "Loading 4032/4096 symbols")
+  assert-equals(flow._symbol-status(4096), "4096 symbols (results truncated: first 4096 of 4098)")
+}
+
+fn(test-runtime) bounds-symbol-depth-and-display-bytes-before-delivery() {
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let node = _json(`{"kind":12,"name":"x","range":$SYMBOL_SPAN}`)
+  let deep = node
+  for 0.until(SYMBOL_DEPTH) { deep = _with-field(node, "children", :array [deep]) }
+  let nested = _with-field(_json("{}"), "result", :array [deep])
+  assert(flow.normalize(nested, "abcd") is :err "Plugin request too large")
+
+  let wide = string/wrap-byte-buffer(buffer/filled[u8](3000, 97))
+  let chunk = mem/current-arena().alloc-buffer[rpc-value](64)
+  chunk.fill(_with-field(node, "name", :str wide))
+  let large = _with-field(_json("{}"), "result", :array chunk.as-span())
+  flow = _sample-symbols(storage)
+  assert(flow.normalize(large, "abcd") is :err "Plugin request too large")
+
+  let rows = mem/current-arena().alloc-buffer[rpc-value](1500)
+  rows.fill(node)
+  let repeated = _with-field(_json("{}"), "result", :array rows.as-span())
+  flow = _sample-symbols(storage)
+  flow.icons.overrides.append-in(storage, .{ key = "function", value = wide })
+  assert(flow.normalize(repeated, "abcd") is :err "Plugin request too large")
+}
+
+fn(test-runtime) rejects-forged-symbol-timeouts-and-positions() {
+  let params = _json(BATCH_OPEN)
+  for raw in [`{"handle":0,"timer_id":"s-0-1"}`, `{"handle":1,"timer_id":"s-7-1"}`,
+              `{"handle":7,"timer_id":"s-7-2"}`, `{"handle":7,"timer_id":"s-7-1","delay":0}`] {
+    assert(plugin-dialog/new(:picker, _with-field(params, "batch", _json(raw))) is :err)
+  }
+  let session = _batch-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let flow = session.plugins.outline.!
+  let map = session.current().file.map
+  prompt.batch.waiting = true
+  prompt._take-chunk(flow, map, _batch-update(false)).!
+  prompt.batch.waiting = true
+  let last = _batch-update(true)
+  let update = last.get("params").!
+  let row = _array(update, "items").[0]
+  let preview = row.get("preview").!
+  let symbol = row.get("symbol").!
+  let altered: span[rpc-value] = [
+    _with-field(row, "preview", _with-field(preview, "column", :int 1)),
+    _with-field(row, "preview", _with-field(preview, "path", :str "b")),
+    _with-field(row, "symbol", _with-field(symbol, "icon", :str "${CSI}2J")),
+    _with-field(row, "symbol", _with-field(symbol, "id", :str "root:0:a_b")),
+    _with-field(row, "symbol", _with-field(symbol, "parent_id", :str "root:1:a_b")),
+  ]
+  for forged in altered {
+    let invalid = _with-field(update, "items", :array [forged])
+    assert(prompt._take-chunk(flow, map, _with-field(last, "params", invalid)) is :err)
+  }
+  assert-equals(prompt.items.len(), 64)
+  assert-equals(prompt.status-text, "Loading 64/65 symbols")
+}

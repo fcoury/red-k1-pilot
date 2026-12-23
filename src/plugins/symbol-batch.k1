@@ -1,0 +1,116 @@
+// The prompt owns these slots until dismissal. Its public items span
+// exposes only complete, checked chunks. Handle zero is an ordinary picker.
+type symbol-batch = {
+  handle: size,
+  rows: buffer[dialog-item],
+  waiting: bool,
+  answer: string,
+}
+
+ns for symbol-batch {
+  fn loading(self, offset: size): bool { offset < self.rows.len() }
+}
+
+fn _symbol-timer(handle: size, offset: size): string {
+  "s-${handle}-${offset / SYMBOL_CHUNK + 1}"
+}
+
+ns for symbol-flow {
+  fn _symbol-status(self: *symbol-flow, offset: size): string {
+    let count = self.targets.len()
+    if offset < count { return "Loading $offset/$count symbols" }
+    if self.total > count { return "$count symbols (results truncated: first $count of ${self.total})" }
+    "$count symbols"
+  }
+
+  fn _matches-item(self: *symbol-flow, target: symbol-target, item: dialog-item): bool {
+    require item.symbol is :some row and self._matches(target, row) and
+        (not item.search-path.is-some()) and item.label == target.name and
+        item.annotation == target.annotation and
+        item.detail == "${target.line + 1}:${target.column-utf16 + 1}" and
+        item.id == "symbol:${row.kind}:${self.path}:${target.line}:${target.column-utf16}:${target.name}" else {
+      return false
+    }
+    if self.icons.enabled is :some false { return row.icon.is-empty() }
+    for override in self.icons.overrides {
+      if row.kind.equals-ignore-ascii-case(override.key) { return row.icon == override.value }
+    }
+    row.icon == SYMBOL_ICONS.[target.kind - 1]
+  }
+}
+
+ns for plugin-dialog {
+  // A tick is part of the existing OpenPicker. It neither consumes nor
+  // authorizes a new document call. Verify every field before publication.
+  fn _take-chunk(*self, flow: *symbol-flow, map: positions, reply: rpc-value): status {
+    let offset = self.items.len()
+    let end = (offset + SYMBOL_CHUNK).min(flow.targets.len())
+    let keys: span[string] = ["handle", "offset", "timer_id", "items", "status", "next_timer_id"]
+    require self.batch.waiting and offset < end and self.batch.rows.len() == flow.targets.len() and
+        _only-fields(reply, ["id", "call", "method", "params"]) and
+        _unsigned(reply.get("id")) == :some self.request and _unsigned(reply.get("call")) == :some self.call and
+        reply.get("method") is :some :str "UpdatePickerItems" and
+        reply.get("params") is :some params and _only-fields(params, keys) and
+        _unsigned(params.get("handle")) == :some self.batch.handle and
+        _unsigned(params.get("offset")) == :some offset and
+        params.get("timer_id") is :some :str timer and timer == _symbol-timer(self.batch.handle, offset) and
+        params.get("items") is :some :array values and values.len() == end - offset and
+        params.get("status") is :some :str label and label == flow._symbol-status(end) else {
+      return :err COMMAND_FAILED
+    }
+    if self.batch.loading(end) {
+      require params.get("next_timer_id") is :some :str next and next == _symbol-timer(self.batch.handle, end)
+        else { return :err COMMAND_FAILED }
+    } else if params.get("next_timer_id").is-some() { return :err COMMAND_FAILED }
+
+    for value in values {
+      let index = offset + it-index
+      let target = flow.targets.[index]
+      require self._item(value) is :ok item and flow._matches-item(target, item) and
+          target.at(map).is-some() else { return :err COMMAND_FAILED }
+      self.batch.rows.[index] = item
+    }
+    self.batch.waiting = false
+    // A submitted choice refers to the pre-tick screen. Drain the reply,
+    // but never let a newly sorted match change that choice.
+    if not self.submitted {
+      self.items = self.batch.rows.as-span().take(end)
+      self.status-text = label.copied-in(self.storage)
+      self._filter-from(offset)
+    }
+    :ok
+  }
+}
+
+ns for workspace {
+  // Issue at most one zero-delay tick per poll. Keep the original command
+  // deadline while processing chunks, pausing only for the final human wait.
+  fn _advance-picker(*self, prompt: *plugin-dialog, item: *plugin, batch: *plugin-batch): status {
+    require self.plugins.outline is :some flow and self._current-symbols(flow, batch.documents.&) and
+        (not flow.pending) and prompt.generation == flow.generation and prompt.request == flow.request and
+        prompt.call == flow.call + 1 and not self.agent.modal() else { return :err COMMAND_FAILED }
+    let offset = prompt.items.len()
+    if not prompt.batch.waiting {
+      if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      if not prompt.batch.loading(offset) { return :ok }
+      let handle = prompt.batch.handle
+      let timer = _symbol-timer(handle, offset)
+      let tick = `{"handle":$handle,"offset":$offset,"timer_id":"$timer"}`
+      item.*.respond(prompt.call, :ok `{"ok":true,"value":$tick}`).try
+      prompt.batch.waiting = true
+      return :ok
+    }
+    require item.*.read(self.plugins.receive).try is :some reply else { return :ok }
+    if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+    prompt._take-chunk(flow, self.current().file.map, reply).try
+    let now = host/millis()
+    if now >= item.deadline { return :err COMMAND_FAILED }
+    prompt.remaining = item.deadline - now
+    if prompt.submitted {
+      self._answer-dialog(prompt, item, prompt.batch.answer).try
+      self.plugins.dismiss-dialog()
+    }
+    self.plugins.repaint = true
+    :ok
+  }
+}

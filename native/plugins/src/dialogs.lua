@@ -1,6 +1,6 @@
 -- The editor owns input and focus. Only display fields leave this VM. Each
 -- answer names an original row, even after filtering or with duplicate labels.
-local ui, request, array, null, freeze, current, wait_dialog = ...
+local ui, request, array, null, freeze, current, wait_dialog, tick = ...
 local create = coroutine.create
 local next_handle = 0
 
@@ -120,6 +120,48 @@ function ui.theme_browser()
     return next_handle
 end
 
+-- The host schedules a zero-delay continuation only for a large outline.
+-- Every reply either ends this picker or authorizes exactly one more
+-- chunk on the same call. Keep earlier private rows for selection.
+local function batch_timer()
+    local work = current()
+    local d = work and work.outline and work.dialog
+    if not d or d.method ~= "OpenPicker" or not d.rows then return end
+    if not d.batch and #d.rows > 0 then return end
+    assert(not d.timer and #d.rows < work.outline, "unexpected picker timer")
+    d.batch = (d.batch or 0) + 1
+    d.timer = "s-" .. d.handle .. "-" .. d.batch
+    return d.timer
+end
+
+local function batch_answer(work, d)
+    local params = d.params
+    params.batch = { handle = d.handle, timer_id = d.timer }
+    local reply = request("OpenPicker", params)
+    while reply.ok and type(reply.value) == "table" do
+        local grant = fields(reply.value, { handle=true, offset=true, timer_id=true })
+        local offset = #d.rows
+        assert(d.timer and grant.handle == d.handle and grant.timer_id == d.timer
+               and grant.offset == offset and offset < work.outline, "invalid picker tick")
+        local timer = d.timer
+        d.timer, d.chunk = nil, nil
+        work.dialog = d
+        tick(timer)
+        assert(work.dialog == d and d.chunk, "missing picker update")
+        work.dialog = nil
+        assert((d.timer ~= nil) == (#d.rows < work.outline), "invalid picker continuation")
+        reply = request("UpdatePickerItems", {
+            handle = d.handle, offset = offset, timer_id = timer, items = d.chunk,
+            status = params.status, next_timer_id = d.timer,
+        })
+    end
+    work.outline = nil
+    assert(reply.ok, reply.error)
+    if reply.value == null then return end
+    assert(math.type(reply.value) == "integer" and d.rows[reply.value], "invalid picker selection")
+    return reply.value
+end
+
 -- A callback-style opening returns a handle immediately. Its queued task owns
 -- the copied rows and handlers until dismissal. Dropping the command queue
 -- also drops all of its staged handles, including on command failure.
@@ -138,7 +180,12 @@ local function schedule(dialog, handlers, picker)
     dialog.handle = handle
     work.dialog = dialog
     local function deliver()
-        local value, call = answer(dialog.method, dialog.params)
+        local value, call
+        if dialog.batch then
+            value = batch_answer(work, dialog)
+        else
+            value, call = answer(dialog.method, dialog.params)
+        end
         if value == nil then
             if cancel then cancel({}) end
         elseif dialog.method == "OpenPicker" and type(value) == "table" then
@@ -168,6 +215,13 @@ local function schedule(dialog, handlers, picker)
 end
 
 local function set_items(dialog, items)
+    local offset
+    if dialog.batch then
+        offset = #dialog.rows
+        assert(not dialog.chunk and #items == math.min(offset + 64, current().outline),
+               "invalid picker update size")
+        items = table.move(items, offset + 1, #items, 1, array())
+    end
     local rows = freeze(items)
     local display = array()
     for i, row in ipairs(rows) do
@@ -202,7 +256,12 @@ local function set_items(dialog, items)
             preview = row.preview,
         }
     end
-    dialog.rows, dialog.params.items = rows, display
+    if offset then
+        table.move(rows, 1, #rows, offset + 1, dialog.rows)
+        dialog.chunk = display
+    else
+        dialog.rows, dialog.params.items = rows, display
+    end
 end
 
 function ui.open_picker(title, items, options, handlers)
@@ -266,3 +325,5 @@ function ui.picker(spec)
         select = function(_, key) ui.update_picker_selection(id, key) end,
     }
 end
+
+return batch_timer

@@ -3,7 +3,7 @@ ns for plugin-host {
 
   fn _release-dialog(*self, resumed: bool) {
     if self.dialog is :some prompt {
-      if prompt.submitted and not resumed { self.discard-picker-input = true }
+      if (prompt.submitted or prompt.batch.handle != 0) and not resumed { self.discard-picker-input = true }
       self.dialog = :none
       prompt.storage.release()
     }
@@ -60,28 +60,43 @@ ns for workspace {
   // or the paused budget, even when its owner has the same name.
   fn _submit-dialog(*self, prompt: *plugin-dialog, value: string): status {
     let plugins = self.plugins.&
-    let retained = false
-    defer { if not retained { plugins.dismiss-dialog() } }
-    require plugins.locate(prompt.generation) is :some index else { return :err COMMAND_FAILED }
+    require plugins.locate(prompt.generation) is :some index else {
+      plugins.dismiss-dialog()
+      return :err COMMAND_FAILED
+    }
     let item = plugins.active.[index].&
-    if plugins.queue.non-empty() and self._owns-dialog(prompt, item.*, plugins.queue.[0].&) and
-        host/child-quiet(item.child) == 1 {
-      item.deadline = host/millis() + prompt.remaining
-      if item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`) is :ok {
-        if value == "true" and prompt.preview-light() is :some light {
-          self.config.light = light
-          self._publish-theme(light)
-        }
-        if prompt.marked() is :some selected and prompt.items.[selected].symbol.is-some() and
-            value == "${selected + 1}" and plugins.outline is :some flow {
-          flow.accepted = :some selected
-        }
-        retained = prompt.submitted
-        self.notice = "Running..."
+    if plugins.queue.non-empty() and self._owns-dialog(prompt, item.*, plugins.queue.[0].&) {
+      if prompt.batch.waiting {
+        // Freeze this selection and keep the modal input owner until
+        // the outstanding callback returns or the worker is retired.
+        prompt.batch.answer = value.copied-in(prompt.storage)
+        prompt.submitted = true
         return :ok
+      }
+      let ready = if prompt.batch.handle == 0 host/child-quiet(item.child) else host/child-current(item.child)
+      if ready == 1 {
+        if not prompt.batch.loading(prompt.items.len()) { item.deadline = host/millis() + prompt.remaining }
+        if self._answer-dialog(prompt, item, value) is :ok {
+          if not prompt.submitted { plugins.dismiss-dialog() }
+          return :ok
+        }
       }
     }
     plugins.remove(index)
     :err COMMAND_FAILED
+  }
+
+  fn _answer-dialog(*self, prompt: *plugin-dialog, item: *plugin, value: string): status {
+    item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`).try
+    if value == "true" and prompt.preview-light() is :some light {
+      self.config.light = light
+      self._publish-theme(light)
+    }
+    if prompt.marked() is :some selected and prompt.items.[selected].symbol.is-some() and
+        value == "${selected + 1}" and self.plugins.outline is :some flow {
+      flow.accepted = :some selected
+    }
+    self.notice = "Running..."
+    :ok
   }
 }

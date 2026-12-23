@@ -176,8 +176,11 @@ ns for workspace {
       self._advance-query(query, item.*, batch).try
       return :ok :none
     }
-    if self.plugins.dialog is :some prompt and not prompt.submitted {
-      if (not self._owns-dialog(prompt, item.*, batch)) or host/child-quiet(item.child) != 1 {
+    if self.plugins.dialog is :some prompt and prompt.paused() {
+      if not self._owns-dialog(prompt, item.*, batch) { return :err COMMAND_FAILED }
+      if prompt.batch.handle != 0 {
+        self._advance-picker(prompt, item, batch).try
+      } else if host/child-quiet(item.child) != 1 {
         return :err COMMAND_FAILED
       }
       return :ok :none

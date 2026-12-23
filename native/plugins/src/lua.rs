@@ -193,6 +193,8 @@ struct Turn {
     ready: bool,
     latest: Option<Value>,
     calls: u32,
+    picker_tick: bool,
+    picker_ticks: u32,
     windows: Option<Value>,
     viewport: Option<Value>,
     theme: Option<Value>,
@@ -236,7 +238,12 @@ type State = Arc<Mutex<Turn>>;
 
 // Only this worker waits for the response. Editor input and the request
 // deadline belong to K1. Never hold a Turn lock across I/O or Lua calls.
-fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Function> {
+fn host_request(
+    lua: &Lua,
+    state: State,
+    readonly: bool,
+    meter: Arc<AtomicUsize>,
+) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
         // Activation callbacks only see the display metadata supplied by
         // the host. Command reads still take the normal workspace path.
@@ -281,10 +288,15 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             else {
                 return Err(mlua::Error::runtime("request requires a command"));
             };
-            if turn.calls >= 32 {
+            let update = method == "UpdatePickerItems";
+            if update != turn.picker_tick {
+                return Err(mlua::Error::runtime("unexpected picker continuation"));
+            }
+            if !update && turn.calls >= 32 {
                 return Err(mlua::Error::runtime("too many requests"));
             }
-            (id, turn.calls + 1)
+            turn.picker_tick = false;
+            (id, if update { turn.calls } else { turn.calls + 1 })
         };
         let mut params = decode_bounded(lua, params, 512 * 1024).map_err(mlua::Error::runtime)?;
         if !params.is_object()
@@ -306,6 +318,7 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
                     | "AgentReset"
                     | "AgentCloseSession"
                     | "OpenPicker"
+                    | "UpdatePickerItems"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
                     | "DocumentSymbols"
@@ -354,6 +367,8 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             params = json!({"key":"latest"});
         }
         let remember = method == "GetStorage" && params["key"] == "latest";
+        let incremental = (method == "OpenPicker" && params.get("batch").is_some())
+            || method == "UpdatePickerItems";
         let request = json!({"id":id,"call":call,"method":method,"params":params});
         send(&mut io::stdout().lock(), &request).map_err(mlua::Error::external)?;
         state.lock().unwrap().calls = call;
@@ -361,6 +376,17 @@ fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Functio
             .map_err(mlua::Error::external)?
             .ok_or_else(|| mlua::Error::runtime("document channel closed"))?;
         let response = document_response(&reply, id, call).map_err(mlua::Error::external)?;
+        if incremental && response["ok"] == true && response["value"].is_object() {
+            // Only a correlated host response can authorize a further
+            // callback. Allow at most 4096 / 64 ticks per command.
+            let mut turn = state.lock().unwrap();
+            if turn.picker_ticks >= 64 {
+                return Err(mlua::Error::runtime("too many picker updates"));
+            }
+            turn.picker_ticks += 1;
+            turn.picker_tick = true;
+            meter.store(0, Ordering::Relaxed);
+        }
         if remember {
             let mut turn = state.lock().unwrap();
             if turn.ready {
@@ -545,7 +571,7 @@ impl Plugin {
                 emit(&lua, state.clone(), "Print", readonly)?,
                 emit(&lua, state.clone(), "PrintWarning", readonly)?,
                 captured,
-                host_request(&lua, state.clone(), readonly)?,
+                host_request(&lua, state.clone(), readonly, meter.clone())?,
                 lua.create_function(|lua, table: Option<Table>| {
                     let array = match table {
                         Some(t) => t,

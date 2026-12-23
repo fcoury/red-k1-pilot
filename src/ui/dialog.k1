@@ -65,7 +65,7 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
         let item = prompt.items.[index]
         if item.preview.is-some() or item.symbol.is-some() { extra = extra + 1 }
       }
-      let limit = if prompt.prefixes.non-empty() _symbol-results(width, height) else 9
+      let limit = if prompt.guides.non-empty() _symbol-results(width, height) else 9
       4 + prompt.items.len().max(3).min(limit) + extra
     },
     :confirm -> if prompt.message.len() > 40 or prompt.message.contains-string("\n") 8 else 6,
@@ -196,8 +196,8 @@ ns for grid {
         self.*.put(x, y, "›", .{ fg = DIALOG_TITLE.fg, bg = ink.bg, bits = 1 })
       }
       let text = item.label
-      if item.symbol is :some symbol and prompt.prefixes.non-empty() {
-        let prefix = prompt.prefixes.[prompt.matches.[i].index]
+      if item.symbol is :some symbol and prompt.guides.non-empty() {
+        let prefix = _symbol-prefix(prompt.guides.take(prompt.items.len()), prompt.matches.[i].index)
         text = "$prefix ${_as-symbol-icon(symbol.icon)} $text"
       }
       let label = _fit-tail(text, width - 2, "...")

@@ -48,7 +48,7 @@ fn _sample-symbols(storage: *arena): symbol-flow {
   .{
     storage, icons = .0, generation = 1, request = 1, call = 1, file = 0, epoch = 0, revision = 0,
     uri = "file:///a", path = "a", pending = false, server-id = :none,
-    answer = "", failure = "", targets = .0, accepted = :none,
+    answer = "", failure = "", total = 0, targets = .0, accepted = :none,
   }
 }
 
@@ -72,13 +72,15 @@ fn(test-runtime) normalizes-symbols-before-filtering-and-resolves-utf16() {
   assert(rows.[1].get("parent_id") is :some :str "root:0:top")
   assert(rows.[1].get("kind_name") is :some :str "Field")
   assert(rows.[2].get("detail") is :some :str "module")
-  assert-equals(flow.prefix(0), "├╴")
-  assert-equals(flow.prefix(1), "│ └╴")
-  assert-equals(flow.prefix(2), "└╴")
+  let guides = flow.copy-guides-in(storage)
+  assert-equals(_symbol-prefix(guides.take(2), 1), "  └╴")
+  assert-equals(_symbol-prefix(guides, 0), "├╴")
+  assert-equals(_symbol-prefix(guides, 1), "│ └╴")
+  assert-equals(_symbol-prefix(guides, 2), "└╴")
   assert(flow.targets.[1].at(session.current().file.map) is :some 2)
 }
 
-fn(test-runtime) rejects-foreign-uris-split-surrogates-and-excess-symbols() {
+fn(test-runtime) rejects-foreign-uris-and-split-surrogates-before-batching() {
   let storage = arena/init(8192)
   defer storage.release()
   let flow = _sample-symbols(storage)
@@ -88,10 +90,13 @@ fn(test-runtime) rejects-foreign-uris-split-surrogates-and-excess-symbols() {
   let node = `{"name":"node","kind":23,"range":$SYMBOL_SPAN}`
   assert(flow.normalize(_json(`{"result":[$node]}`), "ab👋") is :err reason and reason == BAD_SYMBOL_POSITION)
   assert(flow.normalize(_json(`{"error":{"message":"Index paused"}}`), "") is :err "Index paused")
+  flow = _sample-symbols(storage)
   let nodes: list[string] = .0
   for 0.until(65) { nodes.append(node) }
   let data = string/join(nodes, ",")
-  assert(flow.normalize(_json(`{"result":[$data]}`), "abcd") is :err reason and reason == SYMBOL_OVERFLOW)
+  let answer = _json(flow.normalize(_json(`{"result":[$data]}`), "abcd").!).get("value").!
+  assert(_unsigned(answer.get("total")) is :some 65)
+  assert-equals(_array(answer, "symbols").len(), 65)
 }
 
 fn(test-runtime) rejects-unsafe-symbol-text-and-oversized-picker-ids() {
