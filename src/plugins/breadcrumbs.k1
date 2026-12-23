@@ -184,7 +184,9 @@ ns for workspace {
     let split = if startup and self.plugins.breadcrumb-options.split `,"split":true` else ""
     let config = if startup `,"options":${self.plugins.breadcrumb-options.to-json()}` else ""
     let grant = if startup and self.plugins.breadcrumb-options.symbols `,"symbols":true` else ""
-    let jumps = if grant.non-empty() and self.plugins.breadcrumb-options.jumps `,"jumps":true` else ""
+    let jumps = if grant.non-empty() and self.plugins.breadcrumb-options.jumps {
+      if self.plugins.breadcrumb-options.split `,"split_jumps":true` else `,"jumps":true`
+    } else ""
     let change = if renamed `,"renamed":true` else ""
     let scopes = if self.plugins.breadcrumb-options.split-symbols() {
       let access = if startup `,"split_symbols":true` else ""
@@ -231,6 +233,9 @@ type breadcrumb-bar = {
   storage: ?*arena,
   content: breadcrumb-content,
   sibling: ?sibling-bar,
+  sibling-ids: span[string],
+  sibling-cursor: cursor,
+  sibling-revision: u64,
   ids: span[string],
   source: breadcrumb-source,
   cursor,
@@ -247,14 +252,26 @@ ns for breadcrumb-content {
 }
 
 ns for breadcrumb-bar {
-  // A focus change reorders the existing trails without borrowing new
-  // text. The pair is display-only, so neither pane has clickable IDs.
+  // Both sets of labels and IDs live in the same arena. Move them with
+  // their published positions, leaving the visit epoch invalid on a switch.
   fn focus(*self, id: size) {
     require self.sibling is :some peer and peer.window-id == id else { return }
     self.sibling = :some .{ window-id = self.window-id, document-id = self.document-id, content = self.content }
+    let ids = self.ids
+    let cursor = self.cursor
+    let revision = self.source.revision
     self.window-id = peer.window-id
     self.document-id = peer.document-id
     self.content = peer.content
+    self.ids = self.sibling-ids
+    self.cursor = self.sibling-cursor
+    self.source = self.source | .{
+      window-id = peer.window-id, document-id = peer.document-id,
+      buffer-index = peer.document-id - 1, revision = self.sibling-revision,
+    }
+    self.sibling-ids = ids
+    self.sibling-cursor = cursor
+    self.sibling-revision = revision
   }
 }
 
@@ -329,25 +346,38 @@ ns for plugin-host {
     self.replace-bars(binding, .{ content, ids = [] }, :none)
   }
 
+  fn _copy-ids(storage: *arena, ids: span[string]): span[string] {
+    let names = storage.alloc-buffer[string](ids.len())
+    for id in ids { names.[it-index] = id.copied-in(storage) }
+    names.as-span()
+  }
+
+  fn replace-bars(*self, binding: view-binding, trail: breadcrumb-trail, sibling: ?sibling-bar) {
+    self._replace-bars(binding, trail, sibling, [])
+  }
+
   // Copy both before releasing the previous arena. Closing one pane
   // can promote a surviving trail that still borrows that arena.
-  fn replace-bars(*self, binding: view-binding, trail: breadcrumb-trail, sibling: ?sibling-bar) {
+  fn _replace-bars(*self, binding: view-binding, trail: breadcrumb-trail, sibling: ?sibling-bar,
+                   sibling-ids: span[string]) {
     let content = trail.content
     let ids: span[string] = if self.breadcrumb-options.jumps trail.ids else []
     if self.bar.owner == binding.generation and self.bar.window-id == binding.window-id and
         self.bar.document-id == binding.document-id and self.bar.light == binding.light and
-        self.bar.content == content and self.bar.ids == ids and self.bar.sibling == sibling { return }
+        self.bar.content == content and self.bar.ids == ids and self.bar.sibling == sibling and
+        self.bar.sibling-ids == sibling-ids { return }
     let storage = arena/init(16 * arena/kb)
     let owned = content.copied-in(storage)
     let other: ?sibling-bar = if sibling is :some peer {
       :some (peer | .{ content = peer.content.copied-in(storage) })
     } else :none
-    let names = storage.alloc-buffer[string](ids.len())
-    for id in ids { names.[it-index] = id.copied-in(storage) }
+    let names = _copy-ids(storage, ids)
+    let other-names = _copy-ids(storage, sibling-ids)
     self.clear-breadcrumbs()
     self.bar = .0 | .{
       owner = binding.generation, window-id = binding.window-id, document-id = binding.document-id,
-      light = binding.light, storage = :some storage, content = owned, sibling = other, ids = names.as-span(),
+      light = binding.light, storage = :some storage, content = owned, sibling = other, ids = names,
+      sibling-ids = other-names,
     }
     self.repaint = true
   }
@@ -425,6 +455,7 @@ ns for workspace {
       :some _parse-trail(bar, binding, options.marker(), symbols and eligible).try
     }
     let sibling: ?sibling-bar = :none
+    let sibling-ids: span[string] = []
     if batch.sibling is :some peer {
       require options.split and peer.window-id != binding.window-id and
           reply.get("sibling_bar") is :some other and (other is :null) == (bar is :null) else {
@@ -434,9 +465,9 @@ ns for workspace {
         let document-id = peer.view.buffer.number
         let target = binding | .{ window-id = peer.window-id, document-id, buffer-index = document-id - 1 }
         let eligible = symbols and batch.outline-sources.find(target.buffer-index).is-some()
-        sibling = :some .{
-          window-id = peer.window-id, document-id, content = _read-trail(other, target, options.marker(), eligible).try,
-        }
+        let trail = _parse-trail(other, target, options.marker(), eligible).try
+        sibling = :some .{ window-id = peer.window-id, document-id, content = trail.content }
+        if options.jumps { sibling-ids = trail.ids }
       }
     }
     if reply.get("breadcrumb_requests") is :some requests {
@@ -474,7 +505,11 @@ ns for workspace {
       return :ok message
     }
     if content is :some next {
-      self.plugins.replace-bars(binding, next, sibling)
+      self.plugins._replace-bars(binding, next, sibling, sibling-ids)
+      if batch.sibling is :some peer {
+        self.plugins.bar.sibling-cursor = peer.view.cursor
+        self.plugins.bar.sibling-revision = peer.revision
+      }
       self.plugins.bar.source = batch.breadcrumb-source
       self.plugins.bar.cursor = self.current().cursor()
     } else {

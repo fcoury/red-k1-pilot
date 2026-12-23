@@ -205,6 +205,30 @@ ns for workspace {
     self._publish-changes(before, "NextWindow")
   }
 
+  // The user selected the other visible header. A shared buffer keeps
+  // its existing transaction and pending motion. Across documents each
+  // editor owns its own Insert transaction and undo position.
+  fn focus-bar(*self) {
+    let before = self._event-state()
+    let state = self.current()
+    let distinct = self.sibling().is-some()
+    let transfer = state.mode == :insert and distinct
+    if transfer {
+      let next = state.file.session.tree.next-revision
+      state.leave-insert-for-focus()
+      self._order-commits(next)
+    }
+    if (not distinct) and (state.mode == :insert or state.pending()) {
+      self.leave-view()
+      state.windows.focus-next(state.file.map)
+      state.prepare()
+      self.plugins.bar.focus(self.window-ids.[state.windows.active])
+    } else { self._focus() }
+    if transfer { self.current().resume-insert-after-focus() }
+    self.current()._check-short-line()
+    self._publish-changes(before, "MousePress")
+  }
+
   fn _focus(*self) {
     let state = self.current()
     if self.sibling() is :some index {

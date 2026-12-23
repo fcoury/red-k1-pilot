@@ -87,7 +87,7 @@ type opened-file = {
   // The last departure belongs to the buffer. Live panes keep separate
   // views, and merely changing focus does not overwrite this position.
   remembered: ?{ cursor, top: size },
-  // Only for theme previews. The guest owns the outline across switches.
+  // Last accepted guest result. Both theme previews and jumps require it.
   loaded-breadcrumb: ?{ generation: u64, revision: u64 },
   // Outline callbacks follow a document across focus changes. Departure,
   // reload, edits and saves invalidate earlier submissions for this file.

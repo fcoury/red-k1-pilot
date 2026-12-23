@@ -132,6 +132,9 @@ ns for workspace {
 
   fn _submit-outline(*self, request: breadcrumb-request): status {
     let file = self.files.[request.source.buffer-index].&
+    // A deferred label may still be painted during a refresh. Revoke the
+    // checked targets before an empty, failed or superseded reply can arrive.
+    self.plugins.forget-outline(request.source.buffer-index)
     file.outline-request = request.id
     file.loaded-breadcrumb = :none
     let free: ?size = :none

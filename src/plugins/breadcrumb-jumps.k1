@@ -7,12 +7,26 @@ type breadcrumb-outline = {
 
 // Queue only coordinates and identities. Never retain a view into the bar
 // or an outline while waiting for the worker to take its turn.
-type breadcrumb-press = { column: size, epoch: u64, document-epoch: u64, child: ptr, prefix }
+type breadcrumb-press = {
+  cell: point, epoch: u64, document-epoch: u64, child: ptr, prefix,
+}
 
 ns for breadcrumb-outline {
+  // The guest prepends one icon and a space. A configured override can
+  // itself contain spaces. Match the whole name, including embedded spaces.
+  fn _matches-label(label: string, target: symbol-target, options: breadcrumb-options): bool {
+    if not options.split { return label.ends-with(" ${target.name}") }
+    for icon in options.icons.overrides {
+      if icon.value.non-empty() and SYMBOL_NAMES.[target.kind - 1].equals-ignore-ascii-case(icon.key) {
+        return label == "${icon.value} ${target.name}"
+      }
+    }
+    label.split-once(" ").after == :some target.name
+  }
+
   // A valid ID alone may name an unrelated symbol or another declaration
   // with the same name. Check the ordered trail against the active scope.
-  fn target(self, bar: breadcrumb-bar, segment: size, cursor: u64): ?symbol-target {
+  fn target(self, bar: breadcrumb-bar, segment: size, cursor: u64, options: breadcrumb-options): ?symbol-target {
     let scopes = mem/current-arena().alloc-buffer[chain-candidate](self.targets.len())
     for target in self.targets { scopes.[it-index] = target.scope }
     let chain = _rank-chain(scopes.as-span(), cursor)
@@ -23,7 +37,7 @@ ns for breadcrumb-outline {
       if index >= chain.len() { return :none }
       let target = self.targets.[chain.[index] - 1]
       let label = bar.content.segments.[it-index].text
-      if id.drop("symbol:".len()) != target.id or not label.ends-with(" ${target.name}") { return :none }
+      if id.drop("symbol:".len()) != target.id or not _matches-label(label, target, options) { return :none }
       if it-index == segment { clicked = :some target }
       index = index + 1
     }
@@ -98,15 +112,31 @@ ns for workspace {
     let plugins = self.plugins.&
     let bar = plugins.bar
     if (not plugins.breadcrumb-options.jumps) or plugins.breadcrumb-options.enabled is :some false or
-        plugins.breadcrumb-options.show-symbols is :some false or (not item.accepts-bar-action) or
+        (not item.accepts-bar-action) or
         (not plugins.grants-breadcrumb-symbols(item)) or plugins.dialog.is-some() or self.quit or
         self.agent.modal() or self.find.active() or self.command-line.non-empty() or self.chord or
         self.files.is-empty() or bar.owner != item.generation { return false }
     let state = self.current()
+    if not self._bars-match() { return false }
+    if plugins.breadcrumb-options.split {
+      if state.vim.recording or state.vim.playing { return false }
+    } else if plugins.breadcrumb-options.show-symbols is :some false { return false }
+    if self._breadcrumb-sibling() is :some other {
+      if other.view.cursor != bar.sibling-cursor or other.revision != bar.sibling-revision { return false }
+    }
     state.accepts-bar-press() and state.windows.content-top() > 0 and bar.cursor == state.cursor() and
       bar.source == self._breadcrumb-source(item.generation) and
       bar.window-id == bar.source.window-id and bar.document-id == bar.source.document-id and
       bar.light == self.config.light
+  }
+
+  // A split grant always uses the startup pin, even before opening the
+  // second view or after closing it. The name borrows the startup arena.
+  fn _jump-path(self: *workspace): ?string {
+    if not self.plugins.breadcrumb-options.split-symbols() { return self._breadcrumb-path() }
+    if self.plugins.breadcrumb-options.show-symbols is :some false { return :none }
+    require self._pinned-symbol(self.active) is :some pin else { return :none }
+    :some pin.name
   }
 
   // The cursor may have moved while the trail still displays its previous
@@ -114,10 +144,12 @@ ns for workspace {
   fn _bar-target(self: *workspace, item: plugin, column: size): ?symbol-target {
     let plugins = self.plugins.&
     let bar = plugins.bar
-    require self._visible-bar(item) and self._breadcrumb-path() is :some path and
+    let windows = self.current().windows.&
+    let width = windows.bounds-at(windows.active).width
+    require self._visible-bar(item) and self._jump-path() is :some path and
         self.files.[self.active].loaded-breadcrumb is :some loaded and
         loaded.generation == item.generation and loaded.revision == bar.source.revision and
-        bar.content.segment-at(self.dimensions.width, column) is :some segment and
+        bar.content.segment-at(width, column) is :some segment and
         segment < bar.ids.len() and bar.ids.[segment].starts-with("symbol:") else { return :none }
     for outline in plugins.breadcrumb-outlines {
       let source = outline.source
@@ -125,21 +157,35 @@ ns for workspace {
           source.document-id != bar.document-id or source.revision != bar.source.revision { continue }
       let column-utf16 = self.files.[self.active].lsp-character(bar.cursor)
       let point = chain-candidate/point(bar.cursor.line.as-size(), column-utf16)
-      require outline.target(bar, segment, point) is :some target and
+      require outline.target(bar, segment, point, plugins.breadcrumb-options) is :some target and
           target.path == path and target.file == self.active else { return :none }
       return :some target
     }
     :none
   }
 
-  fn press-breadcrumb(*self, column: size) {
+  fn press-breadcrumb(*self, column: size) { self.press-bar-at(.{ x = column, y = 0 }) }
+
+  fn press-bar-at(*self, cell: point) {
     let plugins = self.plugins.&
-    let bar = plugins.bar
-    require bar.owner != 0 and plugins.locate(bar.owner) is :some index else { return }
+    let owner = plugins.bar.owner
+    require owner != 0 and plugins.locate(owner) is :some index else { return }
     let item = plugins.active.[index]
-    if column < 0 or column >= self.dimensions.width or not self._visible-bar(item) { return }
+    require self._visible-bar(item) and self.current().windows.header-at(cell) is :some hit else { return }
+    let state = self.current()
+    if hit.slot != state.windows.active {
+      if (not plugins.breadcrumb-options.split-symbols()) or
+          (self.sibling().is-some() and state.vim.prefix != :none) { return }
+      state.begin-bar-press()
+      self.focus-bar()
+      // Only this synchronous focus swap can carry the published pair
+      // into a new visit. Recheck both positions before queuing anything.
+      plugins.bar.source.epoch = plugins.breadcrumb-epoch
+    }
     self.current().begin-bar-press()
-    require self._bar-target(item, column) is :some target else { return }
+    require self.current().windows.active == hit.slot and
+        self._bar-target(item, hit.column) is :some target else { return }
+    let bar = plugins.bar
     let segment = json/to-string("symbol:${target.id}")
     let payload = `{"window_id":${bar.window-id},"segment_id":$segment}`
     let fields = `"op":"event","name":"window_bar:action:barbecue","payload":$payload`
@@ -151,8 +197,10 @@ ns for workspace {
     batch.view = self._view-binding(bar.owner)
     batch.breadcrumb-source = bar.source
     batch.breadcrumb-cursor = :some bar.cursor
+    batch.sibling = self._breadcrumb-sibling()
+    batch.outline-sources = self._outline-sources(bar.owner)
     batch.press = :some .{
-      column, epoch = plugins.press-epoch, document-epoch = self.document-epoch, child = item.child,
+      cell, epoch = plugins.press-epoch, document-epoch = self.document-epoch, child = item.child,
       prefix = self.current().vim.prefix,
     }
   }
@@ -165,8 +213,14 @@ ns for workspace {
         press.prefix == self.current().vim.prefix and
         batch.breadcrumb-source == self.plugins.bar.source and
         batch.breadcrumb-cursor == :some self.plugins.bar.cursor and
-        batch.view == self._view-binding(item.generation) else { return :none }
-    self._bar-target(item, press.column)
+        batch.view == self._view-binding(item.generation) and batch.sibling == self._breadcrumb-sibling() and
+        self.current().windows.header-at(press.cell) is :some hit and
+        hit.slot == self.current().windows.active else { return :none }
+    let sources = self._outline-sources(item.generation)
+    for entry in batch.outline-sources.entries.& {
+      if entry != sources.entries.[it-index] { return :none }
+    }
+    self._bar-target(item, hit.column)
   }
 
   fn _jump-reply(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): result[string, string] {

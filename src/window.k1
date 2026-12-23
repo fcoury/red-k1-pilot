@@ -104,6 +104,19 @@ ns for window-manager {
   // A two-pane publication is atomic. Both panes reserve a row or neither does.
   fn content-top(self): size { if self.has-breadcrumbs 1 else 0 }
 
+  // The header uses the same unclipped pane bounds as paint-window-bar.
+  // Terminal cells are zero based and the divider belongs to neither view.
+  fn header-at(self, cell: point): ?{ slot: size, column: size } {
+    if not self.has-breadcrumbs { return :none }
+    for slot in 0.until(self.count()) {
+      let area = self.dimensions.window(self.split, slot)
+      if cell.y == area.y and cell.x >= area.x and cell.x < area.x + area.width {
+        return :some .{ slot, column = cell.x - area.x }
+      }
+    }
+    :none
+  }
+
   fn bounds-at(self, index: size): bounds {
     let area = self.dimensions.window(self.split, index)
     let top = self.content-top()

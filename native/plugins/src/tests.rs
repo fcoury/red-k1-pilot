@@ -21,6 +21,27 @@ fn bar_load() -> Value {
 }
 
 #[test]
+fn split_navigation_requires_the_complete_read_only_projection() {
+    let mut init = bar_load();
+    let bar = &mut init["breadcrumbs"];
+    bar["split_jumps"] = true.into();
+    assert!(Guest::load(&init, None).is_err());
+    init["breadcrumbs"]["symbols"] = true.into();
+    assert!(Guest::load(&init, None).is_err());
+    init["breadcrumbs"]["split"] = true.into();
+    init["breadcrumbs"]["split_symbols"] = true.into();
+    init["breadcrumbs"]["symbol_buffers"] = json!([1]);
+    assert!(Guest::load(&init, None).is_ok());
+    for bad in [json!(false), json!(1), json!("true"), Value::Null] {
+        init["breadcrumbs"]["split_jumps"] = bad;
+        assert!(Guest::load(&init, None).is_err());
+    }
+    init["breadcrumbs"]["split_jumps"] = true.into();
+    init["breadcrumbs"]["jumps"] = true.into();
+    assert!(Guest::load(&init, None).is_err());
+}
+
+#[test]
 fn split_symbols_require_a_visible_buffer_list_and_no_actions() {
     let mut init = bar_load();
     let s = &mut init["breadcrumbs"];

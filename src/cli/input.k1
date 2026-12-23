@@ -1,23 +1,25 @@
 // One logical terminal event per frame. Incomplete UTF-8, escape sequences
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
-  key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]), bar-press(size),
+  key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]),
+  bar-press(size), pane-press(point),
   resize, closed, ignored, idle, warning(string),
 }
-type decoder = { held: ?i32, resized: bool, mouse: ?sgr-report, mouse-epoch: ?u64 }
+type decoder = { held: ?i32, resized: bool, mouse: ?sgr-report, mouse-epoch: ?u64, split-bars: bool }
 
 // CSI < button ; column ; row M/m. Keep partial reports across polls.
 // Drain even malformed parameters through the CSI final without allocating.
-type sgr-report = { button: ?size, column: ?size, value: size, digits: bool, invalid: bool }
+type sgr-report = { button: ?size, column: ?size, value: size, digits: bool, invalid: bool, split-bars: bool }
 
 ns for sgr-report {
   fn feed(*self, byte: u8): ?terminal-input {
     if byte >= 64 {
-      if byte.as-char() == 'M' and (not self.invalid) and self.value == 1 and
+      if byte.as-char() == 'M' and (not self.invalid) and self.value > 0 and
           self.button is :some button and button <= 28 and button % 4 == 0 and
           self.column is :some column and column > 0 {
         // A left press permits only the Shift, Alt and Control bits.
-        return :some :bar-press (column - 1)
+        if self.split-bars { return :some :pane-press .{ x = column - 1, y = self.value - 1 } }
+        if self.value == 1 { return :some :bar-press (column - 1) }
       }
       return :some :ignored
     }
@@ -56,7 +58,7 @@ ns for decoder {
   }
 
   fn _mouse(*self, timeout: i32): terminal-input {
-    let report = self.mouse ? .0
+    let report: sgr-report = self.mouse ? (.0 | .{ split-bars = self.split-bars })
     self.mouse = :none
     loop {
       let byte = self._read(if timeout < 0 60 else timeout)

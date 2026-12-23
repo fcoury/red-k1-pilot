@@ -137,6 +137,22 @@ ns for editor {
     }
   }
 
+  // A bar press can move Insert to another document. Close only the
+  // current transaction. Escape would also repeat counted input, trim
+  // generated indentation and back up the cursor, changing this buffer.
+  fn leave-insert-for-focus(*self) {
+    self._remember-insert()
+    self.commit()
+    self.vim.native-entry = :none
+    self.vim.generated-indent = false
+    self.mode = :normal
+  }
+
+  fn resume-insert-after-focus(*self) {
+    self._change(.0 | .{ key = 'i', count = 1 }, false)
+    self.interrupt-vim-insert()
+  }
+
   fn _finish-insert(*self) {
     let before-cleanup = self.cursor()
     self._remove-indent()

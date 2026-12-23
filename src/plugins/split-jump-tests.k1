@@ -1,0 +1,220 @@
+fn(test) decodes-bounded-split-presses-and-hits-only-pane-headers() {
+  let report: sgr-report = .0 | .{ split-bars = true }
+  for byte in "28;8;12".span-bytes() { assert(report.feed(byte) is :none) }
+  require report.feed(77) is :some :pane-press cell else { crash("missing press") }
+  assert-equals(cell.x, 7)
+  assert-equals(cell.y, 11)
+  let windows = window-manager/new(.{ width = 80, height = 24 }, .{ number = 1 })
+  assert(windows.header-at(.0) is :none)
+  windows.open-split(:horizontal)
+  windows.has-breadcrumbs = true
+  assert-equals(windows.header-at(cell).!.slot, 1)
+  assert-equals(windows.header-at(.{ x = 79, y = 0 }).!.slot, 0)
+  for row in [1, 10, 12, 22, 23] { assert(windows.header-at(.{ x = 7, y = row }) is :none) }
+  windows.split = :vertical
+  assert(windows.header-at(cell) is :none)
+  assert-equals(windows.header-at(.{ x = 38, y = 0 }).!.slot, 0)
+  assert(windows.header-at(.{ x = 39, y = 0 }) is :none)
+  let right = windows.header-at(.{ x = 40, y = 0 }).!
+  assert-equals(right.slot, 1)
+  assert-equals(right.column, 0)
+  assert-equals(windows.header-at(.{ x = 79, y = 0 }).!.column, 39)
+  assert(windows.header-at(.{ x = 80, y = 0 }) is :none)
+}
+
+fn(test-runtime) limits-split-navigation-to-one-explicit-startup-owner() {
+  let jump = "--grant-split-jumps"
+  let symbols = "--grant-split-symbols"
+  let split = "--grant-split-breadcrumbs"
+  let file = "--grant-breadcrumbs"
+  assert(_run([jump]) is :err "--grant-split-jumps requires OWNER")
+  assert(_run([jump, "one.lua"]) is :err)
+  assert(_run([jump, "one", jump, "one"]) is :err "Duplicate split jumps grant")
+  assert(_run([jump, "one", split, "one", file, "one"]) is :err)
+  assert(_run([jump, "two", symbols, "one", split, "one", file, "one"]) is :err)
+  assert(_run([jump, "one", symbols, "one", split, "one", file, "one", "--plugin-host", "/worker",
+               "--plugin-dir", "one.lua"]) is :err)
+  for old in ["--grant-breadcrumb-symbols", "--grant-breadcrumb-jumps"] {
+    assert(_run([jump, "one", symbols, "one", split, "one", file, "one", old, "one"]) is :err)
+  }
+  let session = _outline-session(false)
+  defer session.release()
+  assert(not session._breadcrumb-fields(false, true).contains-string("jumps"))
+  session.plugins.breadcrumb-options.jumps = true
+  let startup = session._breadcrumb-fields(false, true)
+  for flag in ["split", "symbols", "split_symbols", "split_jumps"] {
+    assert(startup.contains-string(`"$flag":true`))
+  }
+  assert(not startup.contains-string(`"jumps"`))
+  assert(not session._breadcrumb-fields(false, false).contains-string("jumps"))
+}
+
+// Use identical labels and IDs in both documents. The normalized paths
+// and selection starts are the only way to tell their targets apart.
+fn _publish-clickable-pair(session: *workspace) {
+  let batch = _split-delivery(session)
+  let bar = _json(JUMP_TRAIL)
+  let other = _with-field(bar, "window_id", :int 1)
+  if session.sibling().is-some() { other = _with-field(other, "document_id", :int 2) }
+  let first = session.current().windows.active == 0
+  let reply = _with-field(_json(BOTH_TRAILS), "breadcrumb_bar", if first bar else other)
+  let _ = session._breadcrumb-reply(1, batch.&, _with-field(reply, "sibling_bar", if first other else bar)).!
+  session._sync-breadcrumbs()
+}
+
+fn _clickable-pair(vertical: bool, shared: bool): workspace {
+  let session = _outline-session(shared)
+  if not vertical {
+    session.current().windows.split = :horizontal
+    session.current().prepare()
+  }
+  session.plugins.breadcrumb-options.jumps = true
+  session.plugins.active.[0].accepts-bar-action = true
+  let frame = arena/init(16384)
+  defer frame.release()
+  mem/push-arena(frame)
+  defer { mem/pop-arena() }
+  let sources = session._outline-sources(1)
+  for i in 0.until(if shared 1 else 2) {
+    let file = session.files.[i].&
+    let flow = _sample-symbols(frame) | .{ file = i, path = session._pinned-symbol(i).!.name }
+    let range = `{"start":{"line":0,"character":0},"end":{"line":1,"character":1}}`
+    let position = `{"line":1,"character":0}`
+    let selection = if i == 0 SYMBOL_SPAN else `{"start":$position,"end":$position}`
+    let symbol = `{"name":"x::y","kind":12,"range":$range,"selectionRange":$selection}`
+    let text = string/wrap-bytes(file.editor.file.map.bytes)
+    let _ = flow.normalize-value(_json(`{"result":[$symbol]}`), text, true).!
+    session.plugins.remember-outline(sources.find(i).!, flow.targets.as-span())
+    file.loaded-breadcrumb = :some .{ generation = 1, revision = 0 }
+  }
+  _publish-clickable-pair(session.&)
+  session
+}
+
+fn(test-runtime) focuses-before-dispatch-and-resolves-each-pane-in-local-cells() {
+  for vertical in [false, true] {
+    for shared in [false, true] {
+      let session = _clickable-pair(vertical, shared)
+      defer session.release()
+      let plugins = session.plugins.&
+      let item = plugins.active.[0]
+      let second: point = if vertical .{ x = 44, y = 0 } else .{ x = 4, y = 11 }
+      session.press-bar-at(.{ x = 39, y = if vertical 0 else 10 })
+      assert-equals(session.current().windows.active, 1)
+      session.press-bar-at(.{ x = 1, y = 0 })
+      assert-equals(session.current().windows.active, 0)
+      assert(plugins.queue.is-empty())
+      _dispatch-input(session.&, :pane-press second)
+      assert-equals(session.current().windows.active, 1)
+      assert-equals(plugins.queue.len(), 1)
+      let batch = plugins.queue.[0]
+      assert-equals(batch.generations, [1])
+      let fields = session._delivery-fields(item, batch.&).!
+      let message = _json(`{$fields}`)
+      let payload = message.get("payload").!
+      assert(_only-fields(payload, ["window_id", "segment_id"]))
+      assert(_unsigned(payload.get("window_id")) is :some 1)
+      assert(payload.get("segment_id") is :some :str "symbol:root:0:x::y")
+      let snapshot = message.get("breadcrumbs").!
+      assert(_unsigned(snapshot.get("window").!.get("window_id")) is :some 1)
+      assert(_unsigned(snapshot.get("sibling").!.get("window_id")) is :some 0)
+      let target = session._press-target(item, batch.&).!
+      assert-equals(target.path, if shared "a" else "b")
+      assert-equals(target.line, if shared 0 else 1)
+      session.press-bar-at(.{ x = 9, y = 0 })
+      assert(session._press-target(item, batch.&) is :none)
+      let next = session._press-target(item, plugins.queue.[1].&).!
+      assert-equals(next.path, "a")
+      assert-equals(next.at(session.current().file.map).!, 2)
+      assert(not session.current().file.dirty())
+    }
+  }
+}
+
+fn(test-runtime) expires-a-press-if-either-view-or-its-permissions-change() {
+  for action in ["focus", "peer", "resize", "close", "grant", "refresh", "edit", "prompt"] {
+    let session = _clickable-pair(true, false)
+    defer session.release()
+    let plugins = session.plugins.&
+    let item = plugins.active.[0]
+    session.press-bar-at(.{ x = 4, y = 0 })
+    let batch = plugins.queue.[0]
+    assert(session._press-target(item, batch.&).is-some())
+    if action is {
+      "focus" -> { session.focus(); session.focus(); _publish-clickable-pair(session.&) },
+      "peer" -> { session.current().windows.views.[1].cursor.grapheme = 1 },
+      "resize" -> { session.resize(.{ width = 81, height = 24 }); session.resize(.{ width = 80, height = 24 }) },
+      "close" -> session.close-pane().!,
+      "grant" -> { session.split-provider = false },
+      "refresh" -> {
+        let request: breadcrumb-request = .0 | .{ source = session._outline-sources(1).find(0).!, id = 1 }
+        session._submit-outline(request).!
+        assert-equals(plugins.breadcrumb-outlines.len(), 1)
+        assert(session._bar-target(item, 4) is :none)
+      },
+      "edit" -> _terminal-motion(session.&, "iZ"),
+      _ -> { session.key(58).!; session.key(ESCAPE).! },
+    }
+    assert(session._press-target(item, batch.&) is :none)
+  }
+}
+
+fn(test-runtime) keeps-insert-history-with-each-document-on-a-bar-focus-change() {
+  let session = _clickable-pair(true, false)
+  defer session.release()
+  _terminal-motion(session.&, "iX")
+  _publish-clickable-pair(session.&)
+  session.press-bar-at(.{ x = 4, y = 0 })
+  assert-equals(session.active, 0)
+  assert(session.current().mode == :insert)
+  assert(not session.files.[1].editor.file.editing())
+  assert(session.files.[1].editor.file.dirty())
+  let batch = session.plugins.queue.[session.plugins.queue.len() - 1]
+  let item = session.plugins.active.[0]
+  assert(session._press-target(item, batch.&).is-some())
+  session.key(90).!
+  assert(session._press-target(item, batch.&) is :none)
+  session.key(ESCAPE).!
+  assert-equals(string/wrap-bytes(session.current().file.map.bytes), "Za👋b\nsecond\n")
+  session.key(117).!
+  assert(not session.current().file.dirty())
+  session.focus()
+  assert(session.current().mode == :normal)
+  assert-equals(string/wrap-bytes(session.current().file.map.bytes), "Xé\tz\r\nworld\n")
+  session.key(117).!
+  assert(not session.current().file.dirty())
+}
+
+fn(test-runtime) prevents-a-pending-operator-from-crossing-documents() {
+  for shared in [false, true] {
+    let session = _clickable-pair(true, shared)
+    defer session.release()
+    session.key(103).!
+    session.press-breadcrumb(4)
+    assert-equals(session.current().windows.active, 1)
+    session.key(ESCAPE).!
+    session.key(100).!
+    session.press-breadcrumb(4)
+    assert-equals(session.current().windows.active, if shared 0 else 1)
+    assert-equals(session.plugins.queue.len(), if shared 1 else 0)
+    assert(session.current().vim.prefix == :operator)
+    session.key(ESCAPE).!
+    session.key(50).!
+    session.press-breadcrumb(4)
+    assert-equals(session.current().windows.active, 0)
+    assert(not session.current().pending())
+    assert(not session.current().file.dirty())
+  }
+}
+
+fn(test-runtime) checks-the-full-name-after-the-icon-in-a-split-trail() {
+  let session = _clickable-pair(true, false)
+  defer session.release()
+  let options = session.plugins.breadcrumb-options
+  let target = session.plugins.breadcrumb-outlines.[0].targets.[0]
+  assert(breadcrumb-outline/_matches-label("F x::y", target, options))
+  assert(not breadcrumb-outline/_matches-label("F wrong x::y", target, options))
+  options.icons.add-override("function", "'two words'", true).!
+  assert(breadcrumb-outline/_matches-label("two words x::y", target, options))
+  assert(not breadcrumb-outline/_matches-label("two words wrong x::y", target, options))
+}

@@ -110,6 +110,12 @@ pub(super) fn options(input: &Value) -> Result<Value> {
         "breadcrumb navigation requires symbols"
     );
     ensure!(
+        input
+            .get("split_jumps")
+            .is_none_or(|v| v == true && combined),
+        "split navigation requires split symbols"
+    );
+    ensure!(
         input.get("symbols").is_none_or(|v| v == true),
         "invalid symbol grant"
     );
@@ -152,7 +158,7 @@ impl Bar {
         Self {
             split: snapshot["split"] == true,
             symbol_buffers: (snapshot["split_symbols"] == true).then(Vec::new),
-            jumps: snapshot["jumps"] == true,
+            jumps: snapshot["jumps"] == true || snapshot["split_jumps"] == true,
             outline: (snapshot["symbols"] == true
                 && options["show_symbols"] != false
                 && options["enabled"] != false)
@@ -568,19 +574,50 @@ impl Bar {
         Ok(())
     }
 
+    // A press can change focus before delivery. Match both stable views,
+    // allowing their order to reverse but never substituting a new window.
+    fn pressed_window(&self, snapshot: &Value) -> Result<&Window, &'static str> {
+        let active = self.window.as_ref().ok_or(INVALID)?;
+        let seen = Self::parse_window(&snapshot["window"])?;
+        let sibling = snapshot
+            .get("sibling")
+            .map(Self::parse_window)
+            .transpose()?;
+        let (target, other) = if active == &seen {
+            (active, self.sibling.as_ref())
+        } else {
+            let target = self
+                .sibling
+                .as_ref()
+                .filter(|w| **w == seen)
+                .ok_or(INVALID)?;
+            (target, Some(active))
+        };
+        if !self.jumps || other != sibling.as_ref() || !self.allows_symbols(target.buffer_index) {
+            return Err(INVALID);
+        }
+        if let Some(indexes) = &self.symbol_buffers {
+            let seen = snapshot["symbol_buffers"].as_array().ok_or(INVALID)?;
+            if seen.len() != indexes.len()
+                || !indexes.iter().all(|index| seen.iter().any(|v| v == index))
+                || other.is_some_and(|w| self.trail(w).is_none())
+            {
+                return Err(INVALID);
+            }
+        } else if snapshot.get("symbol_buffers").is_some() {
+            return Err(INVALID);
+        }
+        Ok(target)
+    }
+
     // Resolve only an ID in the most recently published trail. The VM knows
     // the document incarnation used by the Lua cache after a rename. The
     // editor independently owns the hit test and the permitted destination.
     pub(super) fn action(&self, snapshot: &Value, payload: &Value) -> Result<Value, &'static str> {
-        let window = self.window.as_ref().ok_or(INVALID)?;
-        let seen: Window =
-            serde_json::from_value(snapshot["window"].clone()).map_err(|_| INVALID)?;
+        let window = self.pressed_window(snapshot)?;
         let segment = payload["segment_id"].as_str().ok_or(INVALID)?;
         let symbol = segment.strip_prefix("symbol:").ok_or(INVALID)?;
-        if !self.jumps
-            || !self.has_symbols()
-            || window != &seen
-            || symbol.is_empty()
+        if symbol.is_empty()
             || payload.as_object().is_none_or(|map| map.len() != 2)
             || payload["window_id"] != window.window_id
             || !self.trail(window).is_some_and(|trail| {
