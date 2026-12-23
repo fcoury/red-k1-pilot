@@ -1,0 +1,134 @@
+{
+  "rust-debug": {
+    "cancel": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    },
+    "retry": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    }
+  },
+  "rust-release": {
+    "cancel": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    },
+    "retry": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    }
+  },
+  "debug": {
+    "cancel": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    },
+    "retry": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    }
+  },
+  "release": {
+    "cancel": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    },
+    "retry": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    }
+  },
+  "sanitize": {
+    "cancel": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    },
+    "retry": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    }
+  },
+  "asan": {
+    "cancel": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    },
+    "retry": {
+      "items": [
+        "\ueb36sample.rs:6:4",
+        "\ueb36other.rs:2:4",
+        "\ueb36sample.rs:7:4"
+      ],
+      "selected": 0,
+      "count": 3,
+      "preview": true
+    }
+  }
+}

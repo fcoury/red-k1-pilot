@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.10 find references
+
+Use [the original command](../../reference/plugins/lsp_symbols.lua#L211) through a real terminal and a [scripted peer](../../phase95g10/server.py). Compare the request, current-line exclusion, visible labels, picker count, preview, file, cursor, mode, warnings and saved bytes. Check the full warning text after removing the terminal-specific marker. See the [contract](../../phase95g10/contract.md) and [reproduction commands](../README.md#phase-95g10-checks).
+
+Check delayed and obsolete responses, crossed cancellation, automatic jumps and forged selections. Run the [review cases](../../phase95g10/review_refs.py) against both Rust profiles and all four editor builds. Compare progress with a separate fidget owner. Exercise bounded overflow and same-owner rejection in K1. Measure filter latency while the server withholds results.
+
 ## Batch G.9 workspace symbols
 
 Run Red's unchanged `LspWorkspaceSymbols` command in real terminals with [a controlled server](../../phase95g9/server.py) and two startup documents. Compare the empty query, follow-up text, busy state, displayed rows, kind filtering, annotations, icons, count, preview, active file, cursor, dirty state and saved bytes. Keep the server gate closed until the loading or searching state is visible. Preserve the query even if the server returns a broader set. Ignore padding, colors, spinner phase and surrounding preview height.

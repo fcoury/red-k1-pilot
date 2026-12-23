@@ -1,0 +1,33 @@
+{
+  "sources": {
+    "native/plugins/src/bindings.lua": "71e9d01a7eec8cfcebd4e29598f913258e926cee472b944b718e148256ef883a",
+    "native/plugins/src/dialogs.lua": "d889e986510892bde969d6753fe8e0227ae504890d48330cefa4a20560a71a66",
+    "native/plugins/src/lua.rs": "76664f90ad8e0fe7616bff15acd7e07f8a6fe1c3d1b735e803fc4cfc17af231c",
+    "native/plugins/src/main.rs": "39c76d218013129292f37d99070c178c785278a36cc95425de00cade885b3778",
+    "native/plugins/src/modules.rs": "24940922d3cabe6c895a7467c327b30283cb109fb2e0b6e85ad80802642a7a6c",
+    "native/plugins/src/package.rs": "007a9a3d09540cdbd338342c4043b913b34a1c99341e0ff148a59606d405802d",
+    "native/plugins/src/progress.rs": "236346e9a7fac1b9c853286e289ca411a7fe7f5318d78c65a8c945d7d5e6bd72",
+    "native/plugins/src/script.rs": "1aeec841d5e113846cddb2864f307291f6df98e2b843cfab6eaaff627e4411ff",
+    "native/plugins/src/sdk.rs": "07513ac7b04bb6cf1a529984a460e9331e064d3c22ed0c5fe0f178f06d9c9749",
+    "native/plugins/src/services.lua": "2a67dc4b45861b539d2a20c9e0fe9639e13387c245e6cb2b430b14e6e50324b4",
+    "native/plugins/src/tests.rs": "d0b6474f6600ad555b1b8a8d7304fae02dccbe3b53a790321751fcc98731a1cd",
+    "native/plugins/src/values.lua": "f20def6a65373f149ce55c384f58ea71aa3e2a74cc2381bbfbc699566d937b6e",
+    "native/plugins/src/viewport.rs": "4838d8aeeb253d8ff30117222b7752c11fb122774accff5ba647b0246ffb6140",
+    "native/plugins/src/workspace_symbols.lua": "e0be815d361a1c7c781fc78383255ce6bc051fb738afe065ce637e0cec771cf3"
+  },
+  "results": {
+    "agent": "unknown event agent:model_rerouted",
+    "barbecue": "unknown event window_bar:action:barbecue",
+    "buffer_picker": "registered",
+    "cool_search": "registered",
+    "fidget": "runtime error: request requires a command",
+    "git": "unknown event filesystem:changed:1502",
+    "indent_guides": "runtime error: src/lua.rs:645:22: attempt to index a nil value (local 'layout')",
+    "inlay_hints": "runtime error: src/lua.rs:645:72: attempt to index a nil value (local 'layout')",
+    "lsp_symbols": "runtime error: src/lua.rs:620:75: src/lua.rs:645:48: attempt to index a userdata value (field 'value')",
+    "neotree": "unknown event editor:panes_restore",
+    "project_search": "unknown event workspace_search:first_match",
+    "session_restore": "registered",
+    "theme_browser": "registered"
+  }
+}

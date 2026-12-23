@@ -1,0 +1,64 @@
+{
+  "rust-debug": [
+    "rank",
+    "smart-case",
+    "alt-p",
+    "f4",
+    "timeout",
+    "tokens",
+    "burst"
+  ],
+  "rust-release": [
+    "rank",
+    "smart-case",
+    "alt-p",
+    "f4",
+    "timeout",
+    "tokens",
+    "burst"
+  ],
+  "debug": [
+    "rank",
+    "smart-case",
+    "alt-p",
+    "f4",
+    "timeout",
+    "tokens",
+    "burst",
+    "conflict",
+    "overflow"
+  ],
+  "release": [
+    "rank",
+    "smart-case",
+    "alt-p",
+    "f4",
+    "timeout",
+    "tokens",
+    "burst",
+    "conflict",
+    "overflow"
+  ],
+  "sanitize": [
+    "rank",
+    "smart-case",
+    "alt-p",
+    "f4",
+    "timeout",
+    "tokens",
+    "burst",
+    "conflict",
+    "overflow"
+  ],
+  "asan": [
+    "rank",
+    "smart-case",
+    "alt-p",
+    "f4",
+    "timeout",
+    "tokens",
+    "burst",
+    "conflict",
+    "overflow"
+  ]
+}

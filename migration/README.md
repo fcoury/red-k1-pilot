@@ -2,6 +2,26 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.10 checks
+
+Read the [reference lookup contract](../phase95g10/contract.md), [picker protocol](../phase95g10/abi.md) and [review](../reports/phase-9.5-g-10/README.md#review-and-repairs). The comparison uses the pinned Red binaries and isolated terminals. From the project root run these commands in order.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g10/inventory_refs.py --diagnose
+env -u NO_COLOR python3 -B phase95g10/channel_refs.py
+env -u NO_COLOR python3 -B phase95g10/verify_refs.py
+env -u NO_COLOR python3 -B phase95g10/live_refs.py
+env -u NO_COLOR python3 -B phase95g10/inventory_refs.py
+env -u NO_COLOR python3 -B phase95g10/combined_refs.py
+env -u NO_COLOR python3 -B phase95g10/review_refs.py
+env -u NO_COLOR python3 -B phase95g10/regressions_refs.py
+```
+
+Only the coordinator runs `verify_refs.py --score` with the frozen candidate and reserved cohort. Pass `--scored` to the last five commands to use that receipt. Run `env -u NO_COLOR python3 -B phase95g10/latency.py` with the verified build after other terminal checks finish.
+
 ## Phase 9.5G.9 checks
 
 Read the [comparison contract](../phase95g9/contract.md), [query protocol](../phase95g9/abi.md) and [review cases](../phase95g9/review.md). Use both original CLI profiles and a local fixture. From the pilot root in fish, run these checks serially.

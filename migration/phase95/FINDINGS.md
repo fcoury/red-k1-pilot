@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.10
+
+The [review probes](../../phase95g10/review_refs.py) add cases that passed through the initial comparisons. In draft `043f4d0`, typing a dot could promote a nested result above the first root file. An uppercase query could also select a lowercase file. Preserve the explicit filename and parent and check smart case before ranking.
+
+Alt-P dismissed the picker and F4 left its preview visible. Both shortcuts now toggle the preview in all three symbol pickers. An application-defined picker action still wins.
+
+During indexing, a timeout response closed the picker, and numeric and text forms of one token could prolong the wait. A burst of progress events could also block access to the reply. The [report](../../reports/phase-9.5-g-10/README.md#review-and-repairs) describes the fixes, separate-owner constraint and remaining malformed-input difference.
+
 ## Batch G.9
 
 The draft `0716e79` passed all 15 visible journeys. Two independent readers tested and cross-checked additional keyboard, column and lifecycle cases. The coordinator reproduced the [findings](../../phase95g9/review.md) and integrated one repair round at `34579ea`.

@@ -31,6 +31,20 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Find references
+
+Run the [two-file example](examples/references/preview.py) with both binaries built. It uses Red’s original Lua plugin and a local word index in a temporary folder.
+
+```fish
+env -u NO_COLOR python3 -B examples/references/preview.py
+```
+
+1. Wait for `Loaded lsp_symbols`. Press `w` to move onto `distance`, then run `:LspReferences`.
+2. Type `geometry` to see the import and the call. Press F4 or Alt-P to hide or show the preview.
+3. Press Down, then Enter. The editor jumps to the call in `geometry.rs` at 4:18. Use `:q` to exit.
+
+See [reference permissions](src/cli/README.md#reference-permission) to use a language server with your own files.
+
 ## Search symbols across files
 
 Run this [disposable example](examples/workspace-symbols/preview.py) with the pinned reference and both binaries available. It starts the original Red `lsp_symbols.lua` and a local language server for two Rust files.
@@ -301,6 +315,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-7` | [Filter the active document's symbols and jump to a selection](reports/phase-9.5-g-7/README.md) |
 | `phase-9.5-g-8` | [Filter and select larger outlines while they load](reports/phase-9.5-g-8/README.md) |
 | `phase-9.5-g-9` | [Search symbols across authorized startup files](reports/phase-9.5-g-9/README.md) |
+| `phase-9.5-g-10` | [Find references and follow a use across open files](reports/phase-9.5-g-10/README.md) |
 
 ## Earlier in-memory preview
 

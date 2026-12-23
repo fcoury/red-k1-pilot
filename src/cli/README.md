@@ -105,6 +105,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
+| `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
 | `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
 | `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
@@ -128,6 +129,25 @@ The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
 
+### Reference permission
+
+The [example](../../README.md#find-references) runs offline. For a project, set `server` in fish to the absolute path of a trusted language server supporting `textDocument/references`. From the pilot root, run
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root native --lsp "$server" \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/lsp_symbols.lua \
+    --grant-references lsp_symbols/LspReferences \
+    native/unicode.rs native/search.rs
+```
+
+Move to an identifier and run `:LspReferences`. Red requests declarations and uses, then excludes ranges spanning the current line in this file. For a small response, one remaining result opens automatically. Larger responses load in batches of 64, up to 4,096 authorized entries within the [message limits](../../reports/phase-9.5-g-10/README.md).
+
+Type to filter file names, folders and positions locally. Uppercase letters make the query case sensitive. Use the arrows to move, Alt-P or F4 to toggle the preview, Enter to jump, and Escape to cancel. You can cancel while waiting for indexing.
+
+The server receives the current document, including unsaved text, and the cursor position. The plugin receives authorized file names and ranges. Only existing files explicitly opened at startup under the root qualify. The picker previews in-memory text. A path from the server cannot open a new file.
+
+You can grant all three symbol commands to the same script. The references command tracks indexing internally. Give `--grant-progress` to a separate overlay owner such as `fidget`, since a worker waiting on its own picker cannot run a progress callback.
+
 ### Workspace symbol permission
 
 Try [the two-file demo](../../README.md#search-symbols-across-files) first. To use your own language server, set `server` to its absolute executable path and run from the pilot root in fish.
@@ -143,7 +163,7 @@ After the script loads, run `:LspWorkspaceSymbols`. The server must support `wor
 
 Use a trusted script and server. The server receives search text and the active document, including unsaved edits. The granted command sees queries and symbol metadata. Only explicitly opened, existing startup files under the root are eligible. Opening another path with `:e` does not expand the set. The editor never opens a server-supplied path to preview or select a result. A changed path, retired owner or stale result cannot authorize navigation.
 
-This grant is separate from document symbols, broad workspace access and editing. To use both symbol commands, also pass `--grant-symbols lsp_symbols/LspDocumentSymbols`. Results retain up to 4,096 authorized entries, subject to the [size limits](../../reports/phase-9.5-g-9/README.md). References and locations that need a separate resolve request remain open.
+This grant is separate from document symbols, references, broad workspace access and editing. To add document symbols, also pass `--grant-symbols lsp_symbols/LspDocumentSymbols`. Results retain up to 4,096 authorized entries, subject to the [size limits](../../reports/phase-9.5-g-9/README.md). Locations that need a separate resolve request remain open.
 
 ### Document symbol permission
 

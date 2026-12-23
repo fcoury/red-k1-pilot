@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L500). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L532). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a reference lookup
+
+1. The [command grant](plugins/registry.k1) names one startup owner and command. [The search](plugins/workspace-symbols.k1) pins the cursor in UTF-16 units, the active view and authorized buffer revisions.
+2. [Progress tracking](language/progress.k1) lets the host wait for indexing and resume when the final token ends. The [request loop](plugins/workspace-symbol-timers.k1) assigns a new server ID on retry and keeps the original position.
+3. [Reference decoding](plugins/references.k1) verifies each known range before the [worker](../native/plugins/src/workspace_symbols.lua) calls the original Lua handler. Only the host has access to buffer text for the preview.
+4. K1 independently checks the guest’s decision to close, jump or display a list. [Navigation](plugins/workspace-symbols.k1) accepts only the one authorized target or the row the user selected. A later edit, file switch or plugin retirement invalidates the operation.
 
 ## Follow a workspace symbol search
 

@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.10.** Preserve a reference request's original file and UTF-16 position through any retries. Count a range as current if it spans the cursor's line in the same file. The Lua script uses inclusive line bounds and ignores column overlap. Keep the unfiltered sequence for processing batches. Only immediate responses with one eligible location authorize an automatic jump.
+
+Use the [shared picker protocol](../../phase95g10/abi.md). Match the supplied label and parent, even when the parent is empty. Apply smart case before equality tiers. Keep preview state local to the dialog and honor custom actions first. For reference waits use the token spelling that Lua would compare. Preserve the typed token on progress events sent to a different owner. If the progress inbox fills, transfer one event per poll into the ordered callback queue. If that queue fills too, fail the reference operation and preserve pending events.
+
+Keep the 4 MiB host frame and aggregate display budgets and the 512 KiB reply budget per worker update. Never send raw server errors to the guest. Detect the timeout condition locally before replacing the message.
+
 **Batch G.9.** Keep workspace search separate from document access. Match only exact URIs constructed from existing startup files under the root. Omit unauthorized rows before delivering the response to Lua. Never open a server-provided path. When the selected file is already open, use the editor's existing in-memory document, including unsaved changes.
 
 Bind the picker to one live generation and command. Keep the latest input sequence separate from the guest request ID, language server request ID and displayed list. Deliver the guest's timer callback after 100 ms without a new edit. An edit invalidates a superseded request immediately. Preserve the selected ID after replacement when possible. If Enter crosses a replacement, the chosen index belongs to the rows actually displayed.

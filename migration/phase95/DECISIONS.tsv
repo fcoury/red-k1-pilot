@@ -86,3 +86,9 @@ compatibility	update_workspace_symbols	reference/plugins/lsp_symbols.lua	Keep th
 compatibility	OpenLocation	reference/src/editor.rs	Only consume the exact approved visible index and jump using the existing buffer and UTF-16 position	partial
 compatibility	Picker::apply_update	reference/src/ui/picker.rs	Preserve selected item ID and forward empty-query Backspace as a change	review-1
 compatibility	label_first_columns	reference/src/ui/picker.rs	Keep workspace annotations visible ahead of clipped filename details	review-1
+compatibility	References	reference/src/editor.rs	Retain the active file and UTF-16 position through waits and retries, include declarations by default	partial
+compatibility	is_current_reference	reference/plugins/lsp_symbols.lua	Exclude ranges spanning the same file and line, regardless of column	partial
+compatibility	show_references	reference/plugins/lsp_symbols.lua	Validate an automatic jump only for one eligible result in an immediate response	partial
+compatibility	track_lsp_progress	reference/plugins/lsp_symbols.lua	Compare token text for references and preserve typed events for a separate overlay owner	review-1
+compatibility	default_item_filter_score	reference/src/ui/picker.rs	Treat an empty explicit parent as present and apply smart case before equality tiers	review-1
+compatibility	toggle_preview	reference/src/ui/picker.rs	Use Alt-P or F4 after custom actions and preserve the selected row across resize	review-1
