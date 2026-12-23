@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L553). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L573). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a file breadcrumb
+
+1. The [startup permission](plugins/viewport.k1) binds one Lua owner to its original script. [K1](plugins/breadcrumbs.k1) supplies active path components, window and document IDs, revision, cursor and theme information.
+2. The [worker](../native/plugins/src/breadcrumbs.rs) stages the original plugin’s window bar. It keeps at most two recent trails so either pane can survive a split. A callback can return a cached trail only for the matching window and displayed path.
+3. The [dispatcher](plugins/dispatch.k1) correlates the response and checks that the worker is still alive. K1 owns row reservation and reflows the active file through the existing [window manager](window.k1). The updated viewport also drives indentation guides and inlay hints.
+4. The [grid](ui/breadcrumbs.k1) borrows the segments for one frame, measures whole strings in display cells and clips the left edge at a grapheme boundary. The document and status line keep their own coordinates.
 
 ## Follow an inlay hint
 

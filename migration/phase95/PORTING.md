@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.12.** Keep file breadcrumb projection separate from workspace commands. The [worker](../../native/plugins/src/breadcrumbs.rs) stages creation and updates, then publishes the current trail on correlated events. Registration permits the original action subscription, but no action dispatch. Preserve the script's deferred configuration and window callbacks. Document-symbol reads in a bar listener receive an unavailable result.
+
+Keep a trail for each of the two possible window IDs even when painting is suspended during a split. A renamed file invalidates just that document’s guest cache. K1 validates the original IDs on the wire and owns the reserved row. Carry forward the destination scroll position only while the incoming buffer and view still match.
+
+Measure whole strings for segment advances. When truncating, select a safe prefix or suffix by grapheme, measure the resulting string and inherit the first retained style for the leading marker. Keep the status and command line anchored to the terminal. See the [protocol](../../phase95g12/abi.md).
+
 **Batch G.11.** Keep an inlay request bound to the file revision, visible rows, window, theme and live plugin generation. Cursor motion alone can preserve the result. Scroll, resize, edits and a temporary search viewport can invalidate it. Refresh the hint owner on otherwise silent jumps. Calculate the last visible logical line once for both snapshots and the renderer, including the extra Insert row after a final newline.
 
 The [VM](../../native/plugins/src/inlay.rs) owns the original callbacks and stages activation requests until ready. An empty settings section still counts as configured. Keep only the newest callback. K1 owns server IDs, cancellation, timers, UTF-16 validation and the visible layer. Pass the worker just line numbers, colors, label parts, positions and kinds for this capability. Omit commands, edits, tooltips, locations and server paths from responses.

@@ -104,6 +104,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-viewport OWNER` | Let one explicit Lua startup script read and decorate visible lines in the focused pane. |
 | `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
 | `--grant-inlay-hints OWNER` | Let one startup Lua script request visible hints and draw end-of-line labels in the focused pane. |
+| `--grant-breadcrumbs OWNER` | Let one explicit startup Lua script display the active file’s path in a top row. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -129,6 +130,31 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+### Breadcrumb permission
+
+Try the [temporary project](../../README.md#try-file-breadcrumbs), or run this from the pilot root.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/barbecue.lua \
+    --grant-breadcrumbs barbecue src/editor.k1 src/cli/paint.k1
+```
+
+Use `:bn` and `:bp` to switch buffers. The bar uses one row above the document. It hides during a split and returns after `:close`. Unloading `barbecue` removes the bar and restores the full content height. Use a separate owner for each of the guide, progress and inlay grants.
+
+The breadcrumb snapshot gives a trusted plugin the active path relative to `--root`, the basename for a file outside it, stable window and buffer identifiers, revision, cursor position and theme information. Ordinary file notifications retain their existing metadata. This permission gives no access to text, symbols, edits or navigation. The [current scope](../../reports/phase-9.5-g-12/README.md#limits-and-rollback) covers the file trail even if a symbol provider is attached.
+
+To use a plain-text trail, add the following section to your [settings](#settings).
+
+```toml
+[plugin_config.barbecue]
+nerd_font = false
+separator = ">"
+truncate_marker = "..."
+```
+
+`show_directory` and `show_file` default to true. `show_folder_icon` defaults to false. Hiding both file and directory labels leaves a blank bar. Use `enabled = false` to free the row. The pilot accepts `show_symbols` and follows the plugin's unavailable-symbol behavior.
 
 ### Inlay hint permission
 

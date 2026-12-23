@@ -1,0 +1,200 @@
+{
+  "debug": {
+    "default": {
+      "document_id": 1,
+      "marker": "\u2026",
+      "segments": [
+        {
+          "id": "directory:0:src",
+          "text": "src"
+        },
+        {
+          "id": "separator:1",
+          "text": " \uf460 "
+        },
+        {
+          "id": "directory:1:view",
+          "text": "view"
+        },
+        {
+          "id": "separator:3",
+          "text": " \uf460 "
+        },
+        {
+          "fg": 14591364,
+          "id": "file-icon",
+          "text": "\ue68b "
+        },
+        {
+          "id": "file",
+          "text": "model.rs"
+        }
+      ],
+      "window_id": 1
+    },
+    "light": {
+      "document_id": 1,
+      "marker": "\u2026",
+      "segments": [
+        {
+          "id": "directory:0:src",
+          "text": "src"
+        },
+        {
+          "id": "separator:1",
+          "text": " \uf460 "
+        },
+        {
+          "id": "directory:1:view",
+          "text": "view"
+        },
+        {
+          "id": "separator:3",
+          "text": " \uf460 "
+        },
+        {
+          "fg": 7295554,
+          "id": "file-icon",
+          "text": "\ue68b "
+        },
+        {
+          "id": "file",
+          "text": "model.rs"
+        }
+      ],
+      "window_id": 1
+    },
+    "calls": [
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ],
+      [
+        "CancelTimeout",
+        {
+          "timer_id": "t-1"
+        }
+      ],
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ]
+    ],
+    "invalid": 6,
+    "checked": [
+      "activation",
+      "switch",
+      "cursor",
+      "disabled",
+      "blank",
+      "light",
+      "cached-name",
+      "save-as",
+      "actions",
+      "refresh"
+    ]
+  },
+  "release": {
+    "default": {
+      "document_id": 1,
+      "marker": "\u2026",
+      "segments": [
+        {
+          "id": "directory:0:src",
+          "text": "src"
+        },
+        {
+          "id": "separator:1",
+          "text": " \uf460 "
+        },
+        {
+          "id": "directory:1:view",
+          "text": "view"
+        },
+        {
+          "id": "separator:3",
+          "text": " \uf460 "
+        },
+        {
+          "fg": 14591364,
+          "id": "file-icon",
+          "text": "\ue68b "
+        },
+        {
+          "id": "file",
+          "text": "model.rs"
+        }
+      ],
+      "window_id": 1
+    },
+    "light": {
+      "document_id": 1,
+      "marker": "\u2026",
+      "segments": [
+        {
+          "id": "directory:0:src",
+          "text": "src"
+        },
+        {
+          "id": "separator:1",
+          "text": " \uf460 "
+        },
+        {
+          "id": "directory:1:view",
+          "text": "view"
+        },
+        {
+          "id": "separator:3",
+          "text": " \uf460 "
+        },
+        {
+          "fg": 7295554,
+          "id": "file-icon",
+          "text": "\ue68b "
+        },
+        {
+          "id": "file",
+          "text": "model.rs"
+        }
+      ],
+      "window_id": 1
+    },
+    "calls": [
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ],
+      [
+        "CancelTimeout",
+        {
+          "timer_id": "t-1"
+        }
+      ],
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ]
+    ],
+    "invalid": 6,
+    "checked": [
+      "activation",
+      "switch",
+      "cursor",
+      "disabled",
+      "blank",
+      "light",
+      "cached-name",
+      "save-as",
+      "actions",
+      "refresh"
+    ]
+  }
+}

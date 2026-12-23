@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.12 checks
+
+Read the [single-window contract](../phase95g12/contract.md), [worker protocol](../phase95g12/abi.md) and [review results](../reports/phase-9.5-g-12/README.md#review-and-repairs). The runner uses the pinned Red executables and temporary projects. Run these commands in order at the pilot root.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g12/inventory_bar.py --diagnose
+env -u NO_COLOR python3 -B phase95g12/channel_bar.py
+env -u NO_COLOR python3 -B phase95g12/verify_bar.py
+env -u NO_COLOR python3 -B phase95g12/live_bar.py
+env -u NO_COLOR python3 -B phase95g12/inventory_bar.py
+env -u NO_COLOR python3 -B phase95g12/review_bar.py
+env -u NO_COLOR python3 -B phase95g12/regressions_bar.py
+```
+
+Only the coordinator runs `verify_bar.py --score` on the locked candidate with the reserved cohort. Use `--scored` on the final four commands to verify that receipt. With other terminal suites finished, measure the verified release using `env -u NO_COLOR python3 -B phase95g12/latency.py`.
+
 ## Phase 9.5G.11 checks
 
 The [inlay contract](../phase95g11/contract.md) compares terminal text and style against the original plugin. [The second baseline](../phase95g11/revision.py) keeps the invalid UTF-16 case from the first run as a separate check. Read the [worker protocol](../phase95g11/abi.md) and [review results](../reports/phase-9.5-g-11/README.md#review-and-repairs). Run these commands in order from the project root with both pinned Rust builds available.

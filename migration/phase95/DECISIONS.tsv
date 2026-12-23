@@ -99,3 +99,11 @@ compatibility	line_hint_text	reference/plugins/inlay_hints.lua	Budget the format
 compatibility	Eol	reference/src/editor/rendering.rs	Reserve one blank cell for standalone zero-width clusters and clamp a scrolled line end to zero	review-1
 compatibility	GetViewportLayout	reference/src/editor.rs	Include the Insert cursor line in the visible extent even after a final newline	review-1
 compatibility	viewport:changed	reference/plugins/inlay_hints.lua	Invalidate outstanding hints on silent preview jumps and refresh only the affected owner	review-1
+compatibility	CreateWindowBar	reference/src/plugin/window_bar.rs	Stage creation under one explicit owner and publish the top row only after registration	partial
+compatibility	UpdateWindowBar	reference/src/plugin/window_bar.rs	Validate the window, document, segment IDs, limits and live owner before replacing the trail	partial
+compatibility	CloseWindowBar	reference/src/plugin/window_bar.rs	Remove the reserved row and refresh view-dependent owners on retirement	partial
+compatibility	breadcrumb_path_components	reference/src/utils.rs	Show paths relative to the root and only the basename outside it	partial
+compatibility	render_window	reference/plugins/barbecue.lua	Keep a bounded trail cache for either surviving window and invalidate a renamed path independently	review-1
+compatibility	clip_segments	reference/src/plugin/window_bar.rs	Clip by grapheme, advance by whole-segment display width and bound writes to the grid	review-1
+compatibility	file_icon_style	reference/plugins/barbecue.lua	Preview known concrete colors during modal theme selection only when symbol rendering is not deferred	review-1
+compatibility	GetWindows	reference/src/editor.rs	Use a scoped active window snapshot for event callbacks and preserve ordinary command grants	partial

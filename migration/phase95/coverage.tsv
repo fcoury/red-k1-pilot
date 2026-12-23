@@ -70,9 +70,9 @@ call	CreateOverlay	ui.create_overlay	D	partial	reports/phase-9.5-g-6/README.md
 call	UpdateOverlay	ui.update_overlay	D	partial	reports/phase-9.5-g-6/README.md
 call	UpdateOverlayBusy	ui.update_overlay_busy	D	open	-
 call	RemoveOverlay	ui.remove_overlay	D	partial	reports/phase-9.5-g-6/README.md
-call	CreateWindowBar	ui.create_window_bar	D	open	-
-call	UpdateWindowBar	ui.update_window_bar	D	open	-
-call	CloseWindowBar	ui.close_window_bar	D	open	-
+call	CreateWindowBar	ui.create_window_bar	D	partial	reports/phase-9.5-g-12/README.md
+call	UpdateWindowBar	ui.update_window_bar	D	partial	reports/phase-9.5-g-12/README.md
+call	CloseWindowBar	ui.close_window_bar	D	partial	reports/phase-9.5-g-12/README.md
 call	OpenWorkspace	ui.open_workspace	D	open	-
 call	UpdateWorkspace	ui.update_workspace	D	open	-
 call	CloseWorkspace	ui.close_workspace	D	open	-
@@ -130,7 +130,7 @@ call	GetConfig	config.read	C	partial	reports/phase-9.5-g-7/README.md
 call	GetStorage	storage.read	C	partial	reports/phase-9.5-g-4/README.md
 call	GetEditorState	editor.state	B	partial	reports/phase-9.5-b/README.md
 call	RestoreEditorState	editor.restore	B	partial	reports/phase-9.5-g-3/README.md
-call	GetWindows	editor.windows	B	partial	reports/phase-9.5-b/README.md
+call	GetWindows	editor.windows	B	partial	reports/phase-9.5-g-12/README.md
 call	DocumentSymbols	lsp.document_symbols	E	partial	reports/phase-9.5-g-8/README.md
 call	WorkspaceSymbols	lsp.workspace_symbols	E	partial	reports/phase-9.5-g-9/README.md
 call	References	lsp.references	E	partial	reports/phase-9.5-g-10/README.md
@@ -190,11 +190,11 @@ event	search:highlighted	search:highlighted	B	partial	reports/phase-9.5-g-2/READ
 event	theme:changed	theme:changed	D	partial	reports/phase-9.5-g-5/README.md
 event	timeout:callback	timeout:callback	E	partial	reports/phase-9.5-g-10/README.md
 event	viewport:changed	viewport:changed	B	partial	reports/phase-9.5-g-11/README.md
-event	window:buffer_changed	window:buffer_changed	B	partial	reports/phase-9.5-b/README.md
-event	window:closed	window:closed	B	partial	reports/phase-9.5-b/README.md
+event	window:buffer_changed	window:buffer_changed	B	partial	reports/phase-9.5-g-12/README.md
+event	window:closed	window:closed	B	partial	reports/phase-9.5-g-12/README.md
 event	window:focus_changed	window:focus_changed	B	open	-
-event	window:focused	window:focused	B	partial	reports/phase-9.5-b/README.md
-event	window:layout_changed	window:layout_changed	B	partial	reports/phase-9.5-b/README.md
+event	window:focused	window:focused	B	partial	reports/phase-9.5-g-12/README.md
+event	window:layout_changed	window:layout_changed	B	partial	reports/phase-9.5-g-12/README.md
 event	window_bar:action:<id>	window_bar:action:<id>	D	open	-
 event	workspace:event:<id>	workspace:event:<id>	D	open	-
 event	workspace_search:first_match	workspace_search:first_match	E	open	-

@@ -31,6 +31,20 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Try file breadcrumbs
+
+Red’s original `barbecue.lua` shows the current directory and file above the text in a single pane. With the editor and worker built, run the [three-file demo](examples/breadcrumbs/preview.py) in a temporary project.
+
+```fish
+env -u NO_COLOR python3 -B examples/breadcrumbs/preview.py
+```
+
+1. Start at `crates/canvas/src/palette.rs`. Use `:bn` twice to visit the guide and the nested JSON file.
+2. Narrow the terminal. The start of the breadcrumb gives way to an ellipsis so you can still see the filename.
+3. Use `:bp` to go back. Run `:plugin-unload barbecue` to give the top row back to the editor, then `:q` to exit.
+
+See [breadcrumb permissions and settings](src/cli/README.md#breadcrumb-permission) to use it in a project.
+
 ## Try inlay hints
 
 Run this [offline example](examples/inlay-hints/preview.py) with the editor and plugin worker built. It copies Red’s original plugin into a temporary project with a small language server that recognizes the sample expressions.
@@ -331,6 +345,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-9` | [Search symbols across authorized startup files](reports/phase-9.5-g-9/README.md) |
 | `phase-9.5-g-10` | [Find references and follow a use across open files](reports/phase-9.5-g-10/README.md) |
 | `phase-9.5-g-11` | [Show type and parameter hints at the ends of lines](reports/phase-9.5-g-11/README.md) |
+| `phase-9.5-g-12` | [Show file breadcrumbs above a single pane](reports/phase-9.5-g-12/README.md) |
 
 ## Earlier in-memory preview
 

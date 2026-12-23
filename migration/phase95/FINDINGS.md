@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.12
+
+Two independent readers tested [the breadcrumb draft](../../reports/phase-9.5-g-12/README.md#review-and-repairs). A split could replace the surviving window's cached trail. Switching files could also change the top visible line near EOF, even though the caret stayed in the expected place. Keep separate cached trails and check the first and last visible rows after switching back.
+
+Reload could invalidate an in-flight ready response without triggering a fresh one. The worker now listens for a same-file reload and republishes against a new view. It also keeps path changes local to the renamed document. Rust can keep a stale filename after Save As with symbol lookup enabled and no provider. The pilot displays the new filename.
+
+Further checks caught a false ellipsis for Arabic lam-alef, an incorrect concrete icon color during theme preview, missing support for quoted or spaced table names, eight-digit Unicode escapes and an overly restrictive path-component limit.
+
 ## Batch G.11
 
 The [draft](../../reports/phase-9.5-g-11/README.md#review-and-repairs) missed an activation request for an empty plugin configuration table. It also omitted the final Insert row, collapsed standalone zero-width characters and hid hints after horizontal or search scrolling. Include the final displayed row in the range, use display cells for clipping and refresh only the hint owner on silent view changes.

@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.12 file breadcrumbs
+
+Run the [unchanged Lua plugin](../../reference/plugins/barbecue.lua) in real terminals without a symbol provider. Compare styled segment text, contents beneath the bar, scroll position, mode, cursor, dirty state and saved bytes. Check blank and closed bars separately. Verify that the active file’s content height changes from 22 to 21 rows at 80 by 24 cells and returns to 22 on unload.
+
+The [review suite](../../phase95g12/review_bar.py) checks both pane-closing orders, buffer switching near EOF, Unicode widths, themes, settings and an explicit Save As difference. The [live checks](../../phase95g12/live_bar.py) also cover invalid and expired frames, timing, registration, path scope, reload and both load orders with inlay hints. See [commands](../README.md#phase-95g12-checks).
+
 ## Batch G.11 inlay hints
 
 The [inlay comparison](../../phase95g11/reference_hints.py) runs Red’s unmodified plugin and a local stdio server. Compare the requested visible range, end-of-line text, RGB foreground, italic emphasis, cursor, mode, dirty state and original disk bytes. Test lifecycle, debounce, retry, reply order and authority over the visible layer separately.
