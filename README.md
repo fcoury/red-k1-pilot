@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Keep Find in Files results beside the editor
+
+After building both binaries, start a [temporary Rust project](examples/search-panel/preview.py).
+
+```fish
+env -u NO_COLOR python3 -B examples/search-panel/preview.py
+```
+
+1. **Find the calls.** Run `:ProjectSearch` and type `sky.stroke`. Wait for **28 matches**.
+2. **Export the results.** Press Ctrl-Q. The picker stays open over the list. Press Escape to focus the panel.
+3. **Browse the snapshot.** Move with j and k. Press G for `Stars` or g for `Sky`. Enter leaves the document alone.
+4. **Return to editing.** Escape puts the cursor back in the file. Ctrl-W w refocuses the panel. Press q there to close it, then `:qa!` to exit.
+
+Only the [authorized picker](src/cli/README.md#export-project-search-results) uses Ctrl-Q for export. Elsewhere Ctrl-Q asks to quit and checks for unsaved changes. Absolute paths share 64 columns with the matching text, so long paths can hide the end of a row.
+
 ## Show or hide a search preview
 
 After building both binaries, try the [temporary Rust project](examples/search-preview/preview.py).
@@ -456,7 +471,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L759) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L792) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -521,6 +536,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-21` | [Recall previous searches and restore a draft](reports/phase-9.5-g-21/README.md) |
 | `phase-9.5-g-22` | [Toggle regex and literal matching](reports/phase-9.5-g-22/README.md) |
 | `phase-9.5-g-23` | [Show or hide the selected search preview](reports/phase-9.5-g-23/README.md) |
+| `phase-9.5-g-24` | [Keep completed searches in a read-only results panel](reports/phase-9.5-g-24/README.md) |
 
 ## Earlier in-memory preview
 

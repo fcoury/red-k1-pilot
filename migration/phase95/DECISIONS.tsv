@@ -161,3 +161,10 @@ compatibility	project_preview_action	reference/src/ui/picker.rs	Dispatch Alt-P a
 compatibility	project_preview_turn	src/plugins/project-preview.k1	Keep the preview counter separate from query identity and freeze acknowledgment data outside the query arena	partial
 compatibility	hidden_project_pages	src/plugins/dialog-layout.k1	Page results with Ctrl-F and Ctrl-B only while the registered preview is hidden	review-1
 compatibility	project_preview_rows	native/plugins/src/project_search.lua	Validate every raw index and allow only the one-based item keys on preview callbacks	review-2
+compatibility	export_results_panel	reference/plugins/project_search.lua	Scope Ctrl-Q to a granted picker and preserve the quit guard everywhere else	partial
+compatibility	project_panel_snapshot	src/plugins/project-panel.k1	Copy settled host rows only after validating the export and keep the arena until replacement or retirement	partial
+compatibility	panel_geometry	src/window.k1	Reserve 65 columns before computing split and header positions when space permits	review-1
+compatibility	deferred_selection	src/plugins/picker-input.k1	Honor queued cancellation before opening a result or writing histories	review-1
+compatibility	panel_validation	native/plugins/src/bindings.lua	Separate the private validator libraries from mutable guest tables	review-1
+compatibility	panel_effects	native/plugins/src/lua.rs	Reject unexpected effects during export and close including guest failures	review-1
+compatibility	panel_title	src/ui/dialog.k1	Reserve row zero in a panel-enabled picker and move hints into the border when needed	review-2

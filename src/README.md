@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L759). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L792). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Ctrl-Q in Find in Files
+
+1. The [CLI](main.k1) checks the command grant. The [key handler](cli/commands.k1) reserves Ctrl-Q only in that project picker.
+2. The [panel code](plugins/project-panel.k1) accepts only settled queries. The [Lua adapter](../native/plugins/src/project_panel.lua) calls the original export action and checks the layout, row order and labels.
+3. K1 checks the acknowledgment, then copies labels from the host's matches into a dedicated arena. The [window manager](window.k1) reserves space for the panel. The [renderer](ui/project-panel.k1) borrows labels for one frame.
+4. The [host](plugins/registry.k1) releases the snapshot on replacement, close, plugin retirement or shutdown. The [worker](../native/plugins/src/lua.rs) checks that closing the panel has no extra effects.
 
 ## Follow Alt-P or F4 in Find in Files
 

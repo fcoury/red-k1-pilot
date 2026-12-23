@@ -1,0 +1,16 @@
+{
+  "debug": {
+    "invalid": 59,
+    "close_rejections": 14,
+    "empty": true,
+    "repeated": true,
+    "dense": 500
+  },
+  "release": {
+    "invalid": 59,
+    "close_rejections": 14,
+    "empty": true,
+    "repeated": true,
+    "dense": 500
+  }
+}

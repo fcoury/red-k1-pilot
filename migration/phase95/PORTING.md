@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.24.** The [original callback](../../reference/plugins/project_search.lua#L367) turns the current item list into a right-side panel. The [worker](../../native/plugins/src/project_panel.lua) checks its create, update and focus sequence. It returns identifiers and layout only. The [host](../../src/plugins/project-panel.k1) copies the ordered absolute paths, one-based lines and UTF-8 byte columns with matching text into a bounded arena. A new export, close, owner retirement or shutdown releases it. Search and frame storage can expire independently.
+
+Each export has its own turn within the suspended picker. Preserve subsequent input until the acknowledgment arrives. Check any queued cancellation before a navigation commits. Use the exporting handle and turn when dispatching the [close listener](../../reference/plugins/project_search.lua#L431), even if another picker has opened. Retain the terminal size for the status rows and dialogs. Use one inset for document layout, splits and breadcrumb hit testing.
+
 **Batch G.23.** [Rust](../../reference/src/ui/picker.rs#L3839) dispatches the registered action before its built-in preview shortcut. Verify the binding in the worker and use the existing suspended picker call. The [pending preview](../../src/plugins/project-preview.k1) has its own counter. Freeze search visibility when requesting the scan and use that value for every payload in it. The guest can rebuild the presentation without restarting the scan.
 
 The prompt owns visibility and pending values. A late reply cannot republish discarded rows. Validate each expected Lua array index directly. A length check followed by `ipairs` can accept a sparse list without visiting any expected row. Require exactly the expected keys for preview updates. Keep legacy metadata outside the one-based sequence invisible to selection.

@@ -2,6 +2,26 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.24 checks
+
+Read the [contract](../phase95g24/contract.md), [protocol](../phase95g24/abi.md) and [review results](../reports/phase-9.5-g-24/README.md#review-and-repairs). The [second cohort](../phase95g24/cohort_panel_v2.py) verifies the original baseline before loading fresh reserved projects. Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g24/inventory_panel.py --diagnose
+env -u NO_COLOR python3 -B phase95g23/channel_preview.py
+env -u NO_COLOR python3 -B phase95g24/channel_panel.py
+env -u NO_COLOR python3 -B phase95g24/verify_panel.py
+env -u NO_COLOR python3 -B phase95g24/live_panel.py
+env -u NO_COLOR python3 -B phase95g24/inventory_panel.py
+env -u NO_COLOR python3 -B phase95g24/review_panel.py
+env -u NO_COLOR python3 -B phase95g24/regressions_panel.py
+```
+
+Use `verify_panel.py --score` only after freezing the candidate. Add `--scored` to the four checks that follow it. The [terminal](../reports/phase-9.5-g-24/terminal_panel.py) and [leak](../reports/phase-9.5-g-24/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-24/quiet_check.py) after all other terminal checks exit.
+
 ## Phase 9.5G.23 checks
 
 Read the [contract](../phase95g23/contract.md), [protocol](../phase95g23/abi.md) and [review results](../reports/phase-9.5-g-23/README.md#review-and-repairs). The [second cohort](../phase95g23/cohort_v2.py) verifies the original baseline and supplies fresh reserved projects for the repaired candidate. Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.

@@ -25,7 +25,7 @@ The [build script](../../scripts/build.sh) compiles the [Unicode bridge](../../n
 | `:w`, `:w name.txt` | Write the current file or save under a new name. |
 | `:w!`, `:w! name.txt` | Explicitly allow overwriting a changed file or existing destination. |
 | `:wq` | Save this buffer and quit if every buffer is clean. |
-| `:q`, `:qa`, Ctrl-Q | Quit the application after checking for unsaved edits. |
+| `:q`, `:qa`, Ctrl-Q | Check for unsaved edits and quit. In the [authorized project picker](#export-project-search-results), Ctrl-Q exports results. |
 | `:q!`, `:qa!` | Discard **all** unsaved edits and quit. |
 | `:e name.txt`, `:e!` | Open or select a path, or discard edits and reload the active file. |
 | `:bn`, `:bp` | Select the next or previous open buffer. |
@@ -154,7 +154,32 @@ Enter `:ProjectSearch` and type a regular expression. Lowercase literals match e
 
 **What you share.** A trusted startup Lua script receives the search text, matching file paths, line contents and match locations. Set `--root` explicitly. The grant covers the named command under that root. It does not grant ordinary listing, navigation, editing or saving. Unrelated plugin grants still apply independently.
 
-**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. Visibility filters and panel export remain unsupported. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. [Panel export](#export-project-search-results) has its own grant. Visibility filters remain unsupported. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+
+### Export project search results
+
+Give the same startup command permission to search and export.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-panel project_search/ProjectSearch src/editor.k1
+```
+
+Run `:ProjectSearch` and type a query. Wait for the final count. Press Ctrl-Q to copy the ordered results into **Project Search Results** on the right. Pressing it during a pending search leaves any prior snapshot intact. An empty picker, a miss or a settled error exports an empty panel. The picker remains open. A later export replaces the list and selects its first row.
+
+| Key | Action |
+| --- | --- |
+| Escape or Ctrl-C in the picker | Dismiss the picker and reveal the focused panel. |
+| j, k, Down, Up | Move one row. |
+| g, G | Move to the first or last row. |
+| PageDown, PageUp, Ctrl-F, Ctrl-B | Scroll by a page with two rows of overlap. |
+| Escape in the panel | Return to editing. A narrow window can hide the panel until you refocus it. |
+| Ctrl-W w from Normal mode | Focus the panel again. |
+| q in the panel | Close the panel. |
+
+Rows show an absolute path, one-based line and UTF-8 byte column, then matching text. Each row fits in 64 display cells. Edits leave the snapshot unchanged. The panel cannot open files or survive a plugin reload or restart. The grant adds no file access, search visibility or storage writes. Try the [disposable demo](../../README.md#keep-find-in-files-results-beside-the-editor).
 
 ### Show or hide a search preview
 
@@ -532,7 +557,7 @@ Try [the dialog examples](../../README.md#try-plugin-dialogs). Only ordinary Lua
 | Confirmation | Cancel starts selected. Use Left or Right and Enter, or press Y or N directly. An ellipsis indicates clipped text. |
 | Composer | Enter submits a nonblank draft. Tab inserts a tab. Ctrl-P and Ctrl-N recall history and restore the draft. Escape enters Normal mode, then Escape cancels. Use `i` or `a` to resume typing. |
 
-Ctrl-C cancels the current dialog. Ctrl-Q still checks for unsaved changes. Pasting into a picker or input takes the first line. A composer accepts multiline paste. Keep prompts under 128 KiB. Pickers accept up to 4,096 rows. Labels and row IDs can use up to 4,096 bytes each. The existing 512 KiB incoming frame limit also applies.
+Ctrl-C cancels the current dialog. Ctrl-Q checks for unsaved changes except in a project picker with [export permission](#export-project-search-results). Pasting into a picker or input takes the first line. A composer accepts multiline paste. Keep prompts under 128 KiB. Pickers accept up to 4,096 rows. Labels and row IDs can use up to 4,096 bytes each. The existing 512 KiB incoming frame limit also applies.
 
 [Try the bundled pickers](../../README.md#try-reds-bundled-pickers) with explicit plugin paths. In BufferPicker, arrow keys move the preview, F4 or Alt-P toggles it, Ctrl-S opens a horizontal split and Ctrl-V opens a vertical split. Splits require Vim mode and a free pane. After switching files, the previous buffer is selected by default. The preview shows one line from the live document. The theme browser exposes the two built-in themes. It never writes a setting.
 

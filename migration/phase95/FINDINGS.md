@@ -1,5 +1,15 @@
 # Findings
 
+## Batch G.24
+
+Both reviewers reproduced four issues. At 120 columns the list covered the active vertical split. The [window manager](../../src/window.k1) now reserves its width before laying out the panes. An Enter or split followed by a queued cancellation could publish the target and history. [Submission](../../src/plugins/dialog-host.k1) now checks unread picker events first.
+
+Guest changes to math.type or string.lower could admit a fractional row or a duplicate Ctrl-Q. The guest receives separate standard library tables. Close also acknowledged an unexpected message. The worker rejects extra effects and drops messages on a failed export. The [review probes](../../phase95g24/review_panel.py) exercise the same failures through real terminals.
+
+The first reserved run exposed a hidden title in short windows. The panel existed behind the picker. Reserving the first row and sharing the picker border with shortcuts when necessary keeps both titles, the result count and the active row visible. Retained six independent window sizes and renewed the [reserved projects](../../phase95g24/baseline-v2.json).
+
+Rust can export incomplete rows. K1 consumes Ctrl-Q during an unsettled turn and waits for another keypress once results settle. This preserves the last acknowledged snapshot.
+
 ## Batch G.23
 
 Both reviewers reproduced incorrect Ctrl-F and Ctrl-B paging after hiding the preview and an extra preview line on a short screen. The [review cases](../../phase95g23/review_preview.py) cover rapid selection and resizing across the height and width thresholds.

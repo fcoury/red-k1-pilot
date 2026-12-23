@@ -1,0 +1,42 @@
+{
+  "debug": [
+    "export",
+    "burst",
+    "close",
+    "guard",
+    "unguarded",
+    "signal-idle",
+    "signal-busy",
+    "signal-panel"
+  ],
+  "release": [
+    "export",
+    "burst",
+    "close",
+    "guard",
+    "unguarded",
+    "signal-idle",
+    "signal-busy",
+    "signal-panel"
+  ],
+  "sanitize": [
+    "export",
+    "burst",
+    "close",
+    "guard",
+    "unguarded",
+    "signal-idle",
+    "signal-busy",
+    "signal-panel"
+  ],
+  "asan": [
+    "export",
+    "burst",
+    "close",
+    "guard",
+    "unguarded",
+    "signal-idle",
+    "signal-busy",
+    "signal-panel"
+  ]
+}
