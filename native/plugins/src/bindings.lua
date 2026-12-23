@@ -1,7 +1,7 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
 local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace,
-    breadcrumbs, defer_symbols, install_chain, install_project, project_root = ...
+    breadcrumbs, defer_symbols, install_chain, install_project, project_access = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -39,7 +39,7 @@ local function tick(id)
     end
 end
 local function current() return queue end
-local project = install_project and install_project(red, request, current, tick, null, project_root)
+local project = install_project and install_project(red, request, current, tick, null, project_access)
 local batch_timer, workspace_symbols, references = dialogs(red.ui, request, array, null, freeze,
     current, wait_dialog, tick, workspace, project)
 local initializing

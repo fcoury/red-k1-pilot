@@ -1,8 +1,32 @@
 -- This continuation belongs to one suspended external-filter picker. It
 -- keeps callbacks here. K1 owns the scanner, rows and their display lifetime.
-local red, request, current, tick, null, root = ...
+local red, request, current, tick, null, access = ...
+local root = access and access.root
 local project, listeners = {}, {}
 local first_match = "workspace_search:first_match"
+project.split = access and access.split
+
+local directions = {open_horizontal="horizontal", open_vertical="vertical"}
+local split_keys = {open_horizontal="Ctrl-s", open_vertical="Ctrl-v"}
+
+-- ProjectSearch registers other actions too. Only the two authorized
+-- shortcuts may be presented, each under its original guest binding.
+function project.split_actions(options, actions)
+    assert(type(options) == "table" and getmetatable(options) == getmetatable(actions))
+    for _, entry in ipairs(options) do
+        local name = entry.action
+        if directions[name] then
+            local expected = #actions == 0 and "open_horizontal" or "open_vertical"
+            assert(name == expected and entry.key == split_keys[name]
+                and entry.label == "Open " .. directions[name] .. " split", "invalid split binding")
+            actions[#actions + 1] = {action=name, key=entry.key, label=entry.label}
+        else
+            assert(entry.key ~= "Ctrl-s" and entry.key ~= "Ctrl-v", "duplicate split key")
+        end
+    end
+    assert(#actions == 2, "missing split bindings")
+    return actions
+end
 
 function project.listen(name, callback)
     -- The shipped plugin also registers restore and export handlers.
@@ -150,7 +174,7 @@ function project.history(choice, key, value)
 end
 
 function project.open(choice, location, direction)
-    assert(not current().dialog and not choice.opened and direction == "current"
+    assert(not current().dialog and not choice.opened and direction == choice.direction
         and type(location) == "table" and math.type(location.line) == "integer"
         and math.type(location.column) == "integer", "invalid project location")
     for key in pairs(location) do assert(choice.location[key] ~= nil) end
@@ -158,9 +182,10 @@ function project.open(choice, location, direction)
     choice.opened = true
 end
 
-local selection_fields = {kind=true, handle=true, seq=true, request_id=true, index=true, row_id=true}
+local selection_fields = {kind=true, handle=true, seq=true, request_id=true, index=true, row_id=true,
+    action=project.split}
 
-local function select_row(work, d, event, selected)
+local function select_row(work, d, event, selected, action)
     assert(root and d.completed and d.stage == "complete" and selected, "selection unavailable")
     for key in pairs(event) do assert(selection_fields[key], "unexpected selection field") end
     for _, key in ipairs({"handle", "seq", "request_id", "index"}) do
@@ -172,20 +197,29 @@ local function select_row(work, d, event, selected)
     local loc = row.data.location
     assert(loc.column_encoding == "utf8-byte" and type(loc.path) == "string"
         and math.type(loc.line) == "integer" and math.type(loc.column) == "integer")
-    local choice = { query=red.text.trim(d.query), location={
+    local direction = "current"
+    if event.action ~= nil then
+        direction = assert(directions[event.action], "unsupported project action")
+        assert(project.split and d.params.actions and action, "unauthorized project split")
+    end
+    local choice = { direction=direction, query=red.text.trim(d.query), location={
         path=loc.path, line=loc.line, column=loc.column, column_encoding=loc.column_encoding,
     }}
     work.project_selection = choice
-    selected(row)
+    if direction == "current" then
+        selected(row)
+    else
+        action({action=event.action, item=row, query=d.query})
+    end
     work.project_selection = nil
     assert(choice.opened and not work.dialog and (choice.query == "" or choice.history_query))
     request("ProjectOpen", {
         handle=d.handle, seq=d.seq, request_id=d.request_id, index=event.index, row_id=event.row_id,
-        location=choice.location, direction="current", history_query=choice.history_query or null,
+        location=choice.location, direction=direction, history_query=choice.history_query or null,
     })
 end
 
-function project.answer(work, d, cancelled, selected)
+function project.answer(work, d, cancelled, selected, action)
     assert(d.query_handler and cancelled)
     d.seq, d.request_id = 0, 0
     d.params.project_search = {handle=d.handle}
@@ -195,7 +229,7 @@ function project.answer(work, d, cancelled, selected)
         assert(reply.ok, reply.error)
         work.dialog = d
         if type(reply.value) == "table" and reply.value.kind == "select" then
-            return select_row(work, d, reply.value, selected)
+            return select_row(work, d, reply.value, selected, action)
         end
         if reply.value == null then
             cancelled({})

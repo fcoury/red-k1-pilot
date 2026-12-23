@@ -2,6 +2,21 @@
 // with each selected file's name and byte position through dismissal.
 type(alias) project-stamp = array[u64, 4]
 type project-target = { stamp: project-stamp, byte: size, id: string, location: picker-location }
+
+// The key freezes both fields. Single means use the current pane even
+// when that pane is already part of a split.
+type project-choice = { index: size, direction: split }
+
+ns for project-choice {
+  fn direction-name(self): string {
+    if self.direction is {
+      :single -> "current",
+      :horizontal -> "horizontal",
+      :vertical -> "vertical",
+    }
+  }
+}
+
 let PROJECT_STALE: string = "Cannot open result. File changed or unavailable"
 let PROJECT_DIRTY: string = "Cannot open result. Target has unsaved changes"
 
@@ -9,6 +24,10 @@ ns for plugin-host {
   fn opens-project(self: *plugin-host, binding: *document-binding): bool {
     self.project-open.non-empty() and self.project-open == self.project-command and
       self.project-open == binding.project-command
+  }
+
+  fn splits-project(self: *plugin-host, binding: *document-binding): bool {
+    self.opens-project(binding) and self.project-split == self.project-open
   }
 }
 
@@ -36,26 +55,43 @@ ns for project-picker {
     :some query.rows.[index]
   }
 
-  fn selection(self: *project-picker, prompt: *plugin-dialog, index: size): ?string {
-    require (not prompt.submitted) and (not self.accepted.is-some()) and
+  fn choose(*self, prompt: *plugin-dialog, direction: split): ?string {
+    require (not self.accepted.is-some()) and prompt.marked() is :some index else { return :none }
+    let choice: project-choice = .{ index, direction }
+    require self.selection(prompt, choice) is :some answer else { return :none }
+    self.accepted = :some choice
+    :some answer
+  }
+
+  fn selection(self: *project-picker, prompt: *plugin-dialog, choice: project-choice): ?string {
+    let index = choice.index
+    require (not prompt.submitted) and
         self._as-result(prompt, index) is :some row and row.target is :some target else { return :none }
     let request = `"handle":${prompt.live.handle},"seq":${self.seq},"request_id":${self.request-id}`
-    :some `{"kind":"select",$request,"index":${index + 1},"row_id":${json/to-string(target.id)}}`
+    let action = ""
+    if choice.direction != :single {
+      if prompt.actions != PROJECT_ACTIONS { return :none }
+      action = `,"action":"open_${choice.direction-name()}"`
+    }
+    :some `{"kind":"select",$request,"index":${index + 1},"row_id":${json/to-string(target.id)}$action}`
   }
 
   // The proposal is evidence of the guest callback, never the authority
   // for the file to read. The returned row still belongs to the query.
   fn check-reply(self: *project-picker, prompt: *plugin-dialog, reply: rpc-value): result[file-result, string] {
     let fields: span[string] = ["handle", "seq", "request_id", "index", "row_id", "location", "direction", "history_query"]
-    require prompt.submitted and self.accepted is :some index and
-        self._as-result(prompt, index) is :some row and row.target is :some target and
+    require prompt.submitted and self.accepted is :some choice else { return :err COMMAND_FAILED }
+    let index = choice.index
+    if choice.direction != :single and prompt.actions != PROJECT_ACTIONS { return :err COMMAND_FAILED }
+    require self._as-result(prompt, index) is :some row and row.target is :some target and
         _only-fields(reply, ["id", "effects", "project_open"]) and _unsigned(reply.get("id")) == :some prompt.request and
         reply.get("effects") is :some :array effects and effects.is-empty() and
         reply.get("project_open") is :some action and _only-fields(action, fields) and
         _unsigned(action.get("handle")) == :some prompt.live.handle and
         _unsigned(action.get("seq")) == :some self.seq and _unsigned(action.get("request_id")) == :some self.request-id and
         _unsigned(action.get("index")) == :some (index + 1) and action.get("row_id") is :some :str id and id == target.id and
-        action.get("direction") is :some :str "current" and action.get("location") is :some location and
+        action.get("direction") is :some :str direction and direction == choice.direction-name() and
+        action.get("location") is :some location and
         _only-fields(location, ["path", "line", "column", "column_encoding"]) and
         location.get("column_encoding") is :some :str "utf8-byte" and
         location.get("path") is :some :str path and path == target.location.path and
@@ -99,7 +135,7 @@ ns for plugin-data {
 
 // A staged file owns its editor until publish transfers it to the
 // workspace. Reuse keeps only an index, never a view into the file list.
-type project-destination = { index: size, line: size, at: size, fresh: ?*opened-file }
+type project-destination = { index: size, line: size, at: size, direction: split, fresh: ?*opened-file }
 
 ns for project-destination {
   fn release(*self) {
@@ -111,7 +147,9 @@ ns for project-destination {
       session._publish-file(file.*)
       self.fresh = :none
     }
-    if session.active != self.index { session.select(self.index) }
+    if self.direction != :single {
+      session._split-into(self.direction == :vertical, self.index, true, :none)
+    } else if session.active != self.index { session.select(self.index) }
     session._place-plugin-at(self.at, self.line, true)
   }
 }
@@ -168,9 +206,18 @@ ns for workspace {
       host/millis() < item.deadline and host/child-current(item.child) == 1
   }
 
-  fn _stage-project(self: *workspace, location: picker-location, bytes: span[u8]):
+  // Reject a third pane before reading the file or allocating an editor.
+  // Keep the checked direction with the staged file through publication.
+  fn _prepare-project(self: *workspace, direction: split, relative: string, target: *project-target):
       result[project-destination, string] {
-    let destination: project-destination = .0 | .{ index = self.files.len(), line = location.line }
+    if direction != :single { self._check-split().try }
+    let bytes = self._read-project(relative, target).try
+    self._stage-project(target.location, bytes, direction)
+  }
+
+  fn _stage-project(self: *workspace, location: picker-location, bytes: span[u8], direction: split):
+      result[project-destination, string] {
+    let destination: project-destination = .0 | .{ index = self.files.len(), line = location.line, direction }
     let file = if self.find(location.path) is :some existing {
       let known = self.files.[existing].&
       if known.path() != location.path or (not known.exists) or known.conflict { return :err PROJECT_STALE }
@@ -200,10 +247,11 @@ ns for workspace {
     if not self._current-opening(item, batch, prompt) { return :err COMMAND_FAILED }
     let row = project.check-reply(prompt, reply).try
     if project.cancelled { return :ok "" }
-    require row.target is :some target else { return :err COMMAND_FAILED }
-    let location = target.location
-    require self._read-project(row.key, target) is :ok bytes else { return :ok PROJECT_STALE }
-    let destination = if self._stage-project(location, bytes) is {
+    require row.target is :some target and project.accepted is :some choice else { return :err COMMAND_FAILED }
+    if choice.direction != :single and not self.plugins.splits-project(batch.documents.&) {
+      return :err COMMAND_FAILED
+    }
+    let destination = if self._prepare-project(choice.direction, row.key, target) is {
       :err reason -> return :ok reason,
       :ok ready -> ready,
     }
@@ -211,6 +259,8 @@ ns for workspace {
     let data = self.plugins.data.&
     if data.path.non-empty() and self.find(data.path).is-some() { return :ok PLUGIN_STATE_CONFLICT }
     if not self._current-opening(item, batch, prompt) { return :err COMMAND_FAILED }
+    // A resize can arrive during the file read, before the next input poll.
+    if choice.direction != :single and _viewport() is :none { return :ok "" }
     let query = _trim-prompt(prompt.as-text())
     if data.remember-project(item.owner, self.root, query, item.deadline) is :err reason { return :ok reason }
     destination.publish(self)

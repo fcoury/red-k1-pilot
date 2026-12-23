@@ -14,7 +14,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-breadcrumb-jumps OWNER] [--grant-split-breadcrumbs OWNER]
               [--grant-split-symbols OWNER] [--grant-split-jumps OWNER]
               [--grant-symbols OWNER/COMMAND] [--grant-project-search OWNER/COMMAND]
-              [--grant-project-open OWNER/COMMAND]
+              [--grant-project-open OWNER/COMMAND] [--grant-project-split OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--agent-provider PATH [--agent-read FILE [--agent-write FILE]]]
@@ -75,6 +75,9 @@ closes the picker. This grant allows previews only, with no file navigation.
 Add --grant-project-open OWNER/COMMAND for the same command to press Enter
 on a completed match, open it in the current pane and remember the query
 for that workspace. Only unchanged saved results can open.
+Add --grant-project-split OWNER/COMMAND for the same command to open a
+match below with Ctrl-S or to the right with Ctrl-V. Splits require Vim
+mode and a single pane. Use Ctrl-W w to switch panes or :close to return.
 Use --grant-search OWNER to include search terms in that Lua plugin’s events.
 
 Search with :grep text, then :cn and :cp to navigate matching lines.
@@ -130,6 +133,10 @@ fn _fit-terminal(session: *workspace, viewport: ?dimensions): bool {
   // The resize prompt hides the bar while keeping the last usable
   // dimensions. Expire pending presses before polling any replies.
   session.plugins.invalidate-presses()
+  if session.plugins.dialog is :some prompt and prompt.project is :some project and
+      project.accepted is :some choice and choice.direction != :single {
+    project.cancelled = true
+  }
   session.cancel-command()
   session.notice = ""
   false
@@ -167,7 +174,8 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
       if session.agent.modal() { return }
       require session.plugins.dialog is :some prompt else { return }
       if prompt.action-answer(key) is :some answer {
-        prompt.submitted = true
+        // Project actions share Enter's validation and modal submission.
+        if not prompt.project.is-some() { prompt.submitted = true }
         if session._submit-dialog(prompt, answer) is :err message { session.notice = message }
       } else if key is :alt-p-f4 and prompt.symbol-height != 0 and not prompt.project.is-some() {
         prompt.preview-hidden = not prompt.preview-hidden
@@ -319,6 +327,7 @@ fn _run(args: span[string]): status {
   let reference-command = ""
   let project-command = ""
   let project-open = ""
+  let project-split = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -366,6 +375,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-project-open requires OWNER/COMMAND" }
         if project-open.non-empty() { return :err "Duplicate project open grant" }
         project-open = arg
+      } else if option == "--grant-project-split" {
+        if not _valid-grant(arg) { return :err "--grant-project-split requires OWNER/COMMAND" }
+        if project-split.non-empty() { return :err "Duplicate project split grant" }
+        project-split = arg
       } else if option == "--grant-references" {
         if not _valid-grant(arg) { return :err "--grant-references requires OWNER/COMMAND" }
         if reference-command.non-empty() { return :err "Duplicate references grant" }
@@ -459,14 +472,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.19)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.20)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-project-search" or "--grant-project-open" or "--grant-references" or
+      "--grant-project-search" or "--grant-project-open" or "--grant-project-split" or "--grant-references" or
       "--grant-workspace-symbols" or "--grant-symbols" or
       "--grant-split-jumps" or "--grant-split-symbols" or "--grant-split-breadcrumbs" or
       "--grant-breadcrumb-jumps" or
@@ -497,6 +510,10 @@ fn _run(args: span[string]): status {
   }
   if option == "--grant-project-search" { return :err "--grant-project-search requires OWNER/COMMAND" }
   if option == "--grant-project-open" { return :err "--grant-project-open requires OWNER/COMMAND" }
+  if option == "--grant-project-split" { return :err "--grant-project-split requires OWNER/COMMAND" }
+  if project-split.non-empty() and project-split != project-open {
+    return :err "--grant-project-split requires --grant-project-open for the same OWNER/COMMAND"
+  }
   if project-open.non-empty() and project-open != project-command {
     return :err "--grant-project-open requires --grant-project-search for the same OWNER/COMMAND"
   }
@@ -641,7 +658,7 @@ fn _run(args: span[string]): status {
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
-      project-search, project-command, project-open, symbol-icons = settings.symbol-icons,
+      project-search, project-command, project-open, project-split, symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
       search-grants = search-grants.as-span(),

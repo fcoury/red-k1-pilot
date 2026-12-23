@@ -209,7 +209,7 @@ local function schedule(dialog, handlers, picker)
     local function deliver()
         local value, call
         if dialog.project then
-            return project.answer(work, dialog, cancel, submit)
+            return project.answer(work, dialog, cancel, submit, action)
         elseif dialog.query_handler or dialog.references then
             local finished
             value, finished = search.answer(work, dialog)
@@ -309,6 +309,10 @@ function ui.open_picker(title, items, options, handlers)
         fields(options, {external_filter=true, placeholder=true, status=true, actions=true, badges=true})
         assert(options.external_filter == true and #items == 0 and #options.badges == 0)
         local params = picker(title, {placeholder=options.placeholder, status=options.status})
+        if project.split then
+            assert(type(handlers.action) == "function", "missing project action handler")
+            params.actions = project.split_actions(freeze(options.actions), array())
+        end
         return schedule({ method="OpenPicker", params=params, project=true }, handlers, true)
     end
     local d = { method = "OpenPicker", params = picker(title, options) }

@@ -1,6 +1,10 @@
 let PROJECT_IDLE: string = "Type to search"
 let PROJECT_WAIT: string = "Searching (0/500)"
 let PROJECT_FIRST: string = "Searching (1/500)"
+let PROJECT_ACTIONS: span[picker-action] = [
+  .{ key = :ctrl-s, name = "open_horizontal", label = "Open horizontal split" },
+  .{ key = :ctrl-v, name = "open_vertical", label = "Open vertical split" },
+]
 
 // The prompt owns this record and its two fixed-capacity buffers. A query
 // owns its scanner and rows separately. An edit can drop them immediately
@@ -8,7 +12,7 @@ let PROJECT_FIRST: string = "Searching (1/500)"
 type project-phase = either { idle, query, delay, timer, scanning, first, result }
 type project-picker = {
   navigable: bool,
-  accepted: ?size,
+  accepted: ?project-choice,
   cancelled: bool,
   seq: size,
   request-id: size,
@@ -21,7 +25,9 @@ type project-picker = {
 
 ns for plugin-dialog {
   fn _decode-project(*self, params: rpc-value, info: rpc-value): status {
-    let keys: span[string] = ["title", "placeholder", "status", "items", "query", "selection", "project_search"]
+    let keys: span[string] = [
+      "title", "placeholder", "status", "items", "query", "selection", "project_search", "actions",
+    ]
     require _only-fields(params, keys) and self.title == "Find in Files" and
         params.get("placeholder") is :some :str "Search workspace files" and
         params.get("status") is :some :str label and label == PROJECT_IDLE and
@@ -29,6 +35,10 @@ ns for plugin-dialog {
         params.get("items") is :some :array rows and rows.is-empty() and
         _only-fields(info, ["handle"]) and _unsigned(info.get("handle")) is :some handle and handle > 0
       else { return :err INVALID_DIALOG }
+    if params.get("actions").is-some() {
+      self._picker-options(params).try
+      if self.actions != PROJECT_ACTIONS { return :err INVALID_DIALOG }
+    }
     self.live.handle = handle
     self.placeholder = "Search workspace files"
     self.status-text = PROJECT_IDLE

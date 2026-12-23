@@ -1,6 +1,25 @@
 use super::*;
 
 #[test]
+fn split_results_require_the_full_explicit_grant_chain() {
+    let msg = json!({"id":1,"op":"load","language":"lua","owner":"lookup",
+        "source":"local r=require('red'); r.command{name='Go',run=function() end}",
+        "project_search":true, "project_open":true, "project_root":"/fixture",
+        "project_split":true});
+    assert!(Guest::load(&msg, None).is_ok());
+    for field in ["project_open", "project_root", "project_search"] {
+        let mut missing = msg.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(Guest::load(&missing, None).is_err());
+    }
+    for value in [json!("true"), json!(1), json!(false), Value::Null] {
+        let mut invalid = msg.clone();
+        invalid["project_split"] = value;
+        assert!(Guest::load(&invalid, None).is_err());
+    }
+}
+
+#[test]
 fn project_open_requires_search_and_an_explicit_root() {
     let mut msg = json!({"id":1,"op":"load","language":"lua","owner":"lookup",
         "source":"local r=require('red'); r.command{name='Go',run=function() end}",

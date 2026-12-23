@@ -139,6 +139,11 @@ ns for plugin-dialog {
     if not (self.kind is :picker) { return :none }
     for action in self.actions {
       if action.key == key {
+        if self.project is :some project {
+          if key is :ctrl-s { return project.choose(self, :horizontal) }
+          if key is :ctrl-v { return project.choose(self, :vertical) }
+          return :none
+        }
         let name = json/to-string(action.name)
         let query = json/to-string(self.as-text())
         let index = if self.marked() is :some original "${original + 1}" else "null"
@@ -177,8 +182,8 @@ ns for plugin-dialog {
     }
     if key == ENTER {
       if self.picker() {
+        if self.project is :some project { return :ok project.choose(self, :single) }
         require self.marked() is :some index else { return :ok :none }
-        if self.project is :some project { return :ok project.selection(self, index) }
         if self.kind is :themes { return :ok :some "true" }
         if self.live.handle != 0 { return :ok :some self.live.selection(index) }
         return :ok :some "${index + 1}"

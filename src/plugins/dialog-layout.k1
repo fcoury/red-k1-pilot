@@ -81,6 +81,11 @@ fn _symbol-results(width: size, height: size): size {
 
 ns for plugin-dialog {
   fn symbol-rows(self: *plugin-dialog, width: size, height: size): size {
+    // Reserve status, frame, query, preview and action rows even when a
+    // wide, short terminal would otherwise scroll the mark out of view.
+    if self.project.is-some() and self.actions.non-empty() {
+      return _symbol-results(width, height).min(_back(height, 8))
+    }
     if self.preview-hidden _symbol-height(height) else _symbol-results(width, height)
   }
 

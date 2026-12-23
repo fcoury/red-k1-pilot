@@ -652,6 +652,11 @@ impl Plugin {
         let project_root = config["project_root"]
             .as_str()
             .filter(|_| !readonly && config["project_search"] == true);
+        let project_access = if let Some(root) = project_root {
+            Some(lua.to_value(&json!({"root":root, "split":config["project_split"] == true}))?)
+        } else {
+            None
+        };
         if let Some(root) = project_root {
             options["cwd"] = json!(root);
         }
@@ -745,7 +750,7 @@ impl Plugin {
                     None
                 },
                 project_search,
-                project_root,
+                project_access,
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;

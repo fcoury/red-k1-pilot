@@ -26,17 +26,8 @@ fn(test) restricts-project-open-to-the-two-reads-and-one-picker() {
   assert(not _project-call(picker | .{ method = :workspace "OpenLocation" }, 2))
 }
 
-fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-callback-field() {
-  let session = _project-session()
-  defer session.release()
-  let plugins = session.plugins.&
-  let binding = plugins.queue.[0].documents.&
-  assert(not plugins.opens-project(binding))
-  plugins.project-open = plugins.project-command
-  assert(plugins.opens-project(binding))
-  let prompt = plugins.dialog.!
+fn _select-second-project-row(prompt: *plugin-dialog) {
   let project = prompt.project.!
-  project.navigable = true
   assert(_dialog-hint(prompt).contains-string("Enter"))
   prompt.insert(" a ".span-bytes()).!
   project.seq = prompt.live.seq
@@ -54,6 +45,7 @@ fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-c
   let first = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":1,"status":"Searching (1/500)"`)
   project.take-reply(prompt, first).!
   assert(prompt.key(ENTER, 80) is :ok :none)
+  assert(prompt.action-answer(:ctrl-s) is :none and prompt.action-answer(:ctrl-v) is :none)
   assert(not query._matches("/root"))
   query.close-scan()
   let _ = query.response("/root")
@@ -61,9 +53,25 @@ fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-c
   prompt.batch.waiting = true
   project.expect-update(prompt, 2, "2 matches")
   assert(prompt.key(ENTER, 80) is :ok :none)
+  assert(prompt.action-answer(:ctrl-s) is :none and prompt.action-answer(:ctrl-v) is :none)
   let final = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":2,"status":"2 matches"`)
   project.take-reply(prompt, final).!
   prompt.arrow(106, 80)
+}
+
+fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-callback-field() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let binding = plugins.queue.[0].documents.&
+  assert(not plugins.opens-project(binding))
+  plugins.project-open = plugins.project-command
+  assert(plugins.opens-project(binding))
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  project.navigable = true
+  _select-second-project-row(prompt)
+  assert(prompt.action-answer(:ctrl-s) is :none and prompt.action-answer(:ctrl-v) is :none)
   let answer = prompt.key(ENTER, 80).!.!
   let fields = `"handle":7,"seq":1,"request_id":1,"index":2,"row_id":"/root/sub/α.txt:1:3"`
   assert-equals(answer, `{"kind":"select",$fields}`)
@@ -72,7 +80,7 @@ fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-c
   let reply = _json(`{"id":1,"effects":[],"project_open":$open}`)
   assert(project.check-reply(prompt, reply) is :err)
   prompt.submitted = true
-  project.accepted = :some 1
+  assert(project.accepted is :some choice and choice.index == 1 and choice.direction == :single)
   let before = session._event-state()
   _dispatch-input(session.&, :arrow 107)
   _dispatch-input(session.&, :paste "other".span-bytes())
@@ -125,7 +133,7 @@ fn(test-runtime) clamps-project-columns-to-editor-lines-without-relaxing-ordinar
     let contents = if crlf "abc\r\n" else "foo${separator}orchid39\n"
     let column = if crlf 4 else 3 + ending.len()
     let location: picker-location = .{ path = "/blue.txt", line = 0, column-byte = column }
-    let destination = session._stage-project(location, contents.span-bytes()).!
+    let destination = session._stage-project(location, contents.span-bytes(), :single).!
     defer destination.release()
     destination.publish(session.&)
     assert-equals(session.current().cursor().line, 0)
@@ -143,8 +151,8 @@ fn(test-runtime) rejects-interior-scalar-offsets-in-both-search-and-editor-text(
   defer session.release()
   let bom = string/wrap-bytes([0xef, 0xbb, 0xbf])
   let location: picker-location = .{ path = "/blue.txt", line = 0, column-byte = 1 }
-  assert(session._stage-project(location, "${bom}xorchid39".span-bytes()) is :err)
-  assert(session._stage-project(location | .{ column-byte = 7 }, bytes) is :err)
+  assert(session._stage-project(location, "${bom}xorchid39".span-bytes(), :single) is :err)
+  assert(session._stage-project(location | .{ column-byte = 7 }, bytes, :single) is :err)
   assert-equals(session.files.len(), 2)
   assert(session.plugins.data.bytes.is-empty())
 }
@@ -158,9 +166,9 @@ fn(test-runtime) stages-project-files-before-publication-and-preserves-dirty-spl
   let peer = session.current().windows.views.[1 - session.current().windows.active]
   let location: picker-location = .{ path = "/new", line = 1, column-byte = 8 }
   let text = "head\r\ná🌙 match\n".span-bytes()
-  assert(session._stage-project(location | .{ column-byte = 6 }, text) is :err)
-  assert(session._stage-project(location | .{ line = 2 }, text) is :err)
-  let target = session._stage-project(location, text).!
+  assert(session._stage-project(location | .{ column-byte = 6 }, text, :single) is :err)
+  assert(session._stage-project(location | .{ line = 2 }, text, :single) is :err)
+  let target = session._stage-project(location, text, :single).!
   defer target.release()
   assert-equals(session.files.len(), 2)
   assert-equals(session.active, 0)
@@ -173,11 +181,12 @@ fn(test-runtime) stages-project-files-before-publication-and-preserves-dirty-spl
   let windows = session.current().windows
   assert(windows.views.[1 - windows.active].cursor == peer.cursor)
   assert(windows.views.[1 - windows.active].buffer == peer.buffer)
-  let reuse = session._stage-project(location, text).!
+  let reuse = session._stage-project(location, text, :single).!
   defer reuse.release()
   assert(not reuse.fresh.is-some())
-  assert(session._stage-project(location, "changed".span-bytes()) is :err)
-  assert(session._stage-project(location | .{ path = "/a" }, text) is :err "Cannot open result. Target has unsaved changes")
+  assert(session._stage-project(location, "changed".span-bytes(), :single) is :err)
+  assert(session._stage-project(location | .{ path = "/a" }, text, :single) is
+    :err "Cannot open result. Target has unsaved changes")
   session.focus()
   assert(session.current().file.dirty())
   _press(session.current(), "u")

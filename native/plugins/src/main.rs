@@ -88,6 +88,12 @@ impl Guest {
     fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
+        if let Some(split) = msg.get("project_split") {
+            ensure!(
+                split == true && msg["project_open"] == true,
+                "invalid project split grant"
+            );
+        }
         if msg.get("project_open").is_some() || msg.get("project_root").is_some() {
             ensure!(
                 msg["project_search"] == true
@@ -120,11 +126,13 @@ impl Guest {
                     fields.remove("breadcrumbs");
                     fields.remove("project_search");
                     fields.remove("project_root");
+                    fields.remove("project_split");
                 }
                 if msg["project_search"] == true {
                     config["project_search"] = true.into();
                     if msg["project_open"] == true {
                         config["project_root"] = msg["project_root"].clone();
+                        config["project_split"] = (msg["project_split"] == true).into();
                     }
                 }
                 if let Some(snapshot) = msg.get("breadcrumbs") {

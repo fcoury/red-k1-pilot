@@ -45,6 +45,9 @@ ns for workspace {
     if prompt.project is :some project {
       if not self._current-project(item, batch.documents.&) { return :err FILE_DENIED }
       project.navigable = self.plugins.opens-project(batch.documents.&)
+      if prompt.actions.non-empty() != self.plugins.splits-project(batch.documents.&) {
+        return :err INVALID_DIALOG
+      }
       prompt.resize-symbols(self.dimensions)
     } else if prompt.live.handle != 0 { self._start-symbol-search(prompt, item, batch.documents.&).try }
     self.plugins._release-dialog(prompt.continuation.is-some() and not overflow)
@@ -98,9 +101,9 @@ ns for workspace {
         return :err COMMAND_FAILED
       }
       if value != "null" {
-        require self.plugins.opens-project(binding) and prompt.marked() is :some index and
-            project.selection(prompt, index) == :some value else { return :err COMMAND_FAILED }
-        project.accepted = :some index
+        require self.plugins.opens-project(binding) and project.accepted is :some choice and
+            project.selection(prompt, choice) == :some value else { return :err COMMAND_FAILED }
+        if choice.direction != :single and not self.plugins.splits-project(binding) { return :err COMMAND_FAILED }
         prompt.submitted = true
       }
       item.deadline = host/millis() + PLUGIN_TIMEOUT

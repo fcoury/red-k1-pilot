@@ -176,6 +176,7 @@ type plugin-host = {
   project-search: script-grant,
   project-command: string,
   project-open: string,
+  project-split: string,
   symbol-files: span[symbol-file],
   symbol-search: ?*symbol-search,
   symbol-icons,

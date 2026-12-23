@@ -136,6 +136,9 @@ ns for workspace {
       access.fields = `${access.fields},"project_search":true`
       if host.project-open.non-empty() and host.project-open == host.project-command {
         access.fields = `${access.fields},"project_open":true,"project_root":${json/to-string(self.root)}`
+        if host.project-split == host.project-open {
+          access.fields = `${access.fields},"project_split":true`
+        }
       }
     }
     host.stage(origin, self.root, self.config, startup, access)

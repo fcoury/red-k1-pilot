@@ -1,0 +1,172 @@
+fn(test) requires-the-same-project-command-for-all-three-grants() {
+  let grant = "--grant-project-split"
+  let open = "--grant-project-open"
+  let search = "--grant-project-search"
+  let command = "one/Mark"
+  let missing = "--grant-project-split requires OWNER/COMMAND"
+  let mismatch = "--grant-project-split requires --grant-project-open for the same OWNER/COMMAND"
+  assert(_run([grant]) == :err missing)
+  assert(_run([grant, "one"]) == :err missing)
+  assert(_run([grant, command]) == :err mismatch)
+  assert(_run([grant, command, search, command]) == :err mismatch)
+  assert(_run([grant, command, grant, command]) is :err "Duplicate project split grant")
+  for other in ["two/Mark", "one/Other"] {
+    assert(_run([grant, command, open, other, search, other]) == :err mismatch)
+  }
+  assert(_run([grant, command, open, command]) is
+    :err "--grant-project-open requires --grant-project-search for the same OWNER/COMMAND")
+  assert(_run([grant, command, open, command, search, command]) is :err "--grant-project-search requires --plugin-host")
+}
+
+let HORIZONTAL_ACTION: string = `{"action":"open_horizontal","key":"Ctrl-s","label":"Open horizontal split"}`
+let VERTICAL_ACTION: string = `{"action":"open_vertical","key":"Ctrl-v","label":"Open vertical split"}`
+
+fn _project-actions(): rpc-value {
+  _with-field(_json(PROJECT_OPEN), "actions", _json("[$HORIZONTAL_ACTION,$VERTICAL_ACTION]"))
+}
+
+fn(test-runtime) checks-both-split-descriptors-against-the-owner-and-command() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  let params = _project-actions()
+  assert(_pending-picker(session.&, :picker, params) is :err)
+  plugins.project-open = plugins.project-command
+  assert(_pending-picker(session.&, :picker, params) is :err)
+  plugins.project-split = "one/Other"
+  assert(_pending-picker(session.&, :picker, params) is :err)
+  plugins.project-split = plugins.project-command
+  assert(_pending-picker(session.&, :picker, _json(PROJECT_OPEN)) is :err)
+  let wrong = `{"action":"export","key":"Ctrl-s","label":"Open horizontal split"}`
+  let renamed = `{"action":"open_vertical","key":"Ctrl-v","label":"New pane"}`
+  let changed = `{"action":"open_horizontal","key":"Alt-p / F4","label":"Open horizontal split"}`
+  let h = HORIZONTAL_ACTION
+  let v = VERTICAL_ACTION
+  for actions in ["[]", "[$h]", "[$v,$h]", "[$h,$v,$wrong]", "[$wrong,$v]", "[$h,$renamed]", "[$changed,$v]"] {
+    assert(_pending-picker(session.&, :picker, _with-field(params, "actions", _json(actions))) is :err)
+  }
+  _pending-picker(session.&, :picker, params).!
+  let prompt = plugins.dialog.!
+  assert(prompt.actions == PROJECT_ACTIONS)
+  assert(prompt.action-answer(:ctrl-v) is :none)
+  assert(prompt.action-answer(:ctrl-s) is :none)
+  assert-equals(prompt.symbol-rows(100, 10), 2)
+  assert-equals(prompt.symbol-rows(48, 10), 1)
+  _select-second-project-row(prompt)
+  for width in [48, 100]: span[size] {
+    session.resize(.{ width, height = 10 })
+    let screen = session.current().as-display().render(mem/current-arena())
+    assert(screen.dialog-with-preview(prompt, session.as-picker-preview(prompt)))
+    let box = _dialog-area(prompt, width, 10)
+    let hints = string-builder/new()
+    for cell in screen.row(box.y + box.height - 2) { hints.write(cell.text) }
+    let text = hints.build()
+    assert(text.contains-string("Ctrl-s") and text.contains-string("Ctrl-v"))
+    let selected = string-builder/new()
+    for cell in screen.row(box.y + box.height - 4) { selected.write(cell.text) }
+    assert(selected.build().contains-string("› α.txt sub/:2:4"))
+  }
+  prompt.insert("z".span-bytes()).!
+  assert(prompt.action-answer(:ctrl-s) is :none and prompt.action-answer(:ctrl-v) is :none)
+  assert(prompt.key(ESCAPE, 80) is :ok :some "null")
+}
+
+fn(test-runtime) binds-each-project-direction-to-one-final-row-and-cancels-hidden-splits() {
+  for direction in ["horizontal", "vertical", "current"] {
+    let session = _project-session()
+    defer session.release()
+    let plugins = session.plugins.&
+    plugins.dismiss-dialog()
+    plugins.project-open = plugins.project-command
+    plugins.project-split = plugins.project-command
+    _pending-picker(session.&, :picker, _project-actions()).!
+    let prompt = plugins.dialog.!
+    let project = prompt.project.!
+    _select-second-project-row(prompt)
+    assert(prompt.action-answer(:alt-p-f4) is :none)
+    let fields = `"handle":7,"seq":1,"request_id":1,"index":2,"row_id":"/root/sub/α.txt:1:3"`
+    let answer = if direction is {
+      "horizontal" -> prompt.action-answer(:ctrl-s).!,
+      "vertical" -> prompt.action-answer(:ctrl-v).!,
+      _ -> prompt.key(ENTER, 80).!.!,
+    }
+    let action = if (direction == "current") "" else `,"action":"open_$direction"`
+    assert-equals(answer, `{"kind":"select",$fields$action}`)
+    assert(prompt.action-answer(:ctrl-s) is :none and prompt.action-answer(:ctrl-v) is :none)
+    assert(prompt.key(ENTER, 80) is :ok :none)
+    prompt.submitted = true
+    _dispatch-input(session.&, :picker-action :ctrl-v)
+    _dispatch-input(session.&, :key ENTER)
+    _dispatch-input(session.&, :arrow 107)
+    _dispatch-input(session.&, :paste "replaced".span-bytes())
+    assert(prompt.queued.events.is-empty())
+    let location = `{"path":"/root/sub/α.txt","line":1,"column":3,"column_encoding":"utf8-byte"}`
+    for axis in ["horizontal", "vertical", "current", "other"] {
+      let open = `{$fields,"direction":"$axis","location":$location,"history_query":"a"}`
+      let reply = _json(`{"id":1,"effects":[],"project_open":$open}`)
+      assert((project.check-reply(prompt, reply) is :ok) == (direction == axis))
+    }
+    assert(not _fit-terminal(session.&, :none))
+    assert(_fit-terminal(session.&, :some session.dimensions))
+    assert(project.cancelled == (direction != "current"))
+    _dispatch-input(session.&, :key CTRL_C)
+    assert(project.cancelled)
+  }
+}
+
+fn(test-runtime) rejects-unavailable-project-panes-before-reading-a-target() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.execute("vsplit").!
+  _press(session.current(), "j2l")
+  let before = session.current().windows
+  let invalid: project-target = .0
+  assert(session._prepare-project(:horizontal, "", invalid.&) is :err "Already split")
+  assert(session._prepare-project(:vertical, "", invalid.&) is :err "Already split")
+  let after = session.current().windows
+  assert(after.split == before.split and after.active == before.active)
+  for slot in 0.until(2) { assert(after.views.[slot] == before.views.[slot]) }
+  assert(session.files.len() == 2 and session.plugins.data.bytes.is-empty())
+  session.close-pane().!
+  assert(session._prepare-project(:horizontal, "", invalid.&) is :err "Cannot open result. File changed or unavailable")
+  let helix = _state-session(.0 | .{ helix = true })
+  defer helix.release()
+  assert(helix._prepare-project(:vertical, "", invalid.&) is :err "Splits require Vim mode")
+  assert(helix.files.len() == 2 and helix.plugins.data.bytes.is-empty())
+}
+
+fn(test-runtime) preserves-two-independent-cursors-and-refuses-a-dirty-shared-target() {
+  let session = _state-session(.0)
+  defer session.release()
+  let saved = "a👋b\nsecond\n".span-bytes()
+  let source: picker-location = .{ path = "/a", line = 1, column-byte = 3 }
+  _press(session.current(), "iX")
+  session.key(ESCAPE).!
+  assert(session._stage-project(source, saved, :vertical) is :err reason and reason == PROJECT_DIRTY)
+  assert(session.files.len() == 2 and session.current().windows.split == :single)
+  let fresh = source | .{ path = "/new" }
+  let target = session._stage-project(fresh, saved, :horizontal).!
+  defer target.release()
+  target.publish(session.&)
+  assert(session.files.len() == 3 and session.active == 2)
+  assert(session.current().windows.split == :horizontal and session.current().windows.active == 1)
+  assert(session.current().cursor().line == 1 and session.current().cursor().grapheme == 3)
+  session.close-pane().!
+  assert(session.active == 0 and session.current().file.dirty())
+  _press(session.current(), "u2l")
+  _expect(session.current(), "a👋b\nsecond\n")
+  let original = session.current().cursor()
+  let shared = session._stage-project(source, saved, :vertical).!
+  defer shared.release()
+  assert(shared.fresh is :none)
+  shared.publish(session.&)
+  assert(session.files.len() == 3 and session.active == 0)
+  assert(session.current().windows.split == :vertical and session.current().windows.active == 1)
+  let hit = session.current().cursor()
+  assert(hit.line == 1 and hit.grapheme == 3)
+  session.focus()
+  assert(session.current().cursor() == original)
+  session.focus()
+  assert(session.current().cursor() == hit)
+}
