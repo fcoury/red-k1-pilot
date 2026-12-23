@@ -1,0 +1,7 @@
+# G.6 · Language server progress
+
+Start from G.5 at 46a996d. Use Red 705bf1bd in two debug and two optimized runs. Start the same unmodified bundled fidget.lua and sample.rs document in isolated 80 × 24 terminals. The original uses a local alias to disable unrelated bundled plugins. The only server is the scripted stdio fixture. Require workDoneProgress negotiation, a correlated null response to a create request, real progress notifications and a visible overlay. Wait for named observations, including resize. Preserve token type, title, message, percentage, fallback, row order, truncation, foreground and emphasis. Normalize only the spinner phase. Check actual animation and delayed removal separately. Check document bytes and exit status.
+
+Freeze visible and fresh reserved journeys before translation. Require rejection of changed values, errors, ordering, omissions and an altered plugin. Score only the reviewed frozen snapshot on debug, optimized, K1 sanitizer and Clang ASan builds with both worker profiles. Include extra probes for invalid updates, denial, token reuse, interruption, reload and cleanup. Recheck all 13 bundled workflows and earlier public checks. Require 320 ordered callbacks at 60 Hz, 20 warmups and p95 under 16 ms. Measure a moving cursor with active progress separately.
+
+This batch covers one explicit progress owner, one stdio server and one bottom overlay per generation. Keep general overlays, multiple live servers, round-trip cancellation from a plugin to a language server, symbols, live providers and final parity open.

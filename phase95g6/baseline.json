@@ -1,0 +1,183 @@
+{
+  "cohort": "progress-irw8wous",
+  "protected": {
+    "original": {
+      "source": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+      "binaries": {
+        "debug": "5db264782971b0b1d282aace66817af0de2159a6919ffdd9a3e99ce97c9d7ad4",
+        "release": "81f765af99299e652580a57679dec4a802440aa014912e68633a47e1a4216702"
+      },
+      "inputs": {
+        "reference/src/plugin/lua/templates/edit.lua": "b00318b75f80e70d2ed04c031bed7c8938a4039275fb1e2eaba86b96ab7f7931",
+        "phase8/terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b",
+        "phase9/terminal_checks.py": "a5ae8e16230f7b07fa18b62be5d1ddd92a3c7e68e4aad0b150b46c876f58aae6",
+        "phase95/baseline.py": "4952d6fdaecdc6e2d046709e6472372206a815353af18b8e504e03f63557f072",
+        "phase95/fixtures.py": "5bbcc0953dbc06c6602a6c798fd6154567ec772422a6b9f555e983066e02d940",
+        "phase95/contract.md": "480c290618e4ef2d54749f6a2d94f8a977792399f140967cc598e958bceae64d",
+        "phase95/abi.md": "d82f84af3c1d4e10a5a543a725b86e109e512bba6896982a1250aa0d6c7b5e5a"
+      }
+    },
+    "extra": {
+      "phase95g6/reference_p.py": "e521a59cf62369765fa4cfe365e9d1e8194d82ad0b94f5aa7bf7e866d39cf149",
+      "phase95g6/server.py": "01d606cc242652a44631725a1ceafdfde682a7489e499db82ab882cedfb20363",
+      "phase95g6/cases_p.py": "19f3536dadf6411139d056f3ca658964d18124af35e149127629c9e7879c25d8",
+      "phase95g6/contract.md": "eb79395b777af73bb36e9c8a408cf54edc338817a69936c5425f574b266b942b",
+      "phase95g6/abi.md": "821bf20a798838361bd02e181f4a895a9ff7b1965854ce76178d4fc6578a4110",
+      "reference/plugins/fidget.lua": "d379c93c17a93438f73c7c75d82e692176e71b9a825849e29b355c66c3093f8a",
+      "reference/plugins/fidget/tests/editor.lua": "d69ef2a751e212383eac47e8f63e1bce9f40c4a21c3fc66d157d1d1487426044",
+      "phase95g5/reference_v.py": "5acea1e1e48652cdf823030330ceddd0b250d336105b447331fa05a4f71eaf4a",
+      "reference/src/editor.rs": "47057f340a0fad29b83a03b8ad1fcffbed1e31a572e18eee565921de8368bf7d",
+      "reference/src/editor/rendering.rs": "848fcb4d6aff1941608e97378da11815798611f8815a455cbfb55bab76d381fc",
+      "reference/src/lsp/types.rs": "52092b248f020f65e93d98135d7659bb706d0cce68f98169186d6ce8972e1be9",
+      "reference/src/lsp/client.rs": "ccd8cb9b328b0b4033ebce30a97f3167cca991c5ded0cb01bb3d3168b65cf7e1",
+      "reference/src/plugin/runtime.rs": "f72b3b974beef5319e2d4fa3860ee08ca5acff6165b4866a64815072ef62d382",
+      "reference/src/plugin/host_api.json": "02f6fb83dbd25f1c9efd88aafbb472343e4683fa1a58517cf06e8cbd12c2fbbb"
+    }
+  },
+  "public": [
+    {
+      "name": "lifecycle",
+      "input": "3792cea02f0267e494f5dbc240ff969415c2d2749dca04a834dbaa1cf665ce2e",
+      "output": "bf34e9385893308924b228051c93bc8a30962f0980d888fcbaa1ebc5be585f96"
+    },
+    {
+      "name": "numeric",
+      "input": "109a77a033229297faacd58159ae0c2ef540ad090a58847b5e45cbefef9cff78",
+      "output": "afe5c82a217a832d54972dbadb4197fa2fc75c36fbbb539e430de2155f9b48c8"
+    },
+    {
+      "name": "light",
+      "input": "05fc3e4a0a80b40879d5d82d8bdd1ce14988292faf27dcd7ee42e7b2d6cfff79",
+      "output": "8026222064a2cd9dfecb326d61f9030943545ac7d60a1e0c607d431b42075bee"
+    },
+    {
+      "name": "multiple",
+      "input": "48dda7022798281548b3cdc2313d7e0139099c040f2d1f5684d98e82ee498146",
+      "output": "049a62e45b6e58ce0a209a41e07269825cc5fae586427f209dc8e41170f372a9"
+    },
+    {
+      "name": "reuse",
+      "input": "dfe7cd95b6fd5b523dcf726c14cc87cfc8cfaf3f157a8680ad9a9d1c6587266f",
+      "output": "3b52168ad5eab5b2739d34ae210cfce1d03dce050f135a161b99067b5bb10d94"
+    },
+    {
+      "name": "without-begin",
+      "input": "d6ce6813eddc359e8e7c8df4f5a88f25765165f9f86b5d846b950c7812b8428e",
+      "output": "6799e93a247f74046d91e89504cf63d358c48f0c0c0180b88e55315a24dcc159"
+    },
+    {
+      "name": "rename",
+      "input": "a0482eece72c194cb6fe1f7a61fae27fec5550d736047b03874359a22ada455d",
+      "output": "6cd7bea2fb1f5e34c47e99c21df105f1fc815e8f629d6542dbbda19339f18734"
+    },
+    {
+      "name": "resize",
+      "input": "bc6a50f0d597fcba7849901ef195ce76f5232903f301d723d415e31a664516af",
+      "output": "fe8eac9ed435f1ebdc6b1337e54b952b15bbb2e740b613b3fe77c65b8d6d9e6c"
+    },
+    {
+      "name": "elide",
+      "input": "82f7e4f55c87a746287e0fd3f2ce4462bbcac90363a9ffdefb3a3add3c9c5f48",
+      "output": "68dd361e0bc65b3e88ef0dcafbe49bf520f1bfc151dfca28286250c2a4dcaaab"
+    },
+    {
+      "name": "unicode",
+      "input": "d86d5f91cc18f20ac197d1323c8c62d299c3733d8d244935aae0afe5ecfea0f6",
+      "output": "85eec141b99eb0197d48c3b1e65e5644052061f655b079916221868fe8e058e9"
+    },
+    {
+      "name": "unknown-end",
+      "input": "c21d2133114de1c8b489b90c9eb8c747813a625fa6dcae6694a5e98197f93c4d",
+      "output": "1bc724c248cc18b87c8a031b82605cbec4550a2956a1fca5f571c7ec73061c26"
+    },
+    {
+      "name": "default",
+      "input": "ee84fa148abb68af89d9408c5eeb70644d22051964c38af687792e9e71ab3c2f",
+      "output": "2ee16ce7a14c6cd4d90bb0c44be57796b060ffb4bd7cad9d20acdddc5425dcd4"
+    }
+  ],
+  "faults": 9,
+  "trace": "393250f2430656062fb0405a53c7c54bd50db881e0bf0ae9fd243c5754529680",
+  "reserved": [
+    {
+      "name": "token-0",
+      "input": "5409e584225a5ddf62b2167c1cb6c90d5bae1fe73f2d67d7874ace014b123894",
+      "output": "bd1c597a794c41833e85e33e422d9f8bfe6df94b9b27593150c7efe2cea7bffe"
+    },
+    {
+      "name": "token-1",
+      "input": "4e3b7a345ac71be0e80c67b5266488626298ce45bdee43e7a612fa1165363027",
+      "output": "d8b7c2abcbe0a88306fa4f84848efbdbea974feea36766becc482d7233324ad2"
+    },
+    {
+      "name": "token-2",
+      "input": "4c0009705a3b9bee876e3013801347973c2edd2c68ecff57156c790a4fb23f71",
+      "output": "9e38779c68fcad8363c702fae64d382d0467bf964f72b7d5b40833a3e01143c5"
+    },
+    {
+      "name": "token-3",
+      "input": "a136317ce5bee6d3c15b11f591e35dafdf7ec7f0594b84d3fe25da71fb1a4b03",
+      "output": "d9708ec7ec0069b1fa91a051dfdbd8c82d15c78da11979bc52dcec14cb2a2a2e"
+    },
+    {
+      "name": "token-4",
+      "input": "65087862712c3ec77698cfad7c4db14f214e89baf552149d81925d9330305f9d",
+      "output": "12222ab1ee6a629b622189d4d563dfe5a04734b3b3b70f9772508647b842bbc8"
+    },
+    {
+      "name": "token-5",
+      "input": "c0327897823fad9e7a92cfb7ecefb7a2b4e3c197e8a87effb5f916a4f5e6aa6d",
+      "output": "9693b5ebcc93243de5f56c6e222c8019c545c49e59e3a3591823536b40d033a2"
+    },
+    {
+      "name": "token-6",
+      "input": "09b36be1530a2865f5e51019467a87ec009ab3d57feaa7357672a4de85e2e066",
+      "output": "5a3c5a48e8de768108fa25c6a1526b99f6bac8753384738a8c5f80df55054bcc"
+    },
+    {
+      "name": "token-7",
+      "input": "5c7bf93e77a0cf181aebdc308ae50efce572f43979d94d59e150d637eda89b5e",
+      "output": "693a74c85021a797005ea35364286fed14664508f70e583a308d6083d7bd11eb"
+    },
+    {
+      "name": "token-8",
+      "input": "2d1b53d7829004d1dbb5763d99215f9777270839d2292b4d60ba0c4becc945cf",
+      "output": "ca9ce585a31965e10d0e3650d984bdd677519e0a5861f242b7b5b0f61f5632e8"
+    },
+    {
+      "name": "token-9",
+      "input": "c34bb640c8e1069ccebcb46503cdc75aafac8747379e38d4ee06d83b96415adb",
+      "output": "ab5a27bcbacd048697fca72dde6751a335301469afb46024941a3a9f3eb427b1"
+    },
+    {
+      "name": "token-10",
+      "input": "40b68f54966e90bb18653cf7ee441b50fd0e03e9750fb60134e0fe5e8d84c3e6",
+      "output": "6da3698187f158acdfd7bd2949bcac64fa77fdc8c8b8d0de948a7926d9693701"
+    },
+    {
+      "name": "token-11",
+      "input": "ba40625517fb1160ef8aeeb68c050811ad63058b20ce0ba898d8927f7e33f862",
+      "output": "0a71cc2a0687bf9ce8aad485c9058d0e3f4d72885f305d0fafadf9d195e27daf"
+    },
+    {
+      "name": "token-12",
+      "input": "4f58ba054a2e5773b858984dc906107df939598e584dbfe1f187dcd575802d5e",
+      "output": "4017548e95a8b0d6f1d1739a96dac70222ee13efd3629ed4ca75f6b55ed6723d"
+    },
+    {
+      "name": "token-13",
+      "input": "519d78b200317dae446ee7bc87d5e62984f742a6a9af72e46aeed3ee596437af",
+      "output": "813456031cc8f6d7f76f92b230fca5bf361fbb72e2e70716a37c4d9b33350930"
+    },
+    {
+      "name": "token-14",
+      "input": "56958c7a73512aaa298e819adaccab034e4072b6a3bfca108dd6f9e0b35326e6",
+      "output": "6ed547a7f05482d7299b3ad3bba24d1457fcdf9fa0cbc72ff570da0ec93173bc"
+    },
+    {
+      "name": "token-15",
+      "input": "537d8c95b13c4f27e54017e5808729fbca18757d5bc0ec2ccc8220694cf7aa0e",
+      "output": "904f7d355a9d426208071a4727feb8d2f699f8e64d3aa257386512de275bd325"
+    }
+  ]
+}
