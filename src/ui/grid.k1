@@ -2,13 +2,14 @@
 // and synthetic block styles. The trial uses a fixed opaque theme.
 // A plugin supplies the foreground in the active palette already.
 let LITERAL_FG: u32 = 8
+let UNSET_COLOR: u32 = 0xffffffff
 type style = { fg: u32, bg: u32, bits: u32 }
 type cell = { text: string, style }
 let TEXT: style = .{ fg = 0xd8d8de, bg = 0x101014, bits = 0 }
 let CURRENT: style = .{ fg = 0xd8d8de, bg = 0x16161b, bits = 0 }
 let GUTTER: style = .{ fg = 0x3c3c46, bg = 0x101014, bits = 0 }
 let NUMBER: style = .{ fg = 0x6e6e78, bg = 0x101014, bits = 0 }
-let RULE: style = .{ fg = 0x646464, bg = 0xffffffff, bits = 0 }
+let RULE: style = .{ fg = 0x646464, bg = UNSET_COLOR, bits = 0 }
 let BLOCK: style = .{ fg = 0x101014, bg = 0xe5484d, bits = 0 }
 let SELECTED: style = .{ fg = 0xe0e0e4, bg = 0x63636b, bits = 0 }
 let HEAD: style = .{ fg = 0x101014, bg = 0xf2a4a6, bits = 0 }

@@ -33,7 +33,7 @@ fn _light(rgb: u32): u32 {
 }
 
 fn _rgb(out: *string-builder, channel: size, color: u32, light: bool) {
-  if color == 0xffffffff { return }
+  if color == UNSET_COLOR { return }
   let rgb = if light _light(color) else color
   out.write(";${channel};2;${rgb >> 16};${(rgb >> 8).bit-and(255)};${rgb.bit-and(255)}")
 }
@@ -48,7 +48,8 @@ fn _style(out: *string-builder, style, light: bool) {
   let remap = light and style.bits.bit-and(LITERAL_FG) == 0
   let delimiter = remap and style.fg == MATCHED.fg and style.bg != MATCHED.bg
   _rgb(out, 38, if delimiter 0x5c5b66 else style.fg, remap)
-  _rgb(out, 48, style.bg, light)
+  // Dividers inherit the editor background even in a differently themed terminal.
+  _rgb(out, 48, if style.bg == UNSET_COLOR TEXT.bg else style.bg, light)
   out.write("m")
 }
 

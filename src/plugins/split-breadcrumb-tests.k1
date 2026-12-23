@@ -186,8 +186,16 @@ fn(test-runtime) fits-bars-to-outer-bounds-and-inlay-ranges-to-the-active-body()
     } else {
       assert-equals(image.row(10).[0].text, "─")
       assert-equals(image.row(11).[0].text, "雪")
-      assert-equals(image.row(11).[0].style.bg, 0xffffffff)
+      for cell in image.row(11) { assert-equals(cell.style.bg, TEXT.bg) }
       assert-equals(image.caret.y, 12)
+    }
+    // Include the divider's separately positioned non-ASCII glyphs.
+    let divider = if vertical 21 else 10
+    for light in [false, true] {
+      let bg = if light "250;248;247" else "16;16;20"
+      let style = "${CSI}0;38;2;100;100;100;48;2;${bg}m"
+      let rule = if vertical "│" else "─"
+      assert(_paint-row(image.row(divider), divider, light).contains-string("${style}${rule}"))
     }
     let height: size = if vertical 21 else 10
     assert-equals(session._inlay-fields(false).end-line, height)
