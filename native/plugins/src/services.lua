@@ -84,8 +84,8 @@ function clock.set_timeout(delay)
     -- nonnegative fractions before scheduling integer milliseconds.
     if type(delay) == "string" and delay:match("^%+?%d+$") then delay = tonumber(delay) end
     if type(delay) == "number" and delay >= 0 then delay = math.floor(delay) end
-    if delay == 0 then
-        local id = batch_timer()
+    if delay == 0 or delay == 100 then
+        local id = batch_timer(nil, delay)
         if id then return id end
     end
     return execute("SetTimeout", { delay_ms = delay })

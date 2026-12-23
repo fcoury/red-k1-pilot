@@ -195,6 +195,7 @@ struct Turn {
     calls: u32,
     picker_tick: bool,
     picker_ticks: u32,
+    workspace_picker: bool,
     has_symbols: bool,
     windows: Option<Value>,
     viewport: Option<Value>,
@@ -289,7 +290,8 @@ fn host_request(
             else {
                 return Err(mlua::Error::runtime("request requires a command"));
             };
-            let update = method == "UpdatePickerItems";
+            let update = method == "UpdatePickerItems"
+                || matches!(method.as_str(), "WorkspaceQuery" | "WorkspaceSymbols");
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
             }
@@ -320,6 +322,8 @@ fn host_request(
                     | "AgentCloseSession"
                     | "OpenPicker"
                     | "UpdatePickerItems"
+                    | "WorkspaceQuery"
+                    | "WorkspaceSymbols"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
                     | "DocumentSymbols"
@@ -368,8 +372,18 @@ fn host_request(
             params = json!({"key":"latest"});
         }
         let remember = method == "GetStorage" && params["key"] == "latest";
-        let incremental = (method == "OpenPicker" && params.get("batch").is_some())
-            || method == "UpdatePickerItems";
+        let incremental = {
+            let mut turn = state.lock().unwrap();
+            if method == "OpenPicker" {
+                turn.workspace_picker = params.get("workspace").is_some();
+                turn.workspace_picker || params.get("batch").is_some()
+            } else {
+                matches!(
+                    method.as_str(),
+                    "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols"
+                )
+            }
+        };
         let request = json!({"id":id,"call":call,"method":method,"params":params});
         send(&mut io::stdout().lock(), &request).map_err(mlua::Error::external)?;
         state.lock().unwrap().calls = call;
@@ -383,14 +397,23 @@ fn host_request(
                 && response["value"]["symbols"].is_array();
         }
         if incremental && response["ok"] == true && response["value"].is_object() {
-            // Only a correlated host response can authorize a further
-            // callback. Allow at most 4096 / 64 ticks per command.
+            // A document picker has at most 64 chunks. Workspace queries
+            // replace one another inside a single long-lived dialog.
             let mut turn = state.lock().unwrap();
-            if turn.picker_ticks >= 64 {
-                return Err(mlua::Error::runtime("too many picker updates"));
+            let value = &response["value"];
+            if turn.workspace_picker && value["kind"] == "select" {
+                turn.workspace_picker = false;
+            } else {
+                let limit = if turn.workspace_picker { 4096 } else { 64 };
+                if turn.picker_ticks >= limit {
+                    return Err(mlua::Error::runtime("too many picker updates"));
+                }
+                turn.picker_ticks += 1;
+                turn.picker_tick = true;
+                if turn.workspace_picker && value["kind"] == "result" {
+                    turn.has_symbols = value["result"]["symbols"].is_array();
+                }
             }
-            turn.picker_ticks += 1;
-            turn.picker_tick = true;
             meter.store(0, Ordering::Relaxed);
         }
         if remember {
@@ -603,6 +626,8 @@ impl Plugin {
                 lua.load(include_str!("dialogs.lua")).into_function()?,
                 freeze_dialog,
                 lua.load(include_str!("services.lua")).into_function()?,
+                lua.load(include_str!("workspace_symbols.lua"))
+                    .into_function()?,
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;

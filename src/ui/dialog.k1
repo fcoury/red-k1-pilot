@@ -65,7 +65,7 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
         let item = prompt.items.[index]
         if item.preview.is-some() or item.symbol.is-some() { extra = extra + 1 }
       }
-      let limit = if prompt.guides.non-empty() _symbol-results(width, height) else 9
+      let limit = if prompt.guides.non-empty() or prompt.live.handle != 0 _symbol-results(width, height) else 9
       4 + prompt.items.len().max(3).min(limit) + extra
     },
     :confirm -> if prompt.message.len() > 40 or prompt.message.contains-string("\n") 8 else 6,
@@ -173,7 +173,8 @@ ns for grid {
     let count = " ${prompt.matches.len()}/${prompt.items.len()} "
     self.*.ascii(x + width - count.len(), divider, count, DIALOG_EDGE)
     if prompt.status-text.non-empty() {
-      let _ = self.*._dialog-label(x, divider, width - count.len(), prompt.status-text, DIALOG_EDGE)
+      let status = if prompt.live.busy "${prompt.live.spinner()} ${prompt.status-text}" else prompt.status-text
+      let _ = self.*._dialog-label(x, divider, width - count.len(), status, DIALOG_EDGE)
     }
     let rows = box.height - 4
     if prompt.actions.non-empty() {
@@ -184,7 +185,7 @@ ns for grid {
       let _ = self.*._dialog-line(x, divider + rows, width, clusters, CURRENT, true)
       rows = rows - 1
     }
-    let start = if prompt.guides.non-empty() prompt.symbol-top else _back(prompt.row + 1, rows)
+    let start = if prompt.guides.non-empty() or prompt.live.handle != 0 prompt.symbol-top else _back(prompt.row + 1, rows)
     if prompt.matches.len() == 0 { self.*.ascii(x + 2, divider + 1, "No matches", DIALOG_EDGE) }
     for i in start.until((start + rows).min(prompt.matches.len())) {
       let item = prompt.items.[prompt.matches.[i].index]
@@ -196,7 +197,9 @@ ns for grid {
         self.*.put(x, y, "›", .{ fg = DIALOG_TITLE.fg, bg = ink.bg, bits = 1 })
       }
       let text = item.label
-      if item.symbol is :some symbol and prompt.guides.non-empty() {
+      if item.symbol is :some flat and prompt.live.handle != 0 {
+        text = "${_as-symbol-icon(flat.icon)} $text"
+      } else if item.symbol is :some symbol and prompt.guides.non-empty() {
         let prefix = _symbol-prefix(prompt.guides.take(prompt.items.len()), prompt.matches.[i].index)
         text = "$prefix ${_as-symbol-icon(symbol.icon)} $text"
       }

@@ -24,12 +24,13 @@ ns for symbol-flow {
     "$count symbols"
   }
 
-  fn _matches-item(self: *symbol-flow, target: symbol-target, item: dialog-item): bool {
+  fn _matches-item(self: *symbol-flow, target: symbol-target, item: dialog-item, workspace: bool): bool {
+    let prefix = if workspace "${target.path}:" else ""
     require item.symbol is :some row and self._matches(target, row) and
         (not item.search-path.is-some()) and item.label == target.name and
         item.annotation == target.annotation and
-        item.detail == "${target.line + 1}:${target.column-utf16 + 1}" and
-        item.id == "symbol:${row.kind}:${self.path}:${target.line}:${target.column-utf16}:${target.name}" else {
+        item.detail == "$prefix${target.line + 1}:${target.column-utf16 + 1}" and
+        item.id == "symbol:${row.kind}:${target.path}:${target.line}:${target.column-utf16}:${target.name}" else {
       return false
     }
     if self.icons.enabled is :some false { return row.icon.is-empty() }
@@ -67,7 +68,7 @@ ns for plugin-dialog {
     for value in values {
       let index = offset + it-index
       let target = flow.targets.[index]
-      require self._item(value) is :ok item and flow._matches-item(target, item) and
+      require self._item(value) is :ok item and flow._matches-item(target, item, false) and
           target.at(map).is-some() else { return :err COMMAND_FAILED }
       self.batch.rows.[index] = item
     }

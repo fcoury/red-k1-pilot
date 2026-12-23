@@ -1,6 +1,7 @@
 -- The editor owns input and focus. Only display fields leave this VM. Each
 -- answer names an original row, even after filtering or with duplicate labels.
-local ui, request, array, null, freeze, current, wait_dialog, tick = ...
+local ui, request, array, null, freeze, current, wait_dialog, tick, workspace = ...
+local search = workspace(request, current, tick, array, null)
 local create = coroutine.create
 local next_handle = 0
 
@@ -52,7 +53,8 @@ end
 
 local function picker(title, options)
     fields(options, { initial_query=true, initial_selection=true, status=true, placeholder=true,
-                      item_layout=true, actions=true })
+                      item_layout=true, actions=true, busy=true })
+    assert(options.busy == nil or type(options.busy) == "boolean")
     assert(options.item_layout == nil or options.item_layout == "label_first")
     local actions
     if options.actions ~= nil then
@@ -69,7 +71,7 @@ local function picker(title, options)
         end
     end
     return {
-        title = string_arg(title),
+        title = string_arg(title), busy = options.busy,
         actions = actions, item_layout = options.item_layout,
         query = string_arg(options.initial_query or ""),
         selection = string_arg(options.initial_selection or ""),
@@ -123,8 +125,11 @@ end
 -- The host schedules a zero-delay continuation only for a large outline.
 -- Every reply either ends this picker or authorizes exactly one more
 -- chunk on the same call. Keep earlier private rows for selection.
-local function batch_timer(cancel)
+local function batch_timer(cancel, delay)
     local work = current()
+    if work and work.dialog and work.dialog.query_handler then
+        return search.timer(work.dialog, cancel, delay)
+    end
     if cancel ~= nil then
         if work and work.cancel_tick == cancel then
             work.cancel_tick = nil
@@ -132,6 +137,7 @@ local function batch_timer(cancel)
         end
         return false
     end
+    if delay ~= 0 then return end
     local d = work and work.outline and work.dialog
     if not d or d.method ~= "OpenPicker" or not d.rows then return end
     if not d.batch and #d.rows > 0 then return end
@@ -180,7 +186,12 @@ end
 -- also drops all of its staged handles, including on command failure.
 local function schedule(dialog, handlers, picker)
     local success = picker and "selected" or "submitted"
-    fields(handlers, { [success]=true, cancelled=true, action=dialog.method == "OpenPicker" })
+    fields(handlers, { [success]=true, cancelled=true, action=dialog.method == "OpenPicker",
+                       query=dialog.method == "OpenPicker" })
+    if handlers.query ~= nil then
+        assert(type(handlers.query) == "function" and dialog.params.busy == true)
+        dialog.query_handler = handlers.query
+    end
     local submit, cancel = handlers[success], handlers.cancelled
     local action = handlers.action
     assert(action == nil or type(action) == "function")
@@ -194,7 +205,9 @@ local function schedule(dialog, handlers, picker)
     work.dialog = dialog
     local function deliver()
         local value, call
-        if dialog.batch then
+        if dialog.query_handler then
+            value = search.answer(work, dialog)
+        elseif dialog.batch then
             value = batch_answer(work, dialog)
         else
             value, call = answer(dialog.method, dialog.params)
@@ -229,7 +242,11 @@ end
 
 local function set_items(dialog, items)
     local offset
-    if dialog.batch then
+    if dialog.query_handler then
+        offset = #dialog.rows
+        assert(not dialog.chunk and #items >= offset and #items <= offset + 64, "invalid workspace chunk")
+        items = table.move(items, offset + 1, #items, 1, array())
+    elseif dialog.batch then
         offset = #dialog.rows
         assert(not dialog.chunk and #items == math.min(offset + 64, current().outline),
                "invalid picker update size")
@@ -248,7 +265,8 @@ local function set_items(dialog, items)
         -- Only tree identity and display hints cross the boundary.
         -- Navigation uses the original selection retained in this VM.
         local symbol
-        if type(row.data) == "table" and row.data.tree == true and type(row.data.symbol) == "table" then
+        if type(row.data) == "table" and (row.data.tree == true or dialog.query_handler)
+            and type(row.data.symbol) == "table" then
             local node = row.data.symbol
             symbol = { id = string_arg(node.id), kind = string_arg(row.kind) }
             if node.parent_id ~= nil and node.parent_id ~= null then
@@ -320,6 +338,11 @@ end
 function ui.update_picker_items(id, items) set_items(pending(id), items) end
 function ui.update_picker_query(id, text) pending(id).params.query = string_arg(text) end
 function ui.update_picker_status(id, text) pending(id).params.status = string_arg(text) end
+function ui.update_picker_busy(id, busy)
+    local d = pending(id)
+    assert(d.query_handler and type(busy) == "boolean")
+    d.params.busy = busy
+end
 function ui.update_picker_selection(id, key)
     local params = pending(id).params
     params.selection = string_arg(key)
@@ -339,4 +362,4 @@ function ui.picker(spec)
     }
 end
 
-return batch_timer
+return batch_timer, search.register

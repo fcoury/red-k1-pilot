@@ -1,0 +1,125 @@
+"""Check the bundled workflows with document and workspace symbol commands enabled."""
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import json
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verify_w import host, fixed, verify, require
+from reference_x import record as capture, public as sessions
+from reference_w import WORK, record as search, public as searches
+from reference_z import record as symbols, public as outlines
+from reference_p import record as progress, public as tasks
+from reference_v import record as guides, public as views
+from reference_s import ROOT, PROFILES, record, public
+import diagnostics
+from inventory_g import ENTRIES, reference_probe, candidate
+
+
+def check(scored):
+    fixed()
+    info = json.loads((WORK / ("verified.json" if scored else "public.json")).read_bytes())
+    verify(info)
+    prior = json.loads((ROOT / "reports/phase-9.5-g-1/inventory.json").read_bytes())["plugins"]
+    existing = json.loads((ROOT / "reports/phase-9.5-g-8/inventory.json").read_bytes())
+    require(prior.keys() == ENTRIES.keys() and len(prior) == 13, "bundle drift")
+    diag = json.loads((WORK / "diagnostics.json").read_bytes())
+    require(diag["sources"] == diagnostics.inputs(), "diagnostic drift")
+    results = {}
+    for name, old in prior.items():
+        for mode in PROFILES:
+            require(reference_probe(name, mode) == old["red"], name + " original result changed")
+        expected = existing[name]["load"]
+        if name == "lsp_symbols":
+            expected = diag["results"][name]
+            require("userdata value (field 'value')" in expected, "unexpected symbol configuration")
+        if name == "fidget":
+            expected = "runtime error: request requires a command"
+        if name in ("indent_guides", "inlay_hints"):
+            # The diagnostic VM has no viewport permission. The actual
+            # authorized run below separately checks the guide plugin.
+            expected = diag["results"][name]
+            require("nil value (local 'layout')" in expected, "unexpected ungranted snapshot")
+        require(diag["results"][name] == expected, "unexpected registration: " + name)
+        results[name] = dict(
+            load={
+                "indent_guides": "registered with viewport grant",
+                "fidget": "registered with progress grant",
+                "lsp_symbols": "registered with document symbol grant",
+            }.get(name, expected),
+            tests=len(old["red"]["tests"]),
+            terminal={},
+        )
+    control = next(public())
+    for mode in host.MODES:
+        exe = host.program(mode)
+        worker = host.worker(mode)
+
+        def run(name):
+            if name == "lsp_symbols":
+                result = symbols(exe, next(c for c in outlines() if c["name"] == "third"), worker)
+                require(
+                    result["position"] == "129:4"
+                    and result["frames"][-1]["preview"]
+                    and len(result["frames"][-1]["items"]) == 1,
+                    "symbol selection",
+                )
+                match = search(exe, next(c for c in searches() if c["name"] == "replace"), worker)
+                require(
+                    match["file"] == "other.rs"
+                    and match["position"] == "5:4"
+                    and match["queries"] == ["", "par"],
+                    "workspace symbol navigation",
+                )
+                return "filtered an incremental outline and searched across two open files"
+            if name == "fidget":
+                screens = progress(exe, next(tasks()), worker)["screens"]
+                require(
+                    "Parsing (60%) Indexing" in screens[1]["overlay"][0][1]
+                    and screens[2]["overlay"][-1][1].endswith("rust ✔"),
+                    "progress missing",
+                )
+                return "displayed progress and completion for a local server"
+            if name == "indent_guides":
+                screens = guides(exe, next(views()), worker)["screens"]
+                require(
+                    len(screens[0]["guides"]) == 7
+                    and any(mark[3] for mark in screens[2]["guides"]),
+                    "inactive guides",
+                )
+                return "drew guides and moved the active scope"
+            if name == "session_restore":
+                result = capture(exe, next(sessions()), worker)
+                require(
+                    [v["active"] for v in result["views"]] == ["b.txt"] * 3
+                    and [b["path"] for b in result["snapshot"]["buffers"]] == ["b.txt"],
+                    "unexpected dirty session entry",
+                )
+                return "saved clean subset and reopened through the unchanged script"
+            if name == "cool_search":
+                frames = record(exe, control, worker)["frames"]
+                painted = [any("m" in ink or "M" in ink for _, ink in f["body"]) for f in frames]
+                require(
+                    painted == [True, True, False, True, True, False], "missing search lifecycle"
+                )
+                return "highlight, clear, repeat and clear"
+            old = prior[name]
+            outcome = candidate(name, old["red"]["primary"], exe, worker)
+            require(outcome == existing[name]["terminal"][mode], "changed outcome: " + name)
+            return outcome
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for name, answer in zip(prior, pool.map(run, prior), strict=True):
+                results[name]["terminal"][mode] = answer
+        print(mode, len(results), "plugin workflows checked", flush=True)
+    verify(info)
+    (WORK / "inventory.json").write_text(json.dumps(results, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    if "--diagnose" in sys.argv:
+        diagnostics.WORK = WORK
+        diagnostics.diagnose()
+    else:
+        check("--scored" in sys.argv)

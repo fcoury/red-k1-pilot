@@ -52,7 +52,8 @@ ns for workspace {
     // Even an unprivileged command must still own the original view to open a dialog.
     if (not agent) and self.files.non-empty() {
       self.plugins.queue.[self.plugins.queue.len() - 1].documents = .0 | .{
-        symbols = target.symbols, granted = target.documents, workspace = target.workspace,
+        symbols = target.symbols, workspace-symbols = target.workspace-symbols,
+        granted = target.documents, workspace = target.workspace,
         files = target.files, provider = target.provider,
         file = self.active, epoch = self.document-epoch,
         revision = self.current().file.revision(),

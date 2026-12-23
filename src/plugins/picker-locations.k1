@@ -62,6 +62,7 @@ ns for workspace {
         self.plugins.locate(prompt.generation) is :some owner and
         self._owns-dialog(prompt, self.plugins.active.[owner], self.plugins.queue.[0].&) else { return :none }
     let binding = self.plugins.queue.[0].documents.&
+    if prompt.live.handle != 0 { return self._as-workspace-preview(prompt, binding, index) }
     if prompt.items.[index].symbol is :some symbol {
       require self.plugins.outline is :some flow and self._current-symbols(flow, binding) and
           index < flow.targets.len() and flow._matches(flow.targets.[index], symbol) else { return :none }

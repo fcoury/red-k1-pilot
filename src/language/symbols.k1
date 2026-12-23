@@ -10,6 +10,7 @@ let INVALID_SYMBOL_TEXT: string = "invalid document symbol text"
 type symbol-guide = { parent: ?size, sibling: ?size }
 type symbol-target = {
   id: string, name: string, annotation: string, kind: size, guide: symbol-guide,
+  path: string, file: size,
   line: size, column-utf16: size, start-byte: size,
 }
 
@@ -35,7 +36,7 @@ fn _symbol-range(index: text/document, value: ?rpc-value): result[symbol-range, 
 type symbol-decoder = {
   flow: *symbol-flow, index: text/document, file-json: string,
   frame: *arena, records: list[string], record-bytes: size,
-  picker-bytes: size, display-bytes: size,
+  picker-bytes: size, display-bytes: size, workspace: bool,
 }
 
 // Signatures and container names may wrap or use tabs. Keep them on one
@@ -98,7 +99,8 @@ ns for symbol-decoder {
         }
         continue
       }
-      let id = "$prefix:$it-index:$name"
+      let ordinal = if self.workspace n else it-index
+      let id = "$prefix:$ordinal:$name"
       if id.len() >= MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
       let kind-name = SYMBOL_NAMES.[kind - 1]
       // Lua assembles this second ID for the picker. Reject it before
@@ -112,6 +114,7 @@ ns for symbol-decoder {
       if n % SYMBOL_CHUNK == 0 { self.picker-bytes = 1024 }
       let row-bytes = 256 + json/to-string(picker-id).len() +
         name-json.len() + detail.len() + id-json.len() + parent-json.len() + self.file-json.len()
+      if self.workspace { row-bytes = row-bytes + self.file-json.len() }
       for override in flow.icons.overrides {
         if kind-name.equals-ignore-ascii-case(override.key) {
           row-bytes = row-bytes + json/to-string(override.value).len()
@@ -131,6 +134,7 @@ ns for symbol-decoder {
       if previous is :some last { flow.targets.[last].guide.sibling = :some n }
       previous = :some n
       flow.targets.append-in(flow.storage, .{
+        path = flow.path, file = flow.file,
         id = id.copied-in(flow.storage), name = name.copied-in(flow.storage), kind,
         annotation = annotation.copied-in(flow.storage), guide = .{ parent, sibling = :none },
         line = selection.line, column-utf16 = selection.column-utf16, start-byte = selection.start-byte,
@@ -163,7 +167,7 @@ ns for symbol-flow {
       let scratch = arena/init(64 * arena/kb)
       defer scratch.release()
       let decoder: symbol-decoder = .{
-        frame, records = .0, picker-bytes = 0, display-bytes = 0, record-bytes = 0,
+        workspace = false, frame, records = .0, picker-bytes = 0, display-bytes = 0, record-bytes = 0,
         flow = self, index = text/document/new-in(scratch, source), file-json = file,
       }
       {

@@ -87,6 +87,7 @@ ns for plugin-load {
     let prepare = if (self.step is :prepare) `,"prepare":true` else ""
     item.reads-viewport = access-fields.non-empty() and item.path == plugins.viewport.path
     item.reads-symbols = access-fields.non-empty() and item.path == plugins.symbols.path
+    item.reads-workspace-symbols = access-fields.non-empty() and item.path == plugins.workspace-symbols.path
     item.reads-progress = access-fields.non-empty() and item.path == plugins.progress.path
     let fields = `"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare$access-fields`
     if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }

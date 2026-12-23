@@ -7,6 +7,7 @@ type document-binding = {
   granted: bool,
   workspace: bool,
   symbols: bool,
+  workspace-symbols: bool,
   cancelled: bool,
   files: bool,
   provider: bool,
@@ -129,6 +130,11 @@ ns for workspace {
 
   fn _document-request(*self, item: plugin, binding: *document-binding,
                        request: document-call): result[string, string] {
+    if request.method is :workspace "OpenLocation" and binding.workspace-symbols and
+        (self.plugins.symbol-search.is-some() or not binding.symbols) and
+        not request.params.get("direction").is-some() {
+      return self._open-workspace-symbol(item, binding, request.params)
+    }
     if request.method is :workspace "OpenLocation" and binding.symbols and
         not request.params.get("direction").is-some() {
       return self._open-symbol(item, binding, request.params)
@@ -218,7 +224,7 @@ ns for workspace {
           host/child-quiet(item.child) == 1 else { return :err COMMAND_FAILED }
       let symbols = binding.symbols and (request.method is :symbols or
         (self.plugins.outline.is-some() and (request.method is :dialog or request.method is :workspace "OpenLocation")))
-      if (ready-read or symbols) and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      if (ready-read or symbols or binding.workspace-symbols) and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     }
     binding.calls = binding.calls + 1
     if request.method is :clear-search {

@@ -1,0 +1,269 @@
+let LIVE_OPEN: string = `{"title":"Workspace Symbols","query":"","selection":"","items":[],
+  "placeholder":"Type to search workspace symbols","status":"Loading workspace symbols",
+  "item_layout":"label_first","busy":true,"workspace":{"handle":7,"request_id":1}}`
+
+fn(test) validates-workspace-symbol-grants() {
+  let option = "--grant-workspace-symbols"
+  assert(_run([option]) is :err "--grant-workspace-symbols requires OWNER/COMMAND")
+  assert(_run([option, "one"]) is :err "--grant-workspace-symbols requires OWNER/COMMAND")
+  assert(_run([option, "one/Mark"]) is :err "--grant-workspace-symbols requires --plugin-host")
+  assert(_run([option, "one/Mark", "--plugin-host", "/vm"]) is
+    :err "--grant-workspace-symbols requires an explicit --plugin OWNER.lua")
+  assert(_run([option, "one/Mark", option, "one/Find"]) is :err "Duplicate workspace symbols grant")
+  let live: live-picker = .0 | .{ handle = 2, displayed = 3 }
+  assert-equals(live.selection(4), `{"kind":"select","handle":2,"request_id":3,"index":5}`)
+  assert-equals(live.spinner(), "⠋")
+  live.frame = 9
+  assert-equals(live.spinner(), "⠏")
+}
+
+fn _live-session(): workspace {
+  let session = _state-session(.0)
+  session.root = "/"
+  session.pin-symbol-files()
+  let plugins = session.plugins.&
+  plugins.workspace-grants = []
+  plugins.workspace-command = "one/Mark"
+  let item = plugins.active.[0].&
+  item.reads-workspace-symbols = true
+  item.last-id = 1
+  session.invoke-plugin("Mark", false).!
+  let batch = plugins.queue.[0].&
+  batch.sent = true
+  batch.documents.calls = 1
+  session._open-dialog(item.*, batch, :picker, _json(LIVE_OPEN)).!
+  session
+}
+
+fn(test-runtime) binds-search-to-an-explicit-lua-owner-and-command-only() {
+  let session = _live-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let binding = plugins.queue.[0].documents
+  assert(binding.workspace-symbols)
+  assert(not (binding.workspace or binding.granted or binding.symbols or binding.files or binding.provider))
+  let item = plugins.active.[0].&
+  let grant: script-grant = .{ source = item.path, path = item.path }
+  let reload: plugin-source = .0 | .{ reload = true, path = item.path }
+  assert(grant.permits(reload, false, plugins.active.as-span(), :workspace-symbols))
+  assert(not grant.permits(reload, false, [], :workspace-symbols))
+  assert(not grant.permits(reload, false, plugins.active.as-span(), :symbols))
+  assert(not grant.permits(reload | .{ reload = false }, false, plugins.active.as-span(), :workspace-symbols))
+  plugins.workspace-command = "one/Other"
+  assert(not plugins.resolve("Mark", "", false).!.workspace-symbols)
+  let params = _json(LIVE_OPEN)
+  for field in ["workspace", "busy", "batch", "query", "status", "selection", "extra"] {
+    assert(plugin-dialog/new(:picker, _with-field(params, field, :uint 0)) is :err)
+  }
+}
+
+fn _information(uri: string, kind: size, name: string): string {
+  `{"name":"$name","kind":$kind,"location":{"uri":"$uri","range":$SYMBOL_SPAN}}`
+}
+
+fn _workspace-row(index: size, file: string, name: string): string {
+  let preview = `{"path":"$file","line":0,"column":3}`
+  let symbol = `{"id":"root:$index:$name","kind":"Function"}`
+  let fields = `"detail":"$file:1:4","id":"symbol:Function:$file:0:3:$name","label":"$name"`
+  `{$fields,"preview":$preview,"symbol":$symbol}`
+}
+
+fn _workspace-frame(method: string, seq: size, fields: string): rpc-value {
+  let header = `"id":1,"call":1,"method":"$method"`
+  _json(`{$header,"params":{"handle":7,"seq":$seq,$fields}}`)
+}
+
+fn _update-frame(id: size, seq: size, rows: string, count: size): rpc-value {
+  let fields = `"request_id":$id,"items":[$rows],"busy":false,"offset":0,"status":"$count symbols"`
+  _workspace-frame("UpdatePickerItems", seq, fields)
+}
+
+fn _workspace-reply(session: *workspace, result: string) {
+  let search = session.plugins.symbol-search.!
+  search.phase = :server
+  search.server-id = :some 8
+  let _ = session._handle-reply(_json(`{"id":8,"result":$result}`)).!
+  assert(search.phase is :ready)
+  search.phase = :result
+  session.plugins.dialog.!.batch.waiting = true
+}
+
+fn(test-runtime) filters-unauthorized-workspace-files-before-sending-any-records() {
+  let session = _live-session()
+  defer session.release()
+  let later = opened-file/new(.0, session.dimensions, 2, "/later", :some "later".span-bytes())
+  session.files.append-in(heap, later)
+  let search = session.plugins.symbol-search.!
+  let prompt = session.plugins.dialog.!
+  let scratch = arena/init(8192)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  let values: span[string] = [
+    _information("file:///later", 12, "secret"),
+    _information("file:///b", 13, "skip"),
+    _information("file:///../b", 12, "escape"),
+    _information("file:///b", 12, "target"),
+    _information("file:///a", 12, "current"),
+  ]
+  _workspace-reply(session.&, "[${string/join(values, ",")}]")
+  mem/pop-arena()
+  scratch.reset()
+  let answer = search.incoming.!.flow.answer
+  assert(not answer.contains-string("secret"))
+  assert(not answer.contains-string("escape"))
+  assert(_unsigned(_json(answer).get("total")) is :some 3)
+  let a = _workspace-row(2, "a", "current")
+  let b = _workspace-row(1, "b", "target")
+  let update = _update-frame(1, 0, "$b,$a", 2)
+  for field in ["id", "method", "call", "extra"] {
+    let bad = _with-field(update, field, :uint 123)
+    assert(session._take-search-reply(prompt, search, bad) is :err)
+  }
+  for field in ["handle", "seq", "request_id", "busy", "status", "offset", "timer_id", "extra"] {
+    let bad = _with-field(update, "params", _with-field(update.get("params").!, field, :uint 123))
+    assert(session._take-search-reply(prompt, search, bad) is :err)
+  }
+  assert(session._take-search-reply(prompt, search, _update-frame(1, 0, "$a,$b", 2)) is :err)
+  assert(prompt.items.is-empty())
+  session._take-search-reply(prompt, search, update).!
+  assert(session.as-picker-preview(prompt).is-some())
+  assert(session._shown-target(search, 0).!.file == 1)
+  prompt.insert("cur".span-bytes()).!
+  assert-equals(prompt.matches.len(), 1)
+  assert(prompt.marked() is :some 1)
+  assert-equals(prompt.key(ENTER, 80).!.!, prompt.live.selection(1))
+  assert(prompt.key(ESCAPE, 80) is :ok :some "null")
+  session.files.[0].editor.file.id.number = 5
+  assert(not session.as-picker-preview(prompt).is-some())
+}
+
+fn(test-runtime) suppresses-obsolete-replies-and-drains-the-displayed-selection() {
+  let session = _live-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let search = session.plugins.symbol-search.!
+  let initial = _information("file:///a", 12, "alpha")
+  _workspace-reply(session.&, "[$initial]")
+  session._take-search-reply(prompt, search, _update-frame(1, 0, _workspace-row(0, "a", "alpha"), 1)).!
+  prompt.insert("a".span-bytes()).!
+  search.seq = prompt.live.seq
+  search.query.append-in(search.storage, 97)
+  search.phase = :query
+  prompt.batch.waiting = true
+  let timer = `"query":"a","delay_ms":100,"timer_id":"w-7-1"`
+  assert(session._take-search-reply(prompt, search, _workspace-frame("WorkspaceQuery", 2, timer)) is :err)
+  session._take-search-reply(prompt, search, _workspace-frame("WorkspaceQuery", 1, timer)).!
+  assert(search.phase is :delay)
+  let submit = `"query":"a","request_id":2,"busy":true,"status":"Searching workspace symbols"`
+  search.phase = :submit
+  prompt.batch.waiting = true
+  session._take-search-reply(prompt, search, _workspace-frame("WorkspaceSymbols", 1, submit)).!
+  assert(prompt.live.busy)
+  assert(search.phase is :start)
+  let later = _information("file:///b", 12, "after")
+  _workspace-reply(session.&, "[$later]")
+  _dispatch-input(session.&, :key ENTER)
+  assert(prompt.submitted)
+  assert-equals(prompt.batch.answer, `{"kind":"select","handle":7,"request_id":1,"index":1}`)
+  session._take-search-reply(prompt, search, _update-frame(2, 1, _workspace-row(0, "b", "after"), 1)).!
+  assert-equals(prompt.items.[0].label, "alpha")
+  assert-equals(prompt.live.displayed, 1)
+  session.plugins.dismiss-dialog()
+  search.accepted = :some 0
+  let binding = session.plugins.queue.[0].documents.&
+  binding.calls = 2
+  let params = _json(`{"location":{"path":"a","column_encoding":"utf-16","line":0,"column":3}}`)
+  let owner = session.plugins.active.[0]
+  assert(session._open-workspace-symbol(owner, binding, params) is :err reason and reason == COMMAND_FAILED)
+  assert(not search.accepted.is-some())
+  assert-equals(session.active, 0)
+}
+
+fn(test-runtime) handles-workspace-null-empty-chunks-and-cancels-by-server-id() {
+  let session = _live-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let search = session.plugins.symbol-search.!
+  _workspace-reply(session.&, "null")
+  session._take-search-reply(prompt, search, _update-frame(1, 0, "", 0)).!
+  assert-equals(prompt.status-text, "0 symbols")
+  let records: list[string] = .0
+  for 0.until(64) { records.append(_information("file:///b", 13, "skip")) }
+  records.append(_information("file:///a", 12, "match"))
+  search.request-id = 2
+  _workspace-reply(session.&, "[${string/join(records, ",")}]")
+  let base = `"offset":0,"busy":true,"items":[],"request_id":2`
+  let first = `$base,"status":"Loading 0/65 symbols","next_timer_id":"b-7-0-1"`
+  session._take-search-reply(prompt, search, _workspace-frame("UpdatePickerItems", 0, first)).!
+  assert(prompt.live.displayed == 1)
+  let tick = `$base,"status":"Loading 64/65 symbols","timer_id":"b-7-0-1","next_timer_id":"b-7-0-2"`
+  search.phase = :tick
+  prompt.batch.waiting = true
+  session._take-search-reply(prompt, search, _workspace-frame("UpdatePickerItems", 0, tick)).!
+  assert(prompt.items.is-empty())
+  assert(prompt.live.displayed == 2)
+  let row = _workspace-row(64, "a", "match")
+  let end = `"request_id":2,"offset":0,"busy":false,"status":"1 symbols","items":[$row],"timer_id":"b-7-0-2"`
+  search.phase = :tick
+  prompt.batch.waiting = true
+  session._take-search-reply(prompt, search, _workspace-frame("UpdatePickerItems", 0, end)).!
+  assert-equals(prompt.items.[0].label, "match")
+  assert(not prompt.live.busy)
+  search.server-id = :some 22
+  search.phase = :server
+  let _ = session._handle-reply(_json(`{"id":20,"result":null}`)).!
+  assert(search.server-id is :some 22)
+  session.plugins.remove(0)
+  assert(session.plugins.cancel-symbol is :some 22)
+  assert(not session.plugins.dialog.is-some())
+  assert(not session.plugins.symbol-search.is-some())
+}
+
+fn(test-runtime) rejects-malformed-and-expired-workspace-symbol-responses() {
+  let split = `{"start":{"line":0,"character":2},"end":{"line":0,"character":4}}`
+  let duplicate = `{"start":{"line":0,"line":0,"character":3},"end":{"line":0,"character":4}}`
+  let invalid: span[string] = [
+    `{"name":"bad","kind":12,"location":{"uri":"file:///a","range":$split}}`,
+    `{"name":"bad","kind":12,"location":{"uri":"file:///a","range":$duplicate}}`,
+    _information("file:///a", 0, "bad"),
+    _information("file:///a", 12, "bad\\u001b"),
+    `{"name":"missing","kind":12,"location":{"uri":"file:///a"}}`,
+  ]
+  for info in invalid {
+    let session = _live-session()
+    defer session.release()
+    _workspace-reply(session.&, "[$info]")
+    let answer = _json(session.plugins.symbol-search.!.incoming.!.flow.answer)
+    assert(answer.get("ok") is :some :bool false)
+    assert(not answer.get("symbols").is-some())
+  }
+  let session = _live-session()
+  defer session.release()
+  let search = session.plugins.symbol-search.!
+  search.deadline = 0
+  _workspace-reply(session.&, "[]")
+  assert-equals(search.incoming.!.flow.failure, "workspace symbols timed out")
+}
+
+fn(test-runtime) keeps-the-selected-workspace-id-when-the-server-reorders-results() {
+  let session = _live-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let search = session.plugins.symbol-search.!
+  let a = _information("file:///a", 12, "alpha")
+  let b = _information("file:///b", 12, "beta")
+  _workspace-reply(session.&, "[$a,$b]")
+  let ab = "${_workspace-row(0, "a", "alpha")},${_workspace-row(1, "b", "beta")}"
+  session._take-search-reply(prompt, search, _update-frame(1, 0, ab, 2)).!
+  prompt.arrow(106, 80)
+  assert(prompt.marked() is :some 1)
+  search.request-id = 2
+  _workspace-reply(session.&, "[$b,$a]")
+  let ba = "${_workspace-row(0, "b", "beta")},${_workspace-row(1, "a", "alpha")}"
+  session._take-search-reply(prompt, search, _update-frame(2, 0, ba, 2)).!
+  assert(prompt.marked() is :some 0)
+  assert-equals(prompt.items.[0].label, "beta")
+  assert-equals(prompt.live.displayed, 2)
+  session.document-epoch = 1
+  assert(not session.as-picker-preview(prompt).is-some())
+}

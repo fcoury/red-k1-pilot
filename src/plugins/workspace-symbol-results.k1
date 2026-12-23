@@ -1,0 +1,221 @@
+// Each request has its own arena. A replacement can be validated without
+// changing the visible rows. Publishing its first chunk retires the old
+// arena, while selections keep the displayed arena through OpenLocation.
+type symbol-results = {
+  flow: symbol-flow, request-id: size, rows: buffer[dialog-item], indices: buffer[size],
+  count: size, processed: size,
+}
+
+ns for symbol-results {
+  fn new(request-id: size, icons: symbol-icons): *symbol-results {
+    let storage = arena/init(8192)
+    let flow: symbol-flow = .{
+      storage, icons, generation = 0, request = 0, call = 0, file = 0, epoch = 0, revision = 0,
+      uri = "", path = "", pending = false, server-id = :none,
+      answer = "", failure = "", total = 0, targets = .0, accepted = :none,
+    }
+    storage.push[symbol-results](.{
+      flow, request-id, rows = .0, indices = .0, count = 0, processed = 0,
+    })
+  }
+
+  fn label(self: *symbol-results, end: size, count: size, first: bool): string {
+    let limit = self.flow.targets.len()
+    let total = self.flow.total
+    if self.flow.failure.non-empty() { return "Workspace symbols unavailable: ${self.flow.failure}" }
+    if first and limit > SYMBOL_CHUNK { return "Loading 0/$total symbols" }
+    if end < limit { return "Loading $end/$limit symbols" }
+    if total > limit { return "$count symbols (results truncated: first $limit of $total; type to narrow)" }
+    "$count symbols"
+  }
+}
+
+fn _search-kind(kind: size): bool {
+  // Module through Function, and Struct. LSP has no separate Trait kind.
+  (kind >= 2 and kind <= 12) or kind == 23
+}
+
+ns for symbol-search {
+  fn _source(self: *symbol-search, uri: string): ?size {
+    if uri.is-empty() { return :none }
+    for source in self.sources { if source.uri == uri { return :some it-index } }
+    :none
+  }
+
+  fn fail(*self, reason: string) {
+    if self.incoming is :some old { old.flow.storage.release() }
+    let next = symbol-results/new(self.request-id, .0)
+    next.flow.failure = reason.copied-in(next.flow.storage)
+    next.flow.answer = `{"ok":false,"error":${json/to-string(reason)}}`.copied-in(next.flow.storage)
+    self.incoming = :some next
+    self.phase = :ready
+  }
+
+  fn batch-timer(self: *symbol-search, offset: size): string {
+    "b-${self.handle}-${self.seq}-${offset / SYMBOL_CHUNK + 1}"
+  }
+}
+
+ns for workspace {
+  // Keep the index for each matched open file only for this response.
+  // The G.7 decoder owns validation and both payload and display budgets.
+  fn _decode-workspace-symbols(self: *workspace, search: *symbol-search, result: *symbol-results,
+                              values: span[rpc-value]): result[string, string] {
+    let frame = mem/current-arena()
+    let scratch = arena/init(64 * arena/kb)
+    defer scratch.release()
+    let flow = result.flow.&
+    let indexes = frame.alloc-buffer[?text/document](search.sources.len())
+    indexes.fill(:none)
+    let decoder: symbol-decoder = .{
+      frame, flow, workspace = true, records = .0, index = .0, file-json = "",
+      picker-bytes = 0, display-bytes = 0, record-bytes = 0,
+    }
+    {
+      mem/push-arena(scratch)
+      defer { mem/pop-arena() }
+      for value in values {
+        require value.get("location") is :some location and location.get("uri") is :some :str uri
+          else { return :err "symbol information did not include a location" }
+        require search._source(uri) is :some index else { continue }
+        if not self._symbol-file-current(search.sources, index) { return :err SYMBOL_STALE }
+        require _only-fields(location, ["uri", "range"]) and location.get("range") is :some span and
+            _only-fields(span, ["start", "end"]) and span.get("start") is :some start and
+            span.get("end") is :some end and _only-fields(start, ["line", "character"]) and
+            _only-fields(end, ["line", "character"]) else { return :err BAD_SYMBOL_POSITION }
+        let map = self.files.[index].editor.file.map
+        if not indexes.[index].is-some() {
+          indexes.[index] = :some text/document/new-in(frame, string/wrap-bytes(map.bytes))
+        }
+        let source = search.sources.[index]
+        flow.uri = source.uri
+        flow.path = source.name
+        flow.file = index
+        let mark = scratch.mark()
+        defer scratch.pop-to-mark(mark)
+        decoder.index = indexes.[index].!
+        decoder.file-json = json/to-string(source.name)
+        decoder.append([value], :none, 0).try
+      }
+    }
+    let rows = string/join(decoder.records, ",")
+    let body = `{"ok":true,"total":${flow.total},"symbols":[$rows]}`
+    if body.len() + 256 > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    result.rows = flow.storage.alloc-buffer[dialog-item](flow.targets.len())
+    result.indices = flow.storage.alloc-buffer[size](flow.targets.len())
+    :ok body
+  }
+
+  fn _receive-workspace-symbols(*self, search: *symbol-search, message: rpc-value) {
+    search.server-id = :none
+    require self.plugins.dialog is :some prompt and prompt.live.seq == search.seq and
+        (not prompt.submitted) and search.phase is :server and self.plugins.queue.non-empty() and
+        self._current-search(search, self.plugins.queue.[0].documents.&) else { return }
+    if host/millis() >= search.deadline { search.time-out(self.plugins.&); return }
+    require _only-fields(message, ["jsonrpc", "id", "result", "error"]) and
+        (not message.get("error").is-some()) and message.get("result") is :some data else {
+      // Server error text may disclose names outside the grant.
+      search.fail("workspace symbol request failed")
+      return
+    }
+    let values: span[rpc-value] = if data is {
+      :array rows -> rows,
+      :null -> [],
+      _ -> { search.fail("workspace symbol response was not an array"); return },
+    }
+    let next = symbol-results/new(search.request-id, self.plugins.symbol-icons)
+    search.incoming = :some next
+    if self._decode-workspace-symbols(search, next, values) is {
+      :ok body -> {
+        next.flow.answer = body.copied-in(next.flow.storage)
+        search.phase = :ready
+      },
+      :err reason -> search.fail(reason),
+    }
+  }
+
+  fn _update-workspace-items(*self, prompt: *plugin-dialog, search: *symbol-search, params: rpc-value,
+                             current: bool): status {
+    let first = search.phase is :result
+    let keys: span[string] = ["handle", "seq", "request_id", "items", "offset", "busy",
+      "timer_id", "next_timer_id", "status"]
+    require _only-fields(params, keys) and _unsigned(params.get("request_id")) == :some search.request-id and
+        params.get("busy") is :some :bool busy and params.get("items") is :some :array values and
+        params.get("status") is :some :str label else { return :err COMMAND_FAILED }
+    let pending = search.incoming.is-some()
+    let results = if search.incoming is :some incoming incoming
+      else if search.shown is :some shown shown else return :err COMMAND_FAILED
+    let flow = results.flow.&
+    let start = results.processed
+    let count = results.count
+    let limit = flow.targets.len()
+    let initial = first and limit > SYMBOL_CHUNK
+    let end = if initial 0 else (start + SYMBOL_CHUNK).min(limit)
+    if results.request-id != search.request-id or busy != (end < limit) or
+        _unsigned(params.get("offset")) != :some count { return :err COMMAND_FAILED }
+    if first {
+      if params.get("timer_id").is-some() { return :err COMMAND_FAILED }
+    } else {
+      require params.get("timer_id") is :some :str timer and timer == search.batch-timer(start)
+        else { return :err COMMAND_FAILED }
+    }
+    if busy {
+      require params.get("next_timer_id") is :some :str timer and timer == search.batch-timer(end)
+        else { return :err COMMAND_FAILED }
+    } else if params.get("next_timer_id").is-some() { return :err COMMAND_FAILED }
+
+    // Borrow the prompt shape but give all decoded fields to this result.
+    let decode = prompt.* | .{ storage = flow.storage }
+    let used: size = 0
+    for i in start.until(end) {
+      let target = flow.targets.[i]
+      if not _search-kind(target.kind) { continue }
+      require used < values.len() and values.[used].get("symbol") is :some symbol and
+          (not symbol.get("parent_id").is-some()) and decode._item(values.[used]) is :ok item and
+          flow._matches-item(target, item, true) and self._symbol-file-current(search.sources, target.file) and
+          target.at(self.files.[target.file].editor.file.map).is-some() else { return :err COMMAND_FAILED }
+      results.rows.[count] = item
+      results.indices.[count] = i
+      used = used + 1
+      count = count + 1
+    }
+    if used != values.len() or label != results.label(end, count, first) { return :err COMMAND_FAILED }
+    if not current { return :ok }
+    // A superseded batch can release incoming before its first tick.
+    // Keep its loading label in bounded storage independent of the rows.
+    search.status.clear()
+    search.status.append-span-in(search.storage, label.span-bytes())
+    prompt.status-text = string/wrap-bytes(search.status.as-span())
+    prompt.live.busy = busy
+    prompt.live.chunk = busy
+    search.phase = if busy :chunk else :idle
+    // The initial Loading callback changes only the status. Lua replaces
+    // the rows on the first timer, even when the whole chunk was filtered.
+    if initial { return :ok }
+    let offset = results.count
+    results.count = count
+    results.processed = end
+    if pending {
+      let selected = if prompt.marked() is :some old prompt.items.[old].id else ""
+      prompt.items = results.rows.as-span().take(count)
+      prompt.live.displayed = results.request-id
+      prompt._filter()
+      if selected.non-empty() {
+        for entry in prompt.matches {
+          if prompt.items.[entry.index].id == selected {
+            prompt.row = it-index
+            prompt._keep-symbol-visible()
+            break
+          }
+        }
+      }
+      if search.shown is :some old { old.flow.storage.release() }
+      search.shown = :some results
+      search.incoming = :none
+    } else {
+      prompt.items = results.rows.as-span().take(count)
+      prompt._filter-from(offset)
+    }
+    :ok
+  }
+}

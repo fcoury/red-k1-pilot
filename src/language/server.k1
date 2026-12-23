@@ -13,6 +13,7 @@ type server = {
   incremental: bool,
   can-format: bool,
   can-read-symbols: bool,
+  can-search-symbols: bool,
   deadline: u64,
   last-id: size,
   version: size,
@@ -70,6 +71,8 @@ ns for server {
     self.incremental = _unsigned(sync) is :some 2
     let symbols = caps.get("documentSymbolProvider")
     self.can-read-symbols = (symbols is :some :bool true) or (symbols is :some :object)
+    let provider = caps.get("workspaceSymbolProvider")
+    self.can-search-symbols = (provider is :some :bool true) or (provider is :some :object)
     let formatting = caps.get("documentFormattingProvider")
     self.can-format = (formatting is :some :bool true) or (formatting is :some :object)
     self.notify("initialized", "{}").try

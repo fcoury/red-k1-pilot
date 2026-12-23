@@ -61,6 +61,7 @@ ns for plugin-host {
 
   fn remove-first(*self) {
     self.close-symbols()
+    self.close-symbol-search()
     if self.dialog is :some prompt and prompt.submitted { self.dismiss-dialog() }
     let batch = self.queue.[0]
     self.queued-bytes = self.queued-bytes - batch.bytes()
@@ -118,6 +119,7 @@ ns for plugin-host {
   fn release(*self) {
     self.dismiss-dialog()
     self.close-symbols()
+    self.close-symbol-search()
     self.close-query()
     self.services.release()
     self.clear-guides()
@@ -178,7 +180,9 @@ ns for workspace {
     }
     if self.plugins.dialog is :some prompt and prompt.paused() {
       if not self._owns-dialog(prompt, item.*, batch) { return :err COMMAND_FAILED }
-      if prompt.batch.handle != 0 {
+      if prompt.live.handle != 0 {
+        self._advance-symbol-search(prompt, item, batch).try
+      } else if prompt.batch.handle != 0 {
         self._advance-picker(prompt, item, batch).try
       } else if prompt.guides.non-empty() {
         if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }

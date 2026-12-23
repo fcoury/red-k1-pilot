@@ -1,6 +1,58 @@
 use super::*;
 
 #[test]
+fn workspace_symbol_callbacks_require_a_live_query_picker() {
+    let mut owner = loaded(
+        "lua",
+        r#"local r=require('red')
+        local function call(ctx)
+            return ctx.lsp.workspace_symbols("secret",function()end)
+        end
+        r.command{name="Search",agent=true,result="integer",run=call}
+        r.on("cursor:moved",call)"#,
+    );
+    let result = owner
+        .dispatch(&json!({"op":"command","id":2,"name":"Search"}))
+        .unwrap();
+    assert_eq!(result["error"], FAILED);
+    assert!(result.get("call").is_none());
+    let event = owner
+        .dispatch(&json!({"op":"event","id":3,"name":"cursor:moved","payload":{}}))
+        .unwrap();
+    assert_ne!(event["effects"], json!([]));
+    assert!(event.get("call").is_none());
+    assert!(
+        owner
+            .dispatch(&json!({"op":"agent","id":4,"name":"Search"}))
+            .is_err()
+    );
+}
+
+#[test]
+fn workspace_symbol_timer_and_busy_calls_are_handle_bound() {
+    for stmt in [
+        "ctx.ui.update_picker_busy(1,true)",
+        "ctx.lsp.workspace_symbols('', function() end)",
+    ] {
+        let mut guest = loaded(
+            "lua",
+            &format!(
+                r#"local r=require('red')
+          r.command{{name="Show",run=function(ctx)
+            ctx.ui.open_picker('Ordinary',r.array(),{{}},{{selected=function()end}})
+            {stmt}
+          end}}"#
+            ),
+        );
+        let result = guest
+            .dispatch(&json!({"op":"command","id":2,"name":"Show"}))
+            .unwrap();
+        assert_eq!(result["error"], FAILED);
+        assert!(result.get("call").is_none());
+    }
+}
+
+#[test]
 fn symbol_configuration_is_limited_to_declared_icon_fields() {
     let source = r#"local r=require("red")
         r.configure("plugin_config",function(_,event)

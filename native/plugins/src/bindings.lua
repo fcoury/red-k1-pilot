@@ -1,6 +1,6 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array, setting, null, dialogs, freeze, services = ...
+local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -37,7 +37,8 @@ local function tick(id)
         end
     end
 end
-local batch_timer = dialogs(red.ui, request, array, null, freeze, function() return queue end, wait_dialog, tick)
+local batch_timer, workspace_symbols = dialogs(red.ui, request, array, null, freeze,
+    function() return queue end, wait_dialog, tick, workspace)
 local initializing
 local latest, tags = {}, {}
 local function wrap(run)
@@ -164,7 +165,7 @@ bind(red.documents, "snapshot", "DocumentSnapshot", "path")
 bind(red.documents, "history", "EditHistory", "scope")
 bind(red.storage, "read", "GetStorage", "key")
 bind(red.editor, "info", "GetEditorInfo")
-red.lsp = {}
+red.lsp = { workspace_symbols = workspace_symbols }
 function red.lsp.document_symbols(callback, buffer_index)
     assert(type(callback) == "function", "expected a document symbol callback")
     assert(buffer_index == nil or math.type(buffer_index) == "integer")

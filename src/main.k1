@@ -10,6 +10,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
               [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-symbols OWNER/COMMAND]
+              [--grant-workspace-symbols OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--agent-provider PATH [--agent-read FILE [--agent-write FILE]]]
               [--grant-agent OWNER/COMMAND]... [--] [FILE ...]
@@ -32,6 +33,9 @@ receive language server progress and draw a bottom overlay.
 Use --grant-symbols OWNER/COMMAND with --plugin OWNER.lua and --lsp to
 browse the first 4096 symbols in the active file. Type to filter as they load.
 Press Escape to cancel.
+Use --grant-workspace-symbols OWNER/COMMAND with --plugin OWNER.lua and
+--lsp to search symbols in existing files opened at startup under --root.
+Type to filter and search, press Enter to jump or Escape to cancel.
 Use --grant-search OWNER to include search terms in that Lua plugin’s events.
 
 Search with :grep text, then :cn and :cp to navigate matching lines.
@@ -239,6 +243,7 @@ fn _run(args: span[string]): status {
   let viewport-owner = ""
   let progress-owner = ""
   let symbol-command = ""
+  let workspace-command = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -278,6 +283,10 @@ fn _run(args: span[string]): status {
         if not _valid-owner(arg) { return :err "--grant-restore requires OWNER" }
         if restore-owner.non-empty() { return :err "Duplicate restore grant" }
         restore-owner = arg
+      } else if option == "--grant-workspace-symbols" {
+        if not _valid-grant(arg) { return :err "--grant-workspace-symbols requires OWNER/COMMAND" }
+        if workspace-command.non-empty() { return :err "Duplicate workspace symbols grant" }
+        workspace-command = arg
       } else if option == "--grant-symbols" {
         if not _valid-grant(arg) { return :err "--grant-symbols requires OWNER/COMMAND" }
         if symbol-command.non-empty() { return :err "Duplicate symbols grant" }
@@ -335,14 +344,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.8)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.9)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-symbols" or "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
+      "--grant-workspace-symbols" or "--grant-symbols" or "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
       "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
@@ -366,6 +375,12 @@ fn _run(args: span[string]): status {
     if plugin-host.is-empty() { return :err "--grant-restore requires --plugin-host" }
     if state-path.is-empty() { return :err "--grant-restore requires --plugin-state" }
   }
+  if option == "--grant-workspace-symbols" { return :err "--grant-workspace-symbols requires OWNER/COMMAND" }
+  if workspace-command.non-empty() and plugin-host.is-empty() {
+    return :err "--grant-workspace-symbols requires --plugin-host"
+  }
+  let workspace-symbols = script-grant/resolve("workspace-symbols",
+    workspace-command.split-once("/").before, sources.as-span()).try
   if option == "--grant-symbols" { return :err "--grant-symbols requires OWNER/COMMAND" }
   if symbol-command.non-empty() and plugin-host.is-empty() {
     return :err "--grant-symbols requires --plugin-host"
@@ -411,7 +426,7 @@ fn _run(args: span[string]): status {
   if agent.write.non-empty() and agent.write != agent.read {
     return :err "--agent-write requires matching --agent-read"
   }
-  settings.read-symbols = symbol-command.non-empty()
+  settings.read-symbols = symbol-command.non-empty() or workspace-command.non-empty()
   settings.read(config-path).try
   if check { return _send("Configuration OK\n") }
   let plugins: list[plugin-source] = .0
@@ -427,7 +442,7 @@ fn _run(args: span[string]): status {
     formatter, agent,
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(), viewport, progress,
-      symbols, symbol-command, symbol-icons = settings.symbol-icons,
+      symbols, symbol-command, workspace-symbols, workspace-command, symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
       search-grants = search-grants.as-span(),
@@ -469,6 +484,7 @@ fn _launch(session: *workspace, settings, config-path: ?string, state-path: stri
     if path.is-empty() { return :err "Empty file name" }
     if session.open(path) is :err reason { return :err "$reason ($path)" }
   }
+  if session.plugins.workspace-command.non-empty() { session.pin-symbol-files() }
   if session.agent.read.non-empty() and not session.agent-target(session.agent.read) {
     return :err "Invalid agent file. Select an open regular file under --root"
   }

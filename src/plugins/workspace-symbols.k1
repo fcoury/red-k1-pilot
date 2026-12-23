@@ -1,0 +1,179 @@
+let SEARCH_DENIED: string = "Workspace symbols access denied"
+let SEARCHING_SYMBOLS: string = "Searching workspace symbols"
+
+// Startup owns the names and URIs. A search owns its snapshot of the
+// revisions. No server string is passed to a filesystem function.
+type symbol-file = { path: string, uri: string, name: string, revision: u64 }
+type search-phase = either { start, server, ready, idle, delay, chunk, query, submit, result, tick }
+type symbol-search = {
+  storage: *arena, generation: u64, request: size, call: size, handle: size,
+  file: size, epoch: u64, sources: span[symbol-file],
+  seq: size, query: list[u8], status: list[u8], request-id: size, phase: search-phase,
+  server-id: ?size, deadline: u64,
+  incoming: ?*symbol-results, shown: ?*symbol-results, accepted: ?size,
+}
+
+// Only the prompt edits the desired sequence. Even while a worker is
+// returning a prior callback its visible items and query remain usable.
+type live-picker = {
+  handle: size, seq: size, edited-at: u64, displayed: size, busy: bool, frame: size, chunk: bool,
+}
+
+ns for live-picker {
+  fn selection(self, index: size): string {
+    `{"kind":"select","handle":${self.handle},"request_id":${self.displayed},"index":${index + 1}}`
+  }
+
+  fn spinner(self): string {
+    let frames: span[string] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+    frames.[self.frame % frames.len()]
+  }
+}
+
+ns for plugin-host {
+  fn _cancel-search-request(*self, search: *symbol-search) {
+    if search.server-id.is-some() {
+      self.cancel-symbol = search.server-id
+      search.server-id = :none
+    }
+    if search.incoming is :some incoming {
+      search.incoming = :none
+      incoming.flow.storage.release()
+    }
+  }
+
+  fn close-symbol-search(*self) {
+    require self.symbol-search is :some search else { return }
+    self.symbol-search = :none
+    self._cancel-search-request(search)
+    if search.shown is :some shown { shown.flow.storage.release() }
+    search.storage.release()
+  }
+}
+
+ns for workspace {
+  fn pin-symbol-files(*self) {
+    let prefix = if self.root.ends-with("/") self.root else "${self.root}/"
+    let files = mem/current-arena().alloc-buffer[symbol-file](self.files.len())
+    files.fill(.0)
+    for i in 0.until(self.files.len()) {
+      let file = self.files.[i].&
+      let path = file.path()
+      if (not file.exists) or (not path.starts-with(prefix)) or path.len() <= prefix.len() or
+          _safe(path) != path { continue }
+      path = path.copied-in(mem/current-arena())
+      files.[i] = .{ path, uri = file-uri(path), name = path.drop(prefix.len()), revision = 0 }
+    }
+    self.plugins.symbol-files = files.as-span()
+  }
+
+  fn _symbol-file-current(self: *workspace, sources: span[symbol-file], index: size): bool {
+    if index >= sources.len() or index >= self.files.len() { return false }
+    let source = sources.[index]
+    let file = self.files.[index].&
+    source.path.non-empty() and file.exists and source.path == file.path() and
+      file.editor.file.id.number == index + 1 and file.editor.file.revision() == source.revision
+  }
+
+  fn _start-symbol-search(*self, prompt: *plugin-dialog, item: plugin, binding: *document-binding): status {
+    if (not binding.workspace-symbols) or (not item.reads-workspace-symbols) or binding.cancelled or
+        self.plugins.symbol-search.is-some() or self.plugins.outline.is-some() or
+        prompt.call >= MAX_DOCUMENT_CALLS or not self._current-binding(binding) { return :err SEARCH_DENIED }
+    let storage = arena/init(8192)
+    let files = storage.alloc-buffer[symbol-file](self.plugins.symbol-files.len())
+    files.fill(.0)
+    for source in self.plugins.symbol-files {
+      if it-index >= self.files.len() { break }
+      let file = self.files.[it-index].&
+      if file.path() == source.path {
+        files.[it-index] = source | .{ revision = file.editor.file.revision() }
+      }
+    }
+    if not self._symbol-file-current(files.as-span(), self.active) {
+      storage.release()
+      return :err SEARCH_DENIED
+    }
+    let search = storage.push[symbol-search](.{
+      storage, generation = item.generation, request = item.last-id,
+      call = prompt.call, handle = prompt.live.handle, file = binding.file, epoch = binding.epoch,
+      sources = files.as-span(), query = storage.alloc-list[u8](MAX_PROMPT_BYTES),
+      seq = 0, request-id = 1, phase = :start, deadline = host/millis() + SERVICE_TIMEOUT,
+      status = storage.alloc-list[u8](256), server-id = :none, incoming = :none,
+      shown = :none, accepted = :none,
+    })
+    self.plugins.symbol-search = :some search
+    // Submit the empty query on installation, before the next key can
+    // replace it. An initializing server will be polled on the next turn.
+    if self.server.initialized { self._request-workspace-symbols(search) }
+    prompt.matches = prompt.storage.alloc-list[dialog-match](SYMBOL_LIMIT)
+    prompt.resize-symbols(self.dimensions)
+    :ok
+  }
+
+  fn _current-search(self: *workspace, search: *symbol-search, binding: *document-binding): bool {
+    binding.workspace-symbols and (not binding.cancelled) and binding.file == search.file and
+      binding.epoch == search.epoch and self._current-binding(binding) and
+      self._symbol-file-current(search.sources, search.file) and not self.agent.modal()
+  }
+
+  // Only authorized, already decoded rows enter shown. The caller
+  // borrows the selected target from that set until dismissal or replacement.
+  fn _shown-target(self: *workspace, search: *symbol-search, index: size): ?symbol-target {
+    require search.shown is :some shown and index < shown.count else { return :none }
+    let target = shown.flow.targets.[shown.indices.[index]]
+    if not self._symbol-file-current(search.sources, target.file) { return :none }
+    :some target
+  }
+
+  fn _as-workspace-preview(self: *workspace, prompt: *plugin-dialog, binding: *document-binding,
+                           index: size): ?span[grapheme] {
+    require self.plugins.symbol-search is :some search and self._current-search(search, binding) and
+        search.shown is :some shown and shown.request-id == prompt.live.displayed and
+        self._shown-target(search, index) is :some target else { return :none }
+    let map = self.files.[target.file].editor.file.map
+    let row = map.lines.[target.line]
+    :some map.clusters.slice(row.start, row.end)
+  }
+
+  fn _finish-symbol-search(*self, prompt: *plugin-dialog, item: *plugin, value: string): status {
+    require self.plugins.symbol-search is :some search and search.generation == item.generation and
+        search.request == item.last-id and search.call == prompt.call and search.handle == prompt.live.handle and
+        self._current-search(search, self.plugins.queue.[0].documents.&) and
+        host/child-current(item.child) == 1 else { return :err COMMAND_FAILED }
+    if value != "null" {
+      require prompt.marked() is :some index and search.shown is :some shown and
+          shown.request-id == prompt.live.displayed and value == prompt.live.selection(index) and
+          self._shown-target(search, index).is-some() else { return :err SEARCH_DENIED }
+      search.accepted = :some index
+    }
+    self.plugins._cancel-search-request(search)
+    item.deadline = host/millis() + PLUGIN_TIMEOUT
+    item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`).try
+    self.notice = "Running..."
+    :ok
+  }
+
+  fn _open-workspace-symbol(*self, item: plugin, binding: *document-binding,
+                            params: rpc-value): result[string, string] {
+    require self.plugins.symbol-search is :some search and self._current-search(search, binding) and
+        search.generation == item.generation and search.request == item.last-id and
+        binding.calls == search.call + 1 and (not self.plugins.dialog.is-some()) and
+        search.accepted is :some index else { return :err SEARCH_DENIED }
+    search.accepted = :none
+    require self._shown-target(search, index) is :some target and
+        _only-fields(params, ["location"]) and params.get("location") is :some location and
+        _only-fields(location, ["path", "line", "column", "column_encoding"]) and
+        location.get("column_encoding") is :some :str "utf-16" and
+        location.get("path") is :some :str path and path == target.path and
+        _unsigned(location.get("line")) == :some target.line and
+        _unsigned(location.get("column")) == :some target.column-utf16 else { return :err SEARCH_DENIED }
+    let map = self.files.[target.file].editor.file.map
+    require target.at(map) is :some at else { return :err SYMBOL_STALE }
+    let row = target.line.min(map.last-vim-line())
+    let x = at - map.lines.[row].start
+    if host/millis() >= item.deadline or host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+    self._select-for-command(target.file, binding, true).try
+    self._place-plugin-cursor(x, row, true)
+    :ok `{"ok":true,"value":null}`
+  }
+}

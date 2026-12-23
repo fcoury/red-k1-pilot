@@ -7,7 +7,7 @@ type symbol-row = {
 
 ns for plugin-dialog {
   fn resize-symbols(*self, viewport: dimensions) {
-    if self.guides.is-empty() { return }
+    if self.guides.is-empty() and self.live.handle == 0 { return }
     self.symbol-height = _symbol-results(viewport.width, viewport.height).max(1)
     self._keep-symbol-visible()
   }
@@ -78,7 +78,7 @@ ns for symbol-flow {
   fn _matches(self: *symbol-flow, target: symbol-target, row: symbol-row): bool {
     let parent = if target.guide.parent is :some index self.targets.[index].id else ""
     row.id == target.id and row.parent == parent and row.kind == SYMBOL_NAMES.[target.kind - 1] and
-      row.path == self.path and row.line == target.line and row.column-utf16 == target.column-utf16
+      row.path == target.path and row.line == target.line and row.column-utf16 == target.column-utf16
   }
 }
 

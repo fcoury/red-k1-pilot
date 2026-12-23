@@ -42,6 +42,7 @@ type plugin = {
   reads-viewport: bool,
   reads-progress: bool,
   reads-symbols: bool,
+  reads-workspace-symbols: bool,
   exports: bool,
   before-exit: bool,
   commands: span[plugin-command],
@@ -59,6 +60,7 @@ ns for plugin {
       owner = owner.copied-in(storage),
       lua = path.ends-with(".lua"), packaged = false, discovered = false, explicit-startup = false,
       exports = false, before-exit = false, reads-viewport = false, reads-progress = false, reads-symbols = false,
+      reads-workspace-symbols = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
@@ -106,7 +108,7 @@ ns for plugin {
     for event in events {
       require event is :str name and _supported-event(name) and
           not subscriptions.position(name).is-some() else { return :err LOAD_FAILED }
-      if name == "lsp:progress" and not (self.lua and (self.reads-progress or self.reads-symbols)) {
+      if name == "lsp:progress" and not (self.lua and (self.reads-progress or self.reads-symbols or self.reads-workspace-symbols)) {
         return :err LOAD_FAILED
       }
       if (not self.lua) and (name == "search:highlighted" or name == "search:cleared") {
@@ -126,6 +128,10 @@ type plugin-host = {
   progress: script-grant,
   symbols: script-grant,
   symbol-command: string,
+  workspace-symbols: script-grant,
+  workspace-command: string,
+  symbol-files: span[symbol-file],
+  symbol-search: ?*symbol-search,
   symbol-icons,
   outline: ?*symbol-flow,
   cancel-symbol: ?size,
@@ -178,7 +184,8 @@ ns for plugin-host {
     }
     let generation = self.active.[index].generation
     if self.query is :some query and query.owner == generation { self.close-query() }
-    if self.active.[index].reads-symbols { self.close-symbols() }
+    if self.outline is :some flow and flow.generation == generation { self.close-symbols() }
+    if self.symbol-search is :some search and search.generation == generation { self.close-symbol-search() }
     if self.active.[index].reads-progress { self.release-progress() }
     if self.overlay.owner == generation { self.clear-overlay() }
     if self.guides.owner == generation { self.clear-guides() }
@@ -242,7 +249,7 @@ ns for plugin-host {
   }
 
   fn resolve(self: *plugin-host, token: string, args: string, agent: bool):
-      result[{ generation: u64, name: string, documents: bool, workspace: bool, files: bool, provider: bool, symbols: bool }, string] {
+      result[{ generation: u64, name: string, documents: bool, workspace: bool, files: bool, provider: bool, symbols: bool, workspace-symbols: bool }, string] {
     if agent {
       if not self.grants.position(token).is-some() { return :err "No user grant" }
       let parts = token.split-once("/")
@@ -253,7 +260,7 @@ ns for plugin-host {
       if item.command(name) is :some command and command.agent {
         return :ok .{
           generation = item.generation, name, documents = false, workspace = false,
-          files = false, provider = false, symbols = false,
+          files = false, provider = false, symbols = false, workspace-symbols = false,
         }
       }
       return :err NO_DECLARATION
@@ -265,10 +272,11 @@ ns for plugin-host {
         let lua = item.lua
         let workspace = lua and self.workspace-grants.position(grant).is-some()
         let symbols = lua and item.reads-symbols and grant == self.symbol-command
+        let workspace-symbols = lua and item.reads-workspace-symbols and grant == self.workspace-command
         let documents = workspace or (lua and self.document-grants.position(grant).is-some())
         let files = lua and self.file-grants.position(grant).is-some()
         let provider = lua and self.agent-grants.position(grant).is-some()
-        return :ok .{ generation = item.generation, name = token, documents, workspace, files, provider, symbols }
+        return :ok .{ generation = item.generation, name = token, documents, workspace, files, provider, symbols, workspace-symbols }
       }
     }
     :err UNKNOWN_PLUGIN_COMMAND

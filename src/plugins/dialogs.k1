@@ -40,6 +40,7 @@ type plugin-dialog = {
   symbol-top: size,
   symbol-height: size,
   batch: symbol-batch,
+  live: live-picker,
   actions: span[picker-action],
   continuation: ?size,
   submitted: bool,
@@ -176,7 +177,7 @@ ns for plugin-dialog {
     if picker {
       let keys: span[string] = [
         "title", "items", "query", "selection", "selection_set", "status", "placeholder",
-        "item_layout", "actions", "continuation", "batch",
+        "item_layout", "actions", "continuation", "batch", "workspace", "busy",
       ]
       require _only-fields(params, keys) and
           params.get("items") is :some :array values and values.len() <= MAX_DIALOG_ROWS else {
@@ -191,6 +192,19 @@ ns for plugin-dialog {
         require field is :bool present else { return :err INVALID_DIALOG }
         select = select or present
       }
+      if params.get("workspace") is :some info {
+        require (not select) and initial.is-empty() and values.len() == 0 and
+            (not self.continuation.is-some()) and self.actions.len() == 0 and
+            (not params.get("batch").is-some()) and params.get("busy") is :some :bool true and
+            params.get("item_layout") is :some :str "label_first" and
+            _safe(self.title) == self.title and _safe(self.placeholder) == self.placeholder and
+            self.status-text == "Loading workspace symbols" and
+            _only-fields(info, ["handle", "request_id"]) and
+            _unsigned(info.get("handle")) is :some handle and handle > 0 and
+            _unsigned(info.get("request_id")) is :some 1 else { return :err INVALID_DIALOG }
+        self.live.handle = handle
+        self.live.busy = true
+      } else if params.get("busy").is-some() { return :err INVALID_DIALOG }
       if params.get("batch") is :some batch {
         require (not select) and initial.is-empty() and values.len() == 0 and
             (not self.continuation.is-some()) and self.actions.len() == 0 and
@@ -238,7 +252,7 @@ ns for plugin-dialog {
     storage.push[plugin-dialog](.{
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
-      items = .0, guides = .0, symbol-top = 0, symbol-height = 0, batch = .0,
+      items = .0, guides = .0, symbol-top = 0, symbol-height = 0, batch = .0, live = .0,
       actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
       continuation = :none, submitted = false, queued = .0,
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,

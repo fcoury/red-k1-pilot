@@ -69,6 +69,10 @@ ns for plugin-dialog {
       }
       self.caret-byte = offset
     }
+    if self.live.handle != 0 {
+      self.live.seq = self.live.seq + 1
+      self.live.edited-at = host/millis()
+    }
     if self.picker() { self._filter() }
     :ok
   }
@@ -174,6 +178,7 @@ ns for plugin-dialog {
       if self.picker() {
         require self.marked() is :some index else { return :ok :none }
         if self.kind is :themes { return :ok :some "true" }
+        if self.live.handle != 0 { return :ok :some self.live.selection(index) }
         return :ok :some "${index + 1}"
       }
       let trimmed = _trim-prompt(self.as-text())

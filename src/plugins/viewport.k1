@@ -1,6 +1,6 @@
 // Pin the sole direct Lua startup argument and its resolved parent in the
 // startup arena. The ordinary loader still opens the leaf without following links.
-type script-scope = either { viewport, progress, symbols }
+type script-scope = either { viewport, progress, symbols, workspace-symbols }
 type script-access = { path: string, fields: string }
 type script-grant = { source: string, path: string }
 
@@ -30,6 +30,7 @@ ns for script-grant {
           :progress -> item.reads-progress,
           :viewport -> item.reads-viewport,
           :symbols -> item.reads-symbols,
+          :workspace-symbols -> item.reads-workspace-symbols,
         }
       }
     }
@@ -100,8 +101,10 @@ ns for workspace {
       let fields = `,"progress":{"width":${size.width},"height":${size.height},"light":${self.config.light}}`
       .{ path = host.progress.path, fields }
     } else .0
-    if host.symbols.permits(origin, startup, host.active.as-span(), :symbols) {
-      access.path = host.symbols.path
+    let outline = host.symbols.permits(origin, startup, host.active.as-span(), :symbols)
+    let search = host.workspace-symbols.permits(origin, startup, host.active.as-span(), :workspace-symbols)
+    if outline or search {
+      access.path = if outline host.symbols.path else host.workspace-symbols.path
       access.fields = `${access.fields},"symbols":${host.symbol-icons.to-json()}`
     }
     host.stage(origin, self.root, self.config, startup, access)

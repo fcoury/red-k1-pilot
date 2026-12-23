@@ -1,0 +1,152 @@
+ns for symbol-search {
+  fn query-timer(self: *symbol-search): string { "w-${self.handle}-${self.seq}" }
+
+  fn envelope(self: *symbol-search, kind: string): string {
+    `"kind":"$kind","handle":${self.handle},"seq":${self.seq}`
+  }
+
+  // The worker gets a fresh bounded turn per continuation. An idle
+  // picker has no worker deadline, and no two turns overlap.
+  fn send(*self, prompt: *plugin-dialog, item: *plugin, phase: search-phase, value: string): status {
+    if value.len() + 32 > MAX_PLUGIN_PAYLOAD or prompt.batch.waiting { return :err COMMAND_FAILED }
+    item.deadline = host/millis() + PLUGIN_TIMEOUT
+    item.*.respond(self.call, :ok `{"ok":true,"value":$value}`).try
+    prompt.batch.waiting = true
+    self.phase = phase
+    :ok
+  }
+
+  fn time-out(*self, plugins: *plugin-host) {
+    plugins._cancel-search-request(self)
+    self.fail("workspace symbols timed out")
+  }
+}
+
+ns for workspace {
+  fn _request-workspace-symbols(*self, search: *symbol-search) {
+    if host/millis() >= search.deadline { search.time-out(self.plugins.&); return }
+    if not self.server.running() { search.fail(SYMBOL_UNAVAILABLE); return }
+    if not self.server.initialized { return }
+    let source = search.sources.[search.file]
+    if not self.server.can-search-symbols { search.fail(SYMBOL_UNAVAILABLE); return }
+    if self.server.as-uri() != source.uri or self.server.revision != source.revision {
+      search.fail(SYMBOL_STALE)
+      return
+    }
+    let query = json/to-string(string/wrap-bytes(search.query.as-span()))
+    if self.server.request("workspace/symbol", `{"query":$query}`) is {
+      :ok id -> {
+        search.server-id = :some id
+        search.phase = :server
+      },
+      :err reason -> search.fail(reason),
+    }
+  }
+
+  fn _take-search-reply(*self, prompt: *plugin-dialog, search: *symbol-search, reply: rpc-value): status {
+    require prompt.batch.waiting and _only-fields(reply, ["id", "call", "method", "params"]) and
+        _unsigned(reply.get("id")) == :some search.request and
+        _unsigned(reply.get("call")) == :some search.call and
+        reply.get("method") is :some :str method and reply.get("params") is :some params and
+        _unsigned(params.get("handle")) == :some search.handle and
+        _unsigned(params.get("seq")) == :some search.seq else { return :err COMMAND_FAILED }
+    let current = (not prompt.submitted) and search.seq == prompt.live.seq
+    let query = string/wrap-bytes(search.query.as-span())
+    if search.phase is {
+      :query -> {
+        require method == "WorkspaceQuery" and
+            _only-fields(params, ["handle", "seq", "query", "timer_id", "delay_ms"]) and
+            params.get("query") is :some :str echo and echo == query and
+            params.get("timer_id") is :some :str timer and timer == search.query-timer() and
+            _unsigned(params.get("delay_ms")) is :some 100 else { return :err COMMAND_FAILED }
+        search.phase = :delay
+      },
+      :submit -> {
+        require method == "WorkspaceSymbols" and
+            _only-fields(params, ["handle", "seq", "query", "request_id", "busy", "status"]) and
+            params.get("query") is :some :str echo and echo == query and
+            params.get("busy") is :some :bool true and
+            params.get("status") is :some :str label and label == SEARCHING_SYMBOLS and
+            _unsigned(params.get("request_id")) is :some id and id == search.request-id + 1
+          else { return :err COMMAND_FAILED }
+        // The guest allocated the ID even if this timer was superseded.
+        search.request-id = id
+        if current {
+          prompt.status-text = SEARCHING_SYMBOLS
+          prompt.live.busy = true
+          search.deadline = host/millis() + SERVICE_TIMEOUT
+          search.phase = :start
+        }
+      },
+      :result or :tick -> {
+        if method != "UpdatePickerItems" { return :err COMMAND_FAILED }
+        self._update-workspace-items(prompt, search, params, current).try
+      },
+      _ -> return :err COMMAND_FAILED,
+    }
+    prompt.batch.waiting = false
+    self.plugins.repaint = true
+    :ok
+  }
+
+  fn _advance-symbol-search(*self, prompt: *plugin-dialog, item: *plugin, batch: *plugin-batch): status {
+    require self.plugins.symbol-search is :some search and self._current-search(search, batch.documents.&) and
+        search.request == prompt.request and search.generation == prompt.generation and
+        search.call == prompt.call and search.handle == prompt.live.handle else { return :err COMMAND_FAILED }
+    let now = host/millis()
+    if prompt.live.busy and prompt.live.frame != (now / 80).i() {
+      prompt.live.frame = (now / 80).i()
+      self.plugins.repaint = true
+    }
+    if prompt.batch.waiting {
+      require item.*.read(self.plugins.receive).try is :some reply else { return :ok }
+      if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      self._take-search-reply(prompt, search, reply).try
+      if host/millis() >= item.deadline { return :err COMMAND_FAILED }
+      if prompt.submitted {
+        self._finish-symbol-search(prompt, item, prompt.batch.answer).try
+        self.plugins.dismiss-dialog()
+        return :ok
+      }
+      // Give terminal input a turn between zero-delay callbacks.
+      if search.phase is :chunk { return :ok }
+    }
+    if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+    if search.seq != prompt.live.seq {
+      self.plugins._cancel-search-request(search)
+      prompt.live.chunk = false
+      search.seq = prompt.live.seq
+      search.query.clear()
+      search.query.append-span-in(search.storage, prompt.bytes.as-span())
+      let query = json/to-string(prompt.as-text())
+      let fields = search.envelope("query")
+      let value = `{$fields,"query":$query,"displayed_id":${prompt.live.displayed}}`
+      return search.send(prompt, item, :query, value)
+    }
+    if search.phase is :start { self._request-workspace-symbols(search) }
+    if search.phase is :server {
+      if not self.server.running() { search.server-id = :none; search.fail(SYMBOL_UNAVAILABLE) }
+      else if now >= search.deadline { search.time-out(self.plugins.&) }
+    }
+    if search.phase is :ready {
+      require search.incoming is :some results else { return :err COMMAND_FAILED }
+      for target in results.flow.targets {
+        if not self._symbol-file-current(search.sources, target.file) { return :err COMMAND_FAILED }
+      }
+      let fields = search.envelope("result")
+      let value = `{$fields,"request_id":${search.request-id},"result":${results.flow.answer}}`
+      return search.send(prompt, item, :result, value)
+    }
+    if search.phase is :delay and now >= prompt.live.edited-at + 100 {
+      let fields = search.envelope("timer")
+      return search.send(prompt, item, :submit, `{$fields,"timer_id":"${search.query-timer()}"}`)
+    }
+    if search.phase is :chunk {
+      let offset = if search.incoming.is-some() 0
+        else if search.shown is :some shown shown.processed else return :err COMMAND_FAILED
+      let fields = search.envelope("timer")
+      return search.send(prompt, item, :tick, `{$fields,"timer_id":"${search.batch-timer(offset)}"}`)
+    }
+    :ok
+  }
+}
