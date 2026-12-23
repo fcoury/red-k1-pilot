@@ -21,32 +21,53 @@ fn _clip-breadcrumb(text: string, width: size, suffix: bool): string {
   if suffix text.drop(text.len() - bytes) else text.take(bytes)
 }
 
+// Both the grid and hit testing use this frame's clipped suffix. Keep
+// empty entries so an index still refers to the original bar segment.
+type breadcrumb-layout = { marker: overlay-line, parts: span[overlay-line], first: size }
+
+ns for breadcrumb-content {
+  fn layout(self, width: size): breadcrumb-layout {
+    let parts = self.segments
+    let cells: size = 0
+    for part in parts { cells = cells + _breadcrumb-cells(part.text) }
+    if cells <= width { return .{ marker = .0, parts, first = 0 } }
+    let marker = _clip-breadcrumb(self.marker, width, false)
+    let remaining = _back(width, _breadcrumb-cells(marker))
+    let kept = mem/current-arena().alloc-buffer[overlay-line](parts.len())
+    let style = TEXT
+    let i = parts.len()
+    while i > 0 and remaining > 0 {
+      i = i - 1
+      let part = parts.[i]
+      let text = _clip-breadcrumb(part.text, remaining, true)
+      if text.non-empty() { style = part.style }
+      kept.[i] = part | .{ text }
+      remaining = _back(remaining, _breadcrumb-cells(text))
+    }
+    .{ marker = .{ text = marker, style }, parts = kept.as-span().drop(i), first = i }
+  }
+
+  fn segment-at(self, width: size, column: size): ?size {
+    if column < 0 or column >= width { return :none }
+    let layout = self.layout(width)
+    let x = _breadcrumb-cells(layout.marker.text)
+    if column < x { return :none }
+    for part in layout.parts {
+      x = x + _breadcrumb-cells(part.text)
+      if column < x { return :some (layout.first + it-index) }
+    }
+    :none
+  }
+}
+
 ns for grid {
   fn paint-breadcrumbs(self, content: breadcrumb-content) {
     self.fill(0, 0, self.width, TEXT)
-    let parts = content.segments
-    let cells: size = 0
-    for part in parts { cells = cells + _breadcrumb-cells(part.text) }
-    let x: size = 0
-    if cells > self.width {
-      let marker = _clip-breadcrumb(content.marker, self.width, false)
-      x = _breadcrumb-cells(marker)
-      let remaining = _back(self.width, x)
-      let kept = mem/current-arena().alloc-buffer[overlay-line](parts.len())
-      let style = TEXT
-      let i = parts.len()
-      while i > 0 and remaining > 0 {
-        i = i - 1
-        let part = parts.[i]
-        let text = _clip-breadcrumb(part.text, remaining, true)
-        if text.non-empty() { style = part.style }
-        kept.[i] = part | .{ text }
-        remaining = _back(remaining, _breadcrumb-cells(text))
-      }
-      parts = kept.as-span().drop(i)
-      if marker.non-empty() { let _ = self.label(0, 0, marker, style) }
-    }
-    for part in parts {
+    let layout = content.layout(self.width)
+    let marker = layout.marker
+    if marker.text.non-empty() { let _ = self.label(0, 0, marker.text, marker.style) }
+    let x = _breadcrumb-cells(marker.text)
+    for part in layout.parts {
       if x >= self.width { break }
       if part.text.is-empty() { continue }
       // label bounds each cluster against the row even when the whole

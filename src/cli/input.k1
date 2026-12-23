@@ -1,9 +1,40 @@
 // One logical terminal event per frame. Incomplete UTF-8, escape sequences
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
-  key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]), resize, closed, ignored, idle, warning(string),
+  key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]), bar-press(size),
+  resize, closed, ignored, idle, warning(string),
 }
-type decoder = { held: ?i32, resized: bool }
+type decoder = { held: ?i32, resized: bool, mouse: ?sgr-report }
+
+// CSI < button ; column ; row M/m. Keep partial reports across polls.
+// Drain even malformed parameters through the CSI final without allocating.
+type sgr-report = { button: ?size, column: ?size, value: size, digits: bool, invalid: bool }
+
+ns for sgr-report {
+  fn feed(*self, byte: u8): ?terminal-input {
+    if byte >= 64 {
+      if byte.as-char() == 'M' and (not self.invalid) and self.value == 1 and
+          self.button is :some button and button <= 28 and button % 4 == 0 and
+          self.column is :some column and column > 0 {
+        // A left press permits only the Shift, Alt and Control bits.
+        return :some :bar-press (column - 1)
+      }
+      return :some :ignored
+    }
+    if self.invalid { return :none }
+    if byte >= 48 and byte <= 57 {
+      self.value = self.value * 10 + byte.as-size() - 48
+      self.digits = true
+      self.invalid = self.value > 65535
+    } else if byte.as-char() == ';' and self.digits and self.column is :none {
+      if self.button is :none { self.button = :some self.value }
+      else { self.column = :some self.value }
+      self.value = 0
+      self.digits = false
+    } else { self.invalid = true }
+    :none
+  }
+}
 
 fn _picker-shortcut(actions: span[picker-action], key: picker-key): terminal-input {
   for action in actions { if action.key == key { return :picker-action key } }
@@ -15,6 +46,17 @@ fn _f4(prefix: i32, sequence: string): bool {
 }
 
 ns for decoder {
+  fn _mouse(*self, timeout: i32): terminal-input {
+    let report = self.mouse ? .0
+    self.mouse = :none
+    loop {
+      let byte = self._read(timeout)
+      if byte == -1 { self.mouse = :some report; return :idle }
+      if byte < 32 or byte > 126 { self.held = :some byte; return :ignored }
+      if report.feed(byte.low[u8]) is :some event { return event }
+    }
+  }
+
   fn queued(*self): bool {
     if self.held.is-some() { return true }
     let code = self._read(0)
@@ -98,6 +140,7 @@ ns for decoder {
         return :ignored
       }
       if next < 32 or next > 126 { self.held = :some next; return :ignored }
+      if kind == 91 and sequence.is-empty() and next == 60 { return self._mouse(0) }
       if sequence.len() < 32 { sequence.append(next.low[u8]) }
       if next >= 64 { break }
     }
@@ -121,6 +164,7 @@ ns for decoder {
   fn next-for-picker(*self, timeout: i32, actions: span[picker-action],
                      symbols: bool): result[terminal-input, string] {
     if self.resized { self.resized = false; return :ok :resize }
+    if self.mouse.is-some() { return :ok self._mouse(timeout) }
     let code = if self.held.is-some() self._read(-1) else host/next(timeout)
     if code == -1 { return :ok :idle }
     if code == -2 { return :ok :resize }

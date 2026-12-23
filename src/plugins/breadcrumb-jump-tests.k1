@@ -1,0 +1,195 @@
+fn _mouse-report(text: string): terminal-input {
+  let report: sgr-report = .0
+  for byte in text.span-bytes() {
+    if report.feed(byte) is :some event {
+      assert-equals(it-index + 1, text.len())
+      return event
+    }
+  }
+  :idle
+}
+
+fn(test) recognizes-only-left-presses-in-the-first-terminal-row() {
+  for button in ["0", "4", "8", "12", "16", "20", "24", "28"] {
+    assert(_mouse-report("$button;39;1M") is :bar-press 38)
+  }
+  let ignored: span[string] = [
+    "1;1;1M", "2;1;1M", "0;1;1m", "32;1;1M", "64;1;1M", "128;1;1M",
+    "0;0;1M", "0;1;0M", "0;1;2M", "0;1M", "0;1;1;1M", "0;-1;1M", ";1;1M",
+    "0;1;M", "0;;1M", "0;65536;1M", "0;99999999999999999999999999999999999999999999999;1M",
+  ]
+  for text in ignored { assert(_mouse-report(text) is :ignored) }
+  assert(_mouse-report("0;1;1") is :idle)
+}
+
+fn(test-runtime) maps-clipped-segments-by-cells-including-icons-and-padding() {
+  let content: breadcrumb-content = .{ marker = "…", segments = [
+    .{ text = "directory", style = TEXT }, .{ text = " / ", style = TEXT },
+    .{ text = "F 描画é", style = TEXT },
+  ] }
+  assert(content.segment-at(9, 0) is :none)
+  assert(content.segment-at(9, 1) is :some 1)
+  for column in 2.until(9) { assert(content.segment-at(9, column) is :some 2) }
+  assert(content.segment-at(9, 9) is :none)
+  assert(content.segment-at(4, 0) is :none)
+  for column in 1.until(4) { assert(content.segment-at(4, column) is :some 2) }
+  assert(content.segment-at(30, 19) is :none)
+}
+
+fn(test-runtime) requires-an-explicit-same-owner-grant-and-advertises-it-only-on-load() {
+  let jump = "--grant-breadcrumb-jumps"
+  let symbols = "--grant-breadcrumb-symbols"
+  let file = "--grant-breadcrumbs"
+  assert(_run([jump]) is :err)
+  assert(_run([jump, "bar"]) is :err)
+  assert(_run([jump, "bar", jump, "bar"]) is :err)
+  assert(_run([file, "bar", jump, "bar", "--plugin-host", "/worker"]) is :err)
+  assert(_run([file, "bar", symbols, "bar", jump, "other", "--plugin-host", "/worker"]) is :err)
+  assert(_run([file, "bar", symbols, "bar", jump, "bar", "--plugin-host", "/worker", "--plugin-dir", "bar.lua"]) is :err)
+  let session = _state-session(.0)
+  defer session.release()
+  session.plugins.breadcrumb-options.symbols = true
+  assert(not session._breadcrumb-fields(false, true).contains-string("jumps"))
+  session.plugins.breadcrumb-options.jumps = true
+  assert(session._breadcrumb-fields(false, true).contains-string(`"symbols":true,"jumps":true`))
+  assert(not session._breadcrumb-fields(false, false).contains-string("jumps"))
+}
+
+let JUMP_TRAIL: string = `{"window_id":0,"document_id":1,"marker":"…","segments":[
+  {"id":"file","text":"a"},{"id":"separator:1","text":" / "},
+  {"id":"symbol:root:0:x::y","text":"F x::y","current":true}
+]}`
+
+fn _publish-jump-bar(session: *workspace) {
+  let owner = session.plugins.active.[0]
+  let batch: plugin-batch = .0 | .{
+    operation = :event, sent = true, generations = [1], breadcrumb-epoch = session.plugins.breadcrumb-epoch,
+  }
+  let _ = session._delivery-fields(owner, batch.&).!
+  let response = _json(`{"id":3,"effects":[],"breadcrumb_bar":$JUMP_TRAIL}`)
+  let _ = session._breadcrumb-reply(1, batch.&, response).!
+  session._sync-breadcrumbs()
+}
+
+fn _jump-session(): workspace {
+  let session = _state-session(.0)
+  session.root = "/"
+  let plugins = session.plugins.&
+  let owner = plugins.active.[0].&
+  owner.reads-breadcrumbs = true
+  owner.breadcrumb-origin = :some session._breadcrumb-source(0)
+  owner.last-id = 3
+  let events = `["editor:ready","window_bar:action:barbecue"]`
+  owner.register(_json(`{"id":1,"commands":[],"events":$events}`)).!
+  plugins.breadcrumbs = .{ source = owner.path, path = owner.path }
+  plugins.breadcrumb-options = .0 | .{ symbols = true, jumps = true }
+  let frame = arena/init(8192)
+  defer frame.release()
+  mem/push-arena(frame)
+  defer { mem/pop-arena() }
+  let flow = _sample-symbols(frame)
+  let range = `{"start":{"line":0,"character":0},"end":{"line":1,"character":1}}`
+  let symbol = `{"name":"x::y","kind":12,"range":$range,"selectionRange":$SYMBOL_SPAN}`
+  let _ = flow.normalize-value(_json(`{"result":[$symbol]}`), "a👋b\nsecond\n", true).!
+  plugins.remember-outline(session._breadcrumb-source(1), flow.targets.as-span())
+  session.files.[0].loaded-breadcrumb = :some .{ generation = 1, revision = 0 }
+  _publish-jump-bar(session.&)
+  session
+}
+
+fn(test-runtime) sends-only-a-targeted-visible-symbol-and-checks-the-selection-start() {
+  let session = _jump-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugins.active.[0]
+  plugins.breadcrumb-options.jumps = false
+  session.press-breadcrumb(4)
+  plugins.breadcrumb-options.jumps = true
+  for column in [0, 1, 2, 3, 10, 80] { session.press-breadcrumb(column) }
+  assert(plugins.queue.is-empty())
+  _dispatch-input(session.&, :bar-press 5)
+  assert-equals(plugins.queue.len(), 1)
+  let batch = plugins.queue.[0]
+  assert-equals(batch.generations, [1])
+  let fields = session._delivery-fields(item, batch.&).!
+  let message = _json(`{$fields}`)
+  assert(message.get("name") is :some :str "window_bar:action:barbecue")
+  assert(message.get("breadcrumbs").is-some())
+  let payload = message.get("payload").!
+  assert(_only-fields(payload, ["window_id", "segment_id"]))
+  assert(_unsigned(payload.get("window_id")) is :some 0)
+  assert(payload.get("segment_id") is :some :str "symbol:root:0:x::y")
+  let target = session._press-target(item, batch.&).!
+  assert-equals(target.at(session.current().file.map).!, 2)
+  let location = _json(`{"path":"a","line":0,"column":3,"column_encoding":"utf-16"}`)
+  assert(target.matches-location(location))
+  let reply = _json(`{"id":3,"effects":[],"breadcrumb_jump":null}`)
+  assert(session._jump-reply(item, batch.&, reply) is :err)
+  batch.sent = true
+  assert(session._jump-reply(item, batch.&, reply) is :ok "")
+  let bad: span[rpc-value] = [
+    _with-field(reply, "effects", :array [_json(`["Print","hi"]`)]),
+    _with-field(reply, "id", :int 1), _with-field(reply, "breadcrumb_bar", :null),
+    _with-field(reply, "breadcrumb_jump", _with-field(location, "direction", :str "vertical")),
+    _with-field(reply, "breadcrumb_jump", _with-field(location, "path", :str "b")),
+    _with-field(reply, "breadcrumb_jump", _with-field(location, "column", :int 0)),
+    _with-field(reply, "breadcrumb_jump", _with-field(location, "column_encoding", :str "utf-8")),
+  ]
+  for wrong in bad { assert(session._jump-reply(item, batch.&, wrong) is :err) }
+  let nested = _json(`{"id":3,"call":1,"method":"SymbolChain","params":{}}`)
+  assert(session._answer-call(item, batch.&, nested) is :err)
+  // A valid location from a missing child also fails closed.
+  assert(session._jump-reply(item, batch.&, _with-field(reply, "breadcrumb_jump", location)) is :err)
+  assert-equals(session.current().at(), 0)
+  assert(not session.current().file.dirty())
+  assert(session.current().file.session.tree.nodes.is-empty())
+}
+
+fn(test-runtime) expires-clicks-on-motion-visit-split-and-outline-replacement() {
+  let session = _jump-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugins.active.[0]
+  session.press-breadcrumb(9)
+  let batch = plugins.queue.[0]
+  session.key(108).!
+  assert(session._bar-target(item, 4) is :none)
+  session.key(104).!
+  assert(session._press-target(item, batch.&) is :none)
+  session.select(1)
+  session.select(0)
+  assert(session._bar-target(item, 4) is :none)
+  _publish-jump-bar(session.&)
+  assert(session._bar-target(item, 4).is-some())
+  assert(session._press-target(item, batch.&) is :none)
+  session.split-pane(true, "").!
+  assert(session._bar-target(item, 4) is :none)
+  session.close-pane().!
+  assert(session._press-target(item, batch.&) is :none)
+  plugins.remember-outline(session._breadcrumb-source(1), [])
+  assert(plugins.breadcrumb-outlines.is-empty())
+  _publish-jump-bar(session.&)
+  assert(session._bar-target(item, 4) is :none)
+}
+
+fn(test-runtime) blocks-modal-clicks-and-forgets-targets-on-edit-and-owner-loss() {
+  let session = _jump-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugins.active.[0]
+  session.key(58).!
+  session.press-breadcrumb(4)
+  session.key(ESCAPE).!
+  assert(plugins.queue.is-empty())
+  session.key(105).!
+  session.press-breadcrumb(4)
+  assert(session._press-target(item, plugins.queue.[0].&).is-some())
+  session.key(120).!
+  assert(plugins.breadcrumb-outlines.is-empty())
+  assert(session._press-target(item, plugins.queue.[0].&) is :none)
+  let another = _jump-session()
+  defer another.release()
+  another.plugins.remove(0)
+  assert(another.plugins.breadcrumb-outlines.is-empty())
+  assert(another.plugins.bar.storage is :none)
+}

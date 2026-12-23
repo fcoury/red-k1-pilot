@@ -21,6 +21,23 @@ fn bar_load() -> Value {
 }
 
 #[test]
+fn navigation_requires_symbols_and_a_published_segment() {
+    let mut init = bar_load();
+    init["breadcrumbs"]["jumps"] = true.into();
+    assert!(Guest::load(&init, None).is_err());
+    init["breadcrumbs"]["symbols"] = true.into();
+    for bad in [json!(false), json!("true"), json!(1), Value::Null] {
+        let mut invalid = init.clone();
+        invalid["breadcrumbs"]["jumps"] = bad;
+        assert!(Guest::load(&invalid, None).is_err());
+    }
+    let (mut vm, _) = Guest::load(&init, None).unwrap();
+    let click = json!({"op":"event","id":2,"name":"window_bar:action:barbecue",
+        "payload":{"window_id":7,"segment_id":"symbol:id:1"},"breadcrumbs":init["breadcrumbs"]});
+    assert!(vm.dispatch(&click).is_err());
+}
+
+#[test]
 fn symbol_breadcrumbs_are_distinct_from_the_file_grant() {
     let init = bar_load();
     let (mut guest, _) = Guest::load(&init, None).unwrap();

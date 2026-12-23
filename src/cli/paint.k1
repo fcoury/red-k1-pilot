@@ -2,6 +2,8 @@ use core/platform/io/STDOUT
 use std/fd
 
 let CSI: string = "${(27: u8).as-char()}["
+let START_MOUSE: string = "${CSI}?1000h${CSI}?1006h"
+let STOP_MOUSE: string = "${CSI}?1006l${CSI}?1000l"
 let OPEN_SCREEN: string = "${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h"
 let CLOSE_SCREEN: string = "${CSI}?2026l${CSI}0m${CSI}?2004l${CSI}?7h${CSI}0 q${CSI}?25h${CSI}?1049l"
 let START_FRAME: string = "${CSI}?2026h${CSI}?25l"

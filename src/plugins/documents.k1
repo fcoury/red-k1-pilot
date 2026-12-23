@@ -208,7 +208,9 @@ ns for workspace {
   // Malformed frames retire this generation. A valid request with an
   // invalid edit gets a correlated error and can recover within the call.
   fn _answer-call(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): status {
-    if (not item.lua) or batch.operation is :agent { return :err COMMAND_FAILED }
+    if (not item.lua) or batch.operation is :agent or batch.press.is-some() or reply.get("breadcrumb_jump").is-some() {
+      return :err COMMAND_FAILED
+    }
     let binding = batch.documents.&
     let request = _document-call(reply, item.last-id, binding.calls).try
     let ready-read = batch.operation is :ready and request.method is :storage "GetStorage"

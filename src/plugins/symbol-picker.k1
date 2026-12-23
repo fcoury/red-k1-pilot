@@ -88,6 +88,14 @@ ns for symbol-flow {
 }
 
 ns for symbol-target {
+  fn matches-location(self, value: rpc-value): bool {
+    _only-fields(value, ["path", "line", "column", "column_encoding"]) and
+      value.get("column_encoding") is :some :str "utf-16" and
+      value.get("path") is :some :str path and path == self.path and
+      _unsigned(value.get("line")) == :some self.line and
+      _unsigned(value.get("column")) == :some self.column-utf16
+  }
+
   fn at(self, map: positions): ?size {
     if self.line >= map.lines.len() or self.start-byte < map._line-byte(self.line) { return :none }
     // LSP includes the final empty line after a newline. Vim places a
@@ -141,19 +149,20 @@ ns for workspace {
     flow.accepted = :none
     let target = flow.targets.[index]
     require _only-fields(params, ["location"]) and params.get("location") is :some value and
-        _only-fields(value, ["path", "line", "column", "column_encoding"]) and
-        value.get("column_encoding") is :some :str "utf-16" and
-        value.get("path") is :some :str path and path == flow.path and
-        _unsigned(value.get("line")) is :some line and line == target.line and
-        _unsigned(value.get("column")) is :some column and column == target.column-utf16 else {
+        target.path == flow.path and target.matches-location(value) else {
       return :err SYMBOL_DENIED
     }
+    self._jump-to-symbol(item, target).try
+    :ok `{"ok":true,"value":null}`
+  }
+
+  fn _jump-to-symbol(*self, item: plugin, target: symbol-target): status {
     let map = self.current().file.map
     require target.at(map) is :some at else { return :err SYMBOL_STALE }
-    let row = line.min(map.last-vim-line())
+    let row = target.line.min(map.last-vim-line())
     // A descendant can keep the socket open after its owner exits.
-    if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+    if host/millis() >= item.deadline or host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     self._place-plugin-cursor(at - map.lines.[row].start, row, true)
-    :ok `{"ok":true,"value":null}`
+    :ok
   }
 }

@@ -43,6 +43,7 @@ type plugin = {
   reads-progress: bool,
   reads-inlay: bool,
   reads-breadcrumbs: bool,
+  accepts-bar-action: bool,
   breadcrumb-origin: ?breadcrumb-source,
   last-breadcrumb: size,
   last-inlay: size,
@@ -68,7 +69,7 @@ ns for plugin {
       lua = path.ends-with(".lua"), packaged = false, discovered = false, explicit-startup = false,
       exports = false, before-exit = false, reads-viewport = false, reads-progress = false, reads-symbols = false,
       reads-inlay = false, reads-breadcrumbs = false, last-inlay = 0, inlay-origin = .0,
-      breadcrumb-origin = :none, last-breadcrumb = 0,
+      breadcrumb-origin = :none, last-breadcrumb = 0, accepts-bar-action = false,
       reads-workspace-symbols = false, reads-references = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
@@ -116,8 +117,7 @@ ns for plugin {
     let subscriptions: list[string] = .0
     let bar-action = false
     for event in events {
-      // The file trail cannot have actions. Accept the bundled listener
-      // once without ever installing a route to invoke it.
+      // Keep the private bar listener out of general event multicast.
       if event is :str "window_bar:action:barbecue" {
         if bar-action or not (self.lua and self.reads-breadcrumbs) { return :err LOAD_FAILED }
         bar-action = true
@@ -137,6 +137,7 @@ ns for plugin {
     if self.reads-breadcrumbs and not subscriptions.position("editor:ready").is-some() {
       return :err LOAD_FAILED
     }
+    self.accepts-bar-action = bar-action
     self.events = subscriptions.as-span()
     self.commands = declarations.as-span()
     :ok
@@ -151,6 +152,8 @@ type plugin-host = {
   breadcrumbs: script-grant,
   breadcrumb-options,
   breadcrumb-epoch: u64,
+  press-epoch: u64,
+  breadcrumb-outlines: list[breadcrumb-outline],
   pending-breadcrumb: ?breadcrumb-request,
   cancel-breadcrumb: ?size,
   bar: breadcrumb-bar,
@@ -223,7 +226,10 @@ ns for plugin-host {
     if self.outline is :some flow and flow.generation == generation { self.close-symbols() }
     if self.symbol-search is :some search and search.generation == generation { self.close-symbol-search() }
     if self.active.[index].reads-inlay { self.retire-inlay() }
-    if self.active.[index].reads-breadcrumbs { self.retire-breadcrumb() }
+    if self.active.[index].reads-breadcrumbs {
+      self.retire-breadcrumb()
+      self.clear-outlines()
+    }
     if self.bar.owner == generation { self.clear-breadcrumbs() }
     if self.breadcrumb-scroll is :some saved and saved.owner == generation { self.breadcrumb-scroll = :none }
     if self.active.[index].reads-progress { self.release-progress() }

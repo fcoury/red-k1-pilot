@@ -99,6 +99,7 @@ ns for workspace {
     }
     request.deadline = host/millis() + SERVICE_TIMEOUT
     self.plugins.retire-breadcrumb()
+    self.plugins.forget-outline(self.active)
     self.files.[self.active].loaded-breadcrumb = :none
     self.plugins.pending-breadcrumb = :some request
     :ok
@@ -120,7 +121,8 @@ ns for workspace {
 
   // Private delivery copies the normalized result into exactly one queue
   // entry before the server frame expires. Never forward server errors.
-  fn _finish-breadcrumb(*self, pending: breadcrumb-request, result: result[string, string]) {
+  fn _finish-breadcrumb(*self, pending: breadcrumb-request, result: result[string, string],
+                        targets: span[symbol-target]) {
     let plugins = self.plugins.&
     plugins.pending-breadcrumb = :none
     if not self._breadcrumb-live(pending) { return }
@@ -135,6 +137,9 @@ ns for workspace {
     batch.breadcrumb-source = pending.source
     batch.breadcrumb-id = pending.id
     batch.breadcrumb-success = result is :ok
+    if batch.breadcrumb-success and plugins.breadcrumb-options.jumps {
+      plugins.remember-outline(pending.source, targets)
+    }
   }
 
   fn _receive-breadcrumb(*self, pending: breadcrumb-request, message: rpc-value) {
@@ -150,7 +155,8 @@ ns for workspace {
       answer = "", failure = "", total = 0, targets = .0, accepted = :none, icons = .0,
     }
     let source = string/wrap-bytes(self.current().file.map.bytes)
-    self._finish-breadcrumb(pending, flow.normalize-value(message, source, true))
+    let result = flow.normalize-value(message, source, true)
+    self._finish-breadcrumb(pending, result, flow.targets.as-span())
   }
 
   fn _cancel-breadcrumb(*self): status {
@@ -171,13 +177,13 @@ ns for workspace {
     let client = self.server.&
     if host/millis() >= pending.deadline or not client.running() {
       if pending.server-id is :some id and client.running() { client.cancel(id).try }
-      self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE)
+      self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE, [])
       return :ok
     }
     if pending.server-id.is-some() or not client.initialized { return :ok }
     if (not client.can-read-symbols) or (not client.tracking) or client.uri.is-empty() or
         client.revision != pending.source.revision or client.as-uri() != file-uri(self.files.[self.active].path()) {
-      self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE)
+      self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE, [])
       return :ok
     }
     let params = `{"textDocument":{"uri":"${client.as-uri()}"}}`

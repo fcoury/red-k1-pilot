@@ -187,6 +187,7 @@ impl Command {
 #[derive(Default)]
 struct Turn {
     bar: Option<breadcrumbs::Bar>,
+    jump: Option<breadcrumbs::Jump>,
     hints: Option<inlay::Hints>,
     retiring: bool,
     initial_info: Option<Value>,
@@ -254,6 +255,19 @@ fn host_request(
     meter: Arc<AtomicUsize>,
 ) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
+        if !readonly && state.lock().unwrap().jump.is_some() {
+            let decoded = decode_bounded(lua, params, 512 * 1024);
+            {
+                let mut turn = state.lock().unwrap();
+                let jump = turn.jump.as_mut().unwrap();
+                let value = decoded.map_err(|reason| {
+                    jump.invalid = true;
+                    mlua::Error::runtime(reason)
+                })?;
+                jump.submit(&method, value)?;
+            }
+            return lua.to_value(&json!({"ok":true,"value":null}));
+        }
         // The file bar has only a snapshot of its window. Never issue
         // workspace reads or server requests on behalf of that listener.
         if !readonly && matches!(method.as_str(), "GetWindows" | "DocumentSymbols") {
@@ -1032,6 +1046,31 @@ impl Plugin {
         cmd.validate_result(&result)
     }
 
+    fn bar_action(&self, msg: &Value) -> Reply {
+        let payload = self
+            .bar
+            .as_ref()
+            .ok_or(INVALID)?
+            .action(&msg["breadcrumbs"], &msg["payload"])?;
+        let Some([callback]) = self.events.get(breadcrumbs::ACTION).map(Vec::as_slice) else {
+            return Err(INVALID);
+        };
+        let args = self.lua.to_value(&payload).map_err(|_| INVALID)?;
+        self.state.lock().unwrap().jump = Some(breadcrumbs::Jump::default());
+        let result = callback.call::<(mlua::Value, mlua::Value)>((self.ctx.clone(), args));
+        let turn = std::mem::take(&mut *self.state.lock().unwrap());
+        let (value, err) = result.map_err(|_| FAILED)?;
+        let jump = turn.jump.ok_or(INVALID)?;
+        if jump.invalid
+            || !turn.effects.messages.is_empty()
+            || err.is_table()
+            || decode(&self.lua, value).is_err()
+        {
+            return Err(FAILED);
+        }
+        Ok(json!({"effects":[], "breadcrumb_jump":jump.target}))
+    }
+
     pub(super) fn run(&mut self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {
         // A theme preview is private to the painter. Only the next queued
         // invocation receives a new, committed configuration snapshot.
@@ -1039,7 +1078,7 @@ impl Plugin {
         if event {
             self.begin(&Value::Null);
             if name == breadcrumbs::ACTION {
-                return Err(INVALID);
+                return self.bar_action(msg);
             }
             let saved = if matches!(name, "file:saved" | "file:reloaded") {
                 self.bar

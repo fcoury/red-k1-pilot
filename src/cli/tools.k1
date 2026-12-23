@@ -302,6 +302,7 @@ ns for workspace {
     let repaint = self.poll-plugins()
     repaint = self.poll-agent() or repaint
     let typing = self.command-line.non-empty() or self.plugins.dialog.is-some() or self.agent.modal()
+    if typing { self.plugins.invalidate-presses() }
     if self.search.pending() and not typing {
       if self.current().mode != :normal or self.current().pending() { self.search.release() }
       else { repaint = self._poll-search() or repaint }

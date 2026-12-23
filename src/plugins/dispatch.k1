@@ -23,6 +23,7 @@ type plugin-batch = {
   breadcrumb-success: bool,
   breadcrumb-cursor: ?cursor,
   breadcrumb-epoch: u64,
+  press: ?breadcrumb-press,
   redraw-only: bool,
   renamed: bool,
   inlay-id: size,
@@ -134,6 +135,7 @@ ns for plugin-host {
     self.services.release()
     self.clear-guides()
     self.clear-breadcrumbs()
+    self.clear-outlines()
     self.clear-hints()
     self.clear-overlay()
     self.release-progress()
@@ -224,6 +226,7 @@ ns for workspace {
       if batch.operation is :saved and batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch and
           self.plugins.grants-breadcrumb-symbols(item.*) { return :ok :some "" }
       if batch.breadcrumb-id != 0 and not self._current-breadcrumb(item.*, batch) { return :ok :some "" }
+      if batch.press.is-some() and not self._press-target(item.*, batch).is-some() { return :ok :some "" }
       if batch.inlay-id != 0 and not self._current-inlay(item.*, batch) { return :ok :some "" }
       if host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
         return :err COMMAND_FAILED
@@ -245,7 +248,9 @@ ns for workspace {
     if (item.reads-inlay or item.reads-breadcrumbs) and batch.listener() and host/child-current(item.child) != 1 {
       return :err COMMAND_FAILED
     }
-    let message = if (item.reads-breadcrumbs and batch.listener()) or reply.get("breadcrumb_bar").is-some() {
+    let message = if batch.press.is-some() or reply.get("breadcrumb_jump").is-some() {
+      self._jump-reply(item.*, batch, reply).try
+    } else if (item.reads-breadcrumbs and batch.listener()) or reply.get("breadcrumb_bar").is-some() {
       self._breadcrumb-reply(item.generation, batch, reply).try
     } else if batch.inlay-id != 0 or reply.get("inlay_requests").is-some() or
         reply.get("inlay_marks").is-some() {

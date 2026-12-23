@@ -265,6 +265,7 @@ ns for workspace {
       }
     }
     if self.plugins.breadcrumb-options.symbols {
+      self.plugins.forget-outline(self.active)
       self._leave-breadcrumbs()
       layout.has-breadcrumbs = false
     }
@@ -296,6 +297,7 @@ ns for workspace {
     let previous = file.path()
     let renamed = previous != path
     file.write(path, force).try
+    self.plugins.forget-outline(self.active)
     self.plugins.invalidate-breadcrumb()
     if renamed {
       if self.current().windows.has-breadcrumbs {

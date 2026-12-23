@@ -1,0 +1,131 @@
+// The plugin host retains one checked outline per unchanged file. A new
+// view may reuse the positions, but only a freshly published bar authorizes
+// clicks. Every view into targets expires on invalidation or owner loss.
+type breadcrumb-outline = {
+  storage: *arena, source: breadcrumb-source, targets: span[symbol-target],
+}
+
+// Queue only coordinates and identities. Never retain a view into the bar
+// or an outline while waiting for the worker to take its turn.
+type breadcrumb-press = { column: size, epoch: u64, document-epoch: u64, child: ptr }
+
+ns for plugin-host {
+  fn invalidate-presses(*self) {
+    if self.breadcrumb-options.jumps { self.press-epoch = self.press-epoch + 1 }
+  }
+
+  fn clear-outlines(*self) {
+    for outline in self.breadcrumb-outlines { outline.storage.release() }
+    self.breadcrumb-outlines.inner-buffer().free-in(heap)
+    self.breadcrumb-outlines = .0
+  }
+
+  fn forget-outline(*self, file: size) {
+    for outline in self.breadcrumb-outlines {
+      if outline.source.buffer-index != file { continue }
+      self.invalidate-presses()
+      outline.storage.release()
+      self.breadcrumb-outlines.remove(it-index)
+      return
+    }
+  }
+
+  fn remember-outline(*self, source: breadcrumb-source, targets: span[symbol-target]) {
+    self.forget-outline(source.buffer-index)
+    if targets.is-empty() { return }
+    let storage = arena/init(16 * arena/kb)
+    let path = targets.[0].path.copied-in(storage)
+    let copy = storage.alloc-buffer[symbol-target](targets.len())
+    for target in targets {
+      copy.[it-index] = .{
+        id = target.id.copied-in(storage), path, file = target.file,
+        line = target.line, column-utf16 = target.column-utf16, start-byte = target.start-byte,
+        name = "", annotation = "", guide = .0, kind = target.kind, excluded = false,
+      }
+    }
+    self.breadcrumb-outlines.append-in(heap, .{ storage, source, targets = copy.as-span() })
+  }
+}
+
+ns for workspace {
+  // The cursor may have moved while the trail still displays its previous
+  // labels. Require the current visit, active window and completed outline.
+  fn _bar-target(self: *workspace, item: plugin, column: size): ?symbol-target {
+    let plugins = self.plugins.&
+    let bar = plugins.bar
+    if (not plugins.breadcrumb-options.jumps) or (not item.accepts-bar-action) or
+        (not plugins.grants-breadcrumb-symbols(item)) or self.plugins.dialog.is-some() or
+        self.agent.modal() or self.find.active() or self.command-line.non-empty() or self.chord or
+        self.files.is-empty() or bar.owner != item.generation { return :none }
+    let state = self.current()
+    if (state.mode != :normal and state.mode != :insert) or state.pending() or
+        state.windows.content-top() == 0 or bar.cursor != state.cursor() or
+        bar.source != self._breadcrumb-source(item.generation) or
+        bar.window-id != bar.source.window-id or bar.document-id != bar.source.document-id or
+        bar.light != self.config.light { return :none }
+    require self._breadcrumb-path() is :some path and
+        self.files.[self.active].loaded-breadcrumb is :some loaded and
+        loaded.generation == item.generation and loaded.revision == bar.source.revision and
+        bar.content.segment-at(self.dimensions.width, column) is :some segment and
+        segment < bar.ids.len() and bar.ids.[segment].starts-with("symbol:") else { return :none }
+    let id = bar.ids.[segment].drop("symbol:".len())
+    for outline in plugins.breadcrumb-outlines {
+      let source = outline.source
+      if source.buffer-index != self.active or source.generation != item.generation or
+          source.document-id != bar.document-id or source.revision != bar.source.revision { continue }
+      for target in outline.targets {
+        if target.id == id and target.path == path and target.file == self.active { return :some target }
+      }
+    }
+    :none
+  }
+
+  fn press-breadcrumb(*self, column: size) {
+    let plugins = self.plugins.&
+    let bar = plugins.bar
+    require bar.owner != 0 and plugins.locate(bar.owner) is :some index else { return }
+    let item = plugins.active.[index]
+    require self._bar-target(item, column) is :some target else { return }
+    let segment = json/to-string("symbol:${target.id}")
+    let payload = `{"window_id":${bar.window-id},"segment_id":$segment}`
+    let fields = `"op":"event","name":"window_bar:action:barbecue","payload":$payload`
+    if plugins.enqueue(:event, [bar.owner], fields) is :err reason {
+      self.notice = reason
+      return
+    }
+    let batch = plugins.queue.[plugins.queue.len() - 1].&
+    batch.view = self._view-binding(bar.owner)
+    batch.breadcrumb-source = bar.source
+    batch.breadcrumb-cursor = :some bar.cursor
+    batch.press = :some .{
+      column, epoch = plugins.press-epoch, document-epoch = self.document-epoch, child = item.child,
+    }
+  }
+
+  // Re-resolve the exact same cell before sending and on return. Replacing
+  // a bar or moving away and back retires the press even at equal coordinates.
+  fn _press-target(self: *workspace, item: plugin, batch: *plugin-batch): ?symbol-target {
+    require batch.press is :some press and press.epoch == self.plugins.press-epoch and
+        press.document-epoch == self.document-epoch and press.child == item.child and
+        batch.breadcrumb-source == self.plugins.bar.source and
+        batch.breadcrumb-cursor == :some self.plugins.bar.cursor and
+        batch.view == self._view-binding(item.generation) else { return :none }
+    self._bar-target(item, press.column)
+  }
+
+  fn _jump-reply(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): result[string, string] {
+    require batch.sent and batch.operation is :event and batch.press.is-some() and
+        batch.index == 0 and batch.generations.len() == 1 and batch.generations.[0] == item.generation and
+        self.plugins.locate(item.generation) is :some index and
+        self.plugins.active.[index].child == item.child and self.plugins.active.[index].last-id == item.last-id and
+        _only-fields(reply, ["id", "effects", "breadcrumb_jump"]) and
+        _unsigned(reply.get("id")) == :some item.last-id and
+        reply.get("effects") is :some :array effects and effects.is-empty() and
+        reply.get("breadcrumb_jump") is :some value else { return :err COMMAND_FAILED }
+    if value is :null { return :ok "" }
+    require self._press-target(item, batch) is :some target else { return :ok "" }
+    if not target.matches-location(value) { return :err COMMAND_FAILED }
+    self._jump-to-symbol(item, target).try
+    :ok ""
+  }
+}

@@ -6,7 +6,7 @@ use serde::Deserialize;
 pub(super) const ACTION: &str = "window_bar:action:barbecue";
 pub(super) const RESULT: &str = "lsp:breadcrumb-result";
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Window {
     window_id: u64,
@@ -17,7 +17,7 @@ struct Window {
     cursor: Cursor,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Cursor {
     x: u32,
@@ -69,6 +69,7 @@ struct Trail {
 #[derive(Default)]
 pub(super) struct Bar {
     outline: Option<Outline>,
+    jumps: bool,
     hide_directory: bool,
     hide_file: bool,
     marker: Option<String>,
@@ -87,6 +88,12 @@ fn printable(s: &str) -> bool {
 }
 
 pub(super) fn options(input: &Value) -> Result<Value> {
+    ensure!(
+        input
+            .get("jumps")
+            .is_none_or(|v| v == true && input["symbols"] == true),
+        "breadcrumb navigation requires symbols"
+    );
     ensure!(
         input.get("symbols").is_none_or(|v| v == true),
         "invalid symbol grant"
@@ -128,6 +135,7 @@ impl Bar {
     pub(super) fn new(snapshot: &Value) -> Self {
         let options = &snapshot["options"];
         Self {
+            jumps: snapshot["jumps"] == true,
             outline: (snapshot["symbols"] == true
                 && options["show_symbols"] != false
                 && options["enabled"] != false)
@@ -417,20 +425,100 @@ impl Bar {
         Ok(())
     }
 
+    // Resolve only an ID in the most recently published trail. The VM knows
+    // the document incarnation used by the Lua cache after a rename. The
+    // editor independently owns the hit test and the permitted destination.
+    pub(super) fn action(&self, snapshot: &Value, payload: &Value) -> Result<Value, &'static str> {
+        let window = self.window.as_ref().ok_or(INVALID)?;
+        let seen: Window =
+            serde_json::from_value(snapshot["window"].clone()).map_err(|_| INVALID)?;
+        let segment = payload["segment_id"].as_str().ok_or(INVALID)?;
+        let symbol = segment.strip_prefix("symbol:").ok_or(INVALID)?;
+        if !self.jumps
+            || !self.has_symbols()
+            || window != &seen
+            || symbol.is_empty()
+            || payload.as_object().is_none_or(|map| map.len() != 2)
+            || payload["window_id"] != window.window_id
+            || !self.current_trail().is_some_and(|trail| {
+                trail
+                    .segments
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().any(|s| s["id"] == segment))
+            })
+        {
+            return Err(INVALID);
+        }
+        let mut event = payload.clone();
+        event["action"] = format!("jump:{}:{symbol}", self.guest_document(window)).into();
+        Ok(event)
+    }
+
     pub(super) fn close_window(&mut self, id: u64) {
         self.rendered.retain(|entry| entry.window != id);
     }
 
+    fn current_trail(&self) -> Option<&Trail> {
+        let window = self.window.as_ref()?;
+        self.rendered.last().filter(|t| {
+            window.window_id == t.window && self.visible(&window.breadcrumb_components) == t.path
+        })
+    }
+
     pub(super) fn publish(&self) -> Value {
         let (Some(w), Some(marker), Some(trail)) =
-            (&self.window, &self.marker, self.rendered.last())
+            (&self.window, &self.marker, self.current_trail())
         else {
             return Value::Null;
         };
-        if w.window_id != trail.window || self.visible(&w.breadcrumb_components) != trail.path {
-            return Value::Null;
-        }
         json!({"window_id":w.window_id,"document_id":w.document_id,"marker":marker,"segments":trail.segments})
+    }
+}
+
+// A press is a single callback turn. Keep the proposal local until the
+// callback succeeds. Even a caught second request invalidates the turn.
+#[derive(Default)]
+pub(super) struct Jump {
+    pub(super) target: Option<Value>,
+    pub(super) invalid: bool,
+}
+
+#[test]
+fn a_jump_can_only_propose_one_location() {
+    let params =
+        json!({"location":{"path":"src/a.rs","line":0,"column":2,"column_encoding":"utf-16"}});
+    let mut click = Jump::default();
+    click.submit("OpenLocation", params.clone()).unwrap();
+    assert_eq!(click.target.as_ref(), Some(&params["location"]));
+    assert!(click.submit("OpenLocation", params.clone()).is_err());
+    assert!(click.invalid);
+    let mut other = Jump::default();
+    assert!(other.submit("DocumentApply", params.clone()).is_err());
+    assert!(other.submit("OpenLocation", params.clone()).is_err());
+    let mut split = Jump::default();
+    assert!(
+        split
+            .submit(
+                "OpenLocation",
+                json!({"location":params["location"],"direction":"Right"})
+            )
+            .is_err()
+    );
+}
+
+impl Jump {
+    pub(super) fn submit(&mut self, method: &str, params: Value) -> mlua::Result<()> {
+        if self.invalid
+            || self.target.is_some()
+            || method != "OpenLocation"
+            || params.as_object().is_none_or(|p| p.len() != 1)
+            || !params["location"].is_object()
+        {
+            self.invalid = true;
+            return Err(mlua::Error::runtime("invalid breadcrumb action"));
+        }
+        self.target = Some(params["location"].clone());
+        Ok(())
     }
 }
 

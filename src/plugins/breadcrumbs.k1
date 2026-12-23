@@ -6,6 +6,7 @@ let BREADCRUMB_KEYS: span[string] = [
 // These strings borrow startup configuration storage through the final reload.
 type breadcrumb-options = {
   symbols: bool,
+  jumps: bool,
   icons: symbol-icons,
   enabled: ?bool,
   nerd-font: ?bool,
@@ -155,8 +156,9 @@ ns for workspace {
     let window = `{$target,"revision":${file.editor.file.revision()},"breadcrumb_components":$parts,"cursor":$cursor}`
     let config = if startup `,"options":${self.plugins.breadcrumb-options.to-json()}` else ""
     let grant = if startup and self.plugins.breadcrumb-options.symbols `,"symbols":true` else ""
+    let jumps = if grant.non-empty() and self.plugins.breadcrumb-options.jumps `,"jumps":true` else ""
     let change = if renamed `,"renamed":true` else ""
-    `,"breadcrumbs":{"light":$light,"window":$window$config$grant$change}`
+    `,"breadcrumbs":{"light":$light,"window":$window$config$grant$jumps$change}`
   }
 }
 
@@ -187,6 +189,7 @@ fn _breadcrumb-style(id: string, fg: ?rpc-value, index: size): result[style, str
 // Parsed labels borrow the reply and frame until publication. The bar arena
 // owns the published text until close, replacement, a switch or owner loss.
 type breadcrumb-content = { marker: string, segments: span[overlay-line] }
+type breadcrumb-trail = { content: breadcrumb-content, ids: span[string] }
 type breadcrumb-bar = {
   owner: u64,
   window-id: size,
@@ -194,6 +197,9 @@ type breadcrumb-bar = {
   light: bool,
   storage: ?*arena,
   content: breadcrumb-content,
+  ids: span[string],
+  source: breadcrumb-source,
+  cursor,
 }
 
 fn _read-breadcrumbs(value: rpc-value, binding: view-binding, marker: string): result[breadcrumb-content, string] {
@@ -202,6 +208,11 @@ fn _read-breadcrumbs(value: rpc-value, binding: view-binding, marker: string): r
 
 fn _read-trail(value: rpc-value, binding: view-binding, marker: string, symbols: bool):
     result[breadcrumb-content, string] {
+  :ok _parse-trail(value, binding, marker, symbols).try.content
+}
+
+fn _parse-trail(value: rpc-value, binding: view-binding, marker: string, symbols: bool):
+    result[breadcrumb-trail, string] {
   require _only-fields(value, ["window_id", "document_id", "marker", "segments"]) and
       _unsigned(value.get("window_id")) is :some window and window == binding.window-id and
       _unsigned(value.get("document_id")) is :some document and document == binding.document-id and
@@ -235,12 +246,16 @@ fn _read-trail(value: rpc-value, binding: view-binding, marker: string, symbols:
     segments.[it-index] = .{ text, style }
     remaining = remaining - text.len()
   }
-  :ok .{ marker = label, segments = segments.as-span() }
+  :ok .{ content = .{ marker = label, segments = segments.as-span() }, ids = names.as-span() }
 }
 
 ns for plugin-host {
   fn clear-breadcrumbs(*self) {
-    if self.bar.storage is :some storage { storage.release(); self.repaint = true }
+    if self.bar.storage is :some storage {
+      self.invalidate-presses()
+      storage.release()
+      self.repaint = true
+    }
     self.bar = .0
   }
 
@@ -255,9 +270,15 @@ ns for plugin-host {
   }
 
   fn replace-breadcrumbs(*self, binding: view-binding, content: breadcrumb-content) {
+    self.replace-trail(binding, .{ content, ids = [] })
+  }
+
+  fn replace-trail(*self, binding: view-binding, trail: breadcrumb-trail) {
+    let content = trail.content
+    let ids: span[string] = if self.breadcrumb-options.jumps trail.ids else []
     if self.bar.owner == binding.generation and self.bar.window-id == binding.window-id and
         self.bar.document-id == binding.document-id and self.bar.light == binding.light and
-        self.bar.content == content { return }
+        self.bar.content == content and self.bar.ids == ids { return }
     self.clear-breadcrumbs()
     let storage = arena/init(16 * arena/kb)
     let parts = storage.alloc-buffer[overlay-line](content.segments.len())
@@ -265,9 +286,11 @@ ns for plugin-host {
       parts.[it-index] = .{ text = part.text.copied-in(storage), style = part.style }
     }
     let owned: breadcrumb-content = .{ marker = content.marker.copied-in(storage), segments = parts.as-span() }
-    self.bar = .{
+    let names = storage.alloc-buffer[string](ids.len())
+    for id in ids { names.[it-index] = id.copied-in(storage) }
+    self.bar = .0 | .{
       owner = binding.generation, window-id = binding.window-id, document-id = binding.document-id,
-      light = binding.light, storage = :some storage, content = owned,
+      light = binding.light, storage = :some storage, content = owned, ids = names.as-span(),
     }
     self.repaint = true
   }
@@ -322,12 +345,11 @@ ns for workspace {
       return :err COMMAND_FAILED
     }
     let message = _effect-messages(effects, item.owner, true).try
-    let content: ?breadcrumb-content = if (bar is :null) :none else {
+    let content: ?breadcrumb-trail = if (bar is :null) :none else {
       let options = self.plugins.breadcrumb-options
       if options.enabled is :some false { return :err COMMAND_FAILED }
-      if granted and not (options.show-symbols is :some false) {
-        :some _read-trail(bar, binding, options.marker(), true).try
-      } else :some _read-breadcrumbs(bar, binding, options.marker()).try
+      let symbols = granted and not (options.show-symbols is :some false)
+      :some _parse-trail(bar, binding, options.marker(), symbols).try
     }
     if reply.get("breadcrumb_requests") is :some requests {
       if not granted { return :err COMMAND_FAILED }
@@ -345,14 +367,17 @@ ns for workspace {
           batch.breadcrumb-source != self._breadcrumb-source(generation) or
           batch.breadcrumb-cursor != :some self.current().cursor() { return :ok message }
       if content is :some next and not self._breadcrumb-path().is-some() {
-        for segment in next.segments { if segment.style.bits == 1 { return :ok message } }
+        for segment in next.content.segments { if segment.style.bits == 1 { return :ok message } }
       }
     }
     if self.quit or self._view-binding(generation) != binding or self.current().windows.split != :single {
       return :ok message
     }
-    if content is :some next { self.plugins.replace-breadcrumbs(binding, next) }
-    else {
+    if content is :some next {
+      self.plugins.replace-trail(binding, next)
+      self.plugins.bar.source = batch.breadcrumb-source
+      self.plugins.bar.cursor = self.current().cursor()
+    } else {
       self.plugins.breadcrumb-scroll = :none
       self.plugins.clear-breadcrumbs()
     }
