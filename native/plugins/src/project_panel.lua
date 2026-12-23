@@ -1,11 +1,10 @@
--- Only the shipped search panel's three-step export and its close event
--- are available. The worker validates the guest projection locally. K1
--- already owns the saved matches, so no path or row comes back to it.
-local red, project, freeze, null = ...
+-- K1 owns the saved matches. On activation, return only the frozen
+-- location after validating the original guest's current-pane proposal.
+local red, project, freeze, null, can_open = ...
 local panel = {}
 local array_mt = getmetatable(red.array())
 local ID, TITLE = "project-search-results", "Project Search Results"
-local pending, active, closing
+local pending, active, closing, activation
 
 local function fields(t, keys)
     assert(type(t) == "table")
@@ -90,6 +89,15 @@ function panel.export(d, event, action, out)
     pending = nil
     d.panel_turn = event.turn
     active = {handle=d.handle,turn=event.turn}
+    if can_open then
+        -- Retain only IDs and private locations, independent of the picker
+        -- and any guest edits to red.state.items.
+        active.targets, active.available = {}, {}
+        for i, row in ipairs(rows) do
+            active.targets[i] = {id=row.id, location=freeze(row.data.location)}
+            active.available[row.id] = true
+        end
+    end
     out.request_id, out.turn, out.index, out.count = d.request_id, event.turn, event.index, #rows
     out.panel_id, out.title, out.side, out.width, out.focus = ID, TITLE, "right", 64, true
     return "ProjectPanel", out
@@ -100,8 +108,35 @@ function red.ui.close_panel(id)
     closing = false
 end
 
-function panel.close(handle, turn)
+-- The shipped listener looks up an exported ID in the latest picker.
+-- A later search can remove or restore that ID but cannot retarget it.
+function panel.matches(ids)
+    if not (can_open and active) then return end
+    active.available = {}
+    for _, id in ipairs(ids) do active.available[id] = true end
+end
+
+function panel.capture(location, direction)
+    if not activation then return false end
+    project.open(activation, location, direction)
+    return true
+end
+
+function panel.event(handle, turn, index, row_id)
     assert(active and active.handle == handle and active.turn == turn, "obsolete panel")
+    if index ~= nil then
+        assert(can_open and math.type(index) == "integer", "panel activation denied")
+        local row = active.targets[index]
+        assert(row and row.id == row_id, "wrong panel row")
+        local choice = {direction="current",location=row.location,opened=false}
+        activation = choice
+        local ok, _, err = pcall(project.panel_listener(), red,
+            {action="activate",panel_id=ID,row={id=row_id}})
+        activation = nil
+        assert(ok and err == nil, "failed panel activation")
+        assert(choice.opened == (active.available[row_id] == true), "unexpected panel activation")
+        return choice.opened and choice.location or null
+    end
     active = nil
     closing = true
     project.panel_listener()(red, {action="close",panel_id=ID})

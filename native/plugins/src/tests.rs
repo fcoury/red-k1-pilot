@@ -47,6 +47,36 @@ fn project_open_requires_search_and_an_explicit_root() {
 }
 
 #[test]
+fn panel_activation_requires_explicit_export_and_navigation() {
+    let grant = json!({"id":1,"op":"load","owner":"lookup","language":"lua",
+        "source":"require('red').command {name='Go',run=function() end}",
+        "project_panel":true,"project_panel_open":true,"project_open":true,
+        "project_root":"/fixture","project_search":true});
+    let (mut worker, _) = Guest::load(&grant, None).unwrap();
+    assert!(
+        worker
+            .dispatch(&json!({"id":2,"op":"project_panel_activate",
+        "handle":1,"turn":1,"index":1,"row_id":"first"}))
+            .is_err()
+    );
+    for field in [
+        "project_search",
+        "project_open",
+        "project_panel",
+        "project_root",
+    ] {
+        let mut request = grant.clone();
+        request.as_object_mut().unwrap().remove(field);
+        assert!(Guest::load(&request, None).is_err());
+    }
+    for value in [json!(false), json!(1), json!("true"), Value::Null] {
+        let mut request = grant.clone();
+        request["project_panel_open"] = value;
+        assert!(Guest::load(&request, None).is_err());
+    }
+}
+
+#[test]
 fn project_panel_requires_search_and_rejects_an_unsolicited_close() {
     let mut request = json!({"id":1,"op":"load","owner":"lookup","language":"lua",
         "source":"require('red').command {name='Go',run=function() end}",

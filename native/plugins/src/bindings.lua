@@ -41,7 +41,7 @@ end
 local function current() return queue end
 local project = install_project and install_project(red, request, current, tick, null, project_access, freeze)
 if project_access and project_access.install_panel then
-    project.panel = project_access.install_panel(red, project, freeze, null)
+    project.panel = project_access.install_panel(red, project, freeze, null, project_access.panel_open)
 end
 local batch_timer, workspace_symbols, references = dialogs(red.ui, request, array, null, freeze,
     current, wait_dialog, tick, workspace, project)
@@ -301,7 +301,9 @@ function red.buffers.open(id)
 end
 
 function red.editor.open_location(location, direction)
+    if project and project.panel and project.panel.capture(location, direction) then return end
     if queue and queue.project_selection then
+        assert(not queue.dialog, "picker still open")
         return project.open(queue.project_selection, location, direction)
     end
     -- A sole reference closes the picker from inside the result callback.
@@ -369,5 +371,5 @@ return env, red, function()
         command.run = wrap(command.run)
     end
     return commands, events, hooks, configure, #config > 0, service_handlers,
-        project and project.panel and project.panel.close
+        project and project.panel and project.panel.event
 end

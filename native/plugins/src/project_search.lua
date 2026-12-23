@@ -173,6 +173,7 @@ local function refresh(d, items, callback, ...)
         d.expected[i] = row.id
     end
     callback(...)
+    if d.panel then project.panel.matches(d.expected) end
     d.expected = nil
     assert(not (d.toggle or d.preview) or d.confirmed_badges, "missing project badges")
     assert(d.count and type(d.params.status) == "string", "missing search update")
@@ -320,7 +321,7 @@ function project.history(choice, key, value)
 end
 
 function project.open(choice, location, direction)
-    assert(not current().dialog and not choice.opened and direction == choice.direction
+    assert(not choice.opened and direction == choice.direction
         and type(location) == "table" and math.type(location.line) == "integer"
         and math.type(location.column) == "integer", "invalid project location")
     for key in pairs(location) do assert(choice.location[key] ~= nil) end
@@ -368,6 +369,7 @@ end
 
 function project.answer(work, d, cancelled, selected, action)
     assert(d.query_handler and cancelled)
+    if d.panel then project.panel.matches({}) end
     d.seq, d.request_id, d.query, d.turn = 0, 0, "", 0
     d.params.project_search = {handle=d.handle}
     if d.panel then d.params.project_search.panel = d.panel end

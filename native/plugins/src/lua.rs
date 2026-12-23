@@ -565,7 +565,7 @@ pub(super) struct Plugin {
     hooks: BTreeMap<String, Function>,
     configure: Function,
     service_handlers: Function,
-    panel_close: Option<Function>,
+    panel_event: Option<Function>,
     active: bool,
     triggers: Option<package::Activation>,
     meter: Arc<AtomicUsize>,
@@ -669,6 +669,7 @@ impl Plugin {
             access.set("toggle", config["project_toggle"] == true)?;
             access.set("preview", config["project_preview"] == true)?;
             if config["project_panel"] == true {
+                access.set("panel_open", config["project_panel_open"] == true)?;
                 access.set(
                     "install_panel",
                     lua.load(include_str!("project_panel.lua"))
@@ -799,7 +800,7 @@ impl Plugin {
             configure,
             configured,
             service_handlers,
-            panel_close,
+            panel_event,
         ): (
             Table,
             Table,
@@ -855,7 +856,7 @@ impl Plugin {
             hooks,
             configure,
             service_handlers,
-            panel_close,
+            panel_event,
             active: false,
             triggers: None,
             source: source.to_owned(),
@@ -1065,25 +1066,46 @@ impl Plugin {
             && turn.capture.is_some_and(|capture| capture.accepted)
     }
 
-    pub(super) fn close_project_panel(&self, msg: &Value) -> Reply {
-        let close = self.panel_close.as_ref().ok_or(FAILED)?;
+    pub(super) fn project_panel_event(&self, msg: &Value) -> Reply {
+        let callback = self.panel_event.as_ref().ok_or(FAILED)?;
         let handle = msg["handle"].as_u64().ok_or(FAILED)?;
         let turn = msg["turn"].as_u64().ok_or(FAILED)?;
+        let activate = msg["op"] == "project_panel_activate";
         if !self.active
+            || msg["id"].as_u64().is_none()
+            || msg.get("theme").is_some_and(|v| !v.is_string())
             || !msg.as_object().is_some_and(|fields| {
-                fields
-                    .keys()
-                    .all(|key| matches!(key.as_str(), "id" | "op" | "handle" | "turn" | "theme"))
+                fields.keys().all(|key| {
+                    matches!(key.as_str(), "id" | "op" | "handle" | "turn" | "theme")
+                        || activate && matches!(key.as_str(), "index" | "row_id")
+                })
             })
         {
             return Err(FAILED);
         }
-        // No command or event grant is active while notifying a local close.
+        let row = if activate {
+            Some((
+                msg["index"].as_u64().ok_or(FAILED)?,
+                msg["row_id"].as_str().ok_or(FAILED)?,
+            ))
+        } else {
+            None
+        };
+        // Neither operation inherits a command, document or storage grant.
         self.begin(&Value::Null);
-        let outcome = close.call::<()>((handle, turn));
+        let outcome =
+            callback.call::<mlua::Value>((handle, turn, row.map(|r| r.0), row.map(|r| r.1)));
         let state = std::mem::take(&mut *self.state.lock().unwrap());
-        if outcome.is_err() || !state.effects.messages.is_empty() {
+        if !state.effects.messages.is_empty() {
             return Err(FAILED);
+        }
+        let returned = outcome.map_err(|_| FAILED)?;
+        if let Some((index, row_id)) = row {
+            let location = decode(&self.lua, returned)?;
+            return Ok(json!({"effects":[], "project_panel_open":{
+                "handle":handle,"turn":turn,"index":index,"row_id":row_id,
+                "direction":"current","location":location
+            }}));
         }
         Ok(json!({"effects":[]}))
     }

@@ -1,0 +1,170 @@
+// Only exported rows with navigation authority retain scanner identities.
+// All three strings live until the panel arena is released.
+type panel-target = { key: string, target: project-target }
+
+fn _copy-targets(storage: *arena, prompt: *plugin-dialog): result[span[panel-target], string] {
+  if prompt.items.is-empty() { return :ok [] }
+  require prompt.project is :some project and project._settled(prompt) and
+      project.query is :some query and query.rows.len() <= ROW_LIMIT else { return :err COMMAND_FAILED }
+  let rows = storage.alloc-buffer[panel-target](query.rows.len())
+  let remaining = FILE_REPLY_BYTES
+  for row in query.rows {
+    require row.target is :some target and prompt.items.[it-index].preview is :some location and
+        location == target.location else { return :err COMMAND_FAILED }
+    let bytes = row.key.len() + target.id.len() + location.path.len()
+    if bytes > remaining { return :err COMMAND_FAILED }
+    remaining = remaining - bytes
+    rows.[it-index] = .{
+      key = row.key.copied-in(storage),
+      target = .{
+        stamp = target.stamp, byte = target.byte, id = target.id.copied-in(storage),
+        location = .{ path = location.path.copied-in(storage), line = location.line, column-byte = location.column-byte },
+      },
+    }
+  }
+  :ok rows.as-span()
+}
+
+// The queue contains only the export coordinates and encoded request.
+// Keep this state with the panel, never a pointer into the movable queue.
+type panel-activation = {
+  child: ptr, selected: size, pane: size, axis: split,
+  request: size, confirmed: bool, cancelled: bool, closing: bool,
+}
+
+ns for plugin-host {
+  fn grants-panel-open(self: *plugin-host): bool {
+    self.project-panel-open.non-empty() and self.project-panel-open == self.project-command and
+      self.project-panel-open == self.project-panel and self.project-panel-open == self.project-open
+  }
+}
+
+ns for results-panel {
+  fn _activation-fields(self: *results-panel): string {
+    let id = json/to-string(self.targets.[self.selected].target.id)
+    let export = `"handle":${self.handle},"turn":${self.turn}`
+    `"op":"project_panel_activate",$export,"index":${self.selected + 1},"row_id":$id`
+  }
+
+  // A missing item after a new query is an acknowledged no-op. The
+  // worker may only confirm the host's exact saved-file coordinates.
+  fn _check-activation(self: *results-panel, reply: rpc-value, request: size): result[bool, string] {
+    let fields: span[string] = ["handle", "turn", "index", "row_id", "direction", "location"]
+    require self.selected < self.targets.len() and
+        _only-fields(reply, ["id", "effects", "project_panel_open"]) and
+        _unsigned(reply.get("id")) == :some request and
+        reply.get("effects") is :some :array effects and effects.is-empty() and
+        reply.get("project_panel_open") is :some action and _only-fields(action, fields) and
+        _unsigned(action.get("handle")) == :some self.handle and
+        _unsigned(action.get("turn")) == :some self.turn and
+        _unsigned(action.get("index")) == :some (self.selected + 1) and
+        action.get("row_id") is :some :str id and id == self.targets.[self.selected].target.id and
+        action.get("direction") is :some :str "current" and
+        action.get("location") is :some location else { return :err COMMAND_FAILED }
+    if location is :null { return :ok false }
+    let expected = self.targets.[self.selected].target.location
+    require _only-fields(location, ["path", "line", "column", "column_encoding"]) and
+        location.get("column_encoding") is :some :str "utf8-byte" and
+        location.get("path") is :some :str path and path == expected.path and
+        _unsigned(location.get("line")) == :some expected.line and
+        _unsigned(location.get("column")) == :some expected.column-byte else { return :err COMMAND_FAILED }
+    :ok true
+  }
+}
+
+ns for workspace {
+  fn activate-panel(*self): status {
+    let host = self.plugins.&
+    require host.results-panel is :some panel and panel.focused and panel.pending is :none and
+        panel.selected < panel.targets.len() and host.dialog is :none and host.grants-panel-open() and
+        host.locate(panel.owner) is :some index and self.files.non-empty() else { return :ok }
+    let binding: document-binding = .0 | .{ project-command = host.project-command }
+    self._refresh-binding(binding.&)
+    let item = host.active.[index]
+    if not self._current-project(item, binding.&) { return :ok }
+    let windows = self.current().windows.&
+    let operation: plugin-operation = :panel-activate .{ handle = panel.handle, turn = panel.turn }
+    host.enqueue(operation, [panel.owner], panel._activation-fields()).try
+    host.queue.[host.queue.len() - 1].documents = binding
+    let activation: panel-activation = .0 | .{
+      child = item.child, selected = panel.selected, pane = windows.active, axis = windows.split,
+    }
+    panel.pending = :some activation
+    self.notice = ""
+    :ok
+  }
+
+  fn _current-activation(self: *workspace, item: plugin, batch: *plugin-batch,
+                         panel: *results-panel, pending: panel-activation): bool {
+    require batch.operation is :panel-activate export and self.plugins.locate(panel.owner) is :some i
+      else { return false }
+    export.handle == panel.handle and export.turn == panel.turn and
+      batch.generations.len() == 1 and batch.generations.[0] == panel.owner and
+      panel.focused and panel.owner == item.generation and panel.selected == pending.selected and
+      pending.selected < panel.targets.len() and self.plugins.dialog is :none and
+      self.plugins.grants-panel-open() and self._current-project(item, batch.documents.&) and
+      self.current().windows.active == pending.pane and self.current().windows.split == pending.axis and
+      self.plugins.active.[i].child == pending.child and
+      item.child == pending.child and self.plugins.active.[i].owner == item.owner and
+      self.plugins.active.[i].last-id == item.last-id and
+      ((not batch.sent) or (pending.request == item.last-id and host/millis() < item.deadline))
+  }
+
+  fn _deliver-activation(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
+    require self.plugins.results-panel is :some panel and panel.pending is :some captured and
+        batch.operation is :panel-activate export and export.handle == panel.handle and
+        export.turn == panel.turn and panel.owner == item.generation else {
+      if batch.sent { return :err COMMAND_FAILED }
+      return :ok :some ""
+    }
+    let pending = captured
+    let waiting = false
+    defer {
+      if waiting { panel.pending = :some pending }
+      else {
+        panel.pending = :none
+        self.plugins.discard-picker-input = true
+        if pending.closing { self.plugins.clear-results-panel() }
+      }
+    }
+    if not batch.sent {
+      if pending.cancelled or not self._current-activation(item.*, batch, panel, pending) { return :ok :some "" }
+      if host/child-current(item.child) != 1 or
+          host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
+        return :err COMMAND_FAILED
+      }
+      item.send(self._delivery-fields(item.*, batch).try).try
+      pending.request = item.last-id
+      batch.sent = true
+    }
+    if host/millis() >= item.deadline or pending.request != item.last-id or item.child != pending.child {
+      return :err COMMAND_FAILED
+    }
+    if (not self.quit) and self.input.queued() { waiting = true; return :ok :none }
+    if not pending.confirmed {
+      require item.*._read-reply(self.plugins.receive, true).try is :some reply else {
+        waiting = true
+        return :ok :none
+      }
+      let present = panel._check-activation(reply, pending.request).try
+      if host/child-current(item.child) != 1 or host/millis() >= item.deadline { return :err COMMAND_FAILED }
+      if not present { return :ok :some "" }
+      pending.confirmed = true
+    }
+    if pending.cancelled or self.quit { return :ok :some "" }
+    if not self._current-activation(item.*, batch, panel, pending) { return :err COMMAND_FAILED }
+    let row = panel.targets.[pending.selected].&
+    let destination = if self._prepare-project(:single, row.key, row.target.&) is {
+      :err reason -> return :ok :some reason,
+      :ok ready -> ready,
+    }
+    defer destination.release()
+    if (not self._current-activation(item.*, batch, panel, pending)) or
+        host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+    // Input arriving during the checked read wins. Drop this staging
+    // allocation, process cancellation and revalidate before publishing.
+    if self.input.queued() { waiting = true; return :ok :none }
+    destination.publish(self)
+    :ok :some ""
+  }
+}

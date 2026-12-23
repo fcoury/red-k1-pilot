@@ -67,6 +67,8 @@ type results-panel = {
   handle: size,
   turn: size,
   rows: span[string],
+  targets: span[panel-target],
+  pending: ?panel-activation,
   selected: size,
   scroll: size,
   focused: bool,
@@ -74,6 +76,10 @@ type results-panel = {
 
 ns for results-panel {
   fn from-picker(prompt: *plugin-dialog, turn: size): result[*results-panel, string] {
+    _copy-panel(prompt, turn, false)
+  }
+
+  fn _copy-panel(prompt: *plugin-dialog, turn: size, navigable: bool): result[*results-panel, string] {
     if prompt.items.len() > ROW_LIMIT { return :err COMMAND_FAILED }
     let storage = arena/init(32 * arena/kb)
     let ready = false
@@ -90,10 +96,11 @@ ns for results-panel {
       available = available - text.len()
       rows.[it-index] = text.copied-in(storage)
     }
+    let targets: span[panel-target] = if navigable _copy-targets(storage, prompt).try else []
     ready = true
     :ok storage.push[results-panel](.{
       storage, owner = prompt.generation, handle = prompt.live.handle, turn,
-      rows = rows.as-span(), selected = 0, scroll = 0, focused = true,
+      targets, pending = :none, rows = rows.as-span(), selected = 0, scroll = 0, focused = true,
     })
   }
 
@@ -124,6 +131,7 @@ ns for plugin-host {
 
   fn clear-results-panel(*self) {
     if self.results-panel is :some panel {
+      if panel.pending.is-some() { self.discard-picker-input = true }
       self.results-panel = :none
       self.repaint = true
       panel.storage.release()
@@ -132,6 +140,10 @@ ns for plugin-host {
 
   fn close-results-panel(*self, panel: *results-panel): status {
     defer self.clear-results-panel()
+    self._queue-close(panel)
+  }
+
+  fn _queue-close(*self, panel: *results-panel): status {
     require self.locate(panel.owner) is :some index and
         self.permits-project(self.active.[index], self.project-panel) else { return :ok }
     let fields = `"op":"project_panel_close","handle":${panel.handle},"turn":${panel.turn}`
@@ -145,6 +157,17 @@ ns for plugin-host {
   fn panel-key(*self, key: u32, height: size): status {
     require self.results-panel is :some panel and panel.focused else { return :ok }
     let visible = _back(height, 3).max(1)
+    if panel.pending is :some captured {
+      let pending = captured
+      defer { panel.pending = :some pending }
+      if key == ESCAPE or key == CTRL_C { pending.cancelled = true }
+      if _command(key) == 'q' and not pending.closing {
+        pending.cancelled = true
+        self._queue-close(panel).try
+        pending.closing = true
+      }
+      return :ok
+    }
     if key == ESCAPE { panel.focused = false; return :ok }
     if _command(key) is {
       'q' -> return self.close-results-panel(panel),
@@ -185,7 +208,11 @@ ns for workspace {
   // previous snapshot. No worker-supplied text or path is retained.
   fn _publish-panel(*self, item: plugin, batch: *plugin-batch,
                     prompt: *plugin-dialog, project: *project-picker): status {
-    let panel = results-panel/from-picker(prompt, project.panel-turn).try
+    let opening = self.plugins.grants-panel-open()
+    if opening and not (project.navigable and self.plugins.opens-project(batch.documents.&)) {
+      return :err COMMAND_FAILED
+    }
+    let panel = results-panel/_copy-panel(prompt, project.panel-turn, opening).try
     if (not self.plugins.exports-project(batch.documents.&)) or
         not self._current-project-reply(item, batch, prompt) {
       panel.storage.release()

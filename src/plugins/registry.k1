@@ -179,6 +179,7 @@ type plugin-host = {
   project-open: string,
   project-split: string,
   project-panel: string,
+  project-panel-open: string,
   results-panel: ?*results-panel,
   symbol-files: span[symbol-file],
   symbol-search: ?*symbol-search,

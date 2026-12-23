@@ -173,7 +173,10 @@ ns for workspace {
       if prompt.key(key, self.dimensions.width).try is :some answer { return self._submit-dialog(prompt, answer) }
       return :ok
     }
-    if self.plugins.focused-panel() { return self.plugins.panel-key(key, self.dimensions.height) }
+    if self.plugins.focused-panel() {
+      if key == ENTER { return self.activate-panel() }
+      return self.plugins.panel-key(key, self.dimensions.height)
+    }
     if self.find.active() {
       self.notice = ""
       return self._search-key(key)

@@ -251,6 +251,7 @@ ns for decoder {
       if code == 10 or code == 11 { return :ok :arrow (if code == 10 106 else 107) }
       if code == 4 or code == 21 { return :ok :page (code == 4) }
     }
+    if code == 10 and keys == :panel { return :ok :ignored }
     if code == 10 or code == 13 { return :ok :key ENTER }
     if code < 32 and code != 3 and code != 9 and code != 14 and code != 16 and
         code != 17 and code != 18 and code != 23 { return :ok :ignored }

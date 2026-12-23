@@ -21,6 +21,10 @@ ns for plugin {
   // The reply borrows the host's shared buffer until the next read and
   // the frame arena until reset. Do not retain any part of the JSON tree.
   fn read(self, receive: buffer[u8]): result[?rpc-value, string] {
+    self._read-reply(receive, false)
+  }
+
+  fn _read-reply(self, receive: buffer[u8], panel-open: bool): result[?rpc-value, string] {
     if host/millis() >= self.deadline { return :err COMMAND_FAILED }
     let n = host/child-read(self.child, receive.data-ptr(), receive.len())
     if n == 0 { return :ok :none }
@@ -28,6 +32,7 @@ ns for plugin {
     let text = string/wrap-byte-buffer(receive.take(n.as-size()))
     require utf8/is-valid(text.span-bytes()) and
       json/parse[rpc-value](text) is :ok reply and
+      reply.get("project_panel_open").is-some() == panel-open and
       _unsigned(reply.get("id")) is :some id and id == self.last-id and
       host/millis() < self.deadline else { return :err COMMAND_FAILED }
     :ok :some reply

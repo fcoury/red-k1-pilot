@@ -142,6 +142,9 @@ ns for workspace {
       }
       if host.project-open.non-empty() and host.project-open == host.project-command {
         access.fields = `${access.fields},"project_open":true,"project_root":${json/to-string(self.root)}`
+        if host.grants-panel-open() {
+          access.fields = `${access.fields},"project_panel_open":true`
+        }
         if host.project-split == host.project-open {
           access.fields = `${access.fields},"project_split":true`
         }

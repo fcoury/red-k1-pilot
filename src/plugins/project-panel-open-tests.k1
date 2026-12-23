@@ -1,0 +1,136 @@
+fn(test) requires-all-three-grants-for-panel-opening() {
+  let open = "--grant-project-panel-open"
+  let picker = "--grant-project-open"
+  let panel = "--grant-project-panel"
+  let search = "--grant-project-search"
+  let command = "one/Mark"
+  let missing = "--grant-project-panel-open requires OWNER/COMMAND"
+  assert(_run([open]) == :err missing)
+  for text in ["", "/Mark", "one/", "one", "one/Bad name"] { assert(_run([open, text]) == :err missing) }
+  assert(_run([open, command, open, command]) is :err "Duplicate project panel open grant")
+  let mismatch = "--grant-project-panel-open requires --grant-project-panel and --grant-project-open for the same OWNER/COMMAND"
+  assert(_run([open, command, search, command, picker, command]) == :err mismatch)
+  assert(_run([open, command, search, command, panel, command]) == :err mismatch)
+  for other in ["one/Other", "two/Mark"] {
+    assert(_run([open, other, search, command, panel, command, picker, command]) == :err mismatch)
+  }
+  assert(_run([open, command, search, command, panel, command, picker, command]) is
+    :err "--grant-project-search requires --plugin-host")
+}
+
+fn _activation-session(): workspace {
+  let session = _panel-session()
+  let plugins = session.plugins.&
+  plugins.project-open = plugins.project-command
+  plugins.project-panel-open = plugins.project-command
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  project.navigable = true
+  _select-second-project-row(prompt)
+  project.request-panel(prompt)
+  prompt.batch.waiting = true
+  project.take-reply(prompt, _panel-reply(prompt)).!
+  let panel = results-panel/_copy-panel(prompt, project.panel-turn, true).!
+  assert(prompt.row == 1 and panel.selected == 0)
+  let original = project.query.!.rows.[1]
+  assert(original.key.data-ptr() != panel.targets.[1].key.data-ptr())
+  assert(original.target.!.id.data-ptr() != panel.targets.[1].target.id.data-ptr())
+  assert(original.target.!.location.path.data-ptr() != panel.targets.[1].target.location.path.data-ptr())
+  plugins.results-panel = :some panel
+  plugins.dismiss-dialog()
+  plugins.remove-first()
+  plugins.discard-picker-input = false
+  session
+}
+
+fn(test-runtime) owns-exported-targets-and-checks-every-panel-activation-field() {
+  let session = _activation-session()
+  defer session.release()
+  let panel = session.plugins.results-panel.!
+  _dispatch-input(session.&, :key 106)
+  let row = panel.targets.[panel.selected]
+  assert-equals(row.key, "sub/α.txt")
+  assert-equals(row.target.stamp.[3], 4)
+  assert-equals(row.target.byte, 8)
+  let fields = `"handle":7,"turn":1,"index":2,"row_id":"/root/sub/α.txt:1:3"`
+  assert-equals(panel._activation-fields(), `"op":"project_panel_activate",$fields`)
+  let location = `{"path":"/root/sub/α.txt","line":1,"column":3,"column_encoding":"utf8-byte"}`
+  let open = `{$fields,"direction":"current","location":$location}`
+  let reply = _json(`{"id":4,"effects":[],"project_panel_open":$open}`)
+  let action = reply.get("project_panel_open").!
+  assert(panel._check-activation(reply, 4) is :ok true)
+  assert(panel._check-activation(reply, 5) is :err)
+  let gone = _with-field(action, "location", :null)
+  assert(panel._check-activation(_with-field(reply, "project_panel_open", gone), 4) is :ok false)
+  for field in ["id", "effects", "project_panel_open", "call", "project_open", "error"] {
+    assert(panel._check-activation(_with-field(reply, field, :bool true), 4) is :err)
+  }
+  for field in ["handle", "turn", "index", "row_id", "direction", "location", "history_query", "extra"] {
+    let bad = _with-field(action, field, :str "horizontal")
+    assert(panel._check-activation(_with-field(reply, "project_panel_open", bad), 4) is :err)
+  }
+  for field in ["path", "line", "column", "column_encoding", "extra"] {
+    let bad = _with-field(action, "location", _with-field(_json(location), field, :uint 7))
+    assert(panel._check-activation(_with-field(reply, "project_panel_open", bad), 4) is :err)
+  }
+  panel.selected = 0
+  assert(panel._check-activation(reply, 4) is :err)
+}
+
+fn(test-runtime) freezes-the-panel-destination-and-cancels-before-ordered-close() {
+  let session = _activation-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let panel = plugins.results-panel.!
+  plugins.project-panel-open = ""
+  _dispatch-input(session.&, :key ENTER)
+  plugins.project-panel-open = plugins.project-command
+  panel.focused = false
+  session.activate-panel().!
+  panel.focused = true
+  let input: decoder = .0 | .{ held = :some 10 }
+  _dispatch-input(session.&, input.next-for-picker(0, [], :panel).!)
+  assert(plugins.queue.is-empty())
+  _dispatch-input(session.&, :key ENTER)
+  let batch = plugins.queue.[0]
+  let item = plugins.active.[0]
+  let pending = panel.pending.!
+  assert(session._current-activation(item, batch.&, panel, pending))
+  assert(not session._current-activation(item, batch.&, panel, pending | .{ pane = 1 }))
+  assert(not session._current-activation(item, batch.&, panel, pending | .{ selected = 1 }))
+  assert(not session._current-activation(item | .{ generation = 8 }, batch.&, panel, pending))
+  session.document-epoch = session.document-epoch + 1
+  assert(not session._current-activation(item, batch.&, panel, pending))
+  let before = session._event-state()
+  for action in [:key ENTER, :page true, :key 106, :arrow 106, :paste "x".span-bytes(), :key 105]: span[terminal-input] {
+    _dispatch-input(session.&, action)
+  }
+  assert(before == session._event-state() and panel.selected == 0 and plugins.queue.len() == 1)
+  _dispatch-input(session.&, :key 113)
+  _dispatch-input(session.&, :key 113)
+  assert(panel.pending.!.cancelled and panel.pending.!.closing)
+  assert(plugins.queue.len() == 2 and plugins.queue.[1].operation is :panel-close)
+  let _ = session.poll-callback()
+  assert(plugins.results-panel is :none and plugins.queue.len() == 1 and plugins.discard-picker-input)
+  assert(plugins.queue.[0].operation is :panel-close and plugins.active.len() == 1)
+}
+
+fn(test-runtime) cancels-pending-panel-input-and-retires-with-its-owner() {
+  for cancel in [ESCAPE, CTRL_C] {
+    let session = _activation-session()
+    defer session.release()
+    let plugins = session.plugins.&
+    let panel = plugins.results-panel.!
+    _dispatch-input(session.&, :key ENTER)
+    _dispatch-input(session.&, :key cancel)
+    assert(panel.pending.!.cancelled)
+    let _ = session.poll-callback()
+    assert(panel.pending is :none and panel.focused and plugins.queue.is-empty())
+    _dispatch-input(session.&, :key ENTER)
+    plugins.discard-picker-input = false
+    plugins.remove(0)
+    assert(plugins.results-panel is :none and plugins.discard-picker-input)
+    let _ = session.poll-callback()
+    assert(plugins.queue.is-empty() and plugins.queued-bytes == 0)
+  }
+}

@@ -15,6 +15,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-split-symbols OWNER] [--grant-split-jumps OWNER]
               [--grant-symbols OWNER/COMMAND] [--grant-project-search OWNER/COMMAND]
               [--grant-project-toggle OWNER/COMMAND] [--grant-project-panel OWNER/COMMAND]
+              [--grant-project-panel-open OWNER/COMMAND]
               [--grant-project-open OWNER/COMMAND] [--grant-project-split OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
@@ -87,6 +88,9 @@ for that workspace. Only unchanged saved results can open. Press Ctrl-H
 for an older query and Ctrl-L for a newer one or your original draft.
 The picker remembers the last 100 Enter queries per plugin and root.
 Use --plugin-state PATH to keep them between sessions.
+With both panel and open grants, add --grant-project-panel-open OWNER/COMMAND
+for that same command to open the selected panel row with Enter. The panel
+keeps focus and the query history stays unchanged.
 Add --grant-project-split OWNER/COMMAND for the same command to open a
 match below with Ctrl-S or to the right with Ctrl-V. Splits require Vim
 mode and a single pane. Use Ctrl-W w to switch panes or :close to return.
@@ -168,6 +172,7 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
   }
   if (not session.agent.modal()) and session.plugins.dialog is :none and
       session.plugins.results-panel is :some panel and panel.focused {
+    if panel.pending.is-some() and not (action is :key) { return }
     if action is :page down {
       panel.page(down, _back(session.dimensions.height, 3).max(1), session.config.scrolloff ? 0)
       return
@@ -340,6 +345,9 @@ fn _terminal-loop(session: *workspace): status {
         if session.plugins.dialog is :some prompt and prompt.project is :some project and project.panel { continue }
         if session.request-quit(false) is :ok { break }
         session.notice = "Unwritten changes. Resize to continue"
+      } else if action is :key code and session.plugins.results-panel is :some panel and panel.pending.is-some() {
+        // Cancellation stays available under the resize prompt.
+        if session.plugins.panel-key(code, session.dimensions.height) is :err error { session.notice = error }
       }
       continue
     }
@@ -380,6 +388,7 @@ fn _run(args: span[string]): status {
   let project-open = ""
   let project-split = ""
   let project-panel = ""
+  let project-panel-open = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -431,6 +440,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-project-panel requires OWNER/COMMAND" }
         if project-panel.non-empty() { return :err "Duplicate project panel grant" }
         project-panel = arg
+      } else if option == "--grant-project-panel-open" {
+        if not _valid-grant(arg) { return :err "--grant-project-panel-open requires OWNER/COMMAND" }
+        if project-panel-open.non-empty() { return :err "Duplicate project panel open grant" }
+        project-panel-open = arg
       } else if option == "--grant-project-open" {
         if not _valid-grant(arg) { return :err "--grant-project-open requires OWNER/COMMAND" }
         if project-open.non-empty() { return :err "Duplicate project open grant" }
@@ -532,7 +545,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.24)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.25)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
@@ -540,7 +553,7 @@ fn _run(args: span[string]): status {
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
       "--grant-project-search" or "--grant-project-toggle" or "--grant-project-panel" or
-      "--grant-project-open" or "--grant-project-split" or "--grant-references" or
+      "--grant-project-panel-open" or "--grant-project-open" or "--grant-project-split" or "--grant-references" or
       "--grant-workspace-symbols" or "--grant-symbols" or
       "--grant-split-jumps" or "--grant-split-symbols" or "--grant-split-breadcrumbs" or
       "--grant-breadcrumb-jumps" or
@@ -577,6 +590,10 @@ fn _run(args: span[string]): status {
   if option == "--grant-project-panel" { return :err "--grant-project-panel requires OWNER/COMMAND" }
   if project-panel.non-empty() and project-panel != project-command {
     return :err "--grant-project-panel requires --grant-project-search for the same OWNER/COMMAND"
+  }
+  if option == "--grant-project-panel-open" { return :err "--grant-project-panel-open requires OWNER/COMMAND" }
+  if project-panel-open.non-empty() and (project-panel-open != project-panel or project-panel-open != project-open) {
+    return :err "--grant-project-panel-open requires --grant-project-panel and --grant-project-open for the same OWNER/COMMAND"
   }
   if option == "--grant-project-open" { return :err "--grant-project-open requires OWNER/COMMAND" }
   if option == "--grant-project-split" { return :err "--grant-project-split requires OWNER/COMMAND" }
@@ -727,7 +744,7 @@ fn _run(args: span[string]): status {
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
-      project-search, project-command, project-open, project-split, project-toggle, project-panel,
+      project-search, project-command, project-open, project-split, project-toggle, project-panel, project-panel-open,
       symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
