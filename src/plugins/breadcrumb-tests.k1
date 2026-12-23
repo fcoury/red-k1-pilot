@@ -1,0 +1,298 @@
+fn(test) reads-only-granted-breadcrumb-settings-and-rejects-malformed-values() {
+  let table = "[plugin_config.barbecue]\n"
+  let options: settings = .0
+  let source = "${table}enabled=false\nnerd_font=false\nshow_directory=false\nshow_file=false\nshow_folder_icon=true\nshow_symbols=false\nseparator=\"#\" # comment\ntruncate_marker='...'"
+  options.parse(source).!
+  let defaults = _json(options.breadcrumb-options.to-json())
+  for key in ["enabled", "nerd_font", "show_directory", "show_file", "show_symbols"] {
+    assert(defaults.get(key) is :some :bool true)
+  }
+  assert(defaults.get("show_folder_icon") is :some :bool false)
+  assert(defaults.get("separator") is :some :str "")
+  assert(defaults.get("truncate_marker") is :some :str "…")
+  options.read-breadcrumbs = true
+  options.parse(source).!
+  let configured = _json(options.breadcrumb-options.to-json())
+  for key in ["enabled", "nerd_font", "show_directory", "show_file", "show_symbols"] {
+    assert(configured.get(key) is :some :bool false)
+  }
+  assert(configured.get("show_folder_icon") is :some :bool true)
+  assert(configured.get("separator") is :some :str "#")
+  assert(configured.get("truncate_marker") is :some :str "...")
+  let invalid: span[string] = [
+    "enabled=1", "show_file='false'", "show_directory=on", "nerd_font=true\nnerd_font=false",
+    "show_symbols", "show_folder_icon=false extra", "separator=12", "truncate_marker=false",
+    "separator='a'\n'separator'='b'", "[plugin_config.barbecue]\nenabled=true",
+    `separator="\u001b"`, `separator="\u009b"`, `truncate_marker="\u202e"`, `separator="\n"`,
+  ]
+  for line in invalid { assert(options.parse("$table$line") is :err) }
+}
+
+fn(test) limits-breadcrumbs-to-the-requested-root-and-owner() {
+  assert-equals(_breadcrumb-components("/work", "/work/café/雪/a.rs"), `["café","雪","a.rs"]`)
+  assert-equals(_breadcrumb-components("/work", "/worker/secrets/a.rs"), `["a.rs"]`)
+  assert-equals(_breadcrumb-components("/work", ""), "[]")
+  assert-equals(_breadcrumb-components("/", "/lib/main.rs"), `["lib","main.rs"]`)
+  let origin: plugin-source = .0 | .{ path = "/test/owner.lua" }
+  let grant: script-grant = .{ path = origin.path, source = origin.path }
+  assert(grant.permits(origin, true, [], :breadcrumbs))
+  assert(not grant.permits(origin, false, [], :breadcrumbs))
+  assert(not grant.permits(origin | .{ discovered = true }, true, [], :breadcrumbs))
+  assert(script-grant/resolve("breadcrumbs", "owner", [origin, origin]) is :err)
+  assert(not _supported-event("window_bar:action:barbecue"))
+}
+
+fn(test-runtime) requires-an-explicit-lua-grant-and-never-routes-bar-actions() {
+  assert(_run(["--grant-breadcrumbs", "bar"]) is :err "--grant-breadcrumbs requires --plugin-host")
+  assert(_run(["--grant-breadcrumbs", "bar", "--grant-breadcrumbs", "other"]) is :err)
+  assert(_run(["--plugin-host", "/worker", "--grant-breadcrumbs", "bar", "--plugin-dir", "bar.lua"]) is :err)
+  for grant in ["--grant-inlay-hints", "--grant-viewport", "--grant-progress"] {
+    assert(_run(["--plugin-host", "/worker", "--grant-breadcrumbs", "bar", grant, "bar"]) is :err)
+  }
+  let item = plugin/new("bar", "/bar.lua", ptr/null)
+  defer item.release()
+  let action = "window_bar:action:barbecue"
+  let catalog = _json(`{"id":1,"commands":[],"events":["editor:ready","$action"]}`)
+  assert(item.register(catalog) is :err)
+  item.reads-breadcrumbs = true
+  item.register(catalog).!
+  assert-equals(item.events, ["editor:ready"])
+  assert(item.register(_json(`{"id":1,"commands":[],"events":["$action","$action"]}`)) is :err)
+  let grant: script-grant = .{ source = item.path, path = item.path }
+  let origin: plugin-source = .0 | .{ path = item.path, reload = true }
+  assert(grant.permits(origin, false, [item], :breadcrumbs))
+  assert(not grant.permits(origin, false, [item], :inlay))
+  assert(not grant.permits(origin | .{ reload = false }, false, [item], :breadcrumbs))
+}
+
+let FILE_TRAIL: string = `{"window_id":0,"document_id":1,"marker":"…","segments":[
+  {"id":"directory:0:src","text":"src"},
+  {"id":"separator:1","text":" / "},
+  {"id":"file-icon","text":"a ","fg":14211294},
+  {"id":"file","text":"name.rs"}
+]}`
+
+fn(test) rejects-invalid-bar-identities-labels-actions-and-colors() {
+  let value = _json(FILE_TRAIL)
+  let parts = _array(value, "segments")
+  let binding: view-binding = .0 | .{ document-id = 1 }
+  let valid = _read-breadcrumbs(value, binding, "…").!
+  assert-equals(valid.segments.[1].style.fg, 0x67676f)
+  assert-equals(valid.segments.[2].style.bits, LITERAL_FG)
+  assert(_read-breadcrumbs(value, binding, "...") is :err)
+  assert(_read-breadcrumbs(value, binding | .{ window-id = 2 }, "…") is :err)
+  assert(_read-breadcrumbs(value, binding | .{ document-id = 2 }, "…") is :err)
+  let icon = parts.[2]
+  let bad: span[rpc-value] = [
+    _with-field(icon, "action", :str "jump:2"),
+    _with-field(icon, "unknown", :null),
+    _with-field(icon, "fg", :int -1),
+    _with-field(icon, "fg", :int 16777216),
+    _with-field(icon, "fg", :float 1.0),
+    _with-field(icon, "fg", :null),
+    _with-field(icon, "text", :str "line\nbreak"),
+    _with-field(icon, "text", :str ""),
+    _with-field(parts.[0], "id", :str "directory:0:bad\tname"),
+    _with-field(parts.[0], "id", :str "directory::x"),
+    _with-field(parts.[0], "id", :str "directory:0:"),
+    _with-field(parts.[0], "id", :str "directory:00:x"),
+    _with-field(parts.[0], "id", :str "directory:0:../x"),
+    _with-field(parts.[0], "id", :str ""),
+    _with-field(parts.[0], "id", :str "separator:0"),
+    _with-field(parts.[3], "id", :str "symbol:2"),
+    _with-field(parts.[3], "fg", :int 0),
+  ]
+  for item in bad {
+    assert(_read-breadcrumbs(_with-field(value, "segments", :array [item]), binding, "…") is :err)
+  }
+  assert(_read-breadcrumbs(_with-field(value, "segments", :array [icon, icon]), binding, "…") is :err)
+  assert(_read-breadcrumbs(_with-field(value, "style", :null), binding, "…") is :err)
+}
+
+fn(test-runtime) bounds-the-whole-trail-including-the-marker() {
+  let binding: view-binding = .0 | .{ document-id = 1 }
+  let value = _json(FILE_TRAIL)
+  let file = _array(value, "segments").[3]
+  let text = string/wrap-byte-buffer(buffer/filled[u8](64 * arena/kb, 97))
+  let options: settings = .0 | .{ read-breadcrumbs = true }
+  for key in ["separator", "truncate_marker"] {
+    let table = "[plugin_config.barbecue]\n$key="
+    assert(options.parse("${table}'${text.take(4096)}'") is :ok)
+    assert(options.parse("${table}'${text.take(4097)}'") is :err)
+    assert(options.parse("${table}''") is :ok)
+  }
+  assert-equals(options.breadcrumb-options.marker(), "")
+  let full = _with-field(file, "text", :str text.drop(3))
+  let extra = _with-field(file, "text", :str text.drop(2))
+  assert(_read-breadcrumbs(_with-field(value, "segments", :array [full]), binding, "…") is :ok)
+  assert(_read-breadcrumbs(_with-field(value, "segments", :array [extra]), binding, "…") is :err)
+  let parts = mem/current-arena().alloc-buffer[rpc-value](513)
+  parts.fill(file)
+  assert(_read-breadcrumbs(_with-field(value, "segments", :array parts.as-span()), binding, "…") is :err)
+}
+
+fn(test-runtime) delivers-only-the-current-window-to-the-breadcrumb-listener() {
+  let session = _state-session(.0)
+  defer session.release()
+  let owner = session.plugins.active.[0].&
+  owner.reads-breadcrumbs = true
+  let startup = session._breadcrumb-fields(false, true)
+  assert(startup.contains-string(`"options":`))
+  let batch: plugin-batch = .0 | .{ operation = :event, fields = `"op":"event"`, theme = :some true }
+  let fields = session._delivery-fields(owner.*, batch.&).!
+  let projection = _json(`{$fields}`).get("breadcrumbs").!
+  assert(_only-fields(projection, ["window", "light"]))
+  assert(projection.get("light") is :some :bool true)
+  let window = projection.get("window").!
+  assert(_only-fields(window, ["window_id", "document_id", "buffer_index", "revision", "cursor", "breadcrumb_components"]))
+  assert(_only-fields(window.get("cursor").!, ["x", "y", "lsp_character"]))
+  assert-equals(json/to-string(window.get("breadcrumb_components").!), `["a"]`)
+  assert(not fields.contains-string("/a"))
+  assert(not fields.contains-string("second"))
+  let peer = _example-plugin("other", "Tick")
+  defer peer.release()
+  assert(not session._delivery-fields(peer, batch.&).!.contains-string("breadcrumbs"))
+  let operations: span[plugin-operation] = [:agent, :command]
+  for op in operations {
+    batch.operation = op
+    assert(not session._delivery-fields(owner.*, batch.&).!.contains-string("breadcrumbs"))
+  }
+  session.select(1)
+  batch.operation = :saved
+  let saved = session._delivery-fields(owner.*, batch.&).!
+  assert(saved.contains-string(`"document_id":2`))
+  assert(saved.contains-string(`"breadcrumb_components":["b"]`))
+}
+
+fn(test-runtime) owns-the-row-until-close-and-drops-stale-bar-replies() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.active.[0].reads-breadcrumbs = true
+  plugins.active.[0].last-id = 2
+  let batch: plugin-batch = .0 | .{ operation = :ready, sent = true, generations = [1], view = session._view-binding(1) }
+  let reply = _json(`{"id":2,"effects":[],"breadcrumb_bar":$FILE_TRAIL}`)
+  let closed = _with-field(reply, "breadcrumb_bar", :null)
+  let blank = _with-field(reply, "breadcrumb_bar", _with-field(_json(FILE_TRAIL), "segments", :array []))
+  assert(session._breadcrumb-reply(1, batch.&, _with-field(reply, "id", :int 1)) is :err)
+  assert(session._breadcrumb-reply(1, batch.&, _with-field(reply, "overlay", :array [])) is :err)
+  assert(session._breadcrumb-reply(1, batch.&, _json(`{"id":2,"effects":[]}`)) is :err)
+  let scratch = arena/init(32 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  let _ = session._breadcrumb-reply(1, batch.&, _json(json/to-string(reply).copied-in(scratch))).!
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](16 * arena/kb).fill(0)
+  session._sync-breadcrumbs()
+  assert-equals(plugins.bar.content.segments.[3].text, "name.rs")
+  assert-equals(session.current().windows.bounds-at(0).height, 21)
+  let _ = session._breadcrumb-reply(1, batch.&, closed).!
+  assert(plugins.bar.storage.is-some())
+  batch.view = session._view-binding(1)
+  let _ = session._breadcrumb-reply(1, batch.&, blank).!
+  assert(plugins.bar.storage.is-some())
+  assert(plugins.bar.content.segments.is-empty())
+  let _ = session._breadcrumb-reply(1, batch.&, closed).!
+  session._sync-breadcrumbs()
+  assert-equals(session.current().windows.bounds-at(0).height, 22)
+  batch.view = session._view-binding(1)
+  session.select(1)
+  session.select(0)
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  assert(plugins.bar.storage is :none)
+  batch.view = session._view-binding(1)
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  session._sync-breadcrumbs()
+  session.split-pane(true, "").!
+  assert(plugins.bar.storage is :none)
+  assert-equals(session.current().windows.bounds-at(0).y, 0)
+  session.close-pane().!
+  batch.view = session._view-binding(1)
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  session._sync-breadcrumbs()
+  session.plugin-command("plugin-unload", "one").!
+  assert(plugins.bar.storage is :none)
+  assert-equals(session.current().windows.bounds-at(0).height, 22)
+  assert(session._breadcrumb-reply(1, batch.&, reply) is :err)
+}
+
+fn(test-runtime) reflows-the-editor-and-invalidates-inlay-ranges-and-guides() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let text = string-builder/new()
+  for 0.until(45) { text.write("    item\n") }
+  assert(session.apply-edit(:formatted text.build().span-bytes()))
+  while plugins.queue.non-empty() { plugins.remove-first() }
+  let inlay = plugin/new("hints", "/hints.lua", ptr/null)
+  inlay.reads-inlay = true
+  inlay.register(_json(`{"id":1,"commands":[],"events":["viewport:changed"]}`)).!
+  plugins.activate(inlay).!
+  let guides = plugin/new("guides", "/guides.lua", ptr/null)
+  guides.reads-viewport = true
+  guides.register(_json(`{"id":1,"commands":[],"events":["viewport:changed"]}`)).!
+  plugins.activate(guides).!
+  plugins.replace-guides(session._view-binding(3), [.0 | .{ text = "│" }])
+  plugins.pending-inlay = :some (.0 | .{ view = session._inlay-binding(2), end-line = 22, server-id = :some 17 })
+  plugins.replace-hints(session._inlay-binding(2), [.0 | .{ text = " hint" }])
+  plugins.replace-breadcrumbs(session._view-binding(1), .0)
+  session._sync-breadcrumbs()
+  _expect-events(plugins, ["viewport:changed"])
+  assert-equals(plugins.queue.[0].generations, [2, 3])
+  assert(plugins.cancel-inlay is :some 17)
+  assert(plugins.pending-inlay is :none)
+  assert(session.as-inlay-marks().is-empty())
+  assert(session.as-guides().is-empty())
+  let view = _json(session.plugin-viewport())
+  assert(_unsigned(view.get("height")) is :some 21)
+  assert(_unsigned(view.get("content_top")) is :some 1)
+  assert-equals(_array(view, "rows").len(), 21)
+  assert-equals(session._inlay-fields(false).end-line, 21)
+  let window = _array(_json(session.plugin-windows()), "windows").[0]
+  assert(_unsigned(window.get("height")) is :some 22)
+  assert(_unsigned(window.get("content_bounds").!.get("y")) is :some 1)
+  let screen = session.current().as-display()
+  let image = screen.render(mem/current-arena())
+  assert-equals(image.caret.y, 1)
+  assert-equals(image.row(0).[3].text, " ")
+  assert-equals(image.row(1).[3].text, "1")
+  _press(session.current(), "31j")
+  assert-equals(session.current().windows.current().top, 14)
+  session.resize(.{ width = 60, height = 12 })
+  assert-equals(session.current().windows.bounds-at(0).height, 9)
+  let caret = session.current().as-display().render(mem/current-arena()).caret
+  assert(caret.y > 0 and caret.y < 10)
+  plugins.clear-breadcrumbs()
+  session._sync-breadcrumbs()
+  assert-equals(session.current().windows.bounds-at(0).height, 10)
+}
+
+fn(test-runtime) clips-breadcrumb-segments-by-cells-and-inherits-the-retained-style() {
+  let image: grid = .0 | .{ cells = mem/current-arena().alloc-buffer[cell](5), width = 5 }
+  let icon = TEXT | .{ fg = 0xd8d8de, bits = LITERAL_FG }
+  let divider = TEXT | .{ fg = 0x67676f }
+  let segments: span[overlay-line] = [
+    .{ text = "very-long", style = TEXT }, .{ text = " / ", style = divider },
+    .{ text = "雪", style = icon }, .{ text = "é", style = TEXT },
+  ]
+  image.paint-breadcrumbs(.{ marker = "…", segments })
+  let row = image.row(0)
+  assert-equals(row.[0].text, "…")
+  assert-equals(row.[0].style, divider)
+  assert-equals(row.[1].text, " ")
+  assert-equals(row.[2].text, "雪")
+  assert-equals(row.[2].style, icon)
+  assert-equals(row.[3].text, " ")
+  assert-equals(row.[4].text, "é")
+  assert(_paint-row(row, 0, true).contains-string("38;2;216;216;222"))
+  assert(_paint-row(row, 0, true).contains-string("38;2;134;131;141"))
+  image.paint-breadcrumbs(.{ marker = "雪雪雪", segments })
+  assert-equals(row.[0].text, "雪")
+  assert-equals(row.[2].text, "雪")
+  assert-equals(row.[4].text, "é")
+  image.paint-breadcrumbs(.{ marker = "...", segments })
+  assert-equals(row.[0].style, divider)
+  assert-equals(row.[3].text, " ")
+  assert-equals(row.[4].text, "é")
+}

@@ -83,6 +83,7 @@ type window-manager = {
   // Restoring a single window keeps its own wrap mode across buffer
   // changes without changing the user's settings or future load config.
   wrap-override: ?bool,
+  has-breadcrumbs: bool,
   dimensions,
   split,
   active: size,
@@ -100,8 +101,14 @@ ns for window-manager {
 
   fn count(self): size { if (self.split is :single) 1 else 2 }
 
+  fn content-top(self): size { if self.has-breadcrumbs and (self.split is :single) 1 else 0 }
+
   fn bounds-at(self, index: size): bounds {
-    self.dimensions.window(self.split, index)
+    let area = self.dimensions.window(self.split, index)
+    let top = self.content-top()
+    area.y = area.y + top
+    area.height = area.height - top
+    area
   }
 
   // Borrow this view only until focus changes or the editor is released.
@@ -109,6 +116,7 @@ ns for window-manager {
 
   fn open-split(*self, split) {
     if self.split != :single { return }
+    self.has-breadcrumbs = false
     self.split = split
     self.views.[1].buffer = self.views.[0].buffer
     self.active = 1

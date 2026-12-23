@@ -10,7 +10,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
               [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-inlay-hints OWNER]
-              [--grant-symbols OWNER/COMMAND]
+              [--grant-breadcrumbs OWNER] [--grant-symbols OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--agent-provider PATH [--agent-read FILE [--agent-write FILE]]]
@@ -36,6 +36,11 @@ Use --grant-inlay-hints OWNER with --plugin OWNER.lua and --lsp to show
 hints at the ends of visible lines. Use a separate owner from viewport
 and progress. Set parameter_hints = true in [plugin_config.inlay_hints]
 to include parameter names.
+Use --grant-breadcrumbs OWNER with --plugin OWNER.lua to display a file
+trail above a single pane. The plugin receives the active path relative
+to --root, or just the filename outside it. Configure the trail in
+[plugin_config.barbecue]. Use a separate owner from viewport, progress
+and inlay hints. This grant excludes buffer text, symbols and navigation.
 Use --grant-symbols OWNER/COMMAND with --plugin OWNER.lua and --lsp to
 browse the first 4096 symbols in the active file. Type to filter as they load.
 Press Escape to cancel.
@@ -264,6 +269,7 @@ fn _run(args: span[string]): status {
   let viewport-owner = ""
   let progress-owner = ""
   let inlay-owner = ""
+  let breadcrumb-owner = ""
   let symbol-command = ""
   let workspace-command = ""
   let reference-command = ""
@@ -318,6 +324,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-symbols requires OWNER/COMMAND" }
         if symbol-command.non-empty() { return :err "Duplicate symbols grant" }
         symbol-command = arg
+      } else if option == "--grant-breadcrumbs" {
+        if not _valid-owner(arg) { return :err "--grant-breadcrumbs requires OWNER" }
+        if breadcrumb-owner.non-empty() { return :err "Duplicate breadcrumbs grant" }
+        breadcrumb-owner = arg
       } else if option == "--grant-inlay-hints" {
         if not _valid-owner(arg) { return :err "--grant-inlay-hints requires OWNER" }
         if inlay-owner.non-empty() { return :err "Duplicate inlay hints grant" }
@@ -375,7 +385,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.11)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.12)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
@@ -383,7 +393,7 @@ fn _run(args: span[string]): status {
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
       "--grant-references" or "--grant-workspace-symbols" or "--grant-symbols" or
-      "--grant-inlay-hints" or "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
+      "--grant-breadcrumbs" or "--grant-inlay-hints" or "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
       "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
@@ -445,6 +455,14 @@ fn _run(args: span[string]): status {
   if inlay-owner.non-empty() and (inlay-owner == viewport-owner or inlay-owner == progress-owner) {
     return :err "Inlay hints, progress and viewport require different owners"
   }
+  if option == "--grant-breadcrumbs" { return :err "--grant-breadcrumbs requires OWNER" }
+  if breadcrumb-owner.non-empty() {
+    if plugin-host.is-empty() { return :err "--grant-breadcrumbs requires --plugin-host" }
+    if breadcrumb-owner == viewport-owner or breadcrumb-owner == progress-owner or breadcrumb-owner == inlay-owner {
+      return :err "Breadcrumbs, inlay hints, progress and viewport require different owners"
+    }
+  }
+  let breadcrumbs = script-grant/resolve("breadcrumbs", breadcrumb-owner, sources.as-span()).try
   let inlay = script-grant/resolve("inlay-hints", inlay-owner, sources.as-span()).try
   let viewport = script-grant/resolve("viewport", viewport-owner, sources.as-span()).try
   let progress = script-grant/resolve("progress", progress-owner, sources.as-span()).try
@@ -477,6 +495,7 @@ fn _run(args: span[string]): status {
   }
   settings.read-symbols = symbol-command.non-empty() or workspace-command.non-empty() or reference-command.non-empty()
   settings.read-inlay = inlay-owner.non-empty()
+  settings.read-breadcrumbs = breadcrumb-owner.non-empty()
   settings.read(config-path).try
   if check { return _send("Configuration OK\n") }
   let plugins: list[plugin-source] = .0
@@ -493,6 +512,7 @@ fn _run(args: span[string]): status {
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(), viewport, progress,
       inlay, parameter-hints = settings.parameter-hints,
+      breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
       symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },

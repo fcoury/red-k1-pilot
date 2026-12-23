@@ -1,6 +1,6 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
-local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace = ...
+local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace, breadcrumbs = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -167,6 +167,9 @@ bind(red.storage, "read", "GetStorage", "key")
 bind(red.editor, "info", "GetEditorInfo")
 red.lsp = { workspace_symbols = workspace_symbols, references = references }
 function red.lsp.document_symbols(callback, buffer_index)
+    if breadcrumbs and type(buffer_index) == "function" then
+        callback, buffer_index = buffer_index, callback
+    end
     assert(type(callback) == "function", "expected a document symbol callback")
     assert(buffer_index == nil or math.type(buffer_index) == "integer")
     return call("DocumentSymbols", { buffer_index = buffer_index }, callback)
@@ -242,7 +245,7 @@ end
 
 function red.lifecycle(name, fn)
     assert(loading and type(name) == "string" and type(fn) == "function" and not hooks[name])
-    hooks[name] = fn
+    hooks[name] = breadcrumbs and name == "activate" and wrap(fn) or fn
 end
 
 function red.test(name, fn)
@@ -319,9 +322,9 @@ function red.on(name, callback)
     assert(type(callback) == "function")
     if not loading then return listen(name, callback) end
     assert(#events < 128)
-    -- A ready listener may yield for configuration or private storage.
-    -- Keep the queue scoped to this listener and this invocation.
-    events[#events + 1] = {name, name == "editor:ready" and wrap(callback) or callback}
+    -- Snapshot reads inside a bar callback use the same deferred
+    -- delivery order as the ready listener's configuration reads.
+    events[#events + 1] = {name, (breadcrumbs or name == "editor:ready") and wrap(callback) or callback}
 end
 
 local env = {

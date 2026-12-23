@@ -125,6 +125,7 @@ ns for plugin-host {
     self.close-query()
     self.services.release()
     self.clear-guides()
+    self.clear-breadcrumbs()
     self.clear-hints()
     self.clear-overlay()
     self.release-progress()
@@ -159,7 +160,12 @@ ns for workspace {
     if item.lua and not (batch.operation is :agent) {
       fields = `$fields,"theme":"${_theme-name(self.config)}"`
     }
-    if batch.listener() and item.lua and item.reads-inlay {
+    if batch.listener() and item.lua and item.reads-breadcrumbs {
+      batch.view = self._view-binding(item.generation)
+      batch.view.light = batch.theme ? batch.view.light
+      fields = "$fields${self._breadcrumb-fields(batch.view.light, false)}"
+      if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    } else if batch.listener() and item.lua and item.reads-inlay {
       batch.view = self._inlay-binding(item.generation)
       let view = self._inlay-fields(batch.view.light)
       batch.end-line = view.end-line
@@ -206,7 +212,7 @@ ns for workspace {
         return :err COMMAND_FAILED
       }
       let fields = self._delivery-fields(item.*, batch).try
-      let check-owner = (batch.operation is :ready) or (item.reads-inlay and batch.listener())
+      let check-owner = (batch.operation is :ready) or ((item.reads-inlay or item.reads-breadcrumbs) and batch.listener())
       if item.lua and check-owner and host/child-current(item.child) != 1 {
         return :err COMMAND_FAILED
       }
@@ -219,10 +225,12 @@ ns for workspace {
       return :ok :none
     }
     if batch.operation is :agent { return :ok :some _agent-result(reply).try }
-    if item.reads-inlay and batch.listener() and host/child-current(item.child) != 1 {
+    if (item.reads-inlay or item.reads-breadcrumbs) and batch.listener() and host/child-current(item.child) != 1 {
       return :err COMMAND_FAILED
     }
-    let message = if batch.inlay-id != 0 or reply.get("inlay_requests").is-some() or
+    let message = if (item.reads-breadcrumbs and batch.listener()) or reply.get("breadcrumb_bar").is-some() {
+      self._breadcrumb-reply(item.generation, batch, reply).try
+    } else if batch.inlay-id != 0 or reply.get("inlay_requests").is-some() or
         reply.get("inlay_marks").is-some() {
       self._inlay-reply(item, batch, reply).try
     } else if reply.get("overlay").is-some() {

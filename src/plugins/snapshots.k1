@@ -121,8 +121,10 @@ ns for workspace {
       let file = self.files.[index].&
       let path = file.json-path()
       let area = windows.bounds-at(i)
+      let outer = windows.dimensions.window(windows.split, i)
+      let top = windows.content-top()
       let width = area.width - file.editor.windows.gutter
-      let bounds = `"x":${area.x},"y":${area.y},"width":${area.width},"height":${area.height}`
+      let bounds = `"x":${outer.x},"y":${outer.y},"width":${outer.width},"height":${outer.height}`
       let content = `"x":${area.x},"y":${area.y},"width":$width,"height":${area.height}`
       out.write(`{"id":$id,"window_id":$id,"active":${i == windows.active},"buffer_index":$index`)
       if include-paths { out.write(`,"file":$path,"buffer_path":$path,"name":${file.json-name()}`) }
@@ -130,7 +132,7 @@ ns for workspace {
       out.write(`,"revision":${file.editor.file.revision()},"cursor":${file.json-cursor(pane, false)}`)
       out.write(`,"viewport":{"left":${pane.left},"top":${pane.top}},"vleft":${pane.left},"vtop":${pane.top}`)
       out.write(`,$bounds,"bounds":{$bounds},"content_bounds":{$content}`)
-      out.write(`,"content_top":0,"content_width":$width,"content_height":${area.height}}`)
+      out.write(`,"content_top":$top,"content_width":$width,"content_height":${area.height}}`)
     }
     out.write("]")
     out.build()
@@ -187,7 +189,8 @@ ns for workspace {
     out.write(`{"buffer_index":${self.active},"window_id":$id`)
     if include-file { out.write(`,"file":${source.json-path()}`) }
     out.write(`,"width":${area.width},"height":${area.height},"content_start":${windows.gutter}`)
-    out.write(`,"content_width":$width,"content_top":0,"line_count":$count,"revision":${source.editor.file.revision()}`)
+    let top = windows.content-top()
+    out.write(`,"content_width":$width,"content_top":$top,"line_count":$count,"revision":${source.editor.file.revision()}`)
     out.write(`,"cursor":${source.json-cursor(pane, true)},"vtop":${pane.top},"vleft":${pane.left}`)
     out.write(`,"skipcol":${pane.skip-column},"wrap":${self.current().wrap()},"rows":[`)
     for visible in self._visible-rows() {

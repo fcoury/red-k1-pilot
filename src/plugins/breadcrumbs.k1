@@ -1,0 +1,245 @@
+let BREADCRUMB_KEYS: span[string] = [
+  "enabled", "nerd_font", "show_directory", "show_folder_icon",
+  "show_file", "show_symbols", "separator", "truncate_marker",
+]
+
+// These strings borrow startup configuration storage through the final reload.
+type breadcrumb-options = {
+  enabled: ?bool,
+  nerd-font: ?bool,
+  show-directory: ?bool,
+  show-folder-icon: ?bool,
+  show-file: ?bool,
+  show-symbols: ?bool,
+  separator: ?string,
+  truncate-marker: ?string,
+}
+
+ns for breadcrumb-options {
+  fn parse(*self, key: string, raw: string): status {
+    let value = raw.split-once("#").before.trim-ascii-space()
+    if key is {
+      "enabled" -> { self.enabled = :some settings/_boolean(value).try },
+      "nerd_font" -> { self.nerd-font = :some settings/_boolean(value).try },
+      "show_directory" -> { self.show-directory = :some settings/_boolean(value).try },
+      "show_folder_icon" -> { self.show-folder-icon = :some settings/_boolean(value).try },
+      "show_file" -> { self.show-file = :some settings/_boolean(value).try },
+      "show_symbols" -> { self.show-symbols = :some settings/_boolean(value).try },
+      "separator" or "truncate_marker" -> {
+        require symbol-icons/_quoted(raw) is :ok text and text.len() <= 4096 and
+            _safe-breadcrumb(text) else { return :err "expected single-line text up to 4096 bytes" }
+        if key == "separator" { self.separator = :some text }
+        else { self.truncate-marker = :some text }
+      },
+      _ -> {},
+    }
+    :ok
+  }
+
+  fn marker(self): string { self.truncate-marker ? "…" }
+
+  fn to-json(self): string {
+    let enabled = self.enabled ? true
+    let font = self.nerd-font ? true
+    let dirs = self.show-directory ? true
+    let folders = self.show-folder-icon ? false
+    let file = self.show-file ? true
+    let symbols = self.show-symbols ? true
+    let separator = json/to-string(self.separator ? "")
+    let flags = `"enabled":$enabled,"nerd_font":$font,"show_directory":$dirs,"show_folder_icon":$folders`
+    let labels = `"separator":$separator,"truncate_marker":${json/to-string(self.marker())}`
+    `{$flags,"show_file":$file,"show_symbols":$symbols,$labels}`
+  }
+}
+
+fn _safe-breadcrumb(text: string): bool {
+  if not _safe-inlay-text(text) { return false }
+  let points = utf8/code-points(text)
+  while points.next() is :some cp {
+    if cp == 0x061c or cp == 0x200e or cp == 0x200f or
+        (cp >= 0x202a and cp <= 0x202e) or (cp >= 0x2066 and cp <= 0x2069) { return false }
+  }
+  true
+}
+
+// Both paths have already been resolved by the host. A sibling directory
+// with a shared prefix is outside the grant. Never expose its ancestors.
+fn _breadcrumb-components(root: string, path: string): string {
+  if path.is-empty() { return "[]" }
+  let prefix = if root == "/" root else "$root/"
+  let parts: list[string] = .0
+  if root.non-empty() and path.starts-with(prefix) {
+    for part in path.drop(prefix.len()).split("/") {
+      if part.non-empty() and part != "." { parts.append(part) }
+    }
+  } else {
+    let name = ""
+    for part in path.split("/") { name = part }
+    if name.non-empty() { parts.append(name) }
+  }
+  json/to-string(parts.as-span())
+}
+
+ns for workspace {
+  fn _breadcrumb-fields(self: *workspace, light: bool, startup: bool): string {
+    let file = self.files.[self.active].&
+    let windows = file.editor.windows.&
+    let id = self.window-ids.[windows.active]
+    let cursor = file.json-cursor(windows.current().*, false)
+    let parts = _breadcrumb-components(self.root, file.path())
+    let target = `"window_id":$id,"buffer_index":${self.active},"document_id":${file.editor.file.id.number}`
+    let window = `{$target,"revision":${file.editor.file.revision()},"breadcrumb_components":$parts,"cursor":$cursor}`
+    let config = if startup `,"options":${self.plugins.breadcrumb-options.to-json()}` else ""
+    `,"breadcrumbs":{"light":$light,"window":$window$config}`
+  }
+}
+
+// Only the file trail vocabulary is allowed. Guest text is independent
+// of the identifier, including custom icons, spaces and separators.
+fn _breadcrumb-style(id: string, fg: ?rpc-value, index: size): result[style, string] {
+  if fg is :some {
+    require id == "file-icon" and _unsigned(fg) is :some color and color <= 0xffffff else {
+      return :err COMMAND_FAILED
+    }
+    return :ok (TEXT | .{ fg = color.low[u32], bits = LITERAL_FG })
+  }
+  if id == "file" or id == "file-icon" { return :ok TEXT }
+  if id == "separator:$index" and index > 0 { return :ok (TEXT | .{ fg = 0x67676f }) }
+  if id.starts-with("directory:") {
+    let parts = id.drop("directory:".len()).split-once(":")
+    require parts.after is :some name and name.non-empty() and name != "." and name != ".." and
+        (not name.contains-string("/")) and _safe-breadcrumb(name) and
+        parts.before.non-empty() and parts.before.len() <= 3 and
+        u64/from-string(parts.before) is :ok n and n < 512 and "$n" == parts.before else {
+      return :err COMMAND_FAILED
+    }
+    return :ok TEXT
+  }
+  :err COMMAND_FAILED
+}
+
+// Parsed labels borrow the reply and frame until publication. The bar arena
+// owns the published text until close, replacement, a switch or owner loss.
+type breadcrumb-content = { marker: string, segments: span[overlay-line] }
+type breadcrumb-bar = {
+  owner: u64,
+  window-id: size,
+  document-id: size,
+  storage: ?*arena,
+  content: breadcrumb-content,
+}
+
+fn _read-breadcrumbs(value: rpc-value, binding: view-binding, marker: string): result[breadcrumb-content, string] {
+  require _only-fields(value, ["window_id", "document_id", "marker", "segments"]) and
+      _unsigned(value.get("window_id")) is :some window and window == binding.window-id and
+      _unsigned(value.get("document_id")) is :some document and document == binding.document-id and
+      value.get("marker") is :some :str label and label == marker and label.len() <= 64 * arena/kb and
+      _safe-breadcrumb(label) and value.get("segments") is :some :array entries and entries.len() <= 512 else {
+    return :err COMMAND_FAILED
+  }
+  let frame = mem/current-arena()
+  let names = frame.alloc-buffer[string](entries.len())
+  let segments = frame.alloc-buffer[overlay-line](entries.len())
+  let remaining = 64 * arena/kb - label.len()
+  for entry in entries {
+    require _only-fields(entry, ["id", "text", "fg"]) and
+        entry.get("id") is :some :str id and (not names.take(it-index).as-span().position(id).is-some()) and
+        entry.get("text") is :some :str text and text.non-empty() and
+        text.len() <= remaining and _safe-breadcrumb(text) else {
+      return :err COMMAND_FAILED
+    }
+    let style = _breadcrumb-style(id, entry.get("fg"), it-index).try
+    names.[it-index] = id
+    segments.[it-index] = .{ text, style }
+    remaining = remaining - text.len()
+  }
+  :ok .{ marker = label, segments = segments.as-span() }
+}
+
+ns for plugin-host {
+  fn clear-breadcrumbs(*self) {
+    if self.bar.storage is :some storage { storage.release(); self.repaint = true }
+    self.bar = .0
+  }
+
+  // An in-flight listener may have bytes waiting on its socket. Check
+  // the process itself even if a descendant still holds the stream.
+  fn reap-bar-owner(*self) {
+    let generation = self.bar.owner
+    if generation == 0 { return }
+    require self.locate(generation) is :some index else { return self.clear-breadcrumbs() }
+    let item = self.active.[index]
+    if host/child-alive(item.child) != 1 { self.remove(index) }
+  }
+
+  fn replace-breadcrumbs(*self, binding: view-binding, content: breadcrumb-content) {
+    if self.bar.owner == binding.generation and self.bar.window-id == binding.window-id and
+        self.bar.document-id == binding.document-id and self.bar.content == content { return }
+    self.clear-breadcrumbs()
+    let storage = arena/init(16 * arena/kb)
+    let parts = storage.alloc-buffer[overlay-line](content.segments.len())
+    for part in content.segments {
+      parts.[it-index] = .{ text = part.text.copied-in(storage), style = part.style }
+    }
+    let owned: breadcrumb-content = .{ marker = content.marker.copied-in(storage), segments = parts.as-span() }
+    self.bar = .{
+      owner = binding.generation, window-id = binding.window-id, document-id = binding.document-id,
+      storage = :some storage, content = owned,
+    }
+    self.repaint = true
+  }
+}
+
+ns for workspace {
+  // The caller is already replacing or reflowing the active window and
+  // invalidating its viewport. Never carry the old row to another document.
+  fn _leave-breadcrumbs(*self) {
+    self.plugins.clear-breadcrumbs()
+    self.current().windows.has-breadcrumbs = false
+  }
+
+  // A callback or retirement changes the content bounds, never the terminal.
+  // Let the normal viewport event update guides and inlay ranges in order.
+  fn _sync-breadcrumbs(*self) {
+    if self.files.is-empty() { return }
+    let plugins = self.plugins.&
+    let state = self.current()
+    if plugins.bar.owner != 0 and (state.windows.split != :single or
+        plugins.bar.window-id != self.window-ids.[state.windows.active] or
+        plugins.bar.document-id != state.file.id.number) {
+      plugins.clear-breadcrumbs()
+    }
+    let visible = plugins.bar.owner != 0
+    if state.windows.has-breadcrumbs == visible { return }
+    let before = self._event-state()
+    state.windows.has-breadcrumbs = visible
+    state.prepare()
+    self._publish-changes(before, "WindowBar")
+  }
+
+  fn _breadcrumb-reply(*self, generation: u64, batch: *plugin-batch, reply: rpc-value): result[string, string] {
+    let binding = batch.view
+    require batch.listener() and batch.sent and batch.index < batch.generations.len() and
+        binding.generation == generation and batch.generations.[batch.index] == generation and
+        self.plugins.locate(generation) is :some index else { return :err COMMAND_FAILED }
+    let item = self.plugins.active.[index]
+    require item.lua and item.reads-breadcrumbs and
+        _only-fields(reply, ["id", "effects", "breadcrumb_bar"]) and
+        _unsigned(reply.get("id")) is :some id and id == item.last-id and
+        reply.get("effects") is :some effects and reply.get("breadcrumb_bar") is :some bar else {
+      return :err COMMAND_FAILED
+    }
+    let message = _effect-messages(effects, item.owner, true).try
+    let content: ?breadcrumb-content = if (bar is :null) :none else {
+      let options = self.plugins.breadcrumb-options
+      if options.enabled is :some false { return :err COMMAND_FAILED }
+      :some _read-breadcrumbs(bar, binding, options.marker()).try
+    }
+    if self.quit or self._view-binding(generation) != binding or self.current().windows.split != :single {
+      return :ok message
+    }
+    if content is :some next { self.plugins.replace-breadcrumbs(binding, next) }
+    else { self.plugins.clear-breadcrumbs() }
+    :ok message
+  }
+}

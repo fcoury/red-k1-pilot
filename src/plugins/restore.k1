@@ -165,6 +165,7 @@ ns for workspace {
     state.prepare()
     if not (self._startup-scratch() and self._restore-current(item)) { return :err RESTORE_DENIED }
     let before = self._event-state()
+    self._leave-breadcrumbs()
     self.leave-document()
     self.find.cache.release()
     self.files.[0].editor.release()

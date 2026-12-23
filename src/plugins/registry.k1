@@ -42,6 +42,7 @@ type plugin = {
   reads-viewport: bool,
   reads-progress: bool,
   reads-inlay: bool,
+  reads-breadcrumbs: bool,
   last-inlay: size,
   inlay-origin,
   reads-symbols: bool,
@@ -64,7 +65,7 @@ ns for plugin {
       owner = owner.copied-in(storage),
       lua = path.ends-with(".lua"), packaged = false, discovered = false, explicit-startup = false,
       exports = false, before-exit = false, reads-viewport = false, reads-progress = false, reads-symbols = false,
-      reads-inlay = false, last-inlay = 0, inlay-origin = .0,
+      reads-inlay = false, reads-breadcrumbs = false, last-inlay = 0, inlay-origin = .0,
       reads-workspace-symbols = false, reads-references = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
@@ -110,7 +111,15 @@ ns for plugin {
       declarations.append-in(self.storage, .{ name = name.copied-in(self.storage), agent, arguments })
     }
     let subscriptions: list[string] = .0
+    let bar-action = false
     for event in events {
+      // The file trail cannot have actions. Accept the bundled listener
+      // once without ever installing a route to invoke it.
+      if event is :str "window_bar:action:barbecue" {
+        if bar-action or not (self.lua and self.reads-breadcrumbs) { return :err LOAD_FAILED }
+        bar-action = true
+        continue
+      }
       require event is :str name and _supported-event(name) and
           not subscriptions.position(name).is-some() else { return :err LOAD_FAILED }
       if name == "lsp:progress" and not (self.lua and
@@ -121,6 +130,9 @@ ns for plugin {
         return :err LOAD_FAILED
       }
       subscriptions.append-in(self.storage, name.copied-in(self.storage))
+    }
+    if self.reads-breadcrumbs and not subscriptions.position("editor:ready").is-some() {
+      return :err LOAD_FAILED
     }
     self.events = subscriptions.as-span()
     self.commands = declarations.as-span()
@@ -133,6 +145,9 @@ type plugin-host = {
   viewport: script-grant,
   progress: script-grant,
   inlay: script-grant,
+  breadcrumbs: script-grant,
+  breadcrumb-options,
+  bar: breadcrumb-bar,
   parameter-hints: ?bool,
   inlay-epoch: u64,
   pending-inlay: ?inlay-request,
@@ -201,6 +216,7 @@ ns for plugin-host {
     if self.outline is :some flow and flow.generation == generation { self.close-symbols() }
     if self.symbol-search is :some search and search.generation == generation { self.close-symbol-search() }
     if self.active.[index].reads-inlay { self.retire-inlay() }
+    if self.bar.owner == generation { self.clear-breadcrumbs() }
     if self.active.[index].reads-progress { self.release-progress() }
     if self.overlay.owner == generation { self.clear-overlay() }
     if self.guides.owner == generation { self.clear-guides() }

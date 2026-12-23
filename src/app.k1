@@ -23,6 +23,7 @@ type display = {
   // Borrowed only for a paint, until the workspace changes search results.
   matches: search-ink,
   guides: span[guide],
+  breadcrumbs: breadcrumb-content,
   hints: span[inlay-mark],
   label: string,
   dirty: bool,
@@ -49,6 +50,7 @@ ns for editor {
       syntax = self.file.as-syntax(),
       matches = .0,
       guides = .0,
+      breadcrumbs = .0,
       hints = .0,
       label = string/wrap-bytes(self.file.label),
       dirty = self.file.dirty(),

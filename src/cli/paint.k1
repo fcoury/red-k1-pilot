@@ -25,7 +25,7 @@ fn _light(rgb: u32): u32 {
     0xa0a0a1 -> 0x2b2a30, 0x5a3034 -> 0xf4c6c8, 0x33262a -> 0xf8e2e3,
     0xe5666b -> 0xc0343b, 0x8fa8c8 -> 0x3b5f92, 0x8fbcb4 -> 0x2c7268,
     0xd5a458 -> 0x985f0e, 0xc2a78c -> 0x86603c, 0x5a5a66 -> 0x85828c,
-    0x7a7a86 -> 0x77757f,
+    0x7a7a86 -> 0x77757f, 0x67676f -> 0x86838d,
     _ -> rgb,
   }
 }
@@ -109,6 +109,7 @@ ns for painter {
     if session.find.active() { state.mode = :search }
     state.matches = session.as-search-ink()
     state.guides = session.as-guides()
+    state.breadcrumbs = session.plugins.bar.content
     state.hints = session.as-inlay-marks()
     if state.label.is-empty() { state.label = "[No Name]" }
     else {

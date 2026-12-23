@@ -1,7 +1,7 @@
 // Pin the sole direct Lua startup argument and its resolved parent in the
 // startup arena. The ordinary loader still opens the leaf without following links.
-type script-scope = either { viewport, progress, inlay, symbols, workspace-symbols, references }
-type script-access = { path: string, fields: string, inlay: ?inlay-origin }
+type script-scope = either { viewport, progress, inlay, breadcrumbs, symbols, workspace-symbols, references }
+type script-access = { path: string, fields: string, inlay: ?inlay-origin, breadcrumbs: bool }
 type script-grant = { source: string, path: string }
 
 ns for script-grant {
@@ -29,6 +29,7 @@ ns for script-grant {
         return if scope is {
           :progress -> item.reads-progress,
           :inlay -> item.reads-inlay,
+          :breadcrumbs -> item.reads-breadcrumbs,
           :viewport -> item.reads-viewport,
           :symbols -> item.reads-symbols,
           :workspace-symbols -> item.reads-workspace-symbols,
@@ -82,6 +83,7 @@ type view-binding = {
   epoch: u64,
   generation: u64,
   buffer-index: size,
+  document-id: size,
   revision: u64,
   window-id: size,
   line: u32,
@@ -102,11 +104,16 @@ ns for workspace {
       let size = self.dimensions
       let fields = `,"progress":{"width":${size.width},"height":${size.height},"light":${self.config.light}}`
       .0 | .{ path = host.progress.path, fields }
+    } else if host.breadcrumbs.permits(origin, startup, host.active.as-span(), :breadcrumbs) {
+      .0 | .{
+        path = host.breadcrumbs.path, breadcrumbs = true,
+        fields = self._breadcrumb-fields(self.config.light, true),
+      }
     } else if host.inlay.permits(origin, startup, host.active.as-span(), :inlay) {
       let options = if host.parameter-hints is :some enabled `{"parameter_hints":$enabled}` else "{}"
       let binding = self._inlay-binding(0)
       let view = self._inlay-fields(binding.light)
-      .{
+      .0 | .{
         path = host.inlay.path, fields = `,"inlay":$options${view.fields}`,
         inlay = :some .{ view = binding, end-line = view.end-line },
       }
@@ -134,6 +141,7 @@ ns for workspace {
     if self.plugins.dialog is :some prompt { light = prompt.preview-light() ? light }
     .{
       epoch = self.plugins.view-epoch, generation, light, line = state.cursor.line,
+      document-id = self.current().file.id.number,
       buffer-index = state.buffer-index, revision = state.revision, window-id = state.window-id,
       top = state.top, left = state.left, skip-column = state.skip-column,
       wrap = state.wrap, area = state.area,

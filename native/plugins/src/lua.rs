@@ -1,6 +1,8 @@
 //! Lua scripts and packages. The agent path prepares a fresh instance from
 //! the active generation's in-memory source and cannot emit editor effects.
 use super::*;
+#[path = "breadcrumbs.rs"]
+mod breadcrumbs;
 #[path = "inlay.rs"]
 mod inlay;
 #[path = "progress.rs"]
@@ -184,6 +186,7 @@ impl Command {
 
 #[derive(Default)]
 struct Turn {
+    bar: Option<breadcrumbs::Bar>,
     hints: Option<inlay::Hints>,
     retiring: bool,
     initial_info: Option<Value>,
@@ -251,6 +254,21 @@ fn host_request(
     meter: Arc<AtomicUsize>,
 ) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
+        // The file bar has only a snapshot of its window. Never issue
+        // workspace reads or server requests on behalf of that listener.
+        if !readonly && matches!(method.as_str(), "GetWindows" | "DocumentSymbols") {
+            let local = {
+                let turn = state.lock().unwrap();
+                turn.bar.as_ref().and_then(|bar| if method == "GetWindows" {
+                    bar.windows()
+                } else {
+                    Some(json!({"ok":false,"error":"no language server is available for this file"}))
+                })
+            };
+            if let Some(value) = local {
+                return lua.to_value(&json!({"ok":true,"value":value}));
+            }
+        }
         // Activation callbacks only see the display metadata supplied by
         // the host. Command reads still take the normal workspace path.
         if method == "GetEditorInfo" && !readonly {
@@ -480,6 +498,8 @@ fn emit(lua: &Lua, state: State, op: &'static str, readonly: bool) -> mlua::Resu
 }
 
 pub(super) struct Plugin {
+    bar: Option<breadcrumbs::Bar>,
+    initial_bar: Option<Value>,
     hints: Option<inlay::Hints>,
     initial_info: Option<Value>,
     overlay: Option<progress::Overlay>,
@@ -576,6 +596,10 @@ impl Plugin {
                 options["plugin_config"] = json!({});
             }
         }
+        let breadcrumbs = config.get("breadcrumbs").filter(|_| !readonly);
+        if let Some(snapshot) = breadcrumbs {
+            options["plugin_config"]["barbecue"] = breadcrumbs::options(snapshot)?;
+        }
         // Preserve the shape of old load messages. Only K1 can supply
         // startup metadata and opt a particular owner into receiving cwd.
         if let Some(count) = config["startup_file_count"].as_u64() {
@@ -654,10 +678,14 @@ impl Plugin {
                 lua.load(include_str!("services.lua")).into_function()?,
                 lua.load(include_str!("workspace_symbols.lua"))
                     .into_function()?,
+                breadcrumbs.is_some(),
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;
         progress::install(&lua, &ctx, state.clone(), readonly)?;
+        if breadcrumbs.is_some() {
+            breadcrumbs::install(&lua, &ctx, state.clone())?;
+        }
         let loader = modules::install(&lua, &env, &ctx, source.len(), fetch, frozen)?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
@@ -693,7 +721,9 @@ impl Plugin {
         for registration in subscriptions.sequence_values::<Table>() {
             let pair = registration?;
             let event: String = pair.raw_get(1)?;
-            ensure!(supported_event(&event), "unknown event");
+            if event != breadcrumbs::ACTION || breadcrumbs.is_none() {
+                ensure!(supported_event(&event), "unknown event");
+            }
             events.entry(event).or_default().push(pair.raw_get(2)?);
         }
         ensure!(
@@ -701,6 +731,8 @@ impl Plugin {
             "no declarations"
         );
         Ok(Self {
+            bar: breadcrumbs.map(breadcrumbs::Bar::new),
+            initial_bar: breadcrumbs.cloned(),
             hints: None,
             initial_view: None,
             initial_info: None,
@@ -806,8 +838,22 @@ impl Plugin {
         decode(&self.lua, value).map_err(anyhow::Error::msg)
     }
 
+    fn attach_bar(&mut self, snapshot: &Value) -> Result<(), &'static str> {
+        if let Some(mut bar) = self.bar.take() {
+            let info = bar.attach(snapshot)?;
+            let mut turn = self.state.lock().unwrap();
+            turn.snapshot = Some(info);
+            turn.bar = Some(bar);
+        }
+        Ok(())
+    }
+
     fn activate(&mut self, state: Option<&Value>) -> Result<Vec<(String, String)>> {
         self.begin(&Value::Null);
+        if let Some(snapshot) = self.initial_bar.take() {
+            self.attach_bar(&snapshot).map_err(anyhow::Error::msg)?;
+            self.events.entry("editor:ready".into()).or_default();
+        }
         {
             let mut turn = self.state.lock().unwrap();
             turn.initial_info = self.initial_info.take();
@@ -827,6 +873,7 @@ impl Plugin {
         self.triggers = None;
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         self.layers = turn.layers;
+        self.bar = turn.bar;
         self.hints = turn.hints;
         self.overlay = turn.overlay;
         Ok(turn.effects.messages)
@@ -972,6 +1019,10 @@ impl Plugin {
         let theme = msg.get("theme").filter(|v| v.is_string()).cloned();
         if event {
             self.begin(&Value::Null);
+            if name == breadcrumbs::ACTION {
+                return Err(INVALID);
+            }
+            self.attach_bar(&msg["breadcrumbs"])?;
             if (self.layers.is_some() || self.hints.is_some())
                 && let Some(view) = msg.get("view")
             {
@@ -1026,6 +1077,13 @@ impl Plugin {
             }
             let turn = std::mem::take(&mut *self.state.lock().unwrap());
             let mut reply = json!({"effects":turn.effects.messages});
+            if let Some(bar) = turn.bar {
+                if failed {
+                    return Err(FAILED);
+                }
+                reply["breadcrumb_bar"] = bar.publish();
+                self.bar = Some(bar);
+            }
             if let Some(mut hints) = turn.hints {
                 if failed {
                     return Err(FAILED);
@@ -1111,6 +1169,11 @@ impl Drop for Plugin {
             self.begin(&Value::Null);
             self.state.lock().unwrap().layers = self.layers.take();
             self.state.lock().unwrap().overlay = self.overlay.take();
+            if let Some(bar) = self.bar.take() {
+                let mut turn = self.state.lock().unwrap();
+                turn.bar = Some(bar);
+                turn.retiring = true;
+            }
             if let Some(hints) = self.hints.take() {
                 let mut turn = self.state.lock().unwrap();
                 turn.hints = Some(hints);

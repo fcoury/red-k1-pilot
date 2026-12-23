@@ -258,10 +258,14 @@ int red_child_quiet(struct child *c) {
 // A ready callback can replace the initial buffer. A child holding a
 // departed worker's pipes is not the owner. Keep tracking the process
 // group through shutdown, even after a later malformed reply.
-int red_child_current(struct child *c) {
+int red_child_alive(struct child *c) {
     if (!c || !c->server) return 0;
     c->ready_owner = 1;
-    return !reaped(c) && !c->pending.len && red_child_quiet(c);
+    return !reaped(c);
+}
+
+int red_child_current(struct child *c) {
+    return red_child_alive(c) && !c->pending.len && red_child_quiet(c);
 }
 
 int red_child_read(struct child *c, unsigned char *out, size_t capacity) {

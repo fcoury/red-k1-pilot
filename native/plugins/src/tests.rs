@@ -1,5 +1,81 @@
 use super::*;
 
+fn bar_load() -> Value {
+    json!({"id":1,"op":"load","language":"lua","owner":"crumb",
+        "source":r#"local r=require('red')
+        r.on('window_bar:action:barbecue',function() error("action") end)
+        r.on('editor:ready',function()
+            r.editor.windows(function(value)
+                local w=value.windows[1]
+                assert(w.document_id==2 and w.window_id==7)
+                assert(w.buffer_path=="lib/a.rs" and not w.text and not w.path)
+                r.lsp.document_symbols(w.buffer_index,function(answer)
+                    assert(answer.ok==false and not answer.symbols)
+                end)
+            end)
+        end)"#,
+        "breadcrumbs":{"options":{},"light":false,
+            "window":{"window_id":7,"document_id":2,"revision":3,"buffer_index":1,
+             "breadcrumb_components":["lib","a.rs"],"cursor":{"x":0,"y":0,"lsp_character":0}}}
+    })
+}
+
+#[test]
+fn breadcrumbs_need_a_grant_and_only_supply_the_projected_window() {
+    let init = bar_load();
+    let (mut vm, catalog) = Guest::load(&init, None).unwrap();
+    assert!(catalog.get("breadcrumb_bar").is_none());
+    let mut snapshot = init["breadcrumbs"].clone();
+    snapshot.as_object_mut().unwrap().remove("options");
+    let mut event =
+        json!({"id":2,"op":"event","name":"editor:ready","payload":{},"breadcrumbs":snapshot});
+    assert_eq!(
+        vm.dispatch(&event).unwrap(),
+        json!({"effects":[], "breadcrumb_bar":null})
+    );
+    event["name"] = "window_bar:action:barbecue".into();
+    assert!(vm.dispatch(&event).is_err());
+    let mut ungranted = init.clone();
+    let forged = ungranted
+        .as_object_mut()
+        .unwrap()
+        .remove("breadcrumbs")
+        .unwrap();
+    ungranted["config"] = json!({"breadcrumbs":forged});
+    assert!(Guest::load(&ungranted, None).is_err());
+    for (k, v) in [
+        ("discovered", json!(true)),
+        ("view", json!({})),
+        ("progress", json!({})),
+    ] {
+        let mut invalid = init.clone();
+        invalid[k] = v;
+        assert!(Guest::load(&invalid, None).is_err());
+    }
+}
+
+#[test]
+fn breadcrumbs_reject_malformed_settings_and_window_data() {
+    for options in [
+        json!({"enabled":"yes"}),
+        json!({"separator":"\u{001b}[2J"}),
+        json!({"action":"open"}),
+    ] {
+        let mut init = bar_load();
+        init["breadcrumbs"]["options"] = options;
+        assert!(Guest::load(&init, None).is_err());
+    }
+    for (k, v) in [
+        ("window_id", json!(-1)),
+        ("file", json!("secret")),
+        ("breadcrumb_components", json!(["a/b"])),
+    ] {
+        let mut init = bar_load();
+        init["breadcrumbs"]["window"][k] = v;
+        assert!(Guest::load(&init, None).is_err());
+    }
+}
+
 #[test]
 fn inlay_access_requires_an_explicit_scoped_view() {
     let msg = json!({

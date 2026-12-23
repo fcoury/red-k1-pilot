@@ -94,6 +94,18 @@ impl Guest {
                 if let Some(fields) = config.as_object_mut() {
                     fields.remove("symbol_icons");
                     fields.remove("inlay");
+                    fields.remove("breadcrumbs");
+                }
+                if let Some(snapshot) = msg.get("breadcrumbs") {
+                    ensure!(
+                        manifest.is_none()
+                            && msg["discovered"] != true
+                            && msg.get("view").is_none()
+                            && msg.get("progress").is_none()
+                            && (config.is_object() || config.is_null()),
+                        "unexpected breadcrumb grant"
+                    );
+                    config["breadcrumbs"] = snapshot.clone();
                 }
                 if let Some(settings) = msg.get("inlay") {
                     ensure!(

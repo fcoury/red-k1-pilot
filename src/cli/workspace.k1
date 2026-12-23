@@ -140,6 +140,7 @@ ns for workspace {
 
   fn _select(*self, index: size) {
     if index == self.active { return }
+    self._leave-breadcrumbs()
     self.leave-document()
     let layout = self.current().windows
     let slot = layout.active
@@ -214,6 +215,7 @@ ns for workspace {
   // locations already identify an open buffer and never go through open.
   fn _split-into(*self, vertical: bool, index: size, named: bool, at: ?size) {
     let before = self._event-state()
+    self._leave-breadcrumbs()
     self.leave-view()
     self.last-window-id = self.last-window-id + 1
     self.window-ids.[1] = self.last-window-id
@@ -279,7 +281,13 @@ ns for workspace {
     let previous = file.path()
     let renamed = previous != path
     file.write(path, force).try
-    if renamed { self.leave-document() }
+    if renamed {
+      if self.current().windows.has-breadcrumbs {
+        self._leave-breadcrumbs()
+        self.current().prepare()
+      }
+      self.leave-document()
+    }
     if self.server.save-document(file.editor.file.&) is :err reason {
       self.disconnect-server(reason)
     }
