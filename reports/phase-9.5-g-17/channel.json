@@ -1,0 +1,84 @@
+{
+  "debug": {
+    "destinations": [
+      {
+        "path": "lib/scale.rs",
+        "line": 1,
+        "column": 4,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "lib/scale.rs",
+        "line": 2,
+        "column": 8,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 0,
+        "column": 0,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 1,
+        "column": 4,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 2,
+        "column": 8,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 0,
+        "column": 0,
+        "column_encoding": "utf-16"
+      }
+    ],
+    "rejections": 34
+  },
+  "release": {
+    "destinations": [
+      {
+        "path": "lib/scale.rs",
+        "line": 1,
+        "column": 4,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "lib/scale.rs",
+        "line": 2,
+        "column": 8,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 0,
+        "column": 0,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 1,
+        "column": 4,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 2,
+        "column": 8,
+        "column_encoding": "utf-16"
+      },
+      {
+        "path": "src/paint.rs",
+        "line": 0,
+        "column": 0,
+        "column_encoding": "utf-16"
+      }
+    ],
+    "rejections": 34
+  }
+}

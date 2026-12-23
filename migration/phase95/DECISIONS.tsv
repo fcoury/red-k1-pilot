@@ -129,3 +129,7 @@ compatibility	GetWindows	reference/plugins/barbecue.lua	Project both windows but
 compatibility	file:reloaded	reference/src/editor.rs	Refresh the outline on reload and preserve each view when the document bytes are unchanged	review-1
 compatibility	cursor:moved	reference/plugins/barbecue.lua	Discard cursor callbacks bound to departed windows or files for the bar recipient only	review-1
 compatibility	document_sync	reference/src/lsp/manager.rs	Keep per-file previous text and diagnostics as focus changes on one language server connection	partial
+compatibility	window_bar:action:barbecue	reference/plugins/barbecue.lua	Check the current visible symbol and the exact selection start again after dispatch	partial
+compatibility	MousePress	reference/src/editor/mouse.rs	Focus the clicked header before dispatch and keep split navigation separate from display authority	partial
+compatibility	InsertCharAtCursorPos	reference/src/editor.rs	Across files preserve the original Insert entry for Escape and open undo at the actual edit	review-1
+compatibility	cleanup_generated_indent	reference/src/editor.rs	Remove only original generated whitespace and cancel remaining counted insertions at the press	review-1

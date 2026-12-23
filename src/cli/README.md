@@ -107,6 +107,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-breadcrumbs OWNER` | Let one explicit startup Lua script display the active file’s path in a top row. |
 | `--grant-split-breadcrumbs OWNER` | Include both visible panes in that script’s window snapshots and display a file trail above each. |
 | `--grant-split-symbols OWNER` | Add read-only symbol trails for eligible startup files in both views. Requires the two file trail grants. |
+| `--grant-split-jumps OWNER` | Focus a pane by its header and jump to visible symbols. Requires all three split symbol and file grants. |
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
@@ -191,6 +192,14 @@ Enter `:split native/search.rs`. All three grants must name the same startup scr
 **What you share.** In this mode the existing files you name on the command line under `--root` are the authorized set. The configured server receives their text, including unsaved edits, while they are visible. The bar plugin receives their validated outlines. Scratch buffers, paths opened later, renamed destinations and files outside the root receive file labels only. Omit `--lsp` to avoid sending text to a server. Setting `show_symbols = false` disables the plugin’s outline requests while the configured server can still provide other services.
 
 A failed initial lookup leaves a file trail. After an edit, an unsuccessful refresh can leave the previous symbol visible until the next successful refresh. These labels cannot navigate. See the [G.16 limits](../../reports/phase-9.5-g-16/README.md#limits-and-rollback).
+
+### Clickable split symbols
+
+Add `--grant-split-jumps barbecue` before the filenames in the [split symbol example](#symbols-in-split-panes). All four grants must name the same startup Lua script. Use [the disposable demo](../../README.md#click-a-symbol-in-either-pane) to try it without an external language server.
+
+A left click on either header focuses that pane. Clicking a visible symbol also moves to the start of its name in that document. The divider, document rows and status line have no mouse actions. The plugin cannot use this grant to edit, open another file or create a split. Removing the grant restores read-only trails and turns off mouse reporting in this configuration.
+
+In Vim Insert mode, typing follows focus. Two views of one buffer share an undo transaction. On a switch to a different file, the editor commits the source edit and starts undo records where you type in the destination. Press Escape before switching if you want to end Insert. See the [navigation limits](../../reports/phase-9.5-g-17/README.md#limits-and-rollback).
 
 ### Symbol breadcrumb permission
 

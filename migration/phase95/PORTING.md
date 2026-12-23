@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.17.** Map a left press using [pane bounds](../../src/window.k1) and the renderer’s clipped segments. [Focus the pane](../../src/cli/workspace.k1) before requesting a symbol action. A focus swap preserves the same two stable window identities. The [worker](../../native/plugins/src/breadcrumbs.rs) checks the pair and the previously published symbol. The [host](../../src/plugins/breadcrumb-jumps.k1) queues a cell and identities, never views into outline or label storage. It resolves the cell at send and reply and permits only the verified selection in the focused file.
+
+**Review correction.** Keep Escape’s entry position separate from the undo cursor. Shared views keep the same transaction. On a document change, commit prior edits and let the destination [open its own transaction](../../src/editor/input.k1) on input. The editor owns whitespace cleanup through the usual update and notification path. A mouse action cannot supply replacement text.
+
 **Batch G.16.** Keep one [stdio connection](../../src/language/server.k1) and at most two synchronized [visible documents](../../src/language/visible-documents.k1). Each document owns its previous text, version and diagnostic messages. Keep request IDs and the server process on the connection. A view change can reorder documents without closing them. Queue focus changes with document notifications until initialization completes.
 
 Use [one pending outline per buffer](../../src/language/split-symbols.k1). Validate the entire group before scheduling either lookup. A document can remain current after focus moves. A rendered pair also needs the original window bindings, positions and dimensions. Retire only affected work when a file changes or disappears. New requests must never expand the startup path list. Preserve the existing single-pane and file-only envelopes.

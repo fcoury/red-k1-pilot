@@ -1,5 +1,14 @@
 # Findings
 
+## Batch G.17
+
+The [review cases](../../phase95g17/review_press.py) reproduce the failures on draft `072b37c`. See [the evidence](../../reports/phase-9.5-g-17/README.md#review-and-repairs).
+
+- After a cross-file click in Insert, the draft grouped typed characters at the destination’s old cursor. Rust undoes one character at a time from the actual typing position. Rebasing on the first jump alone fails when the next click moves the cursor again.
+- In two views of the same file, typing `A`, pressing Enter, clicking the other filename and pressing Escape could delete the clicked line. A counted insertion could also repeat there. Record the generated row, check the whitespace and cancel outstanding repetition when admitting the press.
+- Preserve the original Insert entry for Escape and permit an end-of-line cursor while still inserting. Returning to that position in Normal mode instead clamps to the last grapheme.
+- Both readers reproduced differences that protect the user’s changes. Keep source edits undoable on departure, ignore a cross-file press during a pending deletion and withhold stale actions until a fresh outline arrives.
+
 ## Batch G.16
 
 Both readers confirmed three issues. See the [review cases](../../phase95g16/review_scopes.py) and [evidence](../../reports/phase-9.5-g-16/README.md#review-and-repairs).

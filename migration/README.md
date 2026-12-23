@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.17 checks
+
+Read the [contract](../phase95g17/contract.md), [protocol](../phase95g17/abi.md) and [review results](../reports/phase-9.5-g-17/README.md#review-and-repairs). Use the pinned Rust programs and run these commands at the pilot root in fish. The server and project files are local fixtures.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g17/inventory_press.py --diagnose
+env -u NO_COLOR python3 -B phase95g17/channel_press.py
+env -u NO_COLOR python3 -B phase95g17/verify_press.py
+env -u NO_COLOR python3 -B phase95g17/live_press.py
+env -u NO_COLOR python3 -B phase95g17/inventory_press.py
+env -u NO_COLOR python3 -B phase95g17/review_press.py
+env -u NO_COLOR python3 -B phase95g17/regressions_press.py
+```
+
+The coordinator uses `verify_press.py --score` only after candidate freeze. Add `--scored` to the four checks that follow it. Run `env -u NO_COLOR python3 -B phase95g17/terminal_press.py` against the scored binaries. Run [the timing check](../reports/phase-9.5-g-17/quiet_check.py) after the other terminal suites finish. The [leak check](../reports/phase-9.5-g-17/leaks.py) also uses the scored release.
+
 ## Phase 9.5G.16 checks
 
 Read the [contract](../phase95g16/contract.md), [protocol](../phase95g16/abi.md) and [review results](../reports/phase-9.5-g-16/README.md#review-and-repairs). Use the pinned Rust programs and run these commands at the pilot root in fish. The server and project files are local fixtures.

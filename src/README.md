@@ -1,14 +1,14 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L642). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L657). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
 1. [Input](cli/input.k1) decodes a terminal event. [Commands](cli/commands.k1) routes edits to [app.k1](app.k1), which receives a typed key, layout change or resize. The host validates its input before calling `editor.update`.
 2. [editor.k1](editor.k1) dispatches editing keys to Vim or Helix. [Motions](editor/motions.k1) use [grapheme positions](editor/positions.k1).
-3. [buffer.k1](buffer.k1#L64) converts a replacement to scalar offsets. [The history session](history/session.k1) applies the edit to [document storage](storage/document.k1) and records what undo needs.
+3. [buffer.k1](buffer.k1#L76) converts a replacement to scalar offsets. [The history session](history/session.k1) applies the edit to [document storage](storage/document.k1) and records what undo needs.
 4. [window.k1](window.k1) follows changed ranges in the other pane and prepares scroll positions. [wrap.k1](wrap.k1) handles display rows. Each view stores a buffer ID, cursor, column goal and scroll offsets. A split shares the buffer and undo tree.
-5. [app.k1](app.k1#L14) returns a display value. The host may skip painting or call [render](ui/render.k1) repeatedly. The resulting [grid](ui/grid.k1) includes the [status row](ui/status.k1).
+5. [app.k1](app.k1#L20) returns a display value. The host may skip painting or call [render](ui/render.k1) repeatedly. The resulting [grid](ui/grid.k1) includes the [status row](ui/status.k1).
 6. The [native painter](cli/paint.k1) writes changed rows. For comparison, the [preview adapter](../migration/drivers/screen/driver.k1) writes the frame. The [keyboard adapter](../migration/drivers/keyboard/driver.k1) consumes the same event API and reports the state without rendering.
 
 ```mermaid
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a click across panes
+
+1. [Input](cli/input.k1) decodes terminal mouse coordinates. The [window manager](window.k1) maps the header cell to a pane and a local column.
+2. [The workspace](cli/workspace.k1) focuses that pane first. [The editor](editor/vim.k1) preserves the original Insert position for Escape and keeps each file’s undo history independent.
+3. [The hit test](plugins/breadcrumb-jumps.k1) uses the same clipped layout as the renderer. It checks the displayed chain against the file’s outline and queues the clicked cell and identities. The queue borrows no label text.
+4. [The worker](../native/plugins/src/breadcrumbs.rs) checks both published views before dispatch to the Lua owner. K1 resolves the same cell again before accepting the exact symbol selection. A stale reply cannot move the cursor.
 
 ## Follow two symbol trails
 

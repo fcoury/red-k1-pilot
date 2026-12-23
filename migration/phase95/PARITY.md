@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.17 split-pane symbol clicks
+
+Send the same terminal press to Rust and K1 with the [original plugin](../../reference/plugins/barbecue.lua) and temporary projects. Compare both bars and their styling, hit coordinates, pane and document identity, cursor positions before and after switching back, mode, file contents and request counts. Resolve a symbol only from the clicked window’s visible chain. A non-action header cell can still change focus.
+
+The [review checks](../../phase95g17/review_press.py) also compare Insert, Escape, shared undo and individual undo after changing files. The [live probes](../../phase95g17/live_press.py) challenge forged targets and delayed replies. Test terminal tracking and restoration [directly](../../phase95g17/terminal_press.py). Record the stricter K1 rules separately from matched results. See the [protocol](../../phase95g17/abi.md), [contract](../../phase95g17/contract.md) and [commands](../README.md#phase-95g17-checks).
+
 ## Batch G.16 split-pane symbol trails
 
 Use the original [barbecue.lua](../../reference/plugins/barbecue.lua) with the [isolated stdio fixture](../../phase95g16/server.py). Compare both trails, colors, current-symbol emphasis, visible rows, focus, cursor, mode, dirty state and disk bytes. Compare the two startup submissions and distinct requested files after splitting. Allow duplicate requests for a revision to coalesce. Verify no lookup on cursor motion once resolved.

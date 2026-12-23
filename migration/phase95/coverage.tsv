@@ -61,7 +61,7 @@ call	UpdatePickerStatus	ui.update_picker_status	D	partial	reports/phase-9.5-g-10
 call	UpdatePickerBusy	ui.update_picker_busy	D	partial	reports/phase-9.5-g-10/README.md
 call	UpdatePickerBadges	ui.update_picker_badges	D	open	-
 call	ClosePicker	ui.close_picker	D	partial	reports/phase-9.5-g-10/README.md
-call	OpenLocation	editor.open_location	B	partial	reports/phase-9.5-g-14/README.md
+call	OpenLocation	editor.open_location	B	partial	reports/phase-9.5-g-17/README.md
 call	OpenBuffer	buffers.open_name	B	open	-
 call	OpenBufferById	buffers.open	B	partial	reports/phase-9.5-b/README.md
 call	WatchDirectory	workspace.watch	E	open	-
@@ -193,9 +193,9 @@ event	viewport:changed	viewport:changed	B	partial	reports/phase-9.5-g-11/README.
 event	window:buffer_changed	window:buffer_changed	B	partial	reports/phase-9.5-g-15/README.md
 event	window:closed	window:closed	B	partial	reports/phase-9.5-g-15/README.md
 event	window:focus_changed	window:focus_changed	B	open	-
-event	window:focused	window:focused	B	partial	reports/phase-9.5-g-15/README.md
+event	window:focused	window:focused	B	partial	reports/phase-9.5-g-17/README.md
 event	window:layout_changed	window:layout_changed	B	partial	reports/phase-9.5-g-15/README.md
-event	window_bar:action:<id>	window_bar:action:<id>	D	partial	reports/phase-9.5-g-14/README.md
+event	window_bar:action:<id>	window_bar:action:<id>	D	partial	reports/phase-9.5-g-17/README.md
 event	workspace:event:<id>	workspace:event:<id>	D	open	-
 event	workspace_search:first_match	workspace_search:first_match	E	open	-
 helper	ui.picker	ui.picker	D	partial	reports/phase-9.5-g-1/README.md

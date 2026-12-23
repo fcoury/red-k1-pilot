@@ -31,6 +31,22 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Click a symbol in either pane
+
+After building the editor and plugin worker, launch the [offline demo](examples/split-jumps/preview.py) in a mouse-capable terminal. It uses temporary files and a local outline provider.
+
+```fish
+env -u NO_COLOR python3 -B examples/split-jumps/preview.py
+```
+
+1. Press `11G` in **canvas.rs**.
+2. Enter `:split src/palette.rs` and press `7G` in the lower pane.
+3. Click **Brush** in the upper bar. The cursor jumps to its name at line 4, column 10.
+4. Click **Color** below. Focus returns to **palette.rs** at line 4, column 10.
+5. Enter `:qa!` to exit and discard the temporary project.
+
+Clicking a filename focuses its pane. Only a current symbol can move the cursor to a definition. [Split navigation](src/cli/README.md#clickable-split-symbols) requires its own grant.
+
 ## Follow symbols in two panes
 
 The [offline demo](examples/split-symbols/preview.py) starts two temporary Rust files and a local outline provider. Build the editor and plugin worker first.
@@ -351,7 +367,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L642) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L657) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -408,6 +424,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-14` | [Click an enclosing symbol to jump to its name](reports/phase-9.5-g-14/README.md) |
 | `phase-9.5-g-15` | [Show independent file trails in split panes](reports/phase-9.5-g-15/README.md) |
 | `phase-9.5-g-16` | [Follow independent symbols in two panes](reports/phase-9.5-g-16/README.md) |
+| `phase-9.5-g-17` | [Click an enclosing symbol in either pane](reports/phase-9.5-g-17/README.md) |
 
 ## Earlier in-memory preview
 
