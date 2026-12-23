@@ -46,10 +46,48 @@ type decoder = {
 
 // CSI < button ; column ; row M/m. Keep partial reports across polls.
 // Drain even malformed parameters through the CSI final without allocating.
-type sgr-report = { button: ?size, column: ?size, value: size, digits: bool, invalid: bool, split-bars: bool }
+type sgr-report = {
+  button: ?size, column: ?size, value: size, digits: bool, invalid: bool, split-bars: bool,
+  nested: ?string, paste-end: ?size, cancelled: bool,
+}
+type sgr-recovery = either { drain, paste, cancel(u32) }
+
+let PASTE_END: string = "${CSI}201~"
+
+fn _match-paste-end(matched: size, byte: u8): size {
+  if byte == PASTE_END.[matched].as-u8() matched + 1 else if byte == 27 1 else 0
+}
 
 ns for sgr-report {
+  // Cancellation can interrupt an unfinished report. Only the remaining
+  // decimal parameters and M/m can still belong to that cancelled frame.
+  fn tail(byte: i32): bool {
+    (byte >= 48 and byte <= 57) or byte == 59 or byte == 77 or byte == 109
+  }
+
+  // An embedded mouse prefix invalidates both presses through their
+  // common final. Drain other embedded CSI (e.g. encoded Enter) before
+  // resuming the old tail. Prefixes borrow string literals.
+  fn recover(*self, byte: u8): sgr-recovery {
+    let prefix = self.nested.!
+    if prefix.is-empty() and byte == 60 { self.nested = :none; return :drain }
+    let final = byte >= 64 and byte <= 126
+    self.nested = if final :none else :some "?"
+    for form in ["200~", "27u", "27;1u", "99;5u"] {
+      if prefix.len() >= form.len() or not form.starts-with(prefix) { continue }
+      if form.[prefix.len()].as-u8() != byte { continue }
+      if final {
+        if form == "200~" { return :paste }
+        return :cancel (if form == "99;5u" CTRL_C else ESCAPE)
+      }
+      self.nested = :some form.take(prefix.len() + 1)
+      break
+    }
+    :drain
+  }
+
   fn feed(*self, byte: u8): ?terminal-input {
+    if byte < 32 or byte > 126 { self.invalid = true; return :none }
     if byte >= 64 {
       if byte.as-char() == 'M' and (not self.invalid) and self.value > 0 and
           self.button is :some button and button <= 28 and button % 4 == 0 and
@@ -126,6 +164,22 @@ ns for decoder {
     self.mouse-epoch = epoch
   }
 
+  // A bare Escape uses the normal ambiguity window. A bad control
+  // byte following it still belongs to this report, never to the editor.
+  fn _mouse-escape(*self, report: sgr-report, kind: i32): terminal-input {
+    if kind == 91 { self.mouse = :some (report | .{ nested = :some "" }); return :ignored }
+    if kind < -1 { self.held = :some kind; return :ignored }
+    self.mouse = :some report
+    if kind == -1 or kind == 3 or kind == 17 or kind == 27 or (kind >= 32 and kind <= 126) {
+      if kind != -1 { self.held = :some kind }
+      if not sgr-report/tail(kind) {
+        self.mouse = :some (report | .{ cancelled = true, nested = :none })
+        return :key ESCAPE
+      }
+    }
+    :ignored
+  }
+
   fn _mouse(*self, timeout: i32): terminal-input {
     let report: sgr-report = self.mouse ? (.0 | .{ split-bars = self.split-bars, invalid = self.stale-csi })
     self.mouse = :none
@@ -135,7 +189,38 @@ ns for decoder {
       let byte = self._read(if i > 0 0 else if timeout < 0 60 else timeout)
       if self.resized or self.mouse-epoch is :none { report.invalid = true }
       if byte == -1 { self.mouse = :some report; return :idle }
-      if byte < 32 or byte > 126 { self.held = :some byte; return :ignored }
+      if byte < 0 or (report.cancelled and not sgr-report/tail(byte)) {
+        self.held = :some byte
+        return :ignored
+      }
+      // Paste inside malformed SGR is inert, including apparent keys,
+      // additional presses and quit. Keep polling until the end marker.
+      if report.paste-end is :some partial {
+        let matched = _match-paste-end(partial, byte.low[u8])
+        if matched == PASTE_END.len() {
+          self.mouse = :some (report | .{ paste-end = :none, cancelled = true })
+          return :ignored
+        }
+        report.paste-end = :some matched
+        continue
+      }
+      if byte == 27 {
+        report.invalid = true
+        let kind = self._read(20)
+        return self._mouse-escape(report, kind)
+      }
+      if byte == 3 or byte == 17 {
+        self.mouse = :some (report | .{ invalid = true, cancelled = true, nested = :none })
+        return :key byte.low[u8].as[u32]
+      }
+      if report.nested.is-some() {
+        if report.recover(byte.low[u8]) is {
+          :paste -> { report.paste-end = :some 0 },
+          :cancel key -> { self.mouse = :some (report | .{ cancelled = true }); return :key key },
+          :drain -> {},
+        }
+        continue
+      }
       if report.feed(byte.low[u8]) is :some event { return event }
     }
     self.mouse = :some report
@@ -182,7 +267,6 @@ ns for decoder {
   // Keep enough raw bytes for CRLF collapsing to fit the document limit.
   // After overflow, drain the entire frame, including any apparent keys.
   fn _paste(*self): terminal-input {
-    let end = "${CSI}201~".span-bytes()
     let bytes: list[u8] = .0
     let matched: size = 0
     let overflow = false
@@ -190,14 +274,13 @@ ns for decoder {
       let next = self._read(-1)
       if next < 0 { self.held = :some next; return :ignored }
       let byte = next.low[u8]
-      if bytes.len() < 2 * MAX_BYTES + end.len() { bytes.append(byte) }
+      if bytes.len() < 2 * MAX_BYTES + PASTE_END.len() { bytes.append(byte) }
       else { overflow = true }
-      if byte == end.[matched] { matched = matched + 1 }
-      else { matched = if byte == end.[0] 1 else 0 }
-      if matched == end.len() { break }
+      matched = _match-paste-end(matched, byte)
+      if matched == PASTE_END.len() { break }
     }
     if overflow { return :warning "Paste too large" }
-    let content = bytes.as-span().take(bytes.len() - end.len())
+    let content = bytes.as-span().take(bytes.len() - PASTE_END.len())
     if not utf8/is-valid(content) { return :warning "Invalid UTF-8 paste" }
     :paste content
   }

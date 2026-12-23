@@ -148,3 +148,94 @@ fn(test-runtime) never-transfers-a-click-through-a-picker-or-into-a-fresh-export
   assert(not fresh.press(2, 1))
   assert(fresh.last-press.is-some() and fresh.selected == 1)
 }
+
+fn(test) drains-malformed-mouse-bytes-through-the-final() {
+  for code in [0, 1, 8, 9, 10, 13, 26, 28, 31, 127, 128, 194, 255]: span[u8] {
+    let report: sgr-report = .0 | .{ split-bars = true }
+    for byte in "0;80;".span-bytes() { assert(report.feed(byte) is :none) }
+    assert(report.feed(code) is :none and report.invalid)
+    assert(report.feed(52) is :none)
+    assert(report.feed(77) is :some :ignored)
+  }
+}
+
+fn(test) permits-only-paste-or-cancellation-inside-a-broken-report() {
+  for text in ["13u", "13;1u", "6~", "2000~", "B", "27u", "27;1u", "99;5u", "200~", "<"] {
+    let report: sgr-report = .0 | .{ invalid = true, nested = :some "" }
+    for byte in text.span-bytes().take(text.len() - 1) { assert(report.recover(byte) is :drain) }
+    let action = report.recover(text.[text.len() - 1].as-u8())
+    if text == "200~" { assert(action is :paste) }
+    else if text == "27u" or text == "27;1u" { assert(action is :cancel key and key == ESCAPE) }
+    else if text == "99;5u" { assert(action is :cancel key and key == CTRL_C) }
+    else {
+      assert(action is :drain and report.nested is :none)
+      assert(report.feed(52) is :none)
+      assert(report.feed(77) is :some :ignored)
+    }
+  }
+}
+
+fn(test-runtime) preserves-cancellation-quit-eof-and-the-key-after-the-mouse-tail() {
+  for key in [3, 17, -3, -4]: span[i32] {
+    let report: sgr-report = .0 | .{ split-bars = true }
+    for byte in "0;80;4".span-bytes() { assert(report.feed(byte) is :none) }
+    let input: decoder = .0 | .{ mouse-epoch = :some 1, mouse = :some report, held = :some key }
+    let action = input.next(0, []).!
+    if key < 0 {
+      assert(action is :ignored and input.mouse is :none)
+      if key == -3 { assert(input.next(0, []).! is :closed) }
+      else { assert(input.next(0, []) is :err "Terminal input error") }
+      continue
+    }
+    assert(action is :key code and code == key.low[u8].as[u32])
+    assert(input.mouse.!.invalid)
+    input.held = :some 77
+    assert(input.next(0, []).! is :ignored and input.mouse is :none)
+    input.held = :some 105
+    assert(input.next(0, []).! is :key 105)
+  }
+}
+
+fn(test-runtime) recovers-ordinary-input-after-cancelling-an-incomplete-mouse-report() {
+  for key in [113, 58, 105]: span[i32] {
+    let input: decoder = .0 | .{ mouse = :some .0, held = :some 3 }
+    assert(input.next(0, []).! is :key 3)
+    input.held = :some key
+    assert(input.next(0, []).! is :ignored and input.mouse is :none)
+    assert(input.next(0, []).! is :key code and code == key.low[u8].as[u32])
+  }
+}
+
+fn(test-runtime) drains-an-embedded-paste-and-resumes-clean-insert() {
+  let session = _activation-session()
+  defer session.release()
+  session.key(ESCAPE).!
+  session.key(105).!
+  let before = session._event-state()
+  let matched: size = 0
+  let payload = "i${CSI}<0;80;4M${CSI}201${CSI}201"
+  for byte in payload.span-bytes() { matched = _match-paste-end(matched, byte) }
+  assert(matched == PASTE_END.len() - 1)
+  let input = session.input.&
+  let report: sgr-report = .0 | .{ invalid = true, paste-end = :some matched }
+  input.mouse = :some report
+  input.held = :some 126
+  _dispatch-input(session.&, input.next(0, []).!)
+  assert(before == session._event-state() and session.current().mode == :insert)
+  input.held = :some 120
+  assert(input.next(0, []).! is :ignored)
+  _dispatch-input(session.&, input.next(0, []).!)
+  assert(string/wrap-bytes(session.current().file.map.bytes).starts-with("xa"))
+}
+
+fn(test) never-passes-an-embedded-escape-control-pair-to-the-editor() {
+  let report: sgr-report = .0 | .{ invalid = true }
+  for code in [0, 1, 9, 10, 13, 127, 255]: span[i32] {
+    let input: decoder = .0
+    assert(input._mouse-escape(report, code) is :ignored)
+    assert(input.mouse.!.invalid and input.held is :none)
+  }
+  let input: decoder = .0
+  assert(input._mouse-escape(report, -1) is :key key and key == ESCAPE)
+  assert(input.mouse.!.cancelled and input.held is :none)
+}
