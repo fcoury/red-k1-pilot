@@ -41,6 +41,9 @@ type plugin = {
   explicit-startup: bool,
   reads-viewport: bool,
   reads-progress: bool,
+  reads-inlay: bool,
+  last-inlay: size,
+  inlay-origin,
   reads-symbols: bool,
   reads-workspace-symbols: bool,
   reads-references: bool,
@@ -61,6 +64,7 @@ ns for plugin {
       owner = owner.copied-in(storage),
       lua = path.ends-with(".lua"), packaged = false, discovered = false, explicit-startup = false,
       exports = false, before-exit = false, reads-viewport = false, reads-progress = false, reads-symbols = false,
+      reads-inlay = false, last-inlay = 0, inlay-origin = .0,
       reads-workspace-symbols = false, reads-references = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
@@ -128,6 +132,12 @@ type plugin-host = {
   executable: string,
   viewport: script-grant,
   progress: script-grant,
+  inlay: script-grant,
+  parameter-hints: ?bool,
+  inlay-epoch: u64,
+  pending-inlay: ?inlay-request,
+  cancel-inlay: ?size,
+  hints: inlay-layer,
   symbols: script-grant,
   symbol-command: string,
   workspace-symbols: script-grant,
@@ -190,6 +200,7 @@ ns for plugin-host {
     if self.query is :some query and query.owner == generation { self.close-query() }
     if self.outline is :some flow and flow.generation == generation { self.close-symbols() }
     if self.symbol-search is :some search and search.generation == generation { self.close-symbol-search() }
+    if self.active.[index].reads-inlay { self.retire-inlay() }
     if self.active.[index].reads-progress { self.release-progress() }
     if self.overlay.owner == generation { self.clear-overlay() }
     if self.guides.owner == generation { self.clear-guides() }

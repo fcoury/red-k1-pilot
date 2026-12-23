@@ -126,7 +126,7 @@ ns for workspace {
   // Match the editor's action boundary. A focus change publishes layout
   // once, even when the newly focused pane also displays a different file.
   fn _publish-changes(*self, before: event-state, cause: string) {
-    if self.plugins.active.len() == 0 { return }
+    if self.plugins.active.len() == 0 and not self.plugins.staging.is-some() { return }
     let after = self._event-state()
     let focus = before.window-id != after.window-id
     let changed = before.buffer-index != after.buffer-index or cause == "RestoreEditorState"
@@ -135,6 +135,9 @@ ns for workspace {
     let viewport = changed or before.top != after.top or before.left != after.left or
       before.skip-column != after.skip-column or before.wrap != after.wrap or
       before.area.width != after.area.width or before.area.height != after.area.height
+    if viewport or layout or before.revision != after.revision or cause == "ReloadFile" {
+      self.plugins.invalidate-inlay()
+    }
     if viewport or focus or before.cursor.line != after.cursor.line or
         before.revision != after.revision or cause == "ReloadFile" {
       self.plugins.invalidate-view()
@@ -164,7 +167,7 @@ ns for workspace {
       let target = `"buffer_index":${self.active},"window_id":${after.window-id},"viewport_top":${after.top}`
       self._publish("cursor:moved", `{$change,$cursor,$target,"mode":"${_mode-name(after.mode)}"}`)
     }
-    if viewport { self._publish-viewport(after, cause, if (cause == "Resize") "editor:resize" else "") }
+    if viewport or before.dimensions != after.dimensions { self._publish-viewport(after, cause, if (cause == "Resize") "editor:resize" else "") }
     else if cause == "ReloadFile" { self._publish-viewport(after, cause, "file:reloaded") }
     else if focus { self._publish-viewport(after, cause, "window:focused") }
   }
@@ -179,7 +182,7 @@ ns for workspace {
     let payload = `{$offsets,$size,$target,"cause":"$cause"}`
     if original.is-empty() { return self._publish("viewport:changed", payload) }
     for item in self.plugins.active {
-      if item.reads-viewport and item.events.position("viewport:changed").is-some() and
+      if (item.reads-viewport or item.reads-inlay) and item.events.position("viewport:changed").is-some() and
           not item.events.position(original).is-some() {
         let fields = `"op":"event","name":"viewport:changed","payload":$payload`
         if self.plugins.enqueue(:event, [item.generation], fields) is :err reason { self.notice = reason }

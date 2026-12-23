@@ -136,6 +136,38 @@ ns for workspace {
     out.build()
   }
 
+  // Both projections use the grid's segmenter and skip count. The
+  // returned coordinates live in this frame and carry no file content.
+  fn _visible-rows(self: *workspace): span[viewport-row] {
+    let source = self.current()
+    let map = source.file.map
+    let windows = source.windows.&
+    let pane = windows.current().*
+    let area = windows.bounds-at(windows.active)
+    let width = area.width - windows.gutter
+    let count = map.last-vim-line() + 1
+    let rows = mem/current-arena().alloc-buffer[viewport-row](area.height)
+    let row: size = 0
+    for y in pane.top.until(count) {
+      if row >= area.height { break }
+      let runs = segments/new(map, y, width, self.config.helix)
+      let skip = if y == pane.top pane.skip else 0
+      loop {
+        let part = if source.wrap() runs.next(map) else {
+          run.{ start = runs.source.start, end = runs.source.end, column = 0, limit = 0, indent = 0 }
+        }
+        let final = part.end == runs.source.end
+        if skip == 0 or final {
+          let first = part.start == runs.source.start
+          rows.[row] = .{ line = y, first }
+          row = row + 1
+        } else { skip = skip - 1 }
+        if final or row == area.height { break }
+      }
+    }
+    rows.take(row).as-span()
+  }
+
   // The visible rows use the grid's segmenter and skip count. Like Red,
   // only the first segment carries text, so a wrapped line appears once.
   fn plugin-viewport(self: *workspace): string { self._viewport-data(true).json }
@@ -158,39 +190,28 @@ ns for workspace {
     out.write(`,"content_width":$width,"content_top":0,"line_count":$count,"revision":${source.editor.file.revision()}`)
     out.write(`,"cursor":${source.json-cursor(pane, true)},"vtop":${pane.top},"vleft":${pane.left}`)
     out.write(`,"skipcol":${pane.skip-column},"wrap":${self.current().wrap()},"rows":[`)
-    let row: size = 0
-    for y in pane.top.until(count) {
-      if row >= area.height { break }
-      let runs = segments/new(map, y, width, self.config.helix)
-      let skip = if y == pane.top pane.skip else 0
-      loop {
-        let part = if source.editor.wrap() runs.next(map) else {
-          run.{ start = runs.source.start, end = runs.source.end, column = 0, limit = 0, indent = 0 }
+    for visible in self._visible-rows() {
+      let row = it-index
+      if row > 0 { out.write(",") }
+      let y = visible.line
+      let first = visible.first
+      let line = map.lines.[y]
+      let text = if first {
+        // Keep non-CR/LF separators, even when they divide grid rows.
+        let raw = string/wrap-bytes(map.as-bytes(line.start, line.next))
+        raw.drop-right-while(fn c. c == '\r' or c == '\n')
+      } else ""
+      end-line = y + 1
+      let extra = ""
+      if not include-file {
+        let indent: indentation = if first map.indentation(line) else .0
+        if first {
+          let blank = if indent.blank 1 else 0
+          key.write("$y:${indent.cells}:$blank;")
         }
-        let final = part.end == runs.source.end
-        if skip == 0 or final {
-          if row > 0 { out.write(",") }
-          let first = part.start == runs.source.start
-          let text = if first {
-            // Keep non-CR/LF separators, even when they divide grid rows.
-            let raw = string/wrap-bytes(map.as-bytes(runs.source.start, runs.source.next))
-            raw.drop-right-while(fn c. c == '\r' or c == '\n')
-          } else ""
-          end-line = y + 1
-          let extra = ""
-          if not include-file {
-            let indent: indentation = if first map.indentation(runs.source) else .0
-            if first {
-              let blank = if indent.blank 1 else 0
-              key.write("$y:${indent.cells}:$blank;")
-            }
-            extra = `,"indent_width":${indent.cells}`
-          }
-          out.write(`{"line":$y,"text":${json/to-string(text)},"first_segment":$first,"screen_row":$row$extra}`)
-          row = row + 1
-        } else { skip = skip - 1 }
-        if final or row == area.height { break }
+        extra = `,"indent_width":${indent.cells}`
       }
+      out.write(`{"line":$y,"text":${json/to-string(text)},"first_segment":$first,"screen_row":$row$extra}`)
     }
     out.write("]")
     if not include-file {
@@ -203,3 +224,5 @@ ns for workspace {
     .{ json = out.build(), end-line }
   }
 }
+
+type viewport-row = { line: size, first: bool }

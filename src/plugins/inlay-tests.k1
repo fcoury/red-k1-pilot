@@ -1,0 +1,245 @@
+let INLAY_REQUEST: string = `{"request_id":1,"range":{"start":{"line":0,"character":0},"end":{"line":2,"character":0}}}`
+let INLAY_MARK: string = `{"buffer_index":0,"line":1,"text":" => u32","fg":3223864,"bold":false,"italic":true,"priority":1001}`
+
+fn(test) gates-inlay-settings-and-preserves-explicit-false() {
+  let options: settings = .0
+  let table = "[plugin_config.inlay_hints]\nparameter_hints = false # disable"
+  options.parse(table).!
+  assert(options.parameter-hints is :none)
+  options.read-inlay = true
+  options.parse(table).!
+  assert(options.parameter-hints is :some false)
+  assert(options.parse(table) is :err)
+  options.parameter-hints = :none
+  assert(options.parse("[plugin_config.inlay_hints]\nparameter_hints = 1") is :err)
+  options.parse("[plugin_config.inlay_hints]\nparameter_hints = true").!
+  assert(options.parameter-hints is :some true)
+  assert(not _supported-event("lsp:inlay-result"))
+}
+
+fn(test) validates-the-whole-inlay-batch-before-sending-either-request() {
+  let batch: plugin-batch = .0 | .{ operation = :ready, end-line = 2 }
+  let first = _json(INLAY_REQUEST)
+  let next = _with-field(first, "request_id", :int 2)
+  let range = next.get("range").!
+  let malformed: span[rpc-value] = [
+    first, _with-field(next, "request_id", :float 2.0),
+    _with-field(next, "range", _with-field(range, "start", _json(`{"line":1,"character":0}`))),
+    _with-field(next, "range", _with-field(range, "end", _json(`{"line":3,"character":0}`))),
+    _with-field(next, "range", _with-field(range, "end", _json(`{"line":2,"character":1}`))),
+    _with-field(next, "range", _with-field(range, "end", _json(`{"line":2,"character":0,"extra":1}`))),
+    _with-field(next, "uri", :str "file:///other"),
+  ]
+  for wrong in malformed { assert(_inlay-requests(:array [first, wrong], batch.&, 0) is :err) }
+  assert(_inlay-requests(:array [first], batch.&, 1) is :err)
+  assert-equals(_inlay-requests(:array [first, next], batch.&, 0).!.id, 2)
+  batch.operation = :event
+  assert(_inlay-requests(:array [first], batch.&, 0) is :err)
+  batch.timer = 4
+  assert(_inlay-requests(:array [first, next], batch.&, 0) is :err)
+  assert(_inlay-requests(:array [next], batch.&, 1) is :ok)
+}
+
+fn(test) validates-inlay-utf16-and-strips-server-metadata() {
+  let position = `{"line":0,"character":3}`
+  let parts = `[{"value":"one","command":"secret"},{"value":"two","location":{}}]`
+  let record = `{"position":$position,"label":$parts,"kind":1,"textEdits":[],"tooltip":"secret"}`
+  let other = `{"position":$position,"label":"B"}`
+  let source = "a🌐\r\nnext"
+  let cleaned = inlay-decoder/decode(_json(`{"result":[$record,$other]}`), source, 0, 1).!
+  let expected = `{"position":$position,"label":[{"value":"one"},{"value":"two"}],"kind":1}`
+  assert-equals(cleaned, `[$expected,$other]`)
+  assert-equals(inlay-decoder/decode(_json(`{"result":null}`), source, 0, 1).!, "[]")
+  let invalid: span[string] = [
+    `{"position":{"line":0,"character":2},"label":"split"}`,
+    `{"position":{"line":0,"character":4},"label":"past end"}`,
+    `{"position":{"line":1,"character":0},"label":"hidden"}`,
+    `{"position":$position,"label":"bad","kind":2147483648}`,
+    `{"position":$position,"label":"bad","kind":-2147483649}`,
+    `{"position":$position,"label":12}`, `{"position":$position,"label":[{"value":null}]}`,
+    `{"position":$position,"label":"\u001b[2J"}`, `{"position":$position,"label":"bad","kind":true}`,
+  ]
+  for bad in invalid {
+    assert(inlay-decoder/decode(_json(`{"result":[$other,$bad]}`), source, 0, 1) is :err)
+  }
+  assert(inlay-decoder/decode(_json(`{"error":{"message":"secret"}}`), source, 0, 1) is :err reason and reason == INLAY_FAILED)
+}
+
+fn(test) rejects-unbound-duplicate-or-unsafe-inlay-marks() {
+  let batch: plugin-batch = .0 | .{ inlay-id = 4, has-hints = true, end-line = 2 }
+  let marks = _json(`{"request_id":4,"items":[$INLAY_MARK]}`)
+  let entry = _json(INLAY_MARK)
+  let malformed: span[rpc-value] = [
+    _with-field(entry, "line", :int 2), _with-field(entry, "buffer_index", :int 1),
+    _with-field(entry, "bold", :bool true), _with-field(entry, "italic", :bool false),
+    _with-field(entry, "fg", :int 1), _with-field(entry, "priority", :int 1000),
+    _with-field(entry, "text", :str "foo\nbar"), _with-field(entry, "command", :str "bad"),
+  ]
+  assert(_inlay-marks(marks, batch.&) is :ok)
+  for bad in malformed {
+    assert(_inlay-marks(_with-field(marks, "items", :array [bad]), batch.&) is :err)
+  }
+  assert(_inlay-marks(_with-field(marks, "items", :array [entry, entry]), batch.&) is :err)
+  batch.has-hints = false
+  assert(_inlay-marks(marks, batch.&) is :err)
+  batch.has-hints = true
+  batch.inlay-id = 5
+  assert(_inlay-marks(marks, batch.&) is :err)
+  batch.inlay-id = 4
+  batch.view.light = true
+  assert(_inlay-marks(marks, batch.&) is :err)
+  let light = _with-field(entry, "fg", :int 13552848)
+  assert(_inlay-marks(_with-field(marks, "items", :array [light]), batch.&) is :ok)
+}
+
+fn(test-runtime) projects-only-line-numbers-and-theme-for-the-inlay-owner() {
+  let session = _state-session(.0 | .{ wrap = true })
+  defer session.release()
+  let text = string/wrap-byte-buffer(buffer/filled[u8](101, 97))
+  assert(session.apply-edit(:formatted "$text\nnext\n".span-bytes()))
+  let owner = session.plugins.active.[0].&
+  owner.reads-inlay = true
+  let batch: plugin-batch = .0 | .{ operation = :event, fields = `"op":"event"` }
+  let fields = session._delivery-fields(owner.*, batch.&).!
+  let view = _json(`{$fields}`).get("view").!
+  let viewport = view.get("viewport").!
+  assert(_only-fields(viewport, ["buffer_index", "rows"]))
+  assert-equals(json/to-string(viewport.get("rows").!), `[{"line":0},{"line":0},{"line":1}]`)
+  assert-equals(batch.end-line, 2)
+  assert(not fields.contains-string("next"))
+  assert(not fields.contains-string("/a"))
+  assert(not fields.contains-string("parameter_hints"))
+  assert(fields.contains-string("editorInlayHint.foreground"))
+  batch.operation = :command
+  assert(not session._delivery-fields(owner.*, batch.&).!.contains-string("view"))
+  let grant: script-grant = .{ source = owner.path, path = owner.path }
+  let origin: plugin-source = .0 | .{ path = owner.path, reload = true }
+  assert(grant.permits(origin, false, session.plugins.active.as-span(), :inlay))
+  assert(not grant.permits(origin, false, session.plugins.active.as-span(), :viewport))
+  assert(not grant.permits(origin | .{ reload = false }, false, session.plugins.active.as-span(), :inlay))
+}
+
+fn(test-runtime) cancels-obsolete-inlay-work-and-binds-marks-through-cursor-motion() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let owner = plugins.active.[0].&
+  owner.inlay-origin = .{ view = session._inlay-binding(0), end-line = 2 }
+  owner.reads-inlay = true
+  owner.last-id = 1
+  let batch: plugin-batch = .0 | .{
+    operation = :ready, sent = true, generations = [1], view = session._inlay-binding(1), end-line = 2,
+  }
+  let request = _json(`{"id":1,"effects":[],"inlay_requests":[$INLAY_REQUEST]}`)
+  let _ = session._inlay-reply(owner, batch.&, request).!
+  let pending = plugins.pending-inlay.!
+  session._finish-inlay(pending, :ok `[{"label":"u32","position":{"line":1,"character":2}}]`)
+  _expect-events(plugins, ["lsp:inlay-result"])
+  batch = plugins.queue.[0]
+  assert(session._current-inlay(owner.*, batch.&))
+  batch.sent = true
+  let _ = session._delivery-fields(owner.*, batch.&).!
+  let marks = `{"request_id":1,"items":[$INLAY_MARK]}`
+  assert(session._inlay-reply(owner, batch.&, _json(`{"id":1,"effects":[]}`)) is :err)
+  let scratch = arena/init(32 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  let response = _json(`{"id":1,"effects":[],"inlay_marks":$marks}`)
+  let _ = session._inlay-reply(owner, batch.&, response).!
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](16 * arena/kb).fill(0)
+  session.key(106).!
+  assert-equals(session.current().cursor().line, 1)
+  assert-equals(session.as-inlay-marks().[0].text, " => u32")
+  plugins.pending-inlay = :some (pending | .{ server-id = :some 21 })
+  session.resize(.{ width = 64, height = 12 })
+  assert(plugins.pending-inlay is :none)
+  assert(plugins.cancel-inlay is :some 21)
+  session.resize(.{ width = 80, height = 24 })
+  session.select(1)
+  session.select(0)
+  assert(plugins.cancel-inlay is :none)
+  assert(not session._current-inlay(owner.*, batch.&))
+  let _ = session._inlay-reply(owner, batch.&, _json(`{"id":1,"effects":[],"inlay_marks":$marks}`)).!
+  assert(session.as-inlay-marks().is-empty())
+  plugins.remove-first()
+  plugins.replace-hints(session._inlay-binding(1), [.0 | .{ text = "old" }])
+  plugins.unload("one").!
+  assert(plugins.hints.storage is :none)
+}
+
+fn(test-runtime) clips-inlay-clusters-on-the-last-wrapped-row-of-the-focused-pane() {
+  let source = "12345678901234567890x\n"
+  let state = _example(false, source)
+  defer state.release()
+  state.config.wrap = true
+  let _ = state.update(:split-vertical)
+  let screen = state.as-display()
+  let before = screen.render(mem/current-arena())
+  let text = " => 12345678901234雪"
+  screen.hints = [.{ line = 0, fg = 0x313138, text }]
+  let image = screen.render(mem/current-arena())
+  assert-equals(image.caret, before.caret)
+  assert-equals(image.row(0).as-span(), before.row(0).as-span())
+  assert-equals(image.row(1).take(28).as-span(), before.row(1).take(28).as-span())
+  assert-equals(image.row(1).[28].text, "x")
+  assert-equals(image.row(1).[30].text, "=")
+  assert-equals(image.row(1).[30].style.fg, 0x313138)
+  assert-equals(image.row(1).[30].style.bits, LITERAL_FG + 2)
+  assert-equals(image.row(1).[47].text, " ")
+  _expect(state.&, source)
+}
+
+fn(test-runtime) refreshes-a-stale-activation-and-never-delivers-a-stale-result() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let item = plugins.active.[0].&
+  item.inlay-origin = .{ view = session._inlay-binding(0), end-line = 2 }
+  item.reads-inlay = true
+  item.last-id = 1
+  session.resize(.{ width = 58, height = 17 })
+  session.resize(.{ width = 80, height = 24 })
+  let batch: plugin-batch = .0 | .{
+    operation = :ready, sent = true, generations = [1], view = session._inlay-binding(1), end-line = 2,
+  }
+  let reply = _json(`{"id":1,"effects":[],"inlay_requests":[$INLAY_REQUEST]}`)
+  let _ = session._inlay-reply(item, batch.&, reply).!
+  assert(plugins.pending-inlay is :none)
+  _expect-events(plugins, ["viewport:changed"])
+  plugins.remove-first()
+  batch.operation = :event
+  batch.timer = 17
+  assert(session._inlay-reply(item, batch.&, reply) is :err)
+  let next = _with-field(_json(INLAY_REQUEST), "request_id", :int 2)
+  let _ = session._inlay-reply(item, batch.&, _with-field(reply, "inlay_requests", :array [next])).!
+  session._poll-inlay().!
+  _expect-events(plugins, ["lsp:inlay-result"])
+  let result = _fields(plugins.queue.[0]).get("payload").!.get("result").!
+  assert(result.get("ok") is :some :bool false)
+  assert(result.get("error") is :some :str reason and reason == INLAY_FAILED)
+  assert(not plugins.queue.[0].has-hints)
+  session._publish-theme(true)
+  assert(session.poll-callback() is :none)
+  assert(plugins.queue.is-empty())
+  assert(plugins.locate(1) is :some 0)
+}
+
+fn(test-runtime) bounds-inlay-labels-and-decoration-bytes-before-copying() {
+  let hint = _json(`{"position":{"line":0,"character":1},"label":"hi"}`)
+  let values = mem/current-arena().alloc-buffer[rpc-value](257)
+  values.fill(hint)
+  let result = _with-field(_json("{}"), "result", :array values.as-span())
+  let json = inlay-decoder/decode(result, "hi", 0, 1).!
+  assert-equals(_array(_json(`{"items":$json}`), "items").len(), 256)
+  let long = string/wrap-byte-buffer(buffer/filled[u8](64 * arena/kb, 97))
+  values.[0] = _with-field(hint, "label", :str long)
+  assert(inlay-decoder/decode(result, "hi", 0, 1) is :err)
+  let batch: plugin-batch = .0 | .{ inlay-id = 1, has-hints = true, end-line = 2 }
+  let mark = _with-field(_json(INLAY_MARK), "text", :str long)
+  let extra = _with-field(_json(INLAY_MARK), "line", :int 0)
+  let marks = _json(`{"request_id":1}`)
+  assert(_inlay-marks(_with-field(marks, "items", :array [mark]), batch.&) is :ok)
+  assert(_inlay-marks(_with-field(marks, "items", :array [mark, extra]), batch.&) is :err)
+}

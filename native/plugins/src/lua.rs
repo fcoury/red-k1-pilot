@@ -1,6 +1,8 @@
 //! Lua scripts and packages. The agent path prepares a fresh instance from
 //! the active generation's in-memory source and cannot emit editor effects.
 use super::*;
+#[path = "inlay.rs"]
+mod inlay;
 #[path = "progress.rs"]
 mod progress;
 #[path = "viewport.rs"]
@@ -182,6 +184,8 @@ impl Command {
 
 #[derive(Default)]
 struct Turn {
+    hints: Option<inlay::Hints>,
+    retiring: bool,
     initial_info: Option<Value>,
     overlay: Option<progress::Overlay>,
     layers: Option<viewport::Layers>,
@@ -268,6 +272,11 @@ fn host_request(
         }
         let (id, call) = {
             let mut turn = state.lock().unwrap();
+            // The host retires the generation's timers before shutdown.
+            // A deactivate hook cannot start another host exchange.
+            if turn.retiring && method == "CancelTimeout" {
+                return lua.to_value(&json!({"ok":true,"value":null}));
+            }
             if readonly {
                 turn.violation = true;
                 return Err(mlua::Error::runtime(READONLY));
@@ -471,6 +480,7 @@ fn emit(lua: &Lua, state: State, op: &'static str, readonly: bool) -> mlua::Resu
 }
 
 pub(super) struct Plugin {
+    hints: Option<inlay::Hints>,
     initial_info: Option<Value>,
     overlay: Option<progress::Overlay>,
     initial_view: Option<Value>,
@@ -558,6 +568,13 @@ impl Plugin {
             );
             options["plugin_config"] =
                 json!({"lsp_symbols":{"icons":{"enabled":enabled,"overrides":overrides}}});
+        }
+        if let Some(settings) = config.get("inlay") {
+            if settings.get("parameter_hints").is_some() {
+                options["plugin_config"]["inlay_hints"] = settings.clone();
+            } else if options.get("plugin_config").is_none() {
+                options["plugin_config"] = json!({});
+            }
         }
         // Preserve the shape of old load messages. Only K1 can supply
         // startup metadata and opt a particular owner into receiving cwd.
@@ -684,6 +701,7 @@ impl Plugin {
             "no declarations"
         );
         Ok(Self {
+            hints: None,
             initial_view: None,
             initial_info: None,
             overlay: None,
@@ -722,6 +740,23 @@ impl Plugin {
     pub(super) fn grant_progress(&mut self, surface: &Value) -> Result<()> {
         self.initial_info = Some(progress::info(surface)?);
         self.overlay = Some(progress::Overlay::default());
+        self.events.entry("editor:ready".into()).or_default();
+        Ok(())
+    }
+
+    pub(super) fn grant_inlay(&mut self, view: &Value) -> Result<()> {
+        ensure!(
+            view["viewport"]["buffer_index"].is_u64()
+                && view["viewport"]["rows"].is_array()
+                && view["info"].is_object(),
+            "invalid inlay view"
+        );
+        self.hints = Some(inlay::Hints::install(
+            &self.lua,
+            &self.ctx,
+            self.state.clone(),
+        )?);
+        self.initial_view = Some(view.clone());
         self.events.entry("editor:ready".into()).or_default();
         Ok(())
     }
@@ -777,6 +812,7 @@ impl Plugin {
             let mut turn = self.state.lock().unwrap();
             turn.initial_info = self.initial_info.take();
             turn.overlay = self.overlay.take();
+            turn.hints = self.hints.take();
         }
         if let Some(view) = self.initial_view.take() {
             self.attach_view(&view);
@@ -791,6 +827,7 @@ impl Plugin {
         self.triggers = None;
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         self.layers = turn.layers;
+        self.hints = turn.hints;
         self.overlay = turn.overlay;
         Ok(turn.effects.messages)
     }
@@ -935,14 +972,22 @@ impl Plugin {
         let theme = msg.get("theme").filter(|v| v.is_string()).cloned();
         if event {
             self.begin(&Value::Null);
-            if self.layers.is_some()
+            if (self.layers.is_some() || self.hints.is_some())
                 && let Some(view) = msg.get("view")
             {
                 self.attach_view(view);
             }
+            let hint_callback = if let Some(hints) = &mut self.hints {
+                hints.begin(name, &msg["payload"])?
+            } else if name == inlay::RESULT {
+                return Err(INVALID);
+            } else {
+                None
+            };
             {
                 let mut turn = self.state.lock().unwrap();
                 turn.event_id = msg["id"].as_u64();
+                turn.hints = self.hints.take();
                 turn.overlay = self.overlay.clone();
                 turn.ready = name == "editor:ready";
                 turn.theme = theme;
@@ -958,6 +1003,15 @@ impl Plugin {
                 callbacks.extend(dynamic);
             }
             let mut failed = false;
+            if let Some(callback) = hint_callback {
+                let result = self
+                    .lua
+                    .to_value(&msg["payload"]["result"])
+                    .map_err(|_| INVALID)?;
+                let id = msg["payload"]["request_id"].as_u64().ok_or(INVALID)?;
+                self.meter.store(0, Ordering::Relaxed);
+                callback.call::<()>((result, id)).map_err(|_| FAILED)?;
+            }
             for callback in callbacks {
                 self.meter.store(0, Ordering::Relaxed);
                 let args = self.lua.to_value(&msg["payload"]).map_err(|_| INVALID)?;
@@ -972,6 +1026,13 @@ impl Plugin {
             }
             let turn = std::mem::take(&mut *self.state.lock().unwrap());
             let mut reply = json!({"effects":turn.effects.messages});
+            if let Some(mut hints) = turn.hints {
+                if failed {
+                    return Err(FAILED);
+                }
+                hints.publish(name, &mut reply)?;
+                self.hints = Some(hints);
+            }
             if !failed {
                 self.overlay = turn.overlay;
             }
@@ -1050,6 +1111,11 @@ impl Drop for Plugin {
             self.begin(&Value::Null);
             self.state.lock().unwrap().layers = self.layers.take();
             self.state.lock().unwrap().overlay = self.overlay.take();
+            if let Some(hints) = self.hints.take() {
+                let mut turn = self.state.lock().unwrap();
+                turn.hints = Some(hints);
+                turn.retiring = true;
+            }
             let _ = self.hook("deactivate", None);
         }
     }

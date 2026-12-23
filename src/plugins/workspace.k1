@@ -103,7 +103,7 @@ ns for workspace {
     if not state.accepts-external-edit() { self.document-epoch = self.document-epoch + 1 }
     let changed = state.file.revision() != revision
     if changed { self._publish-buffer() }
-    if self.plugins.active.non-empty() {
+    if self.plugins.active.non-empty() or self.plugins.staging.is-some() {
       self._publish-changes(before, _event-cause(event, before.mode, state.config.helix))
     }
     changed

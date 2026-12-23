@@ -1,6 +1,52 @@
 use super::*;
 
 #[test]
+fn inlay_access_requires_an_explicit_scoped_view() {
+    let msg = json!({
+        "op":"load","id":1,"language":"lua","owner":"notes",
+        "source":"local r=require('red') r.on('editor:ready',function() end)",
+        "inlay":{}, "view":{"viewport":{"buffer_index":0,"rows":[{"line":1}]},"info":{}}
+    });
+    assert!(Guest::load(&msg, None).is_ok());
+    for (key, value) in [
+        ("view", Value::Null),
+        ("inlay", json!({"parameter_hints":1})),
+        ("inlay", json!({"other":true})),
+        ("discovered", json!(true)),
+        ("progress", json!({})),
+    ] {
+        let mut invalid = msg.clone();
+        invalid[key] = value;
+        assert!(Guest::load(&invalid, None).is_err());
+    }
+}
+
+#[test]
+fn inlay_activation_can_only_stage_two_calls_and_never_edit_a_document() {
+    for body in [
+        "for i=1,3 do r.lsp.inlay_hints({},function()end) end",
+        "r.ui.set_decorations('inlay-hints',r.array())",
+        "r.documents.snapshot()",
+    ] {
+        let source =
+            format!("local r=require('red') r.lifecycle('activate',function() {body} end)");
+        let msg = json!({"op":"load","id":1,"language":"lua","owner":"notes",
+            "source":source, "inlay":{}, "view":{"viewport":{"buffer_index":0,"rows":[{"line":1}]},"info":{}}});
+        assert!(Guest::load(&msg, None).is_err());
+    }
+}
+
+#[test]
+fn ungranted_plugins_cannot_invoke_private_hint_callbacks() {
+    let mut vm = loaded(
+        "lua",
+        "local r=require('red') r.on('buffer:changed',function()end)",
+    );
+    let msg = json!({"op":"event","id":2,"name":"lsp:inlay-result","payload":{"request_id":1,"result":{"ok":true,"hints":[]}}});
+    assert!(vm.dispatch(&msg).is_err());
+}
+
+#[test]
 fn references_require_a_single_busy_picker_and_callback() {
     for (open, call) in [
         ("", "ctx.lsp.references(callback)"),

@@ -9,7 +9,8 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant OWNER/COMMAND]...
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
-              [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-symbols OWNER/COMMAND]
+              [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-inlay-hints OWNER]
+              [--grant-symbols OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--agent-provider PATH [--agent-read FILE [--agent-write FILE]]]
@@ -31,6 +32,10 @@ at activation and in event listeners, and draw whitespace guides.
 Use --grant-progress OWNER to let one other explicit --plugin OWNER.lua
 receive language server progress and draw a bottom overlay. Choose a
 different owner for --grant-references so progress can reach its listener.
+Use --grant-inlay-hints OWNER with --plugin OWNER.lua and --lsp to show
+hints at the ends of visible lines. Use a separate owner from viewport
+and progress. Set parameter_hints = true in [plugin_config.inlay_hints]
+to include parameter names.
 Use --grant-symbols OWNER/COMMAND with --plugin OWNER.lua and --lsp to
 browse the first 4096 symbols in the active file. Type to filter as they load.
 Press Escape to cancel.
@@ -258,6 +263,7 @@ fn _run(args: span[string]): status {
   let save-owner = ""
   let viewport-owner = ""
   let progress-owner = ""
+  let inlay-owner = ""
   let symbol-command = ""
   let workspace-command = ""
   let reference-command = ""
@@ -312,6 +318,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-symbols requires OWNER/COMMAND" }
         if symbol-command.non-empty() { return :err "Duplicate symbols grant" }
         symbol-command = arg
+      } else if option == "--grant-inlay-hints" {
+        if not _valid-owner(arg) { return :err "--grant-inlay-hints requires OWNER" }
+        if inlay-owner.non-empty() { return :err "Duplicate inlay hints grant" }
+        inlay-owner = arg
       } else if option == "--grant-progress" {
         if not _valid-owner(arg) { return :err "--grant-progress requires OWNER" }
         if progress-owner.non-empty() { return :err "Duplicate progress grant" }
@@ -365,7 +375,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.10)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.11)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
@@ -373,7 +383,7 @@ fn _run(args: span[string]): status {
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
       "--grant-references" or "--grant-workspace-symbols" or "--grant-symbols" or
-      "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
+      "--grant-inlay-hints" or "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
       "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
       "--check-config" -> { check = true },
       "--" -> { literal = true },
@@ -428,6 +438,14 @@ fn _run(args: span[string]): status {
   if progress-owner.non-empty() and progress-owner == viewport-owner {
     return :err "Progress and viewport require different owners"
   }
+  if option == "--grant-inlay-hints" { return :err "--grant-inlay-hints requires OWNER" }
+  if inlay-owner.non-empty() and plugin-host.is-empty() {
+    return :err "--grant-inlay-hints requires --plugin-host"
+  }
+  if inlay-owner.non-empty() and (inlay-owner == viewport-owner or inlay-owner == progress-owner) {
+    return :err "Inlay hints, progress and viewport require different owners"
+  }
+  let inlay = script-grant/resolve("inlay-hints", inlay-owner, sources.as-span()).try
   let viewport = script-grant/resolve("viewport", viewport-owner, sources.as-span()).try
   let progress = script-grant/resolve("progress", progress-owner, sources.as-span()).try
   if option == "--grant-search" { return :err "--grant-search requires OWNER" }
@@ -458,6 +476,7 @@ fn _run(args: span[string]): status {
     return :err "--agent-write requires matching --agent-read"
   }
   settings.read-symbols = symbol-command.non-empty() or workspace-command.non-empty() or reference-command.non-empty()
+  settings.read-inlay = inlay-owner.non-empty()
   settings.read(config-path).try
   if check { return _send("Configuration OK\n") }
   let plugins: list[plugin-source] = .0
@@ -473,6 +492,7 @@ fn _run(args: span[string]): status {
     formatter, agent,
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(), viewport, progress,
+      inlay, parameter-hints = settings.parameter-hints,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
       symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
@@ -524,6 +544,7 @@ fn _launch(session: *workspace, settings, config-path: ?string, state-path: stri
   }
   if server.non-empty() {
     session.server.language = language/detect(string/wrap-bytes(session.current().file.label))
+    session.server.offer-inlay = settings.read-inlay
     session.server.start(server, session.root).try
   }
   _interact(session)

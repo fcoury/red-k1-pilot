@@ -1,10 +1,11 @@
 use std/sys
 
-// Only a symbols grant enables the two icon tables. All other plugin
-// settings stay outside the pilot.
+// Read only the plugin settings enabled by explicit startup grants.
 type settings = {
   config,
   read-symbols: bool,
+  read-inlay: bool,
+  parameter-hints: ?bool,
   symbol-icons,
   identity: file-identity,
   model: ?bool,
@@ -75,12 +76,20 @@ ns for settings {
       let text = line.split-once("#").before.trim-ascii-space()
       if text.is-empty() { continue }
       if text.starts-with("[") {
-        if not self.read-symbols { break }
+        if not (self.read-symbols or self.read-inlay) { break }
         section = text
         continue
       }
       if section.non-empty() {
-        self.symbol-icons.parse-line(section, line.trim-ascii-space()).try
+        if self.read-inlay and section == "[plugin_config.inlay_hints]" {
+          let assignment = text.split-once("=")
+          if assignment.before.trim-ascii-space() == "parameter_hints" {
+            if self.parameter-hints.is-some() { return :err "Duplicate config setting parameter_hints" }
+            require assignment.after is :some raw else { return :err "Expected a config assignment" }
+            self.parameter-hints = :some _boolean(raw.trim-ascii-space()).try
+          }
+        }
+        if self.read-symbols { self.symbol-icons.parse-line(section, line.trim-ascii-space()).try }
         continue
       }
       let assignment = text.split-once("=")

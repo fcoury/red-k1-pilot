@@ -37,6 +37,8 @@ ns for workspace {
     self.quit = true
     let saving = accepted and self.plugins.save.owner.non-empty()
     if saving { self.plugins.limit-shutdown(host/millis() + PLUGIN_TIMEOUT) }
+    self.plugins.invalidate-inlay()
+    let _ = self._cancel-inlay()
     self.agent.release()
     self.cancel-format()
     self.search.release()

@@ -18,6 +18,8 @@ type plugin-batch = {
   view: view-binding,
   end-line: size,
   theme: ?bool,
+  inlay-id: size,
+  has-hints: bool,
 }
 
 ns for plugin-batch {
@@ -123,6 +125,7 @@ ns for plugin-host {
     self.close-query()
     self.services.release()
     self.clear-guides()
+    self.clear-hints()
     self.clear-overlay()
     self.release-progress()
     for item in self.active {
@@ -156,7 +159,13 @@ ns for workspace {
     if item.lua and not (batch.operation is :agent) {
       fields = `$fields,"theme":"${_theme-name(self.config)}"`
     }
-    if batch.listener() and item.lua and item.reads-viewport {
+    if batch.listener() and item.lua and item.reads-inlay {
+      batch.view = self._inlay-binding(item.generation)
+      let view = self._inlay-fields(batch.view.light)
+      batch.end-line = view.end-line
+      fields = "$fields${view.fields}"
+      if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
+    } else if batch.listener() and item.lua and item.reads-viewport {
       batch.view = self._view-binding(item.generation)
       batch.view.light = batch.theme ? batch.view.light
       let view = self._view-fields(batch.view.light)
@@ -192,11 +201,13 @@ ns for workspace {
       return :ok :none
     }
     if not batch.sent {
+      if batch.inlay-id != 0 and not self._current-inlay(item.*, batch) { return :ok :some "" }
       if host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
         return :err COMMAND_FAILED
       }
       let fields = self._delivery-fields(item.*, batch).try
-      if item.lua and batch.operation is :ready and host/child-current(item.child) != 1 {
+      let check-owner = (batch.operation is :ready) or (item.reads-inlay and batch.listener())
+      if item.lua and check-owner and host/child-current(item.child) != 1 {
         return :err COMMAND_FAILED
       }
       item.send(fields).try
@@ -208,7 +219,13 @@ ns for workspace {
       return :ok :none
     }
     if batch.operation is :agent { return :ok :some _agent-result(reply).try }
-    let message = if reply.get("overlay").is-some() {
+    if item.reads-inlay and batch.listener() and host/child-current(item.child) != 1 {
+      return :err COMMAND_FAILED
+    }
+    let message = if batch.inlay-id != 0 or reply.get("inlay_requests").is-some() or
+        reply.get("inlay_marks").is-some() {
+      self._inlay-reply(item, batch, reply).try
+    } else if reply.get("overlay").is-some() {
       self.plugins.overlay-reply(item.generation, batch, reply).try
     } else if batch.listener() and reply.get("decorations").is-some() {
       self._guide-reply(item.generation, batch, reply).try

@@ -1,0 +1,174 @@
+// The plugin owns request IDs within its generation. Only the newest
+// request may receive a callback, even when activation submitted two.
+type inlay-origin = { view: view-binding, end-line: size }
+
+type inlay-request = {
+  view: view-binding,
+  end-line: size,
+  id: size,
+  count: size,
+  deadline: u64,
+  server-id: ?size,
+}
+
+type inlay-mark = { line: size, text: string, fg: u32 }
+
+// The layer owns every mark and its text until replacement, invalidation
+// or shutdown. The display only borrows the span for the current paint.
+type inlay-layer = { view: view-binding, storage: ?*arena, marks: span[inlay-mark] }
+
+ns for plugin-host {
+  fn clear-hints(*self) {
+    if self.hints.storage is :some storage { storage.release(); self.repaint = true }
+    self.hints = .0
+  }
+
+  fn retire-inlay(*self) {
+    if self.pending-inlay is :some request and request.server-id is :some id {
+      self.cancel-inlay = :some id
+    }
+    self.pending-inlay = :none
+    self.clear-hints()
+  }
+
+  fn invalidate-inlay(*self) {
+    self.inlay-epoch = self.inlay-epoch + 1
+    self.retire-inlay()
+  }
+
+  fn replace-hints(*self, view: view-binding, entries: span[inlay-mark]) {
+    if self.hints.view == view and self.hints.marks == entries { return }
+    self.clear-hints()
+    if entries.is-empty() { return }
+    let storage = arena/init(16 * arena/kb)
+    let owned = storage.alloc-buffer[inlay-mark](entries.len())
+    for mark in entries { owned.[it-index] = mark | .{ text = mark.text.copied-in(storage) } }
+    self.hints = .{ view, storage = :some storage, marks = owned.as-span() }
+    self.repaint = true
+  }
+}
+
+fn _inlay-point(value: ?rpc-value, line: size): bool {
+  value is :some point and _only-fields(point, ["line", "character"]) and
+    _unsigned(point.get("line")) is :some row and row == line and
+    _unsigned(point.get("character")) is :some 0
+}
+
+fn _inlay-requests(value: rpc-value, batch: *plugin-batch, previous: size): result[inlay-request, string] {
+  let limit: size = if (batch.operation is :ready) 2 else if batch.timer != 0 1 else 0
+  require value is :array requests and requests.non-empty() and requests.len() <= limit and
+      batch.end-line > batch.view.top else { return :err COMMAND_FAILED }
+  let id = previous
+  for request in requests {
+    require _only-fields(request, ["request_id", "range"]) and
+        _unsigned(request.get("request_id")) is :some next and next > id and
+        request.get("range") is :some range and _only-fields(range, ["start", "end"]) and
+        _inlay-point(range.get("start"), batch.view.top) and
+        _inlay-point(range.get("end"), batch.end-line) else { return :err COMMAND_FAILED }
+    id = next
+  }
+  :ok .{ view = batch.view, end-line = batch.end-line, id, count = requests.len(), deadline = 0, server-id = :none }
+}
+
+fn _inlay-marks(value: rpc-value, batch: *plugin-batch): result[span[inlay-mark], string] {
+  require batch.inlay-id != 0 and _only-fields(value, ["request_id", "items"]) and
+      _unsigned(value.get("request_id")) is :some id and id == batch.inlay-id and
+      value.get("items") is :some :array entries and entries.len() <= 64 else { return :err COMMAND_FAILED }
+  if (not batch.has-hints) and entries.non-empty() { return :err COMMAND_FAILED }
+  let view = batch.view
+  let names: span[string] = ["buffer_index", "line", "text", "fg", "bold", "italic", "priority"]
+  let marks = mem/current-arena().alloc-buffer[inlay-mark](entries.len())
+  let remaining = 64 * arena/kb
+  let color: size = if view.light 0xceccd0 else 0x313138
+  for entry in entries {
+    require _only-fields(entry, names) and
+        _unsigned(entry.get("buffer_index")) is :some index and index == view.buffer-index and
+        _unsigned(entry.get("line")) is :some line and line >= view.top and line < batch.end-line and
+        _unsigned(entry.get("priority")) is :some 1001 and
+        _unsigned(entry.get("fg")) is :some fg and fg == color and
+        entry.get("bold") is :some :bool false and entry.get("italic") is :some :bool true and
+        entry.get("text") is :some :str text and text.non-empty() and text.len() <= remaining and
+        _safe-inlay-text(text) else { return :err COMMAND_FAILED }
+    for earlier in marks.take(it-index) { if earlier.line == line { return :err COMMAND_FAILED } }
+    marks.[it-index] = .{ line, text, fg = fg.low[u32] }
+    remaining = remaining - text.len()
+  }
+  marks.sort-with(fn(a, b) a.line.compare(b.line))
+  :ok marks.as-span()
+}
+
+ns for workspace {
+  // A cursor can move between lines without changing the visible range.
+  // A distinct epoch detects a return to the same view after a departure.
+  fn _inlay-binding(self: *workspace, generation: u64): view-binding {
+    self._view-binding(generation) | .{ line = 0, epoch = self.plugins.inlay-epoch }
+  }
+
+  fn _inlay-fields(self: *workspace, light: bool): { fields: string, end-line: size } {
+    let fg = guide-palette/_rgb(if light 0x928f99 else 0x5e5e6a)
+    let bg = guide-palette/_rgb(if light 0xfaf8f7 else 0x101014)
+    let colors = `{"editorInlayHint.foreground":$fg,"editor.background":$bg}`
+    let rows = string-builder/new()
+    let end-line = self.current().windows.current().top
+    for row in self._visible-rows() {
+      if it-index > 0 { rows.write(",") }
+      rows.write(`{"line":${row.line}}`)
+      end-line = row.line + 1
+    }
+    let viewport = `{"buffer_index":${self.active},"rows":[${rows.build()}]}`
+    let fields = `,"view":{"viewport":$viewport,"info":{"theme":{"colors":$colors}}}`
+    .{ fields, end-line }
+  }
+
+  fn _current-inlay(self: *workspace, item: plugin, batch: *plugin-batch): bool {
+    item.reads-inlay and batch.inlay-id != 0 and batch.inlay-id == item.last-inlay and
+      batch.view == self._inlay-binding(item.generation)
+  }
+
+  fn _inlay-reply(*self, item: *plugin, batch: *plugin-batch, reply: rpc-value): result[string, string] {
+    require item.lua and item.reads-inlay and batch.listener() and batch.sent and
+        batch.index < batch.generations.len() and batch.generations.[batch.index] == item.generation and
+        batch.view.generation == item.generation and self.plugins.locate(item.generation) is :some index and
+        self.plugins.active.[index].reads-inlay and
+        _unsigned(reply.get("id")) is :some id and id == item.last-id and
+        reply.get("effects") is :some effects else { return :err COMMAND_FAILED }
+    let message = _effect-messages(effects, item.owner, false).try
+    if self.quit { return :ok message }
+    if batch.inlay-id != 0 {
+      if not self._current-inlay(item.*, batch) { return :ok message }
+      require _only-fields(reply, ["id", "effects", "inlay_marks"]) and
+          reply.get("inlay_marks") is :some marks else { return :err COMMAND_FAILED }
+      self.plugins.replace-hints(batch.view, _inlay-marks(marks, batch).try)
+    } else {
+      require _only-fields(reply, ["id", "effects", "inlay_requests"]) and
+          reply.get("inlay_requests") is :some requests else { return :err COMMAND_FAILED }
+      // Activation was staged with the load snapshot. Validate the
+      // original range and consume the IDs even when the view changed.
+      let sent = batch.*
+      if batch.operation is :ready {
+        sent.view = item.inlay-origin.view | .{ generation = item.generation }
+        sent.end-line = item.inlay-origin.end-line
+      }
+      let request = _inlay-requests(requests, sent.&, item.last-inlay).try
+      item.last-inlay = request.id
+      if self._inlay-binding(item.generation) != batch.view { return :ok message }
+      if sent.view != batch.view {
+        // Before registration there was no listener. Ask only this
+        // generation to refresh instead of rebasing the old request.
+        let fields = `"op":"event","name":"viewport:changed","payload":{}`
+        self.plugins.enqueue(:event, [item.generation], fields).try
+        return :ok message
+      }
+      request.deadline = host/millis() + SERVICE_TIMEOUT
+      self.plugins.retire-inlay()
+      self.plugins.pending-inlay = :some request
+    }
+    :ok message
+  }
+
+  fn as-inlay-marks(self: *workspace): span[inlay-mark] {
+    let hints = self.plugins.hints
+    if hints.marks.is-empty() or hints.view != self._inlay-binding(hints.view.generation) { return [] }
+    hints.marks
+  }
+}

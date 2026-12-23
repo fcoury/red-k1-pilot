@@ -1,0 +1,144 @@
+// Treat the server and the worker as separate trust boundaries. Build
+// fresh JSON for the callback, retaining neither arbitrary metadata nor
+// any borrowed strings past the receive frame.
+let INLAY_FAILED: string = "Inlay hints unavailable"
+let INLAY_LABEL_BYTES: size = 64 * arena/kb
+
+fn _safe-inlay-text(text: string): bool {
+  if (not utf8/is-valid(text.span-bytes())) or _safe(text) != text { return false }
+  let points = utf8/code-points(text)
+  while points.next() is :some cp {
+    if cp == 0x2028 or cp == 0x2029 { return false }
+  }
+  true
+}
+
+type inlay-decoder = { bytes: size, parts: size }
+
+ns for inlay-decoder {
+  fn _text(*self, text: string): result[string, string] {
+    if text.len() > INLAY_LABEL_BYTES - self.bytes or not _safe-inlay-text(text) {
+      return :err INLAY_FAILED
+    }
+    self.bytes = self.bytes + text.len()
+    :ok json/to-string(text)
+  }
+
+  fn label(*self, value: rpc-value): result[string, string] {
+    if value is :str text { return self._text(text) }
+    require value is :array parts and parts.len() <= 4096 - self.parts else { return :err INLAY_FAILED }
+    self.parts = self.parts + parts.len()
+    let values: list[string] = .0
+    for part in parts {
+      require part.get("value") is :some :str text else { return :err INLAY_FAILED }
+      let encoded = self._text(text).try
+      values.append(`{"value":$encoded}`)
+    }
+    :ok `[${string/join(values, ",")}]`
+  }
+
+  fn decode(message: rpc-value, source: string, start: size, end: size): result[string, string] {
+    require _only-fields(message, ["jsonrpc", "id", "result"]) and
+        message.get("result") is :some result else { return :err INLAY_FAILED }
+    if result is :null { return :ok "[]" }
+    require result is :array items else { return :err INLAY_FAILED }
+    if items.is-empty() { return :ok "[]" }
+    let index = text/document/new-in(mem/current-arena(), source)
+    let decoder: inlay-decoder = .0
+    let hints: list[string] = .0
+    for hint in items.take(items.len().min(256)) {
+      require hint.get("position") is :some position and
+          _unsigned(position.get("line")) is :some line and line >= start and line < end and
+          _unsigned(position.get("character")) is :some column-utf16 and
+          index.strict-byte(line, column-utf16) is :ok and
+          hint.get("label") is :some label else { return :err INLAY_FAILED }
+      let kind = ""
+      if hint.get("kind") is :some value and not (value is :null) {
+        require (_unsigned(:some value).is-some() or
+            (value is :int n and n >= -2147483648 and n < 0)) else { return :err INLAY_FAILED }
+        kind = `,"kind":${json/to-string(value)}`
+      }
+      let point = `{"line":$line,"character":$column-utf16}`
+      let text = decoder.label(label).try
+      hints.append(`{"position":$point,"label":$text$kind}`)
+    }
+    :ok `[${string/join(hints, ",")}]`
+  }
+}
+
+ns for workspace {
+  fn _finish-inlay(*self, request: inlay-request, result: result[string, string]) {
+    let plugins = self.plugins.&
+    plugins.pending-inlay = :none
+    let generation = request.view.generation
+    if self.quit or request.view != self._inlay-binding(generation) { return }
+    let has-hints = result is :ok hints and hints != "[]"
+    if not has-hints { plugins.clear-hints() }
+    let value = if result is :ok hints `{"ok":true,"hints":$hints}`
+      else `{"ok":false,"error":"$INLAY_FAILED"}`
+    let payload = `{"request_id":${request.id},"result":$value}`
+    let fields = `"op":"event","name":"lsp:inlay-result","payload":$payload`
+    if plugins.enqueue(:event, [generation], fields) is :err reason {
+      self.notice = reason
+      return
+    }
+    let batch = plugins.queue.[plugins.queue.len() - 1].&
+    batch.view = request.view
+    batch.inlay-id = request.id
+    batch.has-hints = has-hints
+  }
+
+  fn _receive-inlay(*self, request: inlay-request, message: rpc-value) {
+    if request.view != self._inlay-binding(request.view.generation) {
+      self.plugins.pending-inlay = :none
+      return
+    }
+    let source = string/wrap-bytes(self.current().file.map.bytes)
+    let result = inlay-decoder/decode(message, source, request.view.top, request.end-line)
+    self._finish-inlay(request, result)
+  }
+
+  fn _cancel-inlay(*self): status {
+    if self.plugins.cancel-inlay is :some id {
+      self.plugins.cancel-inlay = :none
+      if self.server.running() { self.server.cancel(id).try }
+    }
+    :ok
+  }
+
+  // Poll after document synchronization. Keep both activation requests
+  // pending during initialize, then submit them in order before cancelling
+  // the superseded one. No worker call waits for language server traffic.
+  fn _poll-inlay(*self): status {
+    self._cancel-inlay().try
+    require self.plugins.pending-inlay is :some pending else { return :ok }
+    if pending.view != self._inlay-binding(pending.view.generation) or self.quit {
+      self.plugins.retire-inlay()
+      return self._cancel-inlay()
+    }
+    let client = self.server.&
+    if host/millis() >= pending.deadline or not client.running() {
+      if pending.server-id is :some id and client.running() { client.cancel(id).try }
+      self._finish-inlay(pending, :err INLAY_FAILED)
+      return :ok
+    }
+    if pending.server-id.is-some() or not client.initialized { return :ok }
+    if (not client.can-read-inlay) or (not client.tracking) or client.uri.is-empty() or
+        client.revision != pending.view.revision or client.as-uri() != file-uri(self.files.[self.active].path()) {
+      self._finish-inlay(pending, :err INLAY_FAILED)
+      return :ok
+    }
+    let start = `{"line":${pending.view.top},"character":0}`
+    let end = `{"line":${pending.end-line},"character":0}`
+    let range = `{"start":$start,"end":$end}`
+    let params = `{"textDocument":{"uri":"${client.as-uri()}"},"range":$range}`
+    let latest = pending
+    for 0.until(pending.count) {
+      let id = client.request("textDocument/inlayHint", params).try
+      if latest.server-id is :some earlier { client.cancel(earlier).try }
+      latest.server-id = :some id
+    }
+    self.plugins.pending-inlay = :some latest
+    :ok
+  }
+}

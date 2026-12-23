@@ -1,6 +1,6 @@
 ns for display {
   fn _paint-run(self, cells: buffer[cell], span: run, left: size,
-                pair: ?brackets, highlighted: bool, active: bool): ?size {
+                pair: ?brackets, highlighted: bool, active: bool): { head: ?size, end-cell: size } {
     let range: selection = if self.selected is :some value value else .0
     let selected = if highlighted SELECTED else OTHER_SELECTED
     let column = span.column
@@ -54,7 +54,26 @@ ns for display {
         if span.end == range.caret() { helix-caret = :some x }
       }
     }
-    helix-caret
+    .{ head = helix-caret, end-cell = if column >= origin x else cells.len() }
+  }
+
+  // Append to a final visible run only. A whole grapheme, including
+  // every continuation cell, must fit inside the same pane.
+  fn _paint-inlay(cells: buffer[cell], start: size, mark: inlay-mark) {
+    if start >= cells.len() { return }
+    require grapheme/as-clusters-in(mem/current-arena(), mark.text) is :some clusters else { return }
+    let x = start
+    for cluster in clusters {
+      if cluster.cells == 0 { continue }
+      if cluster.cells > cells.len() - x { break }
+      for i in x.until(x + cluster.cells) {
+        cells.[i].text = " "
+        cells.[i].style.fg = mark.fg
+        cells.[i].style.bits = LITERAL_FG + 2
+      }
+      cells.[x].text = cluster.text
+      x = x + cluster.cells
+    }
   }
 
   // Column anchors use source display cells on the first row. Repeated
@@ -101,11 +120,13 @@ ns for display {
       image.fill(x, row, width, TEXT)
     }
     let guides = if current self.guides else []
+    let hints = if current self.hints else []
     for line in pane.top.until(map.lines.len()) {
       if y >= bottom { break }
       let rows = segments/new(map, line, width, self.config.helix)
       let skip = if line == pane.top pane.skip else 0
       let highlighted = current and line == cursor-line
+      while hints.non-empty() and hints.[0].line < line { hints = hints.drop(1) }
       while guides.non-empty() and guides.[0].line < line { guides = guides.drop(1) }
       let n: size = 0
       while n < guides.len() and guides.[n].line == line { n = n + 1 }
@@ -124,14 +145,17 @@ ns for display {
           }
           if highlighted { image.fill(x, y, width, CURRENT) }
           let cells = image.row(y).slice(x, x + width)
-          let head = self._paint-run(cells, segment, pane.left, pair, highlighted, current)
+          let painted = self._paint-run(cells, segment, pane.left, pair, highlighted, current)
           if n > 0 {
             _paint-guides(cells, guides.take(n), segment, indent, pane.left, segment.start == rows.source.start)
+          }
+          if final and hints.non-empty() and hints.[0].line == line {
+            _paint-inlay(cells, painted.end-cell, hints.[0])
           }
           if highlighted and column >= segment.column and
               (final or column < segment.limit or y + 1 == bottom) {
             let local = segment.indent + _back(column, segment.column + pane.left)
-            if head is :some actual { local = actual }
+            if painted.head is :some actual { local = actual }
             image.caret = .{ x = x + local.min(width - 1), y }
           }
           y = y + 1

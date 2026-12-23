@@ -12,6 +12,8 @@ type server = {
   language,
   incremental: bool,
   can-format: bool,
+  offer-inlay: bool,
+  can-read-inlay: bool,
   can-read-symbols: bool,
   can-search-symbols: bool,
   can-find-references: bool,
@@ -58,7 +60,8 @@ ns for server {
     self.receive = buffer/allocate-in(heap, MAX_MESSAGE)
     self.deadline = host/millis() + SERVICE_TIMEOUT
     let uri = file-uri(root)
-    let capabilities = `{"window":{"workDoneProgress":true},"textDocument":{"documentSymbol":{"hierarchicalDocumentSymbolSupport":true},"publishDiagnostics":{"versionSupport":true}}}`
+    let inlay = if self.offer-inlay `"inlayHint":{"dynamicRegistration":false},` else ""
+    let capabilities = `{"window":{"workDoneProgress":true},"textDocument":{$inlay"documentSymbol":{"hierarchicalDocumentSymbolSupport":true},"publishDiagnostics":{"versionSupport":true}}}`
     let params = `{"processId":null,"rootUri":"$uri","capabilities":$capabilities}`
     let _ = self.request("initialize", params).try
     :ok
@@ -71,6 +74,8 @@ ns for server {
     self.save-mode = save-mode/negotiate(sync)
     if sync is :some options and options is :object { sync = options.get("change") }
     self.incremental = _unsigned(sync) is :some 2
+    let hints = caps.get("inlayHintProvider")
+    self.can-read-inlay = (hints is :some :bool true) or (hints is :some :object)
     let symbols = caps.get("documentSymbolProvider")
     self.can-read-symbols = (symbols is :some :bool true) or (symbols is :some :object)
     let provider = caps.get("workspaceSymbolProvider")

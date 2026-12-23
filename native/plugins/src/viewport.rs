@@ -39,13 +39,13 @@ struct Source {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Style {
-    fg: Value,
-    bg: Option<Value>,
+pub(super) struct Style {
+    pub(super) fg: Value,
+    pub(super) bg: Option<Value>,
     #[serde(default)]
-    bold: bool,
+    pub(super) bold: bool,
     #[serde(default)]
-    italic: bool,
+    pub(super) italic: bool,
 }
 
 pub(super) fn channels(value: &Value) -> Option<[u8; 3]> {
@@ -167,6 +167,11 @@ pub(super) fn install(lua: &Lua, ctx: &Table, state: State, readonly: bool) -> m
                 .as_ref()
                 .and_then(|v| v["buffer_index"].as_u64())
                 .ok_or_else(|| mlua::Error::runtime("no viewport"))?;
+            if let Some(hints) = &mut turn.hints {
+                return hints
+                    .set(&name, value, buffer)
+                    .map_err(mlua::Error::external);
+            }
             let layers = turn
                 .layers
                 .as_mut()
@@ -183,6 +188,9 @@ pub(super) fn install(lua: &Lua, ctx: &Table, state: State, readonly: bool) -> m
             if readonly {
                 turn.violation = true;
                 return Err(mlua::Error::runtime(READONLY));
+            }
+            if let Some(hints) = &mut turn.hints {
+                return hints.clear(&name).map_err(mlua::Error::external);
             }
             let layers = turn
                 .layers

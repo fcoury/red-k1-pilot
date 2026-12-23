@@ -93,6 +93,23 @@ impl Guest {
                 let mut config = msg["config"].clone();
                 if let Some(fields) = config.as_object_mut() {
                     fields.remove("symbol_icons");
+                    fields.remove("inlay");
+                }
+                if let Some(settings) = msg.get("inlay") {
+                    ensure!(
+                        manifest.is_none()
+                            && msg["discovered"] != true
+                            && msg.get("view").is_some()
+                            && msg.get("progress").is_none()
+                            && (config.is_object() || config.is_null())
+                            && settings.as_object().is_some_and(|values| {
+                                values.iter().all(|(key, value)| {
+                                    key == "parameter_hints" && value.is_boolean()
+                                })
+                            }),
+                        "invalid inlay grant"
+                    );
+                    config["inlay"] = settings.clone();
                 }
                 if let Some(icons) = msg.get("symbols") {
                     ensure!(
@@ -114,7 +131,11 @@ impl Guest {
                 )?;
                 if let Some(view) = msg.get("view") {
                     ensure!(msg["discovered"] != true, "unexpected viewport");
-                    vm.grant_view(view)?;
+                    if msg.get("inlay").is_some() {
+                        vm.grant_inlay(view)?;
+                    } else {
+                        vm.grant_view(view)?;
+                    }
                 }
                 if let Some(surface) = msg.get("progress") {
                     ensure!(
