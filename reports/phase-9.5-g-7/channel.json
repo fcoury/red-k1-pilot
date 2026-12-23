@@ -1,0 +1,36 @@
+{
+  "debug": [
+    "commands",
+    "request",
+    "opaque-data",
+    "duplicate-label",
+    "icon-disabled",
+    "override",
+    "hide",
+    "escape",
+    "empty",
+    "error",
+    "wrong-request",
+    "wrong-call",
+    "past-end",
+    "zero",
+    "unregistered-action"
+  ],
+  "release": [
+    "commands",
+    "request",
+    "opaque-data",
+    "duplicate-label",
+    "icon-disabled",
+    "override",
+    "hide",
+    "escape",
+    "empty",
+    "error",
+    "wrong-request",
+    "wrong-call",
+    "past-end",
+    "zero",
+    "unregistered-action"
+  ]
+}

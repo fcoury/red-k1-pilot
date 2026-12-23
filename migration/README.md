@@ -2,6 +2,24 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.7 checks
+
+Read the [document symbol contract](../phase95g7/contract.md), [protocol](../phase95g7/abi.md) and [review cases](../phase95g7/review.md). Use the pinned Rust CLIs. From the pilot root, run the builds and terminal checks serially in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g7/inventory_y.py --diagnose
+env -u NO_COLOR python3 -B phase95g7/channel_y.py
+env -u NO_COLOR python3 -B phase95g7/verify_y.py
+env -u NO_COLOR python3 -B phase95g7/live_y.py
+env -u NO_COLOR python3 -B phase95g7/inventory_y.py
+env -u NO_COLOR python3 -B phase95g7/regressions_y.py
+```
+
+The coordinator alone runs `verify_y.py --score` with the exact reviewed candidate and reserved cohort. Add `--scored` to the last three commands to check that receipt. Run `env -u NO_COLOR python3 -B phase95g7/latency.py` with other terminal work stopped. See [the results](../reports/phase-9.5-g-7/README.md).
+
 ## Phase 9.5G.6 checks
 
 Read the [progress contract](../phase95g6/contract.md), [protocol](../phase95g6/abi.md) and [review cases](../phase95g6/review.md). Use the pinned Rust CLIs and run the following serially from the repository root in fish. The fixture and editor use temporary directories and a local stdio connection.

@@ -31,6 +31,16 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Navigate to a document symbol
+
+Use Red's original `lsp_symbols.lua` with the [local demo](examples/symbols/preview.py). It needs the pinned reference and both binaries. The demo runs a small language server against a disposable Rust file.
+
+```fish
+env -u NO_COLOR python3 -B examples/symbols/preview.py
+```
+
+Run `:LspDocumentSymbols`, type `distance`, and press Enter to jump to the function. Open the picker again and use the arrow keys to preview the fields of `Point`. Escape cancels. Use `:q` to quit. The [native guide](src/cli/README.md#document-symbol-permission) describes the command grant, icon settings and 64-symbol limit.
+
 ## Watch language server progress
 
 The original Red `fidget.lua` plugin can display progress in the bottom right of the editor. With both binaries and the pinned reference available, run this disposable demo from the pilot root.
@@ -223,7 +233,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L461) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L476) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -270,6 +280,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-4` | [Save clean sessions on exit and reopen them](reports/phase-9.5-g-4/README.md) |
 | `phase-9.5-g-5` | [Draw indentation guides in the focused pane](reports/phase-9.5-g-5/README.md) |
 | `phase-9.5-g-6` | [Show language server progress with Red's fidget plugin](reports/phase-9.5-g-6/README.md) |
+| `phase-9.5-g-7` | [Filter the active document's symbols and jump to a selection](reports/phase-9.5-g-7/README.md) |
 
 ## Earlier in-memory preview
 

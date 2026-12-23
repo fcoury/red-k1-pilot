@@ -103,6 +103,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-search OWNER` | Include the search term in that Lua owner's search events. The term can include private buffer text, especially after `*`. |
 | `--grant-viewport OWNER` | Let one explicit Lua startup script read and decorate visible lines in the focused pane. |
 | `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
+| `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
 | `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
@@ -125,6 +126,33 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+### Document symbol permission
+
+Start with the [disposable example](../../README.md#navigate-to-a-document-symbol). To use your own Rust language server instead, set `server` to the absolute path of its executable. Run from the pilot root in fish with the pinned reference and both binaries available.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --lsp "$server" --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin reference/plugins/lsp_symbols.lua \
+    --grant-symbols lsp_symbols/LspDocumentSymbols native/unicode.rs
+```
+
+Choose a trusted server and script. The server receives the document, including unsaved changes. The granted command receives symbol names, details, ranges, file identity and revision. It can preview the matching rows and navigate to the selection. General document access, edits, progress events, arbitrary locations, other commands and agents need separate authority.
+
+Run `:LspDocumentSymbols`. Type to filter, use Up or Down and press Enter to move in the current pane. Escape cancels a pending request or dismisses the picker. The location column in the list counts UTF-16 code units. The editor cursor counts graphemes, so those numbers can differ after emoji and combining marks.
+
+The server must advertise document symbols. The pilot handles up to 64 entries including children. Symbols from another file, invalid coordinates and larger result sets return an error. Workspace symbol search, references and incremental picker updates remain open.
+
+With the symbol grant enabled, these settings in `config.toml` customize the two-cell icon column. Lowercase keys name symbol kinds. Omit a key to keep the default glyph, use an empty string to hide it, or set `enabled = false` to hide all icons.
+
+```toml
+[plugin_config.lsp_symbols.icons]
+enabled = true
+
+[plugin_config.lsp_symbols.icons.overrides]
+function = "fn"
+field = ""
+```
 
 ### Progress permission
 

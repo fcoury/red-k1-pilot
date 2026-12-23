@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.7.** A request belongs to a single explicit Lua command, file identity, epoch and revision. Keep the server request ID separate from the command ID and nested call number. Read the server without blocking keyboard input. Cancel requests that lose authority. A completed, checked result belongs to the current document and remains usable when the server disconnects.
+
+Normalize hierarchical symbols in preorder. Keep UTF-16 positions on the wire and verify both endpoints against the document. Retain only checked navigation targets in the request arena. Match the entire set against the picker, record the user's original selected index, and consume that selection before a jump. Keep symbols separate from the byte-oriented split operation. A grant to request an outline gives no general edit or workspace authority.
+
+For presentation, reserve coordinate space before choosing an annotation. Measure icons in cells and calculate tree guides before filtering. Only the label participates in fuzzy scoring. The score-only implementation adapts fuzzy-matcher 0.3.7 in K1 under its [MIT notice](../../native/FUZZY-MATCHER-LICENSE). See [the protocol](../../phase95g7/abi.md).
+
 **Batch G.6.** Keep token types intact when combining pending reports. Within a bounded drain, flush the report for the same token before begin or end. Deliver unrelated reports at the end of the drain. Apply backpressure before reading a frame that cannot fit. Reserve space for unrelated callbacks and keep user input responsive.
 
 Use the shared startup path check for progress and viewport grants. A grant belongs to one path and active generation. Keep the server's message contents private to the selected listener. Derive the client label from the first document's language. Never accept client identity from a progress message.

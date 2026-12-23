@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L461). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L476). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a document symbol selection
+
+1. [Command dispatch](plugins/workspace.k1) binds the exact command to the active buffer and revision. [The VM](../native/plugins/src/bindings.lua) issues a nested `DocumentSymbols` call.
+2. [The pending request](plugins/symbol-flow.k1) owns a copy of the file identity across editor turns. The [language client](cli/tools.k1) continues to process server messages and checks the request ID.
+3. [Normalization](language/symbols.k1) flattens the response in preorder and checks UTF-16 ranges. Lua retains the original symbols. The [picker](plugins/symbol-picker.k1) verifies each displayed target and the [scorer](plugins/symbol-score.k1) ranks the labels.
+4. Enter returns the original row index. The [navigation check](plugins/symbol-picker.k1) requires that exact selection, URI and revision before moving the cursor. Escape, retirement or stale input cannot authorize a jump. Document editing stays under the existing editor.
 
 ## Follow a progress notification
 

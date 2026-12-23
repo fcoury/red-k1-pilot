@@ -1,0 +1,32 @@
+{
+  "rust": [
+    "Document symbols unavailable: Index paused",
+    "Document symbols unavailable: document symbol response was not an array",
+    "Document symbols unavailable: missing string field `name`",
+    "Document symbols unavailable: invalid symbol kind `30`"
+  ],
+  "debug": [
+    "Document symbols unavailable: Index paused",
+    "Document symbols unavailable: document symbol response was not an array",
+    "Document symbols unavailable: missing string field `name`",
+    "Document symbols unavailable: invalid symbol kind `30`"
+  ],
+  "release": [
+    "Document symbols unavailable: Index paused",
+    "Document symbols unavailable: document symbol response was not an array",
+    "Document symbols unavailable: missing string field `name`",
+    "Document symbols unavailable: invalid symbol kind `30`"
+  ],
+  "sanitize": [
+    "Document symbols unavailable: Index paused",
+    "Document symbols unavailable: document symbol response was not an array",
+    "Document symbols unavailable: missing string field `name`",
+    "Document symbols unavailable: invalid symbol kind `30`"
+  ],
+  "asan": [
+    "Document symbols unavailable: Index paused",
+    "Document symbols unavailable: document symbol response was not an array",
+    "Document symbols unavailable: missing string field `name`",
+    "Document symbols unavailable: invalid symbol kind `30`"
+  ]
+}

@@ -69,3 +69,9 @@ compatibility	ProgressParams	reference/src/lsp/types.rs	Derive normalized fields
 compatibility	dispatch_lsp_progress	reference/src/editor.rs	Drain reports after unrelated begin and end notifications within one read batch	review-1
 compatibility	ProgressToken	reference/src/lsp/types.rs	Accept empty strings and nonnegative integers within the exact numeric range	review-1
 compatibility	UpdateOverlay	reference/src/plugin/overlay.rs	Preserve whole clusters in the bounded wire suffix and clip to terminal cells in K1	review-1
+compatibility	lsp_symbols	reference/plugins/lsp_symbols.lua	Grant a single explicit startup command the right to list active document symbols and choose one	partial
+compatibility	DocumentSymbols	reference/src/editor.rs	Retain the host generation, file identity, revision and epoch until command completion	partial
+compatibility	normalize_document_symbols	reference/src/editor.rs	Preserve preorder and validate same-document UTF-16 positions before returning any rows	partial
+compatibility	OpenLocation	reference/src/editor.rs	Consume one selection and use the checked target even if the server has since stopped	review-1
+compatibility	default_path_filter_score	reference/src/ui/picker.rs	Use symbol label scores for gap and word boundary ranking, retaining source order on ties	review-1
+compatibility	icon_config_loaded	reference/plugins/lsp_symbols.lua	Read only icon configuration and fit whole glyphs in two cells	review-1

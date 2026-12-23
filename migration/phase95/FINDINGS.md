@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.7
+
+Independent review of `c95c389` found selection, configuration and lifetime differences after all 14 visible cases passed. Each reader tested the other's cases and the coordinator reproduced them. One repair round produced `3aff92e`. See [the review](../../phase95g7/review.md).
+
+- **Selection.** Four coarse match categories tied labels with different gap and word-boundary scores. Enter could jump to the wrong row. The document symbol picker now ranks these matches while retaining source indices.
+- **Text and layout.** Clip icons to two cells, support quoted settings and comments, and preserve the position when annotations overflow. Safe multiline details now fit on a single line. A final empty LSP line can be displayed while navigation clamps to the last editable line.
+- **Ownership.** An unanswered request needs a live server. An already validated picker needs the same active file, command and revision. Closing the server after validation no longer prevents a jump. Escape or leaving a file invalidates a pending request, including when the user comes back.
+
 ## Batch G.6
 
 Both readers reproduced empty-token and mixed-burst differences on `33cde31`. The behavior reader also found decimal strings that Rust accepts. The lifetime reader found that an oversized composed title could suppress all later drawings. Both tested the other's findings and the coordinator reproduced all four. One repair round produced `aa149c5`.

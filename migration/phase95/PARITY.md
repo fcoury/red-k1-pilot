@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.7 document symbol picker
+
+Drive [the unchanged plugin](../../reference/plugins/lsp_symbols.lua) in both native terminals using the [same local server](../../phase95g7/server.py). Require the opened URI and negotiated hierarchical symbol support. Compare the rendered rows in order, guide and icon glyphs, annotation, coordinate, count, selected index, preview content, cursor and unchanged bytes. Ignore padding, color, dialog geometry and extra surrounding lines. The [comparison](../../phase95g7/reference_y.py) captures visible state before each action. It checks the final file and cursor after dismissal.
+
+The [extra journeys](../../phase95g7/regressions_y.py) compare actual error text, the trailing empty row, disconnection after validation, icon settings and rank ties. Separate [native probes](../../phase95g7/live_y.py) challenge stale and forged responses, cancellation and the 64-entry boundary. Keep the fuller incremental picker as a distinct comparison.
+
 ## Batch G.6 progress overlay
 
 Run [the original plugin](../../reference/plugins/fidget.lua) in the Rust and K1 terminals. The [local server](../../phase95g6/server.py) waits for the opened document and requests creation of a progress token. Require the advertised capability and matching null reply before sending progress. Compare row order, text, padding, spinner versus completion, RGB foreground and bold style, terminal position, mode, errors and disk bytes. Normalize the active spinner's phase only. Require actual frame changes and elapsed removal time separately.

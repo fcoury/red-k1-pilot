@@ -1,0 +1,62 @@
+{
+  "rust-debug": {
+    "trailing": {
+      "display": "2:1",
+      "cursor": "1:1"
+    },
+    "disconnect": {
+      "display": "7:4",
+      "cursor": "7:4"
+    }
+  },
+  "rust-release": {
+    "trailing": {
+      "display": "2:1",
+      "cursor": "1:1"
+    },
+    "disconnect": {
+      "display": "7:4",
+      "cursor": "7:4"
+    }
+  },
+  "debug": {
+    "trailing": {
+      "display": "2:1",
+      "cursor": "1:1"
+    },
+    "disconnect": {
+      "display": "7:4",
+      "cursor": "7:4"
+    }
+  },
+  "release": {
+    "trailing": {
+      "display": "2:1",
+      "cursor": "1:1"
+    },
+    "disconnect": {
+      "display": "7:4",
+      "cursor": "7:4"
+    }
+  },
+  "sanitize": {
+    "trailing": {
+      "display": "2:1",
+      "cursor": "1:1"
+    },
+    "disconnect": {
+      "display": "7:4",
+      "cursor": "7:4"
+    }
+  },
+  "asan": {
+    "trailing": {
+      "display": "2:1",
+      "cursor": "1:1"
+    },
+    "disconnect": {
+      "display": "7:4",
+      "cursor": "7:4"
+    }
+  }
+}
