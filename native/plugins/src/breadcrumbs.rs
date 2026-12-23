@@ -211,20 +211,33 @@ impl Bar {
         self.outline.is_some()
     }
 
-    // Clear the guest's old record before attaching a replacement. A Save
-    // As can cross the root boundary while keeping the same visible name.
-    // Give the next window read a new cache key even in that case.
-    pub(super) fn refresh(&mut self, payload: &Value) -> Reply {
+    // Ordinary saves keep the guest's displayed trail while a refresh
+    // runs. Reload and Save As replace the source, even when both paths
+    // project to the same basename.
+    pub(super) fn refresh(&mut self, payload: &Value, replaced: bool) -> Reply {
         let id = payload["document_id"]
             .as_u64()
             .filter(|id| *id <= i32::MAX as u64)
             .ok_or(INVALID)?;
-        let version = self.renamed.entry(id).or_default();
+        let version = self.renamed.get(&id).copied().unwrap_or(0);
+        let document = (u64::from(version) << 31) | id;
         let mut saved = payload.clone();
-        saved["document_id"] = ((u64::from(*version) << 31) | id).into();
-        *version = version.checked_add(1).ok_or(INVALID)?;
-        if let Some(pending) = self.outline.as_mut() {
-            pending.pending = None;
+        saved["document_id"] = document.into();
+        if replaced {
+            self.renamed
+                .insert(id, version.checked_add(1).ok_or(INVALID)?);
+            if self.window.as_ref().is_some_and(|w| w.document_id == id) {
+                // attach() must not count this rename twice.
+                self.window = None;
+            }
+        }
+        if let Some(outline) = self.outline.as_mut()
+            && outline
+                .pending
+                .as_ref()
+                .is_some_and(|p| p.document == document)
+        {
+            outline.pending = None;
         }
         Ok(saved)
     }

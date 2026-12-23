@@ -99,6 +99,7 @@ ns for workspace {
     }
     request.deadline = host/millis() + SERVICE_TIMEOUT
     self.plugins.retire-breadcrumb()
+    self.files.[self.active].loaded-breadcrumb = :none
     self.plugins.pending-breadcrumb = :some request
     :ok
   }
@@ -133,6 +134,7 @@ ns for workspace {
     let batch = plugins.queue.[plugins.queue.len() - 1].&
     batch.breadcrumb-source = pending.source
     batch.breadcrumb-id = pending.id
+    batch.breadcrumb-success = result is :ok
   }
 
   fn _receive-breadcrumb(*self, pending: breadcrumb-request, message: rpc-value) {

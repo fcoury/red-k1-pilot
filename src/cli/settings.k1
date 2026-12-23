@@ -84,14 +84,16 @@ ns for settings {
       if text.starts-with("[") {
         if not (self.read-symbols or self.read-inlay or self.read-breadcrumbs) { break }
         section = text
-        if self.read-breadcrumbs and breadcrumb-options/is-table(section) {
+        if self.read-breadcrumbs and breadcrumb-options/is-table(section, ["plugin_config", "barbecue"]) {
           if breadcrumb-table { return :err "Duplicate config table plugin_config.barbecue" }
           breadcrumb-table = true
           section = "[plugin_config.barbecue]"
         }
-        if self.breadcrumb-options.symbols and section == "[plugin_config.barbecue.icons.overrides]" {
+        if self.breadcrumb-options.symbols and
+            breadcrumb-options/is-table(section, ["plugin_config", "barbecue", "icons", "overrides"]) {
           if icon-table { return :err "Duplicate config table plugin_config.barbecue.icons.overrides" }
           icon-table = true
+          section = "[plugin_config.barbecue.icons.overrides]"
         }
         if self.read-inlay and section == "[plugin_config.inlay_hints]" { inlay-table = true }
         continue

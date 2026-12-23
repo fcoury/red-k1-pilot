@@ -309,7 +309,7 @@ ns for workspace {
     }
     self.notice = "Written"
     // An observer cannot undo the write or veto a successful :wq.
-    if self.plugins.notify-file("file:saved", path, self.active) is :err reason {
+    if self.plugins.notify-saved(path, self.active, renamed) is :err reason {
       self.set-notice("Written | $reason")
     }
     if renamed { self._publish-viewport(self._event-state(), "SaveAs", "file:saved") }

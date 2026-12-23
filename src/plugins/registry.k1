@@ -223,9 +223,7 @@ ns for plugin-host {
     if self.outline is :some flow and flow.generation == generation { self.close-symbols() }
     if self.symbol-search is :some search and search.generation == generation { self.close-symbol-search() }
     if self.active.[index].reads-inlay { self.retire-inlay() }
-    if self.pending-breadcrumb is :some request and request.source.generation == generation {
-      self.retire-breadcrumb()
-    }
+    if self.active.[index].reads-breadcrumbs { self.retire-breadcrumb() }
     if self.bar.owner == generation { self.clear-breadcrumbs() }
     if self.breadcrumb-scroll is :some saved and saved.owner == generation { self.breadcrumb-scroll = :none }
     if self.active.[index].reads-progress { self.release-progress() }

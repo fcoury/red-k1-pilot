@@ -73,6 +73,15 @@ ns for plugin-host {
     :ok
   }
 
+  // The public save payload stays unchanged. Only the symbol listener
+  // needs to distinguish Save As when both paths have the same basename.
+  fn notify-saved(*self, path: string, index: size, renamed: bool): status {
+    let slot = self.queue.len()
+    self.notify-file("file:saved", path, index).try
+    if slot < self.queue.len() { self.queue.[slot].renamed = renamed }
+    :ok
+  }
+
   fn notify-file(*self, name: string, path: string, index: size): status {
     if not self.subscribed(name) { return :ok }
     let id = if (name == "file:opened") "" else `,"document_id":${index + 1}`

@@ -216,3 +216,143 @@ fn(test-runtime) strips-server-metadata-and-rejects-malformed-outline-trees() {
     assert(flow.normalize-value(_json(`{"result":[$node]}`), "abcd", true) is :err)
   }
 }
+
+fn(test) normalizes-each-part-of-the-breadcrumb-icon-table() {
+  let variants: span[string] = [
+    `[plugin_config."barbecue".icons.overrides]`,
+    `[ 'plugin_config' . "barbecue" . 'icons' . "overrides" ]`,
+    `["plugin_config".barbecue."ic\u006fns".overrides]`,
+  ]
+  let settings: settings = .0 | .{ read-breadcrumbs = true, breadcrumb-options = .0 | .{ symbols = true } }
+  let values = `"method"="\u004D"
+module='P' # package`
+  for variant in variants {
+    let options = settings
+    options.parse("$variant\n$values").!
+    let icons = _json(options.breadcrumb-options.to-json()).get("icons").!.get("overrides").!
+    assert(icons.get("method") is :some :str "M")
+    assert(icons.get("module") is :some :str "P")
+    options = settings
+    assert(options.parse("[plugin_config.barbecue.icons.overrides]\n$variant") is :err)
+    options = settings
+    assert(options.parse("$variant\n$values\n'method'='again'") is :err)
+  }
+  settings.parse(`[plugin_config."barbecue.icons".overrides]
+method = "bad"
+[plugin_config.barbecue.icons.overrides.extra]
+method = "bad"`).!
+  assert(settings.breadcrumb-options.icons.overrides.is-empty())
+}
+
+fn(test-runtime) scopes-save-as-to-the-current-symbol-listener() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let owner = plugins.active.[0].&
+  owner.reads-breadcrumbs = true
+  owner.breadcrumb-origin = :some session._breadcrumb-source(0)
+  plugins.breadcrumbs = .{ path = owner.path, source = owner.path }
+  plugins.breadcrumb-options.symbols = true
+  plugins.notify-saved("/other/a", 0, true).!
+  let batch = plugins.queue.[0]
+  let payload = _fields(batch).get("payload").!
+  assert(_only-fields(payload, ["file", "document_id", "buffer_index"]))
+  let shown = session._delivery-fields(owner.*, batch.&).!
+  assert(_json(`{$shown}`).get("breadcrumbs").!.get("renamed") is :some :bool true)
+  let ungranted = owner.* | .{ breadcrumb-origin = :none }
+  assert(not session._delivery-fields(ungranted, batch.&).!.contains-string("renamed"))
+  plugins.notify-saved("/other/a", 0, false).!
+  let ordinary = plugins.queue.[1]
+  assert(not session._delivery-fields(owner.*, ordinary.&).!.contains-string("renamed"))
+  session.select(1)
+  session.select(0)
+  assert(not session._delivery-fields(owner.*, batch.&).!.contains-string("renamed"))
+  assert(session._deliver(owner, batch.&) is :ok :some "")
+}
+
+fn(test-runtime) defers-file-icon-preview-until-the-current-outline-callback-succeeds() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.root = "/"
+  let file = opened-file/new(session.config, session.dimensions, 2, "/src/a.rs", :some "x".span-bytes())
+  session.files.append-in(heap, file)
+  session.select(2)
+  let plugins = session.plugins.&
+  let owner = plugins.active.[0].&
+  owner.reads-breadcrumbs = true
+  owner.breadcrumb-origin = :some session._breadcrumb-source(0)
+  owner.last-id = 2
+  owner.last-breadcrumb = 1
+  plugins.breadcrumbs = .{ path = owner.path, source = owner.path }
+  plugins.breadcrumb-options.symbols = true
+  let batch: plugin-batch = .0 | .{
+    operation = :event, sent = true, generations = [1], breadcrumb-epoch = plugins.breadcrumb-epoch,
+  }
+  let _ = session._delivery-fields(owner.*, batch.&).!
+  let dark: u32 = 0xdea584
+  let light: u32 = 0x6f5242
+  let icon = `{"id":"file-icon","text":" ","fg":$dark}`
+  let bar = `{"window_id":0,"document_id":3,"marker":"…","segments":[$icon]}`
+  let reply = _json(`{"id":2,"effects":[],"breadcrumb_bar":$bar}`)
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  session.config.light = true
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, dark)
+
+  // A successful empty outline projects the icon despite having no symbol segments.
+  batch.breadcrumb-id = 1
+  batch.breadcrumb-success = true
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, light)
+
+  // A save can start another lookup even with an unchanged revision.
+  let requests = _json(`[{"request_id":2,"buffer_index":2,"document_id":3,"revision":0}]`)
+  batch.operation = :saved
+  session._stage-breadcrumb(owner, batch.&, requests, true).!
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, dark)
+  batch.operation = :event
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, dark)
+  plugins.pending-breadcrumb = :none
+  batch.breadcrumb-id = 2
+  batch.breadcrumb-success = false
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, dark)
+  batch.breadcrumb-success = true
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, light)
+  assert(session.apply-edit(:formatted "new".span-bytes()))
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, dark)
+  plugins.breadcrumb-options.show-symbols = :some false
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, light)
+  assert-equals(plugins.bar.content.segments.[0].style.fg, dark)
+}
+
+fn(test-runtime) previews-cached-outlines-only-for-their-file-and-owner() {
+  let session = _state-session(.0)
+  defer session.release()
+  for name in ["/paint.rs", "/other.rs"] {
+    let file = opened-file/new(session.config, session.dimensions, session.files.len(), name, :some "x".span-bytes())
+    session.files.append-in(heap, file)
+  }
+  let plugins = session.plugins.&
+  plugins.breadcrumb-options.symbols = true
+  let icon: overlay-line = .{ text = " ", style = TEXT | .{ fg = 0xdea584, bits = LITERAL_FG } }
+  let trail: breadcrumb-content = .{ marker = "…", segments = [icon] }
+  for index in 2.until(4) {
+    session.select(index)
+    plugins.replace-breadcrumbs(session._view-binding(1), trail)
+    session.config.light = true
+    assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0xdea584)
+    session.files.[index].loaded-breadcrumb = :some .{ generation = 1, revision = 0 }
+    assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0x6f5242)
+    session.config.light = false
+  }
+  session.select(2)
+  plugins.replace-breadcrumbs(session._view-binding(1), trail)
+  session.config.light = true
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0x6f5242)
+  session.config.light = false
+  plugins.replace-breadcrumbs(session._view-binding(2), trail)
+  session.config.light = true
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0xdea584)
+}

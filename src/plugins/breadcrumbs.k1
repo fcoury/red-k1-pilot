@@ -18,17 +18,23 @@ type breadcrumb-options = {
 }
 
 ns for breadcrumb-options {
-  fn is-table(header: string): bool {
+  fn is-table(header: string, names: span[string]): bool {
     if header.len() < 3 or (not header.starts-with("[")) or not header.ends-with("]") { return false }
-    let body = header.slice(1, header.len() - 1).split-once(".")
-    require body.after is :some tail else { return false }
-    let parent = body.before.trim-ascii-space()
-    let name = tail.trim-ascii-space()
-    (parent == "plugin_config" or parent == "'plugin_config'" or parent == "\"plugin_config\"") and
-      (name == "barbecue" or name == "'barbecue'" or name == "\"barbecue\"")
+    let count: size = 0
+    for component in header.slice(1, header.len() - 1).split(".") {
+      if count >= names.len() { return false }
+      let key = component.trim-ascii-space()
+      if key.starts-with("\"") or key.starts-with("'") {
+        require _label(key) is :some name else { return false }
+        key = name
+      }
+      if key != names.[count] { return false }
+      count = count + 1
+    }
+    count == names.len()
   }
 
-  // The two single-line labels accept TOML literal or basic strings.
+  // Single-line labels and quoted table components accept TOML literal or basic strings.
   // Backslash escapes for control characters cannot appear on a bar.
   fn _label(raw: string): ?string {
     if raw.len() < 2 { return :none }
@@ -136,6 +142,10 @@ fn _breadcrumb-components(root: string, path: string): string {
 
 ns for workspace {
   fn _breadcrumb-fields(self: *workspace, light: bool, startup: bool): string {
+    self._breadcrumb-snapshot(light, startup, false)
+  }
+
+  fn _breadcrumb-snapshot(self: *workspace, light: bool, startup: bool, renamed: bool): string {
     let file = self.files.[self.active].&
     let windows = file.editor.windows.&
     let id = self.window-ids.[windows.active]
@@ -145,7 +155,8 @@ ns for workspace {
     let window = `{$target,"revision":${file.editor.file.revision()},"breadcrumb_components":$parts,"cursor":$cursor}`
     let config = if startup `,"options":${self.plugins.breadcrumb-options.to-json()}` else ""
     let grant = if startup and self.plugins.breadcrumb-options.symbols `,"symbols":true` else ""
-    `,"breadcrumbs":{"light":$light,"window":$window$config$grant}`
+    let change = if renamed `,"renamed":true` else ""
+    `,"breadcrumbs":{"light":$light,"window":$window$config$grant$change}`
   }
 }
 
@@ -323,6 +334,13 @@ ns for workspace {
       self._stage-breadcrumb(item, batch, requests, content.is-some()).try
     }
     if granted {
+      // Empty outlines also complete the guest's deferred render. Wait
+      // for this callback, since the theme picker can block its delivery.
+      if batch.breadcrumb-success and self._current-breadcrumb(item.*, batch) {
+        self.files.[self.active].loaded-breadcrumb = :some .{
+          generation, revision = batch.breadcrumb-source.revision,
+        }
+      }
       if batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch or
           batch.breadcrumb-source != self._breadcrumb-source(generation) or
           batch.breadcrumb-cursor != :some self.current().cursor() { return :ok message }
@@ -376,11 +394,15 @@ ns for workspace {
   fn as-breadcrumbs(self: *workspace): breadcrumb-content {
     let bar = self.plugins.bar
     let options = self.plugins.breadcrumb-options
-    require bar.owner != 0 and (options.symbols or options.show-symbols is :some false) else {
-      return bar.content
-    }
     let light = self._preview-theme() ? self.config.light
-    if light == bar.light { return bar.content }
+    if bar.owner == 0 or light == bar.light { return bar.content }
+    if not (options.show-symbols is :some false) {
+      // A deferred trail keeps its last concrete icon until the active
+      // guest accepts a successful outline for this document.
+      let file = self.files.[self.active].&
+      require file.loaded-breadcrumb is :some loaded and loaded.generation == bar.owner and
+          loaded.revision == file.editor.file.revision() else { return bar.content }
+    }
     let parts = bar.content.segments
     for part in parts {
       if part.style.bits != LITERAL_FG { continue }

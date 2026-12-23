@@ -75,6 +75,8 @@ type opened-file = {
   conflict: bool,
   last-visit: u64,
   remembered: array[?view, 2],
+  // Only for theme previews. The guest owns the outline across switches.
+  loaded-breadcrumb: ?{ generation: u64, revision: u64 },
 }
 
 ns for opened-file {
@@ -110,6 +112,7 @@ ns for opened-file {
     if code == -8 { self.conflict = true }
     if code < 0 { return :err _file-error(code) }
     self.conflict = false
+    self.loaded-breadcrumb = :none
     if not same {
       let name = path.span-bytes().copied-in(heap)
       file.label.inner-buffer().free-in(heap)

@@ -1045,7 +1045,12 @@ impl Plugin {
                 self.bar
                     .as_mut()
                     .filter(|b| b.has_symbols())
-                    .map(|b| b.refresh(&msg["payload"]))
+                    .map(|b| {
+                        b.refresh(
+                            &msg["payload"],
+                            name == "file:reloaded" || msg["breadcrumbs"]["renamed"] == true,
+                        )
+                    })
                     .transpose()?
             } else {
                 None
