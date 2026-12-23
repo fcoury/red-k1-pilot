@@ -1,0 +1,226 @@
+{
+  "cohort": "breadcrumbs-bjdtw2c6",
+  "protected": {
+    "original": {
+      "source": "705bf1bd203f49d99aeedd9468bad19a1ffa54bd",
+      "binaries": {
+        "debug": "5db264782971b0b1d282aace66817af0de2159a6919ffdd9a3e99ce97c9d7ad4",
+        "release": "81f765af99299e652580a57679dec4a802440aa014912e68633a47e1a4216702"
+      },
+      "inputs": {
+        "reference/src/plugin/lua/templates/edit.lua": "b00318b75f80e70d2ed04c031bed7c8938a4039275fb1e2eaba86b96ab7f7931",
+        "phase8/terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b",
+        "phase9/terminal_checks.py": "a5ae8e16230f7b07fa18b62be5d1ddd92a3c7e68e4aad0b150b46c876f58aae6",
+        "phase95/baseline.py": "4952d6fdaecdc6e2d046709e6472372206a815353af18b8e504e03f63557f072",
+        "phase95/fixtures.py": "5bbcc0953dbc06c6602a6c798fd6154567ec772422a6b9f555e983066e02d940",
+        "phase95/contract.md": "480c290618e4ef2d54749f6a2d94f8a977792399f140967cc598e958bceae64d",
+        "phase95/abi.md": "d82f84af3c1d4e10a5a543a725b86e109e512bba6896982a1250aa0d6c7b5e5a"
+      }
+    },
+    "extra": {
+      "phase95g12/reference_bar.py": "561af1e8eb61551a832ef1490adac9163c65fc6700e828ff3df1b528e053e723",
+      "phase95g12/cases_bar.py": "1dcd21805c1729b98b4e0d08b9cb36d5ca3bafd91ad1496f500f80edf1e457b1",
+      "phase95g12/contract.md": "7481d01b0192a790b71f4a37df8ea9679cdeaee4a7f4649e019f913214e910b5",
+      "phase95g12/abi.md": "66e60c139b79a933e967021419493c1571f618b7fb7d5478a53739d478973e78",
+      "reference/plugins/barbecue.lua": "b61210fc1c6638f7d9706a41e011e209eadc4b20230b4ba54f7ee006c9074b3d",
+      "reference/plugins/barbecue/tests/editor.lua": "7f5cca150363898f74742853303e5e0473da7933c98bcfead51843ad43ddb87e",
+      "phase95g5/reference_v.py": "5acea1e1e48652cdf823030330ceddd0b250d336105b447331fa05a4f71eaf4a",
+      "phase8/terminal.py": "9b910d9ab1212b8fb4480da5c6b381d89e24ebe22d5f86bd5bbb1a98c55e7f2b",
+      "reference/src/editor/rendering.rs": "848fcb4d6aff1941608e97378da11815798611f8815a455cbfb55bab76d381fc",
+      "reference/src/utils.rs": "c98a64ebcd0204f337294285793e7f6a7ca83bdc751ca748c6bfea6333cc6306",
+      "reference/src/editor.rs": "47057f340a0fad29b83a03b8ad1fcffbed1e31a572e18eee565921de8368bf7d",
+      "reference/themes/red.json": "4e18d39cffa0d768489502f1ec2c1c76ce67c060d15071cbf69a15aa1527d0a2",
+      "reference/themes/red-light.json": "69704fc793c82528a5f13a9d7c8800f1c7b63cda8fa03c00845619ab542201cc",
+      "reference/src/unicode_utils.rs": "aa76738fea631da79cc414ed802e503afb18892881d1ba38a9fb5d77fd76983e",
+      "reference/src/plugin/window_bar.rs": "896a6cdf5ca1e4327b07287ca9323c84dc9cc003b50f1215c6f08315f6228bf4",
+      "reference/src/plugin/runtime.rs": "f72b3b974beef5319e2d4fa3860ee08ca5acff6165b4866a64815072ef62d382",
+      "reference/src/plugin/host_api.json": "02f6fb83dbd25f1c9efd88aafbb472343e4683fa1a58517cf06e8cbd12c2fbbb"
+    }
+  },
+  "public": [
+    {
+      "name": "nested",
+      "input": "00fe17ade6c56c8cae62900a768450bdc714d93b37d75e23034aea0dd3b7fb5d",
+      "output": "f726ab92fac02da40ad06110b02361abf2de4432152fc4ddeeff05b5a0bad63c"
+    },
+    {
+      "name": "root",
+      "input": "afd27f02fd6e7d2fdcb824d40f41d2355586f11e346d9453534a7f35eeaae386",
+      "output": "cfcfca6df2cfb7453b1a9b40a5cf99dd7cd985e34a31168475658954ab2e35f9"
+    },
+    {
+      "name": "tab",
+      "input": "530f529297efd45a2fd61a67127f285a8bd3f8c516ed918462bbb6a8c8a71b2d",
+      "output": "1eed3bcf0e2ae6e7747dce61926fbe6f6b44f772b7f76f163aea548e9dd5a09c"
+    },
+    {
+      "name": "switch",
+      "input": "11c15f4e915e843296e3fbdf272b4a04a0993ea700a00a6d475e08065114a55f",
+      "output": "8fb08738f5597436c1b79e4b449bf72e6e706103cb00ebb6ca660de60f4a1f81"
+    },
+    {
+      "name": "light",
+      "input": "588f695aa984609d70f0f8ef1da8b45e91d0aab8c42e8537b446bce9686f274f",
+      "output": "060bd1be6b7d6a9ecc831925d3628a1aa149248280a9f29d2d3dda61f4072086"
+    },
+    {
+      "name": "plain",
+      "input": "1e2d189aad7c3bda4aacb5e6d0497d0ae2e9eacd0b68af969f317146b762feda",
+      "output": "df15b958df45768d76dc04fdc77c49c94d817304906c4b28b0255b7381f65557"
+    },
+    {
+      "name": "folders",
+      "input": "e36e369247379c3314107198eebdb5bd881d968d2f47deb36a22044a50df3fe4",
+      "output": "1995648eda11ba960cee1fb1ef0109f1bd3ea90cfc892d51a88bc24c19524241"
+    },
+    {
+      "name": "file-only",
+      "input": "50cf787bdc8034eefe70fc68833c2fd97b16675b91a366addd57e1d3e78b88bf",
+      "output": "1c6b77c65247ca875bb585f093900e4cbc7f37430ada39abe5c025c2f019129c"
+    },
+    {
+      "name": "directories",
+      "input": "e443c203c87edac943838c2b9355b0e045620c71767e108926e50650854a4ed2",
+      "output": "3f5503220add5c6ea4b91ffa8fa5e71d172006af1da1f6cb5c8415b08604d65b"
+    },
+    {
+      "name": "blank",
+      "input": "531d0829f765014b1ef46ce2c8aff4d26db2b1fd91ec0409c763f7d9e374b76a",
+      "output": "8200c312e5c03db2e326747e3b8a02130bcff22f3b085cb3c35504754b81a497"
+    },
+    {
+      "name": "disabled",
+      "input": "23c96a5e849e7e1706eee51e5a80ce5fd47e06346b51de0825feb0c485b347b0",
+      "output": "cd57e49198b380c12b54f887f9280676fba670328df23ffead0527dcd4fa117b"
+    },
+    {
+      "name": "separator",
+      "input": "3eb288907ba42b6b3d5970d1f99078a46aaad73c569ed430d77902e37c276c83",
+      "output": "1c525364190fd8a5d6f30f3dd618dc95ab266fc1843374af0a6ec6740c7d7e20"
+    },
+    {
+      "name": "configured",
+      "input": "6d5b31b7c1b483c303f4f66779daf937c522648dc03b545ab7441a0f76c45db5",
+      "output": "b8b3d0b6c82ee16e4508350209b2f2a380fc376c99d6e5556a98e18e824daf05"
+    },
+    {
+      "name": "unnamed",
+      "input": "df3543b30274e3dc6377b87eac61437c715163fa770791e6dd1096f3f99ceb90",
+      "output": "2e1bce6211d6962453212548e67b1191bb2516e8b58800a0f2cb1bc996cba253"
+    },
+    {
+      "name": "spaces",
+      "input": "f3237a0410ec15ce55d514ecba8e33f2b742db8715a35f78331d430050c10264",
+      "output": "29153e41936c0f5e810b0ae7c8562bf0c9529727d723de09cb8709f8df50c3e6"
+    },
+    {
+      "name": "unicode",
+      "input": "9b0499f2451acb0f3998d352b381ab8c555c2934b8fa220b99369bc63ad23796",
+      "output": "b358e861c3ff78e6a90c1533e24c49daf5323fb97322f84076bd3177a141e51b"
+    },
+    {
+      "name": "narrow",
+      "input": "a8b05b4003dca29698b47b7417120244567ecce7153073cf3b1985364e8e54ec",
+      "output": "496faaf3e296ccc5f4747a84465af577115d1dad2c3d5c3ef65ec3a40d10ac3c"
+    },
+    {
+      "name": "marker",
+      "input": "c0c92ce8126c6e8b95cab77bfa5680ace8b178d93abcc1636602c1a868b7e44c",
+      "output": "46798dcb1fd56c15fbba4b321c4f563f5a5ca5fef22cdff4015e222932f8c7be"
+    },
+    {
+      "name": "scroll",
+      "input": "1fbe0a4c93b09c35e9b80c56aa9398fd7e64c67ef79177c9e0ef1e4a6a9d4e06",
+      "output": "d5ad50556e67ddbf3b187bb723ab4498ca9891865fce5ee765276501f539ce7f"
+    },
+    {
+      "name": "light-folders",
+      "input": "6f4daae6ac9900a9131de669efe7bf1c9025453c5cee4eb3bbb46cd87558e724",
+      "output": "21fda3453fbba0802279e67defb182400b927080916eff71a3ebe1ffce20902d"
+    }
+  ],
+  "faults": 13,
+  "trace": "8963bfe716c8ab5193f46d768f9643e72594c38e4b0a9e0b7d67724440240d93",
+  "reserved": [
+    {
+      "name": "trail-0",
+      "input": "8aae806b26c81c4c2649dd6b1a341bbc7b5c55649baf283d377860e1f7e32904",
+      "output": "ca50eec985771c973c4caa9c04d7f5eaed5e984e744b1fcaa0bfa52437957ff7"
+    },
+    {
+      "name": "trail-1",
+      "input": "a0680e7fac8f42f568a72d7ae1bcdff5c5361d8f8d51e9d1b6070a25625bf8b7",
+      "output": "b5fbdeb6a11a17591978db9d982863e5d7bbdcb753d6531c922c661fac1add1e"
+    },
+    {
+      "name": "trail-2",
+      "input": "c5a198a7b8c265b5c7dafe9cbe3c3fa3366fbd30f88824506086c50b4efc6930",
+      "output": "a55d2e87c01fe66a6c4ba2c86f0343af4887fc3f02159006311826663641a322"
+    },
+    {
+      "name": "trail-3",
+      "input": "cc2d3c5c6220cf1c85a02d71560baa3731880129d939df34ed8d82f3b27b3956",
+      "output": "72176e2f405d1ca5f4c4286115b988f3db039cc17021f5758e91dd8ef9facf36"
+    },
+    {
+      "name": "trail-4",
+      "input": "3c6efe8d82dc18bbf5328528011c629696e6eb77fef3f3bd48771c9a79ece106",
+      "output": "e14561b81ad77ec392ac3ec4fe498b88db02e3267be22a36a8635f51d202c990"
+    },
+    {
+      "name": "trail-5",
+      "input": "02ba776bc5cb5ab4a5044b63dbd593bd49ad69210cc1ece00d49fd6b19762b86",
+      "output": "556eeb735affbc0561092f6bdeff1771ff3e2e8027fe9d3a2e7221cbd280bd4f"
+    },
+    {
+      "name": "trail-6",
+      "input": "7d9fc1681ec26e2ed7ae4568b222ce257ace9cf11f7ff7b24462cc5f60bb4794",
+      "output": "b61bba9b20fdfc34cc4f0ed8926138fdedb272f6f67bdf153571428b8442d0c5"
+    },
+    {
+      "name": "trail-7",
+      "input": "8ddd305a64520c0337a8036f0ad0bbb4178e47a4959adc03558484f83e133e10",
+      "output": "d2d5a066cfa6bec0fa9e50d14fcd1bf4cd3395da8a9915160af847c842b642ee"
+    },
+    {
+      "name": "trail-8",
+      "input": "067a85a6fde6c785167a6c93e6c12f3f0817137079423f28b594311ade7af0b7",
+      "output": "a2c200619181aebef0d4996036d7a28a0b74d9572d9171a6fbc93ab334dc462d"
+    },
+    {
+      "name": "trail-9",
+      "input": "00fbf0fc0c7cb6622b5055c4a1e689107f52c69dc3df0f11d44cebfb2023c456",
+      "output": "1f949950e8d6d5a3954426647b999b19f0d1263d2588cd32b2abbefd6e7be8d7"
+    },
+    {
+      "name": "trail-10",
+      "input": "b393db6aa1c3a177b01463985bbf3586df05276bdfaea59eec6f72938a261ec8",
+      "output": "9c8fbed8fdf0f3911f2dcc4268b85488a99d16966a836246d992323510e3e653"
+    },
+    {
+      "name": "trail-11",
+      "input": "1404e757776fd4436b6688de2d928e8a2fd0f74134cd2774eae6d83ac6ed3b02",
+      "output": "526255549b18c803ab0d8bf2cbdcc7aff458ba089e37e8d75063a8ac0649bdb2"
+    },
+    {
+      "name": "trail-12",
+      "input": "21594431e9dc618a55774eb11e039ecbdf6c2d8cbfdf97a1978684256a3455ea",
+      "output": "48a8aaeaab253b016f39935f9cea106e0e8c70219a40f7db5994c218c4b1e410"
+    },
+    {
+      "name": "trail-13",
+      "input": "306561f97e949e8c2743840a19af26d962f482bcc3d2d2006eb93c4a19af33d1",
+      "output": "0b1ce4541158bac13e8010a30dce5281ae82caa238d5feffaee8000d796c32f5"
+    },
+    {
+      "name": "trail-14",
+      "input": "6d2707775430be98ee505cb77cc72204704e788fb2cf969af0847b8fab2bc181",
+      "output": "4e7fb8875ad106b3ef7af5604f58a15fe258f5553854e19fadff0df2c7b3f50f"
+    },
+    {
+      "name": "trail-15",
+      "input": "7effb09f3b6d0679e46cd6765c8ae7ce0b36d69abdc427ea245cd113d5751a17",
+      "output": "8f8c799b9348d2162f51d05c2fa0af0654faa9ea31273e01ca659f3aa62aa8f4"
+    }
+  ]
+}

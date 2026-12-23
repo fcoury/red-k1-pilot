@@ -1,0 +1,7 @@
+# G.12 · File breadcrumbs in one window
+
+Compare the unmodified barbecue.lua on Red 705bf1bd against the K1 pilot starting at 459e147. Use real terminals in temporary homes, local scratch files and no live symbol provider. Check the breadcrumb row, colors, spaces, icons, custom options, empty and disabled bars, movement, clipping, viewport content, dirty state, mode, cursor, saved bytes and failure messages. Normalize the ANSI encoding and gutter padding, the plugin-load notice and the known status-bar basename. Check the complete path on the breadcrumb itself. Verify the row with inlay hints, loading and unloading, switches, resizes, theme changes, unsupported commands and expired owners separately.
+
+Repeat both original profiles twice, inject faults, change a guest in a temporary copy, and freeze public and fresh reserved commitments before translation. Use independent readers on the draft. Score only the final locked candidate in four editor builds with both worker profiles. Recheck all bundled workflows, guest isolation and prior public suites. Require the standard 320 ordered callbacks at 60 Hz plus a bar-enabled cursor workload, each with 20 warmups excluded and p95 under 16 ms.
+
+Cover file and directory components, including the unavailable-symbol fallback. No authority to access buffer text, mutate files, invoke actions, or read an outline comes with this grant. General window bars, symbol chains, action dispatch, simultaneous bars and external services are separate. Stay within the existing host and worker memory limits.
