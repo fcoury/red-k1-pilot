@@ -27,6 +27,22 @@ from verify_p import host, verify, require
 def more():
     first = step("begin", "Indexing", title="Indexing")
     other = step("begin", "Checking", 8, title="Checking")
+    yield case(
+        "empty-token",
+        step("begin", "Empty", "", title="Empty"),
+        other,
+        step("end", "Finished", "", message="Finished"),
+    )
+    for label, n in [("zero-pad", "049"), ("signed", "+50"), ("trailing", "50.")]:
+        yield case(label, step("begin", "First", title="First", percentage=n))
+    for length in (4081, 4082, 4096):
+        yield case(
+            f"composed-{length}",
+            first,
+            step("begin", "…", 8, title="X" * length),
+            step("end", "FINISH", message="FINISH"),
+            step("begin", "Next", 3, title="Next"),
+        )
     yield case("zero", step("begin", "Zero", 0, title="Zero"), step("end", "✔", 0))
     yield case("numeric-string", first, step("report", "75%", percentage="75"))
     yield case("unicode-clip", first, step("report", "…", message="abcdefghij" * 7 + "雪"))
@@ -55,6 +71,23 @@ def more():
         step("report", "Moved", message="Moved"),
         step("begin", "Third", "3", title="Third"),
     )
+
+
+def ordering(exe, vm=None):
+    with opened(exe, case("mixed-burst"), vm) as (root, run):
+        report = dict(token=1, value=dict(kind="report", message="Before"))
+        begin = dict(token=2, value=dict(kind="begin", title="After"))
+        deliver(root, 0, report, begin)
+        screen = wait(run, lambda s: "Before" in "".join(s[-5:-3]) and "After" in "".join(s[-5:-3]))
+        together = [r.strip() for r in screen[-5:-3]]
+        require(together == ["Before", "In progress... After"], f"same burst {together}")
+        deliver(root, 1, dict(report, token=3))
+        wait(run, lambda s: "Before" in s[-6])
+        deliver(root, 2, dict(begin, token=4))
+        screen = wait(run, lambda s: "After" in s[-7])
+        separate = [r.strip() for r in screen[-7:-5]]
+        require(separate == together[::-1], "separate deliveries")
+        return dict(together=together, separate=separate)
 
 
 def lifecycle(exe, vm=None):
@@ -107,6 +140,7 @@ if __name__ == "__main__":
         **{"rust-" + m: (red(m), None) for m in PROFILES},
         **{m: (host.program(m), host.worker(m)) for m in host.MODES},
     }
+    order = {mode: ordering(*pair) for mode, pair in modes.items()}
     with ThreadPoolExecutor(max_workers=3) as pool:
         data = dict(
             zip(modes, pool.map(lambda pair: lifecycle(*pair), modes.values()), strict=True)
@@ -115,3 +149,4 @@ if __name__ == "__main__":
     print(len(data), "animation, timer and expiration probes passed")
     (WORK / "regressions.json").write_text(json.dumps(results, indent=2) + "\n")
     (WORK / "timers.json").write_text(json.dumps(data, indent=2) + "\n")
+    (WORK / "ordering.json").write_text(json.dumps(order, indent=2) + "\n")

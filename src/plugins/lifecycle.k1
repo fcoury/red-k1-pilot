@@ -198,13 +198,14 @@ fn _load-error(reason: string): string {
 }
 
 ns for plugin-host {
-  fn stage(*self, origin: plugin-source, root: string, config, startup: bool, access-fields: string): status {
+  fn stage(*self, origin: plugin-source, root: string, config, startup: bool, access: script-access): status {
     if self.staging.is-some() { return :err "Plugin busy" }
     require self.executable.non-empty() and _plugin-path(origin) is :ok source else {
       return :err LOAD_FAILED
     }
     let path = source.path
     if origin.reload and path != origin.path { return :err LOAD_FAILED }
+    if access.fields.non-empty() and path != access.path { return :err LOAD_FAILED }
     let owner = ""
     let previous: ?u64 = :none
     for item in self.active {
@@ -223,8 +224,7 @@ ns for plugin-host {
     let load = plugin-load/new(plugin/new(owner, path, child), config, previous)
     load.candidate.discovered = origin.discovered
     load.candidate.explicit-startup = startup and not (origin.discovered or origin.reload or previous.is-some())
-    let fields = if path == self.viewport.path or path == self.progress.path access-fields else ""
-    if load._start(self, source.package-only, fields) is :err reason {
+    if load._start(self, source.package-only, access.fields) is :err reason {
       load.release()
       return :err _load-error(reason)
     }

@@ -2,6 +2,26 @@
 //! event can publish changes. The editor owns layout and retirement.
 use super::*;
 use serde::{Deserialize, Serialize};
+use unicode_segmentation::UnicodeSegmentation;
+
+const MAX_TEXT: usize = 32 * 1024;
+const MAX_LINE: usize = 4096;
+
+// A valid message and title can exceed the line budget once combined.
+// Preserve the right side for truncate_left. Only K1 measures cells.
+fn bounded(text: String, limit: usize) -> String {
+    if text.len() <= limit {
+        return text;
+    }
+    let mut start = text.len();
+    for (i, _) in text.grapheme_indices(true).rev() {
+        if text.len() - i > limit - '…'.len_utf8() {
+            break;
+        }
+        start = i;
+    }
+    format!("…{}", &text[start..])
+}
 
 pub(super) fn info(surface: &Value) -> Result<Value> {
     let light = surface["light"]
@@ -77,18 +97,20 @@ impl Overlay {
         );
         let input: Vec<(String, Style)> = serde_json::from_value(rows)?;
         let mut lines = Vec::with_capacity(input.len());
-        let mut bytes = 0;
+        // Keep every row when the aggregate would exceed the wire budget.
+        let total: usize = input.iter().map(|(text, _)| text.len().min(MAX_LINE)).sum();
+        let limit = if total > MAX_TEXT {
+            MAX_TEXT / input.len()
+        } else {
+            MAX_LINE
+        };
         for (text, style) in input {
-            bytes += text.len();
-            ensure!(
-                bytes <= 32 * 1024 && text.len() <= 4096 && !text.chars().any(char::is_control),
-                "invalid overlay text"
-            );
+            ensure!(!text.chars().any(char::is_control), "invalid overlay text");
             ensure!(style.bg.is_none(), "unsupported background");
             let [r, g, b] = viewport::channels(&style.fg)
                 .ok_or_else(|| anyhow::anyhow!("invalid overlay foreground"))?;
             lines.push(Line {
-                text,
+                text: bounded(text, limit),
                 fg: u32::from_be_bytes([0, r, g, b]),
                 bold: style.bold,
                 italic: style.italic,
@@ -117,7 +139,9 @@ pub(super) fn install(lua: &Lua, ctx: &Table, state: State, readonly: bool) -> m
                     state.lock().unwrap().violation = true;
                     return Err(mlua::Error::runtime(READONLY));
                 }
-                let value = decode_bounded(lua, raw, 64 * 1024).map_err(mlua::Error::runtime)?;
+                // Allow the guest to compose up to 16 pairs of 4 KiB fields
+                // plus labels and style data before enforcing wire limits.
+                let value = decode_bounded(lua, raw, 192 * 1024).map_err(mlua::Error::runtime)?;
                 let mut turn = state.lock().unwrap();
                 let overlay = turn
                     .overlay

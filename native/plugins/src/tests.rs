@@ -67,7 +67,7 @@ fn overlay_validation_rolls_back_failed_listeners_and_removal_clears() {
     for (id, data) in [
         json!({"text":"partial","fail":true}),
         json!({"text":"\u{1b}[2J"}),
-        json!({"text":"x".repeat(4097)}),
+        json!({"text":"x".repeat(192*1024)}),
     ]
     .into_iter()
     .enumerate()
@@ -81,6 +81,26 @@ fn overlay_validation_rolls_back_failed_listeners_and_removal_clears() {
         "next"
     );
     assert_eq!(event(7, json!({"remove":true}))["overlay"], json!([]));
+}
+
+#[test]
+fn oversized_overlay_text_keeps_complete_clusters_and_later_updates() {
+    let (mut vm, _) = Guest::load(&progress_load(), None).unwrap();
+    let mut draw = |id: u32, text: &str| {
+        vm.dispatch(&json!({
+            "op":"event","name":"lsp:progress","id":id,"payload":{"text":text}
+        }))
+        .unwrap()
+    };
+    let value = draw(2, &"x".repeat(4097));
+    assert_eq!(
+        value["overlay"][0]["text"],
+        format!("…{}", "x".repeat(4093))
+    );
+    let suffix = "e\u{301}".repeat(1364);
+    let value = draw(3, &format!("oversize👩‍💻{suffix}"));
+    assert_eq!(value["overlay"][0]["text"], format!("…{suffix}"));
+    assert_eq!(draw(4, "done")["overlay"][0]["text"], "done");
 }
 
 #[test]

@@ -44,6 +44,7 @@ ALL = [
     "dual",
     "isolation",
     "burst",
+    "pressure",
     "denied",
     "malformed",
     "early",
@@ -243,6 +244,15 @@ def exercise(exe, vm, root, name):
                     task("report", message="ok"),
                 )
                 wait(run, lambda s: "ok Indexing" in s[-4])
+            if name == "pressure":
+                deliver(
+                    root,
+                    1,
+                    *(task(title=f"Job {i}") for i in range(129)),
+                    task("end", message="Final"),
+                )
+                send(run, "j")
+                wait(run, lambda s: "2:1" in s[-2] and "Final Job 128" in s[-4] and "✔" in s[-3])
             if name == "burst":
                 deliver(
                     root,

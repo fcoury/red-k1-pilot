@@ -127,6 +127,18 @@ def check(vm):
     require(
         frame[-2] == timer(4, 100) and frame[-1]["overlay"][-1]["text"] == "rust ⠙", "animation"
     )
+    large = [
+        task(10 + i, "begin", token=i, title="x" * 4096, message="y" * 4096) for i in range(15)
+    ]
+    filled = run(vm, [*start, *large, task(26, "report", message="Recovered")])[-1]
+    drawing = filled["overlay"]
+    require(
+        len(drawing) == 17
+        and drawing[-2]["text"] == "Recovered Reading"
+        and all(len(line["text"].encode()) <= 4096 for line in drawing)
+        and sum(len(line["text"].encode()) for line in drawing) <= 32768,
+        "oversized composed updates stalled the overlay",
+    )
     return [
         "grant",
         "discovery",
@@ -141,6 +153,7 @@ def check(vm):
         "groups",
         "scalar-values",
         "animation",
+        "bounded-drawing",
     ]
 
 

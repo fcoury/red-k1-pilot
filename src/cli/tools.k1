@@ -138,9 +138,6 @@ ns for workspace {
         self.server._send(`{"jsonrpc":"2.0","id":${json/to-string(id)},$result}`).try
       } else if message.get("params") is :some params {
         if method == "textDocument/publishDiagnostics" { self.server.publish(params) }
-        else if method == PROGRESS_METHOD and _only-fields(message, ["jsonrpc", "method", "params"]) {
-          self.plugins.receive-progress(params, self.server.language)
-        }
       }
       return :ok false
     }
@@ -182,16 +179,20 @@ ns for workspace {
     }
     // Drain progress bursts without letting a busy server monopolize input.
     let frame = mem/current-arena()
+    let reports: list[progress-event] = .0
+    defer self.plugins.flush-progress(reports.&)
     for 0.until(32) {
       // Pause at the transport boundary instead of consuming an end
       // that we cannot retain. Keyboard and worker polls keep running.
-      if self.plugins.pending-progress.len() >= MAX_PROGRESS_EVENTS { break }
+      if self.plugins.pending-progress.len() + reports.len() >= MAX_PROGRESS_EVENTS { break }
       let mark = frame.mark()
       require client.read().try is :some message else { break }
-      if not (message.get("method") is :some :str name and name == PROGRESS_METHOD) {
+      if message.get("id").is-some() or not (message.get("method") is :some :str name and name == PROGRESS_METHOD) {
         return self._handle-reply(message)
       }
-      let _ = self._handle-reply(message).try
+      if _only-fields(message, ["jsonrpc", "method", "params"]) and message.get("params") is :some params {
+        self.plugins.receive-progress(params, client.language, reports.&)
+      }
       frame.pop-to-mark(mark)
     }
     :ok false

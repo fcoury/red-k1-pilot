@@ -60,6 +60,7 @@ fn(test-runtime) binds-early-progress-after-ready-and-coalesces-only-pending-rep
   let source: plugin-source = .0 | .{ path = "/one.lua" }
   let host: plugin-host = .0 | .{ startup = [source], progress = .{ source = source.path, path = source.path } }
   defer host.release()
+  let reports: list[progress-event] = .0
   for row in [
     `{"token":7,"value":{"kind":"begin"}}`,
     `{"token":7,"value":{"kind":"report","message":"old"}}`,
@@ -67,7 +68,8 @@ fn(test-runtime) binds-early-progress-after-ready-and-coalesces-only-pending-rep
     `{"token":7,"value":{"kind":"report","message":"latest"}}`,
     `{"token":7,"value":{"kind":"end"}}`,
     `{"token":7,"value":{"kind":"report","message":"new"}}`,
-  ] { host.receive-progress(_json(row), :rust) }
+  ] { host.receive-progress(_json(row), :rust, reports.&) }
+  host.flush-progress(reports.&)
   host.pump-progress()
   assert-equals(host.queue.len(), 0)
   assert-equals(host.pending-progress.len(), 5)
@@ -82,7 +84,7 @@ fn(test-runtime) binds-early-progress-after-ready-and-coalesces-only-pending-rep
   host.pump-progress()
   _expect-events(host.&, ["editor:ready", "lsp:progress"])
   host.remove-first()
-  for expected in ["begin", "latest", "string", "end", "new"] {
+  for expected in ["begin", "latest", "end", "string", "new"] {
     host.pump-progress()
     assert-equals(host.queue.len(), 1)
     assert-equals(host.queue.[0].generations, [1])
@@ -90,12 +92,12 @@ fn(test-runtime) binds-early-progress-after-ready-and-coalesces-only-pending-rep
     host.remove-first()
   }
   let row = _json(`{"token":7,"value":{"kind":"begin"}}`)
-  for 0.until(MAX_PROGRESS_EVENTS + 1) { host.receive-progress(row, :rust) }
+  for 0.until(MAX_PROGRESS_EVENTS + 1) { host.receive-progress(row, :rust, reports.&) }
   assert-equals(host.pending-progress.len(), MAX_PROGRESS_EVENTS)
   host.activate(_example-plugin("two", "Mark")).!
   host.unload("one").!
   assert-equals(host.pending-progress.len(), 0)
-  host.receive-progress(row, :rust)
+  host.receive-progress(row, :rust, reports.&)
   assert-equals(host.pending-progress.len(), 0)
 }
 
@@ -147,4 +149,51 @@ fn(test-runtime) clips-a-bottom-overlay-by-whole-graphemes-and-preserves-the-sta
   assert-equals(image.row(2).[4].text, "a")
   assert-equals(image.row(2).[4].style, BLOCK)
   assert-equals(image.row(3).[0].text, "s")
+}
+
+fn(test) accepts-empty-progress-tokens-and-bounded-rust-decimals() {
+  let params = _json(`{"token":"","value":{"kind":"begin","percentage":"+049."}}`)
+  let frame = _progress-event(params, :rust, 1).!
+  let payload = _json(`{${frame.fields}}`).get("payload").!
+  assert(payload.get("token") is :some :str "")
+  assert(payload.get("value").!.get("percentage") is :some :str "+049.")
+  assert(_unsigned(payload.get("percentage")) is :some 49)
+  assert(_percentage(:str "049") is :some "49")
+  assert(_percentage(:str "+50") is :some "50")
+  assert(_percentage(:str "50.") is :some "50")
+  assert(_percentage(:str ".5e+02") is :some)
+  assert(_percentage(:str "1.E-1") is :some)
+  for entry in [
+    "1 0", "0xff", ".", "+", ".e1", "e", "1E+", "1e-1.2", "001.2.0", "101", "-1", "Infinity", "NaN",
+    "1e999999999999999999", "[1]", "000000000000000000000000000000000",
+  ] { assert(_percentage(:str entry) is :none) }
+  for raw in [`"\u0000"`, `"\u007f"`, `"\u009b"`] {
+    let value = _json(raw)
+    assert(not _progress-token(value))
+    let line = _with-field(_json(OVERLAY_EXAMPLE), "text", value)
+    assert(_overlay-lines(:array [line]) is :err)
+  }
+}
+
+fn(test-runtime) scopes-report-order-to-one-drain-and-preserves-earlier-turns() {
+  let source: plugin-source = .0 | .{ path = "/one.lua" }
+  let host: plugin-host = .0 | .{ startup = [source], progress = .{ source = source.path, path = source.path } }
+  defer host.release()
+  let reports: list[progress-event] = .0
+  let old = _json(`{"token":"b","value":{"kind":"report","message":"first"}}`)
+  let begin = _json(`{"token":"c","value":{"kind":"begin","message":"next"}}`)
+  let later = _json(`{"token":"b","value":{"kind":"report","message":"later"}}`)
+  host.receive-progress(old, :rust, reports.&)
+  host.receive-progress(begin, :rust, reports.&)
+  assert-equals(host.pending-progress.len(), 1)
+  host.flush-progress(reports.&)
+  host.receive-progress(later, :rust, reports.&)
+  host.flush-progress(reports.&)
+  assert-equals(host.pending-progress.len(), 3)
+  assert(host.pending-progress.[0].fields.contains-string("next"))
+  assert(host.pending-progress.[1].fields.contains-string("first"))
+  assert(host.pending-progress.[2].fields.contains-string("later"))
+  host.startup = []
+  host.pump-progress()
+  assert-equals(host.pending-progress.len(), 0)
 }
