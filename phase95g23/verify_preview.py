@@ -9,7 +9,6 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference_preview import (
-    fixed,
     HERE,
     ROOT,
     TRACE,
@@ -24,6 +23,7 @@ from reference_preview import (
     record,
 )
 from terminal import environment
+from cohort_v2 import fixed
 
 sys.path.insert(0, str(ROOT / "phase95g22"))
 from verify_literal import host, snapshot as previous_snapshot, require

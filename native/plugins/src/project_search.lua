@@ -141,12 +141,17 @@ end
 -- No display text or path supplied by a guest crosses back into the editor.
 function project.items(d, items)
     assert(type(items) == "table" and d.expected and not d.count)
-    -- A sparse table can report the expected length while ipairs visits
-    -- no rows. Require exactly the keys of the host's dense sequence.
+    -- Legacy callbacks can attach metadata outside the item sequence.
+    -- The preview protocol requires an exact dense projection.
     local count = #d.expected
-    for index in next, items do
-        assert(math.type(index) == "integer" and index >= 1 and index <= count, "extra search item")
+    if d.preview then
+        for index in next, items do
+            assert(math.type(index) == "integer" and index >= 1 and index <= count, "extra search item")
+        end
+    else
+        assert(rawlen(items) == count, "wrong item count")
     end
+    -- ipairs may stop at a hole even if the reported length looks right.
     for i = 1, count do
         local row = rawget(items, i)
         assert(type(row) == "table" and rawget(row, "id") == d.expected[i], "unexpected search item")

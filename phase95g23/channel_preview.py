@@ -212,6 +212,21 @@ def check(vm):
         altered = source["source"].replace("red.state.items = rebuilt", "red.state.items = " + rows)
         four = event("result", request_id=1, result=result(True, 4))
         bad.append([dict(source, source=altered), *initial[1:], four, hide])
+    # A pre-G.23 plugin can attach metadata at index zero. Its selection
+    # must still come from the private host snapshot, never that alias.
+    alias = source["source"].replace(
+        "red.state.items = result.items",
+        "result.items[0] = result.items[2]; red.state.items = result.items",
+    )
+    legacy = dict(base, source=alias, project_open=True, project_root="/project")
+    choose = dict(kind="select", handle=1, seq=1, request_id=1, index=2, row_id=item(2)["id"])
+    accepted = exchange(vm, [legacy, *flow[1:], value(choose)])[-1]
+    require(
+        accepted.get("project_open", {}).get("location") == item(2)["data"]["location"],
+        "legacy item metadata blocked selection",
+    )
+    bad.append([legacy, *flow[1:], value(dict(choose, index=0))])
+    bad.append([dict(source, source=alias), *flow[1:]])
     for i, transcript in enumerate(bad):
         messages = exchange(vm, transcript)
         require(
