@@ -1,5 +1,11 @@
 # Findings
 
+## Batch G.21
+
+Both reviewers confirmed that a second Ctrl-L after draft recovery could leave the wrong row selected. They also reproduced clipped full-width queries, unwanted replacement characters for tabs and zero-width marks, and inconsistent validation of malformed history for whitespace-only queries. The [review cases](../../phase95g21/review_recall.py) distinguish navigation from a new draft and cover both visible and stored text. Rust accepts the malformed state in that last case. K1 refuses it under the [history contract](../../phase95g21/abi.md).
+
+The keyboard shortcut reads Rust’s editor history, separate from the Lua action of the same name. Only Enter populates the picker list. The [report](../../reports/phase-9.5-g-21/README.md#review-and-repairs) records the privacy choice, inherited display issues and repairs.
+
 ## Batch G.20
 
 Two readers challenged `999be46`. Both confirmed that creating a distinct pane moved the source viewport too soon and that a Lua callback could change retained results. The host rejected a changed location, but the action saw the modified item. The worker now snapshots rows before invoking Lua. A 500-row test exposed the ordinary dialog copy limit. The worker now honors the existing 2 MiB project budget for that snapshot.

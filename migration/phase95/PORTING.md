@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.21.** The [Rust picker](../../reference/src/ui/picker.rs#L3835) handles Ctrl-H and Ctrl-L before consulting guest actions. Route them through the [K1 dialog](../../src/plugins/dialog-input.k1) with the existing open permission. Keep the composer’s input rules intact. A restored project draft is still part of a traversal until the next edit. Reuse the normal query replacement path to retire stale rows, scanners and callbacks.
+
+[Picker storage](../../src/plugins/project-history.k1) retains exact chronological queries for Enter. The separate plugin list retains trimmed queries for Enter and splits. Keep one transaction for both, scoped to the startup owner and physical project root. The prompt arena owns copies of the recalled strings and draft. The display may skip clusters with no cells. Preserve bytes and advance scalar offsets for matching.
+
 **Batch G.20.** Bind both shortcut descriptors to the same command and require its existing search and open grants. Keep the chosen row and direction together in [K1](../../src/plugins/project-open.k1). The [worker](../../native/plugins/src/project_search.lua) copies the final items before calling the script. That snapshot belongs to the suspended dialog until replacement, dismissal or selection. The final proposal must match the host's original direction and target.
 
 Stage the destination only after checking the two-pane limit. Keep the staged editor alive through the history update. On success the [workspace](../../src/cli/workspace.k1) takes ownership. Preserve the inactive source's scroll offsets across the split. Fit the target with the usual cursor owner, including the second bounds check for short panes.

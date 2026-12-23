@@ -148,3 +148,7 @@ compatibility	project_split	phase95g20/abi.md	Bind horizontal and vertical actio
 compatibility	split_source	src/cli/workspace.k1	Preserve both source scroll offsets until focus moves back to the original pane	review-1
 compatibility	project_page	src/plugins/dialog-layout.k1	Reserve the action row before dividing the list and preview	review-1
 compatibility	project_action_item	native/plugins/src/project_search.lua	Snapshot original rows before the result callback within the existing project query budget	review-2
+compatibility	project_history_keys	reference/src/ui/picker.rs	Handle Ctrl-H and Ctrl-L before Lua actions in authorized Find in Files dialogs	partial
+compatibility	picker_history_by_cwd	reference/src/preferences.rs	Preserve chronological raw Enter queries separately from trimmed plugin history and isolate by owner and root	partial
+compatibility	restored_project_draft	src/plugins/dialog-input.k1	Keep browsing after restoring a draft so another Ctrl-L refreshes results until the next edit	review-1
+compatibility	project_history_cells	src/ui/dialog.k1	Fit inclusive query width and retain byte and scalar positions across zero-cell clusters	review-1

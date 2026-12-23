@@ -111,7 +111,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
 | `--grant-project-search OWNER/COMMAND` | Let one startup Lua command search saved project files and preview matching lines. |
-| `--grant-project-open OWNER/COMMAND` | Open a verified final result in the current pane. Requires the same project search command. |
+| `--grant-project-open OWNER/COMMAND` | Open a verified final result and browse this project’s prior searches. Requires the same project search command. |
 | `--grant-project-split OWNER/COMMAND` | Open a verified match below or on the right. Requires both project grants for that command. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
@@ -171,6 +171,16 @@ Enter `:ProjectSearch` and type a regex. Wait for the final count, use Up or Dow
 The grant shares the resolved root with the script. Each successful selection moves the trimmed query to the front of a per-root list of up to 100 entries. History stays in memory unless you explicitly configure `--plugin-state`. That option writes to private plugin storage and can record sensitive searches. Omitting the open grant keeps the previous preview-only behavior.
 
 The grant cannot open arbitrary paths, create files or choose a new split. See the [selection limits](../../reports/phase-9.5-g-19/README.md#limits-and-rollback).
+
+### Recall a project search
+
+With `--grant-project-open` enabled, press Ctrl-H to recall an older Find in Files query. Press Ctrl-L to move forward, then once more after the newest entry to restore the draft. Editing a recalled query starts a new draft. Escape dismisses the picker without changing history. Try the [temporary project](../../README.md#recall-a-project-search).
+
+Enter remembers the exact query, including spaces, after a successful open. Blank queries and immediate duplicates add no entry. The picker keeps the last 100 entries per owner and resolved root. Ctrl-S and Ctrl-V update the plugin’s separate trimmed list only. Existing saved plugin history remains intact. The keyboard list starts empty when upgrading from G.20.
+
+Queries stay in memory by default. Use `--plugin-state PATH` to save them between sessions. This can store sensitive text. The host reserves `picker_history_by_cwd` for this list. If valid state cannot be stored, the editor keeps the current file and both lists unchanged. The total private state limit remains 512 KiB.
+
+The terminal sends Ctrl-H as byte 8 and Backspace as byte 127. If the Backspace key also sends byte 8, the editor receives the same input as Ctrl-H. See [limits and rollback](../../reports/phase-9.5-g-21/README.md#limits-and-rollback).
 
 ### Open a project result in a split
 

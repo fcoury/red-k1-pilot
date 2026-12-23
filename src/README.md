@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L722). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L731). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Ctrl-H or Ctrl-L in Find in Files
+
+1. The [host](plugins/dialog-host.k1) checks the command’s open permission and copies the current owner’s queries for the resolved project root into the dialog.
+2. The [input decoder](cli/input.k1) recognizes the two shortcuts only in that picker. The [dispatcher](main.k1) keeps them out of a pending submission.
+3. The [dialog](plugins/dialog-input.k1) saves the draft once, walks the list and invalidates the old selection. A replacement follows the same [query timer and scanner](plugins/project-picker.k1) as typing.
+4. After a successful Enter selection, [project history](plugins/project-history.k1) updates both the raw picker list and the plugin’s trimmed list in one storage commit. A split updates only the latter.
 
 ## Follow Ctrl-S or Ctrl-V on a project search result
 

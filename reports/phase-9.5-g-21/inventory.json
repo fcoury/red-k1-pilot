@@ -1,0 +1,132 @@
+{
+  "agent": {
+    "load": "unknown event agent:model_rerouted",
+    "tests": 1,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "barbecue": {
+    "load": "registered with breadcrumb grant",
+    "tests": 1,
+    "terminal": {
+      "debug": "displayed two symbol trails and clicked the inactive pane's parent",
+      "release": "displayed two symbol trails and clicked the inactive pane's parent",
+      "sanitize": "displayed two symbol trails and clicked the inactive pane's parent",
+      "asan": "displayed two symbol trails and clicked the inactive pane's parent"
+    }
+  },
+  "buffer_picker": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "opened and dismissed Buffers",
+      "release": "opened and dismissed Buffers",
+      "sanitize": "opened and dismissed Buffers",
+      "asan": "opened and dismissed Buffers"
+    }
+  },
+  "cool_search": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "highlight, clear, repeat and clear",
+      "release": "highlight, clear, repeat and clear",
+      "sanitize": "highlight, clear, repeat and clear",
+      "asan": "highlight, clear, repeat and clear"
+    }
+  },
+  "fidget": {
+    "load": "registered with progress grant",
+    "tests": 2,
+    "terminal": {
+      "debug": "displayed progress and completion for a local server",
+      "release": "displayed progress and completion for a local server",
+      "sanitize": "displayed progress and completion for a local server",
+      "asan": "displayed progress and completion for a local server"
+    }
+  },
+  "git": {
+    "load": "unknown event filesystem:changed:1502",
+    "tests": 17,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "indent_guides": {
+    "load": "registered with viewport grant",
+    "tests": 2,
+    "terminal": {
+      "debug": "drew guides and moved the active scope",
+      "release": "drew guides and moved the active scope",
+      "sanitize": "drew guides and moved the active scope",
+      "asan": "drew guides and moved the active scope"
+    }
+  },
+  "inlay_hints": {
+    "load": "registered with inlay grant",
+    "tests": 1,
+    "terminal": {
+      "debug": "displayed ordered parameter and type hints for a local language server",
+      "release": "displayed ordered parameter and type hints for a local language server",
+      "sanitize": "displayed ordered parameter and type hints for a local language server",
+      "asan": "displayed ordered parameter and type hints for a local language server"
+    }
+  },
+  "lsp_symbols": {
+    "load": "registered with document symbol grant",
+    "tests": 1,
+    "terminal": {
+      "debug": "filtered an incremental outline, searched workspace symbols and opened a reference",
+      "release": "filtered an incremental outline, searched workspace symbols and opened a reference",
+      "sanitize": "filtered an incremental outline, searched workspace symbols and opened a reference",
+      "asan": "filtered an incremental outline, searched workspace symbols and opened a reference"
+    }
+  },
+  "neotree": {
+    "load": "unknown event editor:panes_restore",
+    "tests": 9,
+    "terminal": {
+      "debug": "Plugin load failed",
+      "release": "Plugin load failed",
+      "sanitize": "Plugin load failed",
+      "asan": "Plugin load failed"
+    }
+  },
+  "project_search": {
+    "load": "registered with project search grant",
+    "tests": 1,
+    "terminal": {
+      "debug": "searched, opened in place and both splits, recalled queries and restored a draft",
+      "release": "searched, opened in place and both splits, recalled queries and restored a draft",
+      "sanitize": "searched, opened in place and both splits, recalled queries and restored a draft",
+      "asan": "searched, opened in place and both splits, recalled queries and restored a draft"
+    }
+  },
+  "session_restore": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "saved clean subset and reopened through the unchanged script",
+      "release": "saved clean subset and reopened through the unchanged script",
+      "sanitize": "saved clean subset and reopened through the unchanged script",
+      "asan": "saved clean subset and reopened through the unchanged script"
+    }
+  },
+  "theme_browser": {
+    "load": "registered",
+    "tests": 1,
+    "terminal": {
+      "debug": "opened and dismissed Themes",
+      "release": "opened and dismissed Themes",
+      "sanitize": "opened and dismissed Themes",
+      "asan": "opened and dismissed Themes"
+    }
+  }
+}

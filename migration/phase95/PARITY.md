@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.21 recalling queries
+
+The [terminal observer](../../phase95g21/reference_recall.py) reads the query field independently of the selected row. Compare matching lines, cursor and final pane alongside both lists before and after dismissal. The Rust picker keys on the title. K1 partitions the same order by owner and root. Record this privacy difference explicitly.
+
+[Live checks](../../phase95g21/live_recall.py) cover both input encodings, normal Backspace, draft recovery, asynchronous replacement and grant isolation. The [channel checks](../../phase95g21/channel_recall.py) reject stale or forged callbacks without adding any history messages. See [the contract](../../phase95g21/contract.md) and [commands](../README.md#phase-95g21-checks).
+
 ## Batch G.20 opening a result in a split
 
 Compare Ctrl-S and Ctrl-V through the unchanged plugin. The [reference driver](../../phase95g20/reference_split.py) observes the picker, both panes and the active cursor, switches focus twice, then checks saved history. The [contract](../../phase95g20/contract.md) separates two-pane comparisons from the original's ability to open a third pane.
