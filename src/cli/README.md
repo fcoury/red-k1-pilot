@@ -110,7 +110,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-split-jumps OWNER` | Focus a pane by its header and jump to visible symbols. Requires all three split symbol and file grants. |
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
-| `--grant-project-search OWNER/COMMAND` | Let one startup Lua command search saved project files and preview matching lines. |
+| `--grant-project-search OWNER/COMMAND` | Let one startup Lua command search saved files and show or hide matching lines in the preview. |
 | `--grant-project-toggle OWNER/COMMAND` | Allow Alt-R to change and save the matching mode for the same project search command. |
 | `--grant-project-open OWNER/COMMAND` | Open a verified final result and browse this project’s prior searches. Requires the same project search command. |
 | `--grant-project-split OWNER/COMMAND` | Open a verified match below or on the right. Requires both project grants for that command. |
@@ -155,6 +155,14 @@ Enter `:ProjectSearch` and type a regular expression. Lowercase literals match e
 **What you share.** A trusted startup Lua script receives the search text, matching file paths, line contents and match locations. Set `--root` explicitly. The grant covers the named command under that root. It does not grant ordinary listing, navigation, editing or saving. Unrelated plugin grants still apply independently.
 
 **Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. Visibility filters and panel export remain unsupported. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+
+### Show or hide a search preview
+
+With the original project search plugin, Alt-P and F4 switch between the selected-line preview and a larger result list. Either key works in both directions. Query text, matching mode, history and the selected match stay intact. Each new picker enables the preview again. Try the [temporary project](../../README.md#show-or-hide-a-search-preview).
+
+PageDown and PageUp move by the visible result count. Ctrl-D and Ctrl-U also page results. With the preview hidden, Ctrl-F and Ctrl-B page forward and back. With the preview enabled they leave the selection alone. In a ten-row terminal narrower than 100 columns there is no room for preview text. Making the terminal taller brings it back if the preview is enabled.
+
+The existing `--grant-project-search` permission covers the preview. Hiding it does not reduce the data shared with the plugin. Opening a match, splitting a pane and changing the matching mode still require separate grants. See [limits and rollback](../../reports/phase-9.5-g-23/README.md#limits-and-rollback).
 
 ### Switch between regex and literal search
 

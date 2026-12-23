@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Show or hide a search preview
+
+After building both binaries, try the [temporary Rust project](examples/search-preview/preview.py).
+
+```fish
+env -u NO_COLOR python3 -B examples/search-preview/preview.py
+```
+
+1. **Search.** Enter `:ProjectSearch` and type `sky.stroke`. The picker finds 18 calls.
+2. **Hide the preview.** Press Alt-P or F4. An 80×24 terminal now shows 13 matches instead of six.
+3. **Move down a page.** Press Ctrl-F. At 80×24 the selection moves to match 14, labeled `Foam`.
+4. **Show the preview.** Press either shortcut again. The preview follows the same match. Enter opens it at line 25, column 5. Run `:qa!` to quit.
+
+The [project search grant](src/cli/README.md#show-or-hide-a-search-preview) already covers preview visibility. Each new picker starts with the preview enabled.
+
 ## Switch between regex and literal search
 
 After building both binaries, try the [temporary Rust project](examples/literal-search/preview.py).
@@ -441,7 +456,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L753) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L759) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -505,6 +520,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-20` | [Open a search result below or on the right](reports/phase-9.5-g-20/README.md) |
 | `phase-9.5-g-21` | [Recall previous searches and restore a draft](reports/phase-9.5-g-21/README.md) |
 | `phase-9.5-g-22` | [Toggle regex and literal matching](reports/phase-9.5-g-22/README.md) |
+| `phase-9.5-g-23` | [Show or hide the selected search preview](reports/phase-9.5-g-23/README.md) |
 
 ## Earlier in-memory preview
 

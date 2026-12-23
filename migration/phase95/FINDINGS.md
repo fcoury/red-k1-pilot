@@ -1,5 +1,11 @@
 # Findings
 
+## Batch G.23
+
+Both reviewers reproduced incorrect Ctrl-F and Ctrl-B paging after hiding the preview and an extra preview line on a short screen. The [review cases](../../phase95g23/review_preview.py) cover rapid selection and resizing across the height and width thresholds.
+
+The worker accepted extra descriptor fields, a missing badge refresh without Alt-R and sparse item lists. K1 retained its own result rows and locations. The first repair also rejected valid metadata on a legacy callback. The [channel probes](../../phase95g23/channel_preview.py) now distinguish that metadata from a malformed preview update. See the [report](../../reports/phase-9.5-g-23/README.md#review-and-repairs).
+
 ## Batch G.22
 
 Both readers reproduced a private-state exposure in `897516d`. Moving the loaded file and replacing it with identical bytes could cause a successful preference write to drop the original scanner exclusion. The private storage path now checks the loaded identity before replacement. The [review tests](../../phase95g22/review_literal.py) cover that guard through toggling and through ordinary project history saves.

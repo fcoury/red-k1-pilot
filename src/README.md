@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L753). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L759). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Alt-P or F4 in Find in Files
+
+1. The [worker](../native/plugins/src/project_search.lua) checks the original action binding. The [input decoder](cli/input.k1) and [dispatcher](main.k1) route both keys to the active picker.
+2. The [dialog](plugins/dialog-layout.k1) keeps the same marked result and recalculates how many rows fit. Its [preview](plugins/picker-locations.k1) borrows the selected line from the current scan.
+3. A [preview request](plugins/project-preview.k1) captures the index, count, status and search phase while the guest rebuilds the items. The [project picker](plugins/project-picker.k1) checks the acknowledgment before resuming the scan or waiting for another key.
+4. If the user opens a completed result during that exchange, [selection](plugins/project-open.k1) retains the chosen row and direction. Cancellation suppresses the pending open.
 
 ## Follow Alt-R in Find in Files
 

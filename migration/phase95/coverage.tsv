@@ -48,13 +48,13 @@ call	SetDecorations	ui.set_decorations	D	partial	reports/phase-9.5-g-11/README.m
 call	ClearDecorations	ui.clear_decorations	D	partial	reports/phase-9.5-g-11/README.md
 call	SetGutterSigns	ui.set_gutter_signs	D	open	-
 call	ClearGutterSigns	ui.clear_gutter_signs	D	open	-
-call	OpenPicker	ui.open_picker	D	partial	reports/phase-9.5-g-22/README.md
+call	OpenPicker	ui.open_picker	D	partial	reports/phase-9.5-g-23/README.md
 call	OpenComposer	ui.open_composer	D	partial	reports/phase-9.5-d/README.md
 call	OpenInput	ui.open_input	D	partial	reports/phase-9.5-d/README.md
 call	OpenConfirm	ui.open_confirm	D	partial	reports/phase-9.5-d/README.md
 call	OpenDynamicPicker	ui.open_dynamic_picker	D	open	-
 call	OpenAgentComposer	ui.open_agent_composer	D	open	-
-call	UpdatePickerItems	ui.update_picker_items	D	partial	reports/phase-9.5-g-18/README.md
+call	UpdatePickerItems	ui.update_picker_items	D	partial	reports/phase-9.5-g-23/README.md
 call	UpdatePickerQuery	ui.update_picker_query	D	partial	reports/phase-9.5-d/README.md
 call	UpdatePickerSelection	ui.update_picker_selection	D	partial	reports/phase-9.5-d/README.md
 call	UpdatePickerStatus	ui.update_picker_status	D	partial	reports/phase-9.5-g-22/README.md
@@ -140,7 +140,7 @@ call	GetTextDisplayWidth	editor.text_width	B	partial	reports/phase-9.5-b/README.
 call	CharIndexToDisplayColumn	editor.char_index_to_display_column	B	partial	reports/phase-9.5-b/README.md
 call	DisplayColumnToCharIndex	editor.display_column_to_char_index	B	partial	reports/phase-9.5-b/README.md
 call	ListDirectory	workspace.list_directory	E	partial	reports/phase-9.5-e/README.md
-call	SearchWorkspaceContent	workspace.search_content	E	partial	reports/phase-9.5-g-22/README.md
+call	SearchWorkspaceContent	workspace.search_content	E	partial	reports/phase-9.5-g-23/README.md
 call	SearchWorkspacePaths	workspace.search_paths	E	open	-
 call	GetGitStatus	workspace.git_status	E	open	-
 call	FileOperation	workspace.file_operation	E	open	-

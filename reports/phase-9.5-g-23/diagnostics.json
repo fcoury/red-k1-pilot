@@ -1,0 +1,37 @@
+{
+  "sources": {
+    "native/plugins/src/bindings.lua": "d1737a4f873d697d15c932d81682164cb7b7289029622b6d7b19dbaf92aecdf6",
+    "native/plugins/src/breadcrumbs.rs": "2d7a040a52184d8d513e0d297a7d76984dacab595d47ede15f83181cca968220",
+    "native/plugins/src/dialogs.lua": "9adc27b8371d7f916746e53755923f7e0312b9e9b4efa5ece1826257f9fa7bfd",
+    "native/plugins/src/inlay.rs": "63b3ffaca0a2d31ff91ce4f2a69d5e08ee65601631adb5dc8f6ae39c14040e7c",
+    "native/plugins/src/lua.rs": "30c5db36cf11a3cb9ed1555c94b36aa594978057bdf847ede52c40fe9398f8f9",
+    "native/plugins/src/main.rs": "f313f37ddec433fa2fd7fa4aa66c85c143dd22ec285b2747c32aa35f3762801b",
+    "native/plugins/src/modules.rs": "24940922d3cabe6c895a7467c327b30283cb109fb2e0b6e85ad80802642a7a6c",
+    "native/plugins/src/package.rs": "007a9a3d09540cdbd338342c4043b913b34a1c99341e0ff148a59606d405802d",
+    "native/plugins/src/progress.rs": "236346e9a7fac1b9c853286e289ca411a7fe7f5318d78c65a8c945d7d5e6bd72",
+    "native/plugins/src/project_search.lua": "222e3a14a7f9ea773d267d91ef9b19f096cdcf1ada9264f89c91e6ac70c55e34",
+    "native/plugins/src/script.rs": "1aeec841d5e113846cddb2864f307291f6df98e2b843cfab6eaaff627e4411ff",
+    "native/plugins/src/sdk.rs": "07513ac7b04bb6cf1a529984a460e9331e064d3c22ed0c5fe0f178f06d9c9749",
+    "native/plugins/src/services.lua": "5ae277424b3a3a864ea41a0947c2183b9524abc1bdd3ffcbacb5868185d7efb3",
+    "native/plugins/src/symbol_chain.lua": "c22a97f75cf8136db7dba22acf9818627b86d04b9e75a67e951ff2995cca757d",
+    "native/plugins/src/tests.rs": "3f8e4e3975c8bd85362edb03d4b97802727dda54508b533589f0bdf8c6de53e4",
+    "native/plugins/src/values.lua": "f20def6a65373f149ce55c384f58ea71aa3e2a74cc2381bbfbc699566d937b6e",
+    "native/plugins/src/viewport.rs": "406cc3357c56aca1d9e3c6a37b6331992e2438871ad3dec88b774458cf1e8c33",
+    "native/plugins/src/workspace_symbols.lua": "e0be815d361a1c7c781fc78383255ce6bc051fb738afe065ce637e0cec771cf3"
+  },
+  "results": {
+    "agent": "unknown event agent:model_rerouted",
+    "barbecue": "unknown event window_bar:action:barbecue",
+    "buffer_picker": "registered",
+    "cool_search": "registered",
+    "fidget": "runtime error: request requires a command",
+    "git": "unknown event filesystem:changed:1502",
+    "indent_guides": "runtime error: src/lua.rs:774:22: attempt to index a nil value (local 'layout')",
+    "inlay_hints": "runtime error: src/lua.rs:774:72: attempt to index a nil value (local 'layout')",
+    "lsp_symbols": "runtime error: src/lua.rs:733:78: src/lua.rs:774:48: attempt to index a userdata value (field 'value')",
+    "neotree": "unknown event editor:panes_restore",
+    "project_search": "unknown event workspace_search:first_match",
+    "session_restore": "registered",
+    "theme_browser": "registered"
+  }
+}

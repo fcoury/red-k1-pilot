@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.23 showing and hiding project previews
+
+Compare the query, badge, visible row positions, marked match, selected preview text, page movements, final cursor, pane, preferences and disk. The [observer](../../phase95g23/reference_preview.py) compares the selected line across Rust’s surrounding context and the K1 single-line preview. Both profiles must detect a guest that ignores the toggle.
+
+The [live checks](../../phase95g23/live_preview.py) hold query, timer, first, final and preview replies. They also exercise malformed acknowledgments, cancellation, navigation, stale files and reset on reopening. See [the contract](../../phase95g23/contract.md), [protocol](../../phase95g23/abi.md) and [commands](../README.md#phase-95g23-checks).
+
 ## Batch G.22 toggling regex and literal searches
 
 The [reference driver](../../phase95g22/reference_literal.py) captures the displayed query, mode badge, results and columns, saved settings and both histories. Compare actual Alt-R actions through the unchanged plugin in preview, Enter and split cases. Use a single searchable result file. Test forbidden flags, malformed responses, cancellation, delayed callbacks, storage conflicts and independent owners separately.

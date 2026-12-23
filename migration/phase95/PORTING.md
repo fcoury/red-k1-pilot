@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.23.** [Rust](../../reference/src/ui/picker.rs#L3839) dispatches the registered action before its built-in preview shortcut. Verify the binding in the worker and use the existing suspended picker call. The [pending preview](../../src/plugins/project-preview.k1) has its own counter. Freeze search visibility when requesting the scan and use that value for every payload in it. The guest can rebuild the presentation without restarting the scan.
+
+The prompt owns visibility and pending values. A late reply cannot republish discarded rows. Validate each expected Lua array index directly. A length check followed by `ipairs` can accept a sparse list without visiting any expected row. Require exactly the expected keys for preview updates. Keep legacy metadata outside the one-based sequence invisible to selection.
+
 **Batch G.22.** The [project picker](../../src/plugins/project-picker.k1) tracks requested, sent and acknowledged modes separately. The existing suspended picker call carries the toggle. Its [worker](../../native/plugins/src/project_search.lua) invokes the Lua action and validates the proposed filter write, badge and search. Only K1 can persist the independently checked mode or give a scanner work. Consume request IDs even when newer input has displaced a pending result.
 
 Keep [private writes](../../src/platform/host.c) bound to the loaded file identity as well as its bytes. Transfer the new identity on successful commit only. On a local persistence error, cancel the suspended picker before allowing the next command. Keep rejecting protocol failures and lost workers.

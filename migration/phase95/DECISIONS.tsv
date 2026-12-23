@@ -157,3 +157,7 @@ compatibility	literal_project_match	reference/crates/red-workspace-search/src/li
 compatibility	tracked_private_store	src/platform/host.c	Compare the loaded identity as well as bytes before replacing the scanner exclusion	review-1
 compatibility	rejected_mode_save	src/plugins/project-picker.k1	Cancel a rejected preference change and keep the healthy worker available for retry	review-1
 compatibility	project_toggle_rows	src/plugins/dialog-layout.k1	Reserve one action row for a toggle grant even without the split shortcuts	review-1
+compatibility	project_preview_action	reference/src/ui/picker.rs	Dispatch Alt-P and F4 to the registered preview action without another search or permission	partial
+compatibility	project_preview_turn	src/plugins/project-preview.k1	Keep the preview counter separate from query identity and freeze acknowledgment data outside the query arena	partial
+compatibility	hidden_project_pages	src/plugins/dialog-layout.k1	Page results with Ctrl-F and Ctrl-B only while the registered preview is hidden	review-1
+compatibility	project_preview_rows	native/plugins/src/project_search.lua	Validate every raw index and allow only the one-based item keys on preview callbacks	review-2

@@ -1,0 +1,20 @@
+{
+  "debug": {
+    "invalid": 45,
+    "first": true,
+    "empty": true,
+    "restored": true,
+    "timer": true,
+    "mode": true,
+    "selections": 3
+  },
+  "release": {
+    "invalid": 45,
+    "first": true,
+    "empty": true,
+    "restored": true,
+    "timer": true,
+    "mode": true,
+    "selections": 3
+  }
+}

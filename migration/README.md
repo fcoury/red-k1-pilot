@@ -2,6 +2,26 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.23 checks
+
+Read the [contract](../phase95g23/contract.md), [protocol](../phase95g23/abi.md) and [review results](../reports/phase-9.5-g-23/README.md#review-and-repairs). The [second cohort](../phase95g23/cohort_v2.py) verifies the original baseline and supplies fresh reserved projects for the repaired candidate. Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g23/inventory_preview.py --diagnose
+env -u NO_COLOR python3 -B phase95g20/channel_split.py
+env -u NO_COLOR python3 -B phase95g23/channel_preview.py
+env -u NO_COLOR python3 -B phase95g23/verify_preview.py
+env -u NO_COLOR python3 -B phase95g23/live_preview.py
+env -u NO_COLOR python3 -B phase95g23/inventory_preview.py
+env -u NO_COLOR python3 -B phase95g23/review_preview.py
+env -u NO_COLOR python3 -B phase95g23/regressions_preview.py
+```
+
+The G.20 channel check exercises the earlier protocol’s index-zero metadata. Running it alongside the preview check catches incompatible changes before a reserved score. Use `verify_preview.py --score` only after freezing the candidate. Add `--scored` to the four checks that follow it. The [terminal](../reports/phase-9.5-g-23/terminal_preview.py) and [leak](../reports/phase-9.5-g-23/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-23/quiet_check.py) after all other terminal checks exit.
+
 ## Phase 9.5G.22 checks
 
 Read the [contract](../phase95g22/contract.md), [protocol](../phase95g22/abi.md) and [review results](../reports/phase-9.5-g-22/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
