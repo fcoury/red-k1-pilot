@@ -1,0 +1,218 @@
+{
+  "debug": {
+    "activation": [
+      {
+        "buffer_index": 0,
+        "document_id": 1,
+        "request_id": 1,
+        "revision": 0
+      },
+      {
+        "buffer_index": 0,
+        "document_id": 1,
+        "request_id": 2,
+        "revision": 0
+      }
+    ],
+    "nested": {
+      "document_id": 1,
+      "marker": "\u2026",
+      "segments": [
+        {
+          "id": "directory:0:src",
+          "text": "src"
+        },
+        {
+          "id": "separator:1",
+          "text": " \uf460 "
+        },
+        {
+          "fg": 14591364,
+          "id": "file-icon",
+          "text": "\ue68b "
+        },
+        {
+          "id": "file",
+          "text": "paint.rs"
+        },
+        {
+          "id": "separator:4",
+          "text": " \uf460 "
+        },
+        {
+          "current": false,
+          "id": "symbol:id:0",
+          "text": "\uf487 paint"
+        },
+        {
+          "id": "separator:6",
+          "text": " \uf460 "
+        },
+        {
+          "current": false,
+          "id": "symbol:id:1",
+          "text": "\udb80\uddbc Box"
+        },
+        {
+          "id": "separator:8",
+          "text": " \uf460 "
+        },
+        {
+          "current": true,
+          "id": "symbol:id:2",
+          "text": "\udb80\ude95 draw"
+        }
+      ],
+      "window_id": 1
+    },
+    "helper": {
+      "call": 1,
+      "id": 4,
+      "method": "SymbolChain",
+      "params": {
+        "candidates": [
+          [
+            0,
+            0,
+            0,
+            0,
+            7,
+            1
+          ],
+          [
+            1,
+            1,
+            1,
+            4,
+            6,
+            5
+          ],
+          [
+            2,
+            2,
+            2,
+            8,
+            4,
+            9
+          ]
+        ],
+        "character": 8,
+        "line": 2
+      }
+    },
+    "limit": 4096,
+    "revoked": 3,
+    "misbound": 4,
+    "replays": 2,
+    "bad_indices": 3,
+    "actions": 0
+  },
+  "release": {
+    "activation": [
+      {
+        "buffer_index": 0,
+        "document_id": 1,
+        "request_id": 1,
+        "revision": 0
+      },
+      {
+        "buffer_index": 0,
+        "document_id": 1,
+        "request_id": 2,
+        "revision": 0
+      }
+    ],
+    "nested": {
+      "document_id": 1,
+      "marker": "\u2026",
+      "segments": [
+        {
+          "id": "directory:0:src",
+          "text": "src"
+        },
+        {
+          "id": "separator:1",
+          "text": " \uf460 "
+        },
+        {
+          "fg": 14591364,
+          "id": "file-icon",
+          "text": "\ue68b "
+        },
+        {
+          "id": "file",
+          "text": "paint.rs"
+        },
+        {
+          "id": "separator:4",
+          "text": " \uf460 "
+        },
+        {
+          "current": false,
+          "id": "symbol:id:0",
+          "text": "\uf487 paint"
+        },
+        {
+          "id": "separator:6",
+          "text": " \uf460 "
+        },
+        {
+          "current": false,
+          "id": "symbol:id:1",
+          "text": "\udb80\uddbc Box"
+        },
+        {
+          "id": "separator:8",
+          "text": " \uf460 "
+        },
+        {
+          "current": true,
+          "id": "symbol:id:2",
+          "text": "\udb80\ude95 draw"
+        }
+      ],
+      "window_id": 1
+    },
+    "helper": {
+      "call": 1,
+      "id": 4,
+      "method": "SymbolChain",
+      "params": {
+        "candidates": [
+          [
+            0,
+            0,
+            0,
+            0,
+            7,
+            1
+          ],
+          [
+            1,
+            1,
+            1,
+            4,
+            6,
+            5
+          ],
+          [
+            2,
+            2,
+            2,
+            8,
+            4,
+            9
+          ]
+        ],
+        "character": 8,
+        "line": 2
+      }
+    },
+    "limit": 4096,
+    "revoked": 3,
+    "misbound": 4,
+    "replays": 2,
+    "bad_indices": 3,
+    "actions": 0
+  }
+}

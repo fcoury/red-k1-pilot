@@ -1,0 +1,22 @@
+{
+  "before_idle_percent": [
+    73,
+    61
+  ],
+  "quiet_before": true,
+  "during_idle_percent": [
+    72,
+    82,
+    83,
+    81,
+    81,
+    83,
+    80,
+    84,
+    84,
+    84,
+    77,
+    78
+  ],
+  "passed": true
+}

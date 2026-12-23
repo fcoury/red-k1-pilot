@@ -3,7 +3,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference_chain import (
@@ -12,7 +14,6 @@ from reference_chain import (
     WORK,
     TRACE,
     public,
-    fixed,
     hidden,
     challenge,
     receipts,
@@ -21,6 +22,8 @@ from reference_chain import (
     compare,
     record,
 )
+from revision_chain import fixed
+from terminal import environment
 
 sys.path.insert(0, str(ROOT / "phase95g12"))
 from verify_bar import host, snapshot as previous_snapshot, require
@@ -43,11 +46,32 @@ def verify(info):
     host.verify_builds(info["host"])
 
 
+def check_version(exe):
+    with tempfile.TemporaryDirectory(dir=WORK) as d:
+        for flag in ("--version", "-V"):
+            value = subprocess.run(
+                [exe, flag],
+                cwd=d,
+                env=environment(Path(d)),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=5,
+                check=True,
+            )
+            require(value.stdout == b"Red K1 pilot (Phase 9.5G.13)\n", "incorrect phase label")
+            require(not value.stderr, "unexpected version diagnostics")
+
+
 def check(score):
     data = fixed()
     previous = json.loads((host.WORK / "public.json").read_bytes())
     info = dict(snapshot=snapshot(), host=previous)
     verify(info)
+    # Later checkpoints replay the public journeys under their own version.
+    if score:
+        for mode in host.MODES:
+            check_version(host.program(mode))
+        print("Both version flags matched G.13 in every build", flush=True)
     expected = list(map(json.loads, TRACE.read_bytes().splitlines()))
     cases = list(public())
     require(

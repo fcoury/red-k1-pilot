@@ -1,0 +1,90 @@
+{
+  "cohort": "chains-v2-zv4jjd7k",
+  "files": {
+    "revision_chain.py": "bf6c1fe49f639de5ff7bd7ff3f4e27aee9160e715e108a3613cd3bd64cd8c3ad",
+    "baseline.json": "bbc27cb5967cab8ef7a50c191451f8da94ceadcdfc6fe508cc4b74835f46b051",
+    "visible.jsonl": "806c7de5bba378de41edb9eb35ce1f0c639a8a09b34eb169365a00cc941a6c4a"
+  },
+  "reserved": [
+    {
+      "name": "scope-0",
+      "input": "d4fb892e01870d0933721ba5e0b8d0cf0f2f1bafe5002cc12683e8d426fdacbb",
+      "output": "322ed2b7386c5e353b9a82f05b95cbdad6ea57ed329dcbeda24eb351a60a5897"
+    },
+    {
+      "name": "scope-1",
+      "input": "f91b43a99d7c343c1cb2de2b0490a1c71dd15cde6c65ed58b6770f3b9036879a",
+      "output": "5aac7051a29185887521fde79255cea477c23387d75541a9bb0fe62d7c80d4a7"
+    },
+    {
+      "name": "scope-2",
+      "input": "7c84fa910fe351aa282ed58a508f70720f91adb1d21915982e8eb55bbb47bae4",
+      "output": "62e63be23c4f8a14ad0161d7c66ee9f36a7ac6048b7f1ab4d1b193564ed7752d"
+    },
+    {
+      "name": "scope-3",
+      "input": "33f42be50c66cca7eddd354d4b9b70b026140b93f8b146a71d15d1077f4b0c2b",
+      "output": "112051d88a4f593c52d9964d97d639a68b4825c7e986b4072e00dc9efa2864d0"
+    },
+    {
+      "name": "scope-4",
+      "input": "9bbf1de7f10195fcdfd7db347add75241188b2257faebcdf91aa9cf41e9ac6b3",
+      "output": "5feadd4ba10d8166a4d90b72e3dd0ee8b1d9d8d3315747506f76a1b0d9de7861"
+    },
+    {
+      "name": "scope-5",
+      "input": "6d58628f3709b764de513474040ce4cfc936414892c6fc3a011fffc78ea8b9c4",
+      "output": "d5113b3bd5f1ffad889eab3a2ec991ab63fba225587f031548f3c7a82c9f2b7e"
+    },
+    {
+      "name": "scope-6",
+      "input": "a7e9d3949d851d0a3f0c0bf1e401727fa84274f450370dcc02675ad4bc28740d",
+      "output": "8e9c99bbe5b65693237a693ececda47b46a3cd8db81027d2153aada318c34232"
+    },
+    {
+      "name": "scope-7",
+      "input": "a61ef2a1387b83fbfb3475fa94c23bbdba2a095ac6358e3218cfabc6fac56b4f",
+      "output": "1504e766ed5b831d7c300d49bb52884b617fabdd18b615a8765a3a8d33458ad0"
+    },
+    {
+      "name": "scope-8",
+      "input": "d93a9cd03b747afb868ec771710a52b7d349baeb5de59614b6350a95915f5461",
+      "output": "f5d5deff00e713e1337932b21e43f7241e4c5ffbf32dbc35a65b5e77ca17ea34"
+    },
+    {
+      "name": "scope-9",
+      "input": "775e620c65cd919e5fd385b25a794d97511a89f04e393e9a5f2a6c7eaf4c0f64",
+      "output": "dc0f5239b9ea1c30aba65e8a9a904afafd83947afa95280651e021b14057ec93"
+    },
+    {
+      "name": "scope-10",
+      "input": "e6c681dcfda2b659761b910fe0148db9082d5433fb85aa967709f702ccf8a291",
+      "output": "06cf07b2109d516b5989b9125aec676118c1d56d9699c2d6c35af4b2212c5682"
+    },
+    {
+      "name": "scope-11",
+      "input": "d9b4c64d90e947ad179e115ac740282faf3926b15d7aef31241e4928a2678754",
+      "output": "0b080209d0955eb33cf260accbae603b0e049c3559661c86d96a95b7144ec873"
+    },
+    {
+      "name": "scope-12",
+      "input": "f4a642a1fd41568812f06dfd9855d5957abc7f82e304f3941b314485d0bc667d",
+      "output": "5c031796e8698cf99a758effe34c6b479f3adb3872daa8279435c9b2db8ef5f8"
+    },
+    {
+      "name": "scope-13",
+      "input": "7480fb6c55e65c18a5e15092116ad70a7f534e11815ff1a01c50608bb37486e3",
+      "output": "d901a3de69db4b03ac522dd75a4d13b75dd7d526166f9b1b685a9f5604785980"
+    },
+    {
+      "name": "scope-14",
+      "input": "0733088d99451b9a1fdb987af313894cfe0aadb0d33c69ecaf5d4cfb00cb22d0",
+      "output": "cc2a7b39e3012d799c6de8461727b28cd2cdebe5ee29ca59d1ee3d94d5c2fc89"
+    },
+    {
+      "name": "scope-15",
+      "input": "dd5f3ee77ac86a17b14fe2b238446aad873c62ced8c2dc878b70d1af740fbf9f",
+      "output": "a4a2dc2793cee6aea3748f25ad9fedd40b675a55a015b4e396c760d16b4931af"
+    }
+  ]
+}
