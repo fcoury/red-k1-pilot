@@ -309,12 +309,15 @@ function ui.open_picker(title, items, options, handlers)
         fields(options, {external_filter=true, placeholder=true, status=true, actions=true, badges=true})
         assert(options.external_filter == true and #items == 0)
         local params = picker(title, {placeholder=options.placeholder, status=options.status})
-        local d = { method="OpenPicker", params=params, project=true, regex=true }
-        if project.split or project.toggle then
-            assert(type(handlers.action) == "function", "missing project action handler")
+        local d = { method="OpenPicker", params=params, project=true, regex=true, shown=true }
+        if project.split or project.toggle or (project.preview and options.actions) then
             local bindings = freeze(options.actions)
             if project.split then params.actions = project.split_actions(bindings, array()) end
             if project.toggle then d.toggle = project.toggle_action(bindings) end
+            if project.preview then d.preview = project.preview_action(bindings) end
+            if project.split or d.toggle or d.preview then
+                assert(type(handlers.action) == "function", "missing project action handler")
+            end
         end
         d.regex = project.read_badges(d, options.badges)
         return schedule(d, handlers, true)

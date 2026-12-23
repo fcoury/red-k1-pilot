@@ -63,7 +63,7 @@ ns for project-picker {
         _only-fields(params, ["handle", "seq", "query", "regex", "preview", "request_id", "status"]) and
         params.get("query") is :some :str echo and echo == query and
         params.get("regex") is :some :bool regex and project-mode/from-regex(regex) == self.sent and
-        params.get("preview") is :some :bool true and
+        params.get("preview") is :some :bool visible and visible != self.scan-hidden and
         _unsigned(params.get("request_id")) is :some id and params.get("status") is :some :str label
       else { return :err COMMAND_FAILED }
     if query.is-empty() {

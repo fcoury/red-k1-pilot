@@ -87,8 +87,9 @@ ns for plugin-dialog {
     // The action row spans both columns. Reserve it before dividing
     // the remaining height between the list and its preview.
     if self.project is :some project {
-      if project.toggle or self.actions.non-empty() {
-        return _rows-with-preview(width, _back(_symbol-height(height), 1))
+      if project.preview.registered or project.toggle or self.actions.non-empty() {
+        let content = _back(_symbol-height(height), 1)
+        return if self.preview-hidden content else _rows-with-preview(width, content)
       }
     }
     if self.preview-hidden _symbol-height(height) else _symbol-results(width, height)

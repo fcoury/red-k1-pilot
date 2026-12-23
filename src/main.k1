@@ -71,8 +71,9 @@ A sole match opens automatically. Type to filter, press Enter to jump
 or Escape to cancel while waiting for the language server. Toggle the
 preview in symbol and reference pickers with Alt-p or F4.
 Use --grant-project-search OWNER/COMMAND with --plugin OWNER.lua to search
-saved text under --root from Find in Files. Type a regex. Escape or Ctrl-C
-closes the picker. This grant allows previews only, with no file navigation.
+saved text under --root from Find in Files. Type a regex. Press Alt-P or F4
+to hide or show the selected line. Each new picker starts with preview on.
+Escape or Ctrl-C closes the picker. This grant does not allow navigation.
 Add --grant-project-toggle OWNER/COMMAND for the same command to switch
 between regex and literal matching with Alt-R. Use --plugin-state PATH
 to remember the mode between sessions.
@@ -197,7 +198,12 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
         // Project actions share Enter's validation and modal submission.
         if not prompt.project.is-some() { prompt.submitted = true }
         if session._submit-dialog(prompt, answer) is :err message { session.notice = message }
-      } else if key is :alt-p-f4 and prompt.symbol-height != 0 and not prompt.project.is-some() {
+      } else if key is :alt-p-f4 and prompt.symbol-height != 0 {
+        if prompt.project is :some project {
+          if not project.preview.registered { return }
+          // Rebuilding project items reselects the same ID from the top.
+          prompt.symbol-top = 0
+        }
         prompt.preview-hidden = not prompt.preview-hidden
         prompt.resize-symbols(session.dimensions)
       }
@@ -497,7 +503,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.22)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.23)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or

@@ -1,0 +1,254 @@
+let PREVIEW_ACTION: string = `{"key":"Alt-p / F4","action":"toggle_preview","label":"Toggle preview"}`
+
+fn _with-preview(params: rpc-value, action: rpc-value): rpc-value {
+  let info = _with-field(params.get("project_search").!, "preview", action)
+  _with-field(params, "project_search", info)
+}
+
+fn _preview-session(): workspace {
+  let session = _history-session(`{"one":{"picker_history_by_cwd":{"/root":["foo"]}}}`, true)
+  session.plugins.dismiss-dialog()
+  session.plugins.project-toggle = session.plugins.project-command
+  _pending-picker(session.&, :picker, _with-preview(_toggle-picker(true, true), _json(PREVIEW_ACTION))).!
+  session
+}
+
+fn _pending-preview(prompt: *plugin-dialog): string {
+  let project = prompt.project.!
+  let fields = project.preview.begin(prompt, project.phase).!
+  prompt.batch.waiting = true
+  project.phase = :preview
+  fields
+}
+
+fn(test) scopes-the-alt-p-encoding-to-the-registered-project-picker() {
+  for mode in [:ordinary, :symbols, :project, :toggle false, :toggle true]: span[picker-keys] {
+    assert(_project-key(91, "112;3u", mode) is :none)
+  }
+  for toggle in [false, true] {
+    for navigable in [false, true] {
+      let mode: picker-keys = :preview .{ navigable, toggle }
+      let input: decoder = .0 | .{ held = :some 112 }
+      assert(input._escape([], mode) is :picker-action :alt-p-f4 and input.held is :none)
+      assert(_project-key(91, "112;3u", mode) is :some :picker-action :alt-p-f4)
+      assert(_project-key(91, "114;3u", mode).is-some() == toggle)
+      assert(_project-key(91, "104;5u", mode).is-some() == navigable)
+      assert(_project-key(79, "112;3u", mode) is :none)
+      for wrong in ["112;3:3u", "112;5u", "112;3~", "80;3u"] {
+        assert(_project-key(91, wrong, mode) is :none)
+      }
+    }
+  }
+}
+
+fn(test-runtime) validates-the-optional-action-and-starts-each-picker-with-preview() {
+  let session = _project-session()
+  defer session.release()
+  let legacy = session.plugins.dialog.!
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  assert(not legacy.preview-hidden)
+  assert(legacy.symbol-height == 7 and legacy.action-hints().is-empty())
+  session.plugins.dismiss-dialog()
+  let params = _json(PROJECT_OPEN)
+  let action = _json(PREVIEW_ACTION)
+  for field in ["key", "label", "action", "extra"] {
+    let invalid = _with-field(action, field, :str "toggle_hidden")
+    assert(plugin-dialog/new(:picker, _with-preview(params, invalid)) is :err)
+  }
+  for invalid in ["null", "true", "[]", "{}", `{"key":"Alt-p / F4","key":"Alt-p / F4"}`] {
+    assert(plugin-dialog/new(:picker, _with-preview(params, _json(invalid))) is :err)
+  }
+  for 0.until(2) {
+    _pending-picker(session.&, :picker, _with-preview(params, action)).!
+    let prompt = session.plugins.dialog.!
+    let project = prompt.project.!
+    assert(not (project.navigable or project.toggle or prompt.preview-hidden))
+    assert(prompt.symbol-height == 6 and prompt.action-hints().len() == 1)
+    _dispatch-input(session.&, :picker-action :alt-p-f4)
+    assert(prompt.preview-hidden and prompt.symbol-height == 13)
+    assert-equals(_pending-preview(prompt), `"turn":1,"index":0,"visible":false`)
+    let fields = `"request_id":0,"turn":1,"index":0,"visible":false,"count":0,"status":"$PROJECT_IDLE"`
+    project.take-reply(prompt, _workspace-frame("ProjectPreview", 0, fields)).!
+    assert(project.preview.hidden and project.phase is :idle and project.request-id == 0)
+    session.plugins.dismiss-dialog()
+  }
+}
+
+fn(test-runtime) checks-a-preview-turn-against-its-original-rows-after-an-edit() {
+  let session = _preview-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  _select-second-project-row(prompt)
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  assert-equals(_pending-preview(prompt), `"turn":1,"index":2,"visible":false`)
+  _dispatch-input(session.&, :arrow 107)
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  _dispatch-input(session.&, :toggle-regex)
+  prompt.insert("月".span-bytes()).!
+  assert(project.query is :none and prompt.items.is-empty() and prompt.live.displayed == 0)
+  let fields = `"request_id":1,"turn":1,"index":2,"visible":false,"count":2,"status":"2 matches"`
+  let reply = _workspace-frame("ProjectPreview", 1, fields)
+  for field in ["id", "call", "method", "extra"] {
+    assert(project.take-reply(prompt, _with-field(reply, field, :uint 4)) is :err)
+  }
+  for key in ["handle", "seq", "request_id", "turn", "index", "visible", "count", "status", "items"] {
+    let params = _with-field(reply.get("params").!, key, :uint 0)
+    assert(project.take-reply(prompt, _with-field(reply, "params", params)) is :err)
+  }
+  let forged = _with-field(reply.get("params").!, "visible", :bool true)
+  assert(project.take-reply(prompt, _with-field(reply, "params", forged)) is :err)
+  project.take-reply(prompt, reply).!
+  assert(project.take-reply(prompt, reply) is :err)
+  assert(project.preview.hidden and not prompt.preview-hidden)
+  assert(prompt.as-text() == " a 月" and prompt.status-text == PROJECT_WAIT)
+  assert(project.mode is :regex and project.desired is :literal)
+  assert(project.seq == 1 and prompt.live.seq == 3 and project.request-id == 1)
+  assert(prompt.key(ENTER, 80) is :ok :none and prompt.action-answer(:ctrl-s) is :none)
+}
+
+fn(test-runtime) reselects-the-marked-row-and-preserves-history-as-page-height-changes() {
+  let session = _preview-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  prompt.insert("draft".span-bytes()).!
+  _dispatch-input(session.&, :recall true)
+  let body = string-builder/new()
+  for i in 0.until(18) { body.write("foo$i\n") }
+  _settle-history-query(prompt, body.build())
+  let detail = prompt.items.[17].detail.data-ptr()
+  let edited = prompt.live.edited-at
+  _dispatch-input(session.&, :page true)
+  _dispatch-input(session.&, :arrow 107)
+  assert(prompt.symbol-top == 1 and prompt.row == 5)
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  assert(prompt.symbol-height == 13 and prompt.symbol-top == 0 and prompt.row == 5)
+  assert(session.as-picker-preview(prompt) is :none)
+  let hide = _pending-preview(prompt)
+  _dispatch-input(session.&, :page true)
+  let fields = `"request_id":1,"count":18,"status":"18 matches"`
+  project.take-reply(prompt, _workspace-frame("ProjectPreview", 2, `$hide,$fields`)).!
+  assert(prompt.row == 17 and prompt.symbol-top == 5)
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  assert(prompt.symbol-height == 6 and prompt.symbol-top == 12 and prompt.row == 17)
+  let show = _pending-preview(prompt)
+  assert-equals(show, `"turn":2,"index":18,"visible":true`)
+  assert(project.take-reply(prompt, _workspace-frame("ProjectPreview", 2, `$hide,$fields`)) is :err)
+  project.take-reply(prompt, _workspace-frame("ProjectPreview", 2, `$show,$fields`)).!
+  assert(session.as-picker-preview(prompt).is-some() and prompt.items.[17].detail.data-ptr() == detail)
+  assert(prompt.live.edited-at == edited and prompt.live.seq == 2 and prompt.live.displayed == 1)
+  assert(prompt.as-text() == "foo" and prompt.caret-byte == 3 and prompt.depth == 1)
+  session.resize(.{ width = 100, height = 24 })
+  assert(prompt.symbol-height == 13 and prompt.symbol-top == 5)
+  _dispatch-input(session.&, :recall false)
+  assert(prompt.as-text() == "draft" and prompt.caret-byte == 5)
+}
+
+fn(test-runtime) keeps-the-final-choice-modal-until-preview-validation() {
+  for direction in [:single, :horizontal, :vertical]: span[split] {
+    let session = _preview-session()
+    defer session.release()
+    let prompt = session.plugins.dialog.!
+    let project = prompt.project.!
+    _select-second-project-row(prompt)
+    _dispatch-input(session.&, :picker-action :alt-p-f4)
+    let fields = _pending-preview(prompt)
+    _dispatch-input(session.&, :arrow 107)
+    let key: terminal-input = if direction is {
+      :single -> :key ENTER,
+      :horizontal -> :picker-action :ctrl-s,
+      :vertical -> :picker-action :ctrl-v,
+    }
+    _dispatch-input(session.&, key)
+    assert(prompt.submitted and prompt.paused())
+    assert(project.accepted is :some choice and choice.index == 0 and choice.direction == direction)
+    _dispatch-input(session.&, :arrow 106)
+    _dispatch-input(session.&, :paste "other".span-bytes())
+    assert(prompt.row == 0 and prompt.as-text() == " a ")
+    let response = `$fields,"request_id":1,"count":2,"status":"2 matches"`
+    project.take-reply(prompt, _workspace-frame("ProjectPreview", 1, response)).!
+    assert(prompt.submitted and not prompt.paused())
+    assert(project.selection(prompt, project.accepted.!) == :some prompt.batch.answer)
+    _dispatch-input(session.&, :key ESCAPE)
+    assert(project.cancelled)
+  }
+}
+
+fn(test-runtime) fits-all-project-keys-and-the-marked-row-on-a-small-screen() {
+  let session = _preview-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  _select-second-project-row(prompt)
+  session.resize(.{ width = 48, height = 10 })
+  for hidden in [false, true] {
+    if hidden { _dispatch-input(session.&, :picker-action :alt-p-f4) }
+    let image = session.current().as-display().render(mem/current-arena())
+    assert(image.dialog-with-preview(prompt, session.as-picker-preview(prompt)))
+    let box = _dialog-area(prompt, 48, 10)
+    let hints = string-builder/new()
+    let end = box.y + box.height
+    for y in (end - 2).until(end) {
+      for cell in image.row(y) { hints.write(cell.text) }
+    }
+    let text = hints.build()
+    for key in ["Alt-p / F4", "Ctrl-s", "Ctrl-v", "Alt-R", "Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C"] {
+      assert(text.contains-string(key))
+    }
+    let count: size = if hidden 2 else 1
+    assert(prompt.symbol-height == count and prompt.symbol-top == 2 - count)
+    let row = string-builder/new()
+    for cell in image.row(box.y + 2 + count) { row.write(cell.text) }
+    assert(row.build().contains-string("› α.txt sub/:2:4"))
+  }
+}
+
+fn(test-runtime) keeps-a-hidden-scan-and-first-hit-bound-to-the-original-visibility() {
+  let session = _preview-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  prompt.insert("foo".span-bytes()).!
+  project.seq = prompt.live.seq
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  project.phase = :delay
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  let hide = _pending-preview(prompt)
+  let waiting = `$hide,"request_id":0,"count":0,"status":"$PROJECT_WAIT"`
+  project.take-reply(prompt, _workspace-frame("ProjectPreview", 1, waiting)).!
+  assert(project.preview.hidden and project.phase is :delay)
+  project.phase = :timer
+  project.scan-hidden = project.preview.hidden
+  prompt.batch.waiting = true
+  let start = `"query":"foo","regex":true,"request_id":1`
+  assert(project.take-reply(prompt, _workspace-frame("ProjectSearch", 1, `$start,"preview":true`)) is :err)
+  project.take-reply(prompt, _workspace-frame("ProjectSearch", 1, `$start,"preview":false`)).!
+  let query = file-query/new(prompt.generation, prompt.request, prompt.call)
+  project.query = :some query
+  query.configure-project(prompt.as-text()).!
+  query.preview = not project.scan-hidden
+  query.stamp = :some [1, 2, 3, 4]
+  _feed-search(query, "foo one\nfoo two")
+  assert(not query._matches("/root"))
+  project.expect-update(prompt, 1, PROJECT_FIRST)
+  project.phase = :first
+  prompt.batch.waiting = true
+  let first = `"request_id":1,"count":1,"status":"$PROJECT_FIRST"`
+  project.take-reply(prompt, _workspace-frame("ProjectUpdate", 1, first)).!
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  let show = _pending-preview(prompt)
+  assert(prompt.key(ENTER, 80) is :ok :none and prompt.action-answer(:ctrl-v) is :none)
+  project.take-reply(prompt, _workspace-frame("ProjectPreview", 1, `$show,$first`)).!
+  assert(project.phase is :scanning and session.as-picker-preview(prompt).is-some())
+  assert(project.scan-hidden and not project.preview.hidden)
+  assert(not query._matches("/root"))
+  query.close-scan()
+  let result = _json(query.response("/root"))
+  assert(result.get("preview_enabled") is :some :bool false)
+  for row in _array(result, "items") {
+    assert(row.get("preview") is :some :null)
+    assert(row.get("data").!.get("preview") is :some :object)
+    assert(row.get("data").!.get("location") is :some :object)
+    assert(query.rows.[it-index].target.is-some())
+  }
+}

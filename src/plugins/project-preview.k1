@@ -1,0 +1,70 @@
+let PROJECT_PREVIEW_ACTION: picker-action = .{
+  key = :alt-p-f4, name = "toggle_preview", label = "Toggle preview",
+}
+
+// The prompt owns all pending values. Status is either a constant or a
+// view of project-picker.expected, unchanged until the next search update.
+// No row or scanner storage survives an edit through this snapshot.
+type preview-turn = { resume: project-phase, index: size, count: size, status: string }
+type project-preview = {
+  registered: bool,
+  hidden: bool,
+  turn: size,
+  pending: ?preview-turn,
+}
+
+ns for plugin-dialog {
+  // The extra hint never becomes an open action or grants split access.
+  // Use only static labels and the dialog's validated actions.
+  fn action-hints(self: *plugin-dialog): span[picker-action] {
+    if self.project is :some project and project.preview.registered {
+      if self.actions.is-empty() { return [PROJECT_PREVIEW_ACTION] }
+      return [self.actions.[0], self.actions.[1], PROJECT_PREVIEW_ACTION]
+    }
+    self.actions
+  }
+}
+
+ns for project-preview {
+  fn decode(info: rpc-value): result[project-preview, string] {
+    require info.get("preview") is :some action else { return :ok .0 }
+    require _only-fields(action, ["key", "action", "label"]) and
+        action.get("key") is :some :str "Alt-p / F4" and
+        action.get("action") is :some :str name and name == PROJECT_PREVIEW_ACTION.name and
+        action.get("label") is :some :str label and label == PROJECT_PREVIEW_ACTION.label
+      else { return :err INVALID_DIALOG }
+    :ok (.0 | .{ registered = true })
+  }
+
+  // The dialog tracks the latest key press. Only a correlated response
+  // changes hidden, so another press while waiting can safely reverse it.
+  fn begin(*self, prompt: *plugin-dialog, phase: project-phase): result[string, string] {
+    require self.registered and self.hidden != prompt.preview-hidden and self.pending is :none and
+        (phase is :idle or phase is :delay or phase is :scanning) else { return :err COMMAND_FAILED }
+    let index: size = if prompt.marked() is :some row row + 1 else 0
+    self.turn = self.turn + 1
+    self.pending = :some .{ resume = phase, index, count = prompt.items.len(), status = prompt.status-text }
+    :ok `"turn":${self.turn},"index":$index,"visible":${self.hidden}`
+  }
+
+  fn confirm(*self, params: rpc-value, request-id: size): result[project-phase, string] {
+    require self.pending is :some sent and
+        _only-fields(params, ["handle", "seq", "request_id", "turn", "index", "visible", "count", "status"]) and
+        _unsigned(params.get("request_id")) == :some request-id and
+        _unsigned(params.get("turn")) == :some self.turn and
+        _unsigned(params.get("index")) == :some sent.index and
+        params.get("visible") is :some :bool visible and visible == self.hidden and
+        _unsigned(params.get("count")) == :some sent.count and
+        params.get("status") is :some :str label and label == sent.status else { return :err COMMAND_FAILED }
+    self.hidden = not visible
+    self.pending = :none
+    :ok sent.resume
+  }
+}
+
+ns for project-picker {
+  fn _send-preview(*self, prompt: *plugin-dialog, item: *plugin): status {
+    let fields = self.preview.begin(prompt, self.phase).try
+    self.send(prompt, item, :preview, `"request_id":${self.request-id},$fields`)
+  }
+}

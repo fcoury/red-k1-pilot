@@ -351,7 +351,7 @@ fn host_request(
             let update = matches!(
                 method.as_str(),
                 "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols" | "ReferenceDone"
-                    | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle"
+                    | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle" | "ProjectPreview"
             );
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
@@ -391,6 +391,7 @@ fn host_request(
                     | "ProjectSearch"
                     | "ProjectUpdate"
                     | "ProjectToggle"
+                    | "ProjectPreview"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
                     | "DocumentSymbols"
@@ -451,7 +452,7 @@ fn host_request(
                 matches!(
                     method.as_str(),
                     "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols"
-                        | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle"
+                        | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle" | "ProjectPreview"
                 )
             }
         };
@@ -653,14 +654,16 @@ impl Plugin {
         let project_root = config["project_root"]
             .as_str()
             .filter(|_| !readonly && config["project_search"] == true);
-        let toggle =
-            config["project_toggle"] == true && config["project_search"] == true && !readonly;
-        let project_access = if let Some(root) = project_root {
-            Some(lua.to_value(
-                &json!({"root":root, "split":config["project_split"] == true, "toggle":toggle}),
-            )?)
-        } else if toggle {
-            Some(lua.to_value(&json!({"toggle":true}))?)
+        let project_access = if config["project_search"] == true && !readonly {
+            let mut access = json!({
+                "toggle":config["project_toggle"] == true,
+                "preview":config["project_preview"] == true,
+            });
+            if let Some(root) = project_root {
+                access["root"] = root.into();
+                access["split"] = (config["project_split"] == true).into();
+            }
+            Some(lua.to_value(&access)?)
         } else {
             None
         };

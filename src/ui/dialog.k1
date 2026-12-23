@@ -63,7 +63,7 @@ fn _show-annotation(item: dialog-item, available: size): bool {
 fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
   let rows = if prompt.kind is {
     :picker or :themes -> {
-      let extra: size = if prompt.actions.non-empty() 1 else 0
+      let extra: size = if prompt.action-hints().non-empty() 1 else 0
       if (not prompt.preview-hidden) and prompt.marked() is :some index {
         let item = prompt.items.[index]
         if prompt.project.is-some() or item.preview.is-some() or item.symbol.is-some() { extra = extra + 1 }
@@ -132,7 +132,7 @@ ns for grid {
     self.put(end, box.y, " ", CURRENT)
     let hint = _dialog-hint(prompt)
     if prompt.project.is-some() and hint.len() > box.width - 3 {
-      hint = if (prompt.input-mode() is :toggle) " Alt-R Ctrl-H Ctrl-L Enter Esc/Ctrl-C "
+      hint = if prompt.input-mode().can-toggle() " Alt-R Ctrl-H Ctrl-L Enter Esc/Ctrl-C "
         else " Ctrl-H Ctrl-L Enter Esc / Ctrl-C cancel "
     }
     self.ascii(right - hint.len() - 1, last, hint, DIALOG_EDGE)
@@ -251,8 +251,9 @@ ns for grid {
       let _ = self.*._dialog-label(x, divider, status-width, status, DIALOG_EDGE)
     }
     let rows = box.height - 4
-    if prompt.actions.non-empty() {
-      self.*._picker-hints(prompt.actions, x, divider + rows, width)
+    let hints = prompt.action-hints()
+    if hints.non-empty() {
+      self.*._picker-hints(hints, x, divider + rows, width)
       rows = rows - 1
     }
     if preview is :some clusters {

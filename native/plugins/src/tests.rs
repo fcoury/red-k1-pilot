@@ -47,6 +47,20 @@ fn project_open_requires_search_and_an_explicit_root() {
 }
 
 #[test]
+fn preview_callback_is_scoped_to_the_search_worker() {
+    let mut request = json!({"id":1,"op":"load","owner":"lookup","language":"lua",
+        "source":"require('red').command {name='Go',run=function() end}",
+        "project_preview":true});
+    assert!(Guest::load(&request, None).is_err());
+    request["project_search"] = true.into();
+    assert!(Guest::load(&request, None).is_ok());
+    for value in [json!(false), json!(1), json!("true"), Value::Null] {
+        request["project_preview"] = value;
+        assert!(Guest::load(&request, None).is_err());
+    }
+}
+
+#[test]
 fn project_toggle_requires_a_search_grant_but_no_navigation() {
     let mut request = json!({"id":1,"op":"load","owner":"project_search","language":"lua",
         "source":"require('red').command {name='Go',run=function() end}",

@@ -133,7 +133,7 @@ ns for workspace {
     if host.project-search.permits(origin, startup, host.active.as-span(), :project-search) {
       access.path = host.project-search.path
       access.project = true
-      access.fields = `${access.fields},"project_search":true`
+      access.fields = `${access.fields},"project_search":true,"project_preview":true`
       if host.project-toggle.non-empty() and host.project-toggle == host.project-command {
         access.fields = `${access.fields},"project_toggle":true`
       }

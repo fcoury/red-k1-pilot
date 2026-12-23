@@ -9,10 +9,14 @@ let PROJECT_ACTIONS: span[picker-action] = [
 // The prompt owns this record and its two fixed-capacity buffers. A query
 // owns its scanner and rows separately. An edit can drop them immediately
 // because pending validation needs only the submitted text, count and status.
-type project-phase = either { idle, query, delay, timer, toggle, scanning, first, result }
+type project-phase = either { idle, query, delay, timer, toggle, scanning, first, result, preview }
 type project-picker = {
   navigable: bool,
   toggle: bool,
+  preview: project-preview,
+  // Freeze the visibility of a scan when requesting its ID. Later
+  // preview actions change presentation but never its payloads.
+  scan-hidden: bool,
   // mode is acknowledged. Only desired can change during a pending flip.
   mode: project-mode,
   desired: project-mode,
@@ -39,9 +43,10 @@ ns for plugin-dialog {
         params.get("status") is :some :str label and label == PROJECT_IDLE and
         params.get("query") is :some :str "" and params.get("selection") is :some :str "" and
         params.get("items") is :some :array rows and rows.is-empty() and
-        _only-fields(info, ["handle", "regex", "toggle"]) and
+        _only-fields(info, ["handle", "regex", "toggle", "preview"]) and
         _unsigned(info.get("handle")) is :some handle and handle > 0
       else { return :err INVALID_DIALOG }
+    let preview = project-preview/decode(info).try
     let toggle = info.get("toggle").is-some()
     let mode: project-mode = :regex
     if toggle or info.get("regex").is-some() {
@@ -60,7 +65,7 @@ ns for plugin-dialog {
     self.status-text = PROJECT_IDLE
     self.matches = self.storage.alloc-list[dialog-match](ROW_LIMIT)
     self.project = :some self.storage.push[project-picker](.0 | .{
-      toggle, mode, desired = mode, sent = mode,
+      preview, toggle, mode, desired = mode, sent = mode,
       text = self.storage.alloc-list[u8](MAX_PROMPT_BYTES),
       expected = self.storage.alloc-list[u8](256),
     })
@@ -92,6 +97,7 @@ ns for project-picker {
     let kind = if phase is {
       :query -> "query",
       :toggle -> "toggle",
+      :preview -> "preview",
       :timer -> "timer",
       :first -> "first",
       :result -> "result",
@@ -101,6 +107,7 @@ ns for project-picker {
     if prompt.batch.waiting or event.len() + 32 > MAX_PLUGIN_PAYLOAD { return :err COMMAND_FAILED }
     item.deadline = host/millis() + PLUGIN_TIMEOUT
     item.*.respond(prompt.call, :ok `{"ok":true,"value":$event}`).try
+    if phase is :toggle or phase is :timer { self.scan-hidden = self.preview.hidden }
     prompt.batch.waiting = true
     self.phase = phase
     :ok
@@ -163,12 +170,17 @@ ns for project-picker {
         if method != "ProjectToggle" { return :err COMMAND_FAILED }
         self._take-toggle(params, query, current).try
       },
+      :preview -> {
+        if method != "ProjectPreview" { return :err COMMAND_FAILED }
+        let resume = self.preview.confirm(params, self.request-id).try
+        self.phase = if current resume else :idle
+      },
       :timer -> {
         require method == "ProjectSearch" and
             _only-fields(params, ["handle", "seq", "request_id", "query", "regex", "preview"]) and
             params.get("query") is :some :str echo and echo == query and query.non-empty() and
             params.get("regex") is :some :bool regex and project-mode/from-regex(regex) == self.mode and
-            params.get("preview") is :some :bool true and
+            params.get("preview") is :some :bool visible and visible != self.scan-hidden and
             _unsigned(params.get("request_id")) is :some id and id == self.request-id + 1
           else { return :err COMMAND_FAILED }
         // A superseded timer also allocated a request ID in the Lua worker.
@@ -199,6 +211,7 @@ ns for project-picker {
       let query = file-query/new(prompt.generation, prompt.request, prompt.call)
       self.query = :some query
       query.configure-project-mode(string/wrap-bytes(self.text.as-span()), self.mode).try
+      query.preview = not self.scan-hidden
       if self.navigable { query.stamp = :some .0 }
       query.open(root, state).try
     }
@@ -221,6 +234,7 @@ ns for project-picker {
       }
       return self.send(prompt, item, :query, fields)
     }
+    if self.preview.hidden != prompt.preview-hidden { return self._send-preview(prompt, item) }
     if self.phase is :delay and host/millis() >= prompt.live.edited-at + 100 {
       return self.send(prompt, item, :timer, `"timer_id":"${self.timer(prompt.live.handle)}"`)
     }
@@ -277,8 +291,14 @@ ns for workspace {
       if host/millis() >= item.deadline { return :err COMMAND_FAILED }
       self.plugins.repaint = true
       if prompt.submitted {
-        self._answer-dialog(prompt, item, prompt.batch.answer).try
-        self.plugins.dismiss-dialog()
+        // A selection queued during preview stays modal until its own
+        // final reply. Escape also cancels any unsent selection.
+        let answer = if project.cancelled "null" else prompt.batch.answer
+        if answer != "null" and project.preview.hidden != prompt.preview-hidden {
+          return project._send-preview(prompt, item)
+        }
+        self._answer-dialog(prompt, item, answer).try
+        if answer == "null" { self.plugins.dismiss-dialog() }
         return :ok
       }
       // An edit supersedes rows but keeps the requested mode. Another

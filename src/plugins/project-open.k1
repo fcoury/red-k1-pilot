@@ -44,7 +44,11 @@ ns for project-picker {
   // A first hit can be visible while the scanner is still running.
   // Only an acknowledged final response sets displayed for this query.
   fn _as-result(self: *project-picker, prompt: *plugin-dialog, index: size): ?file-result {
-    require self.navigable and self.phase is :idle and (not prompt.batch.waiting) and
+    let ready = self.phase is :idle and not prompt.batch.waiting
+    let previewing = self.phase is :preview and prompt.batch.waiting and
+      self.preview.pending is :some sent and sent.resume is :idle
+    if not (ready or previewing) { return :none }
+    require self.navigable and
         self.seq == prompt.live.seq and self.request-id > 0 and self.request-id == prompt.live.displayed and
         self.text.non-empty() and self.text.as-span() == prompt.bytes.as-span() and
         prompt.marked() == :some index and index < prompt.items.len() and
@@ -56,7 +60,8 @@ ns for project-picker {
   }
 
   fn choose(*self, prompt: *plugin-dialog, direction: split): ?string {
-    require (not self.accepted.is-some()) and prompt.marked() is :some index else { return :none }
+    require (not prompt.submitted) and (not self.accepted.is-some()) and
+        prompt.marked() is :some index else { return :none }
     let choice: project-choice = .{ index, direction }
     require self.selection(prompt, choice) is :some answer else { return :none }
     self.accepted = :some choice
@@ -65,8 +70,7 @@ ns for project-picker {
 
   fn selection(self: *project-picker, prompt: *plugin-dialog, choice: project-choice): ?string {
     let index = choice.index
-    require (not prompt.submitted) and
-        self._as-result(prompt, index) is :some row and row.target is :some target else { return :none }
+    require self._as-result(prompt, index) is :some row and row.target is :some target else { return :none }
     let request = `"handle":${prompt.live.handle},"seq":${self.seq},"request_id":${self.request-id}`
     let action = ""
     if choice.direction != :single {
@@ -80,7 +84,8 @@ ns for project-picker {
   // for the file to read. The returned row still belongs to the query.
   fn check-reply(self: *project-picker, prompt: *plugin-dialog, reply: rpc-value): result[file-result, string] {
     let fields: span[string] = ["handle", "seq", "request_id", "index", "row_id", "location", "direction", "history_query"]
-    require prompt.submitted and self.accepted is :some choice else { return :err COMMAND_FAILED }
+    require prompt.submitted and (not prompt.batch.waiting) and self.accepted is :some choice
+      else { return :err COMMAND_FAILED }
     let index = choice.index
     if choice.direction != :single and prompt.actions != PROJECT_ACTIONS { return :err COMMAND_FAILED }
     require self._as-result(prompt, index) is :some row and row.target is :some target and

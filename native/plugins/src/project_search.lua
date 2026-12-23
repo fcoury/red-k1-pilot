@@ -6,9 +6,30 @@ local project, listeners = {}, {}
 local first_match = "workspace_search:first_match"
 project.split = access and access.split
 project.toggle = access and access.toggle
+project.preview = access and access.preview
 
 local directions = {open_horizontal="horizontal", open_vertical="vertical"}
 local split_keys = {open_horizontal="Ctrl-s", open_vertical="Ctrl-v"}
+
+-- Preserve legacy pickers that never registered a preview action. A
+-- registered binding must own both aliases, with no competing shortcut.
+function project.preview_action(bindings)
+    assert(type(bindings) == "table" and getmetatable(bindings) == getmetatable(red.array()))
+    local found
+    for _, entry in ipairs(bindings) do
+        local preview = entry.action == "toggle_preview"
+        for key in string.gmatch(entry.key, "[^/]+") do
+            local chord = string.lower(string.match(key, "^%s*(.-)%s*$"))
+            if chord == "alt-p" or chord == "f4" then assert(preview, "duplicate preview key") end
+        end
+        if preview then
+            assert(not found and entry.key == "Alt-p / F4" and entry.label == "Toggle preview",
+                "invalid preview binding")
+            found = {key=entry.key, action=entry.action, label=entry.label}
+        end
+    end
+    return found
+end
 
 function project.toggle_action(bindings)
     assert(type(bindings) == "table" and getmetatable(bindings) == getmetatable(red.array()))
@@ -94,10 +115,11 @@ function project.register(spec, callback)
     local d = assert(project.active())
     assert((d.stage == "timer" or (d.stage == "toggle" and d.saved))
         and not d.callback and type(callback) == "function")
-    assert(spec.pattern == d.query and spec.regex == d.regex and spec.preview == true
+    assert(spec.pattern == d.query and spec.regex == d.regex and spec.preview == d.shown
         and not spec.ignored and not spec.hidden and not spec.follow and spec.generation == nil,
         "unsupported search options")
     d.request_id = d.request_id + 1
+    d.request_preview = d.shown
     d.callback = callback
     return d.request_id
 end
@@ -114,6 +136,10 @@ function project.items(d, items)
     assert(type(items) == "table" and d.expected and #items == #d.expected and not d.count)
     for i, row in ipairs(items) do
         assert(row.id == d.expected[i], "unexpected search item")
+        if d.preview then
+            assert((d.shown and type(row.preview) == "table") or (not d.shown and row.preview == null),
+                "inconsistent preview visibility")
+        end
     end
     d.count = #items
 end
@@ -134,10 +160,11 @@ end
 local event_fields = {
     query={query=true}, timer={timer_id=true},
     toggle={query=true,regex=true},
+    preview={request_id=true,turn=true,index=true,visible=true},
     first={request_id=true, item=true}, result={request_id=true, result=true},
 }
 
-local function validate_result(result)
+local function validate_result(result, request_preview)
     local fields = {items=true, total=true, generation=true, root=true,
         preview_enabled=true, error=true, truncated=true}
     assert(type(result) == "table" and type(result.items) == "table"
@@ -149,7 +176,7 @@ local function validate_result(result)
         and type(result.preview_enabled) == "boolean", "invalid search result")
     for k in pairs(result) do assert(fields[k], "unknown result field") end
     if result.error == "" then
-        assert(result.preview_enabled and (result.truncated or result.total == #result.items))
+        assert(result.preview_enabled == request_preview and (result.truncated or result.total == #result.items))
     else
         assert(result.total == 0 and not result.truncated and not result.preview_enabled)
     end
@@ -177,8 +204,30 @@ local function toggle(d, event, action, out)
         assert(d.callback and d.request_id == previous + 1, "missing immediate search")
         d.stage, out.request_id = "started", d.request_id
     end
-    out.query, out.regex, out.preview, out.status = d.query, d.regex, true, d.params.status
+    out.query, out.regex, out.preview, out.status = d.query, d.regex, d.shown, d.params.status
     return "ProjectToggle", out
+end
+
+-- The private item snapshot belongs to this request. Give the guest a
+-- copy of the marked item, never the row used later to validate selection.
+local function preview(d, event, action, out)
+    assert(d.preview and action and event.visible == (not d.shown), "unexpected preview action")
+    local rows = d.completed or d.first or {}
+    assert(math.type(event.turn) == "integer" and event.turn == d.turn + 1
+        and math.type(event.request_id) == "integer" and event.request_id == d.request_id
+        and math.type(event.index) == "integer"
+        and ((#rows == 0 and event.index == 0) or (event.index >= 1 and event.index <= #rows)),
+        "wrong preview turn")
+    local timer, callback, status = d.timer, d.callback, d.params.status
+    local item = rows[event.index] and freeze(rows[event.index])
+    if item then item.preview = d.shown and item.data.preview or null end
+    d.turn, d.shown = event.turn, event.visible
+    refresh(d, rows, action, {action=d.preview.action, query=d.query, item=item})
+    assert(d.params.status == status and d.timer == timer and d.callback == callback
+        and d.request_id == event.request_id, "preview changed search")
+    out.request_id, out.turn, out.index = d.request_id, d.turn, event.index
+    out.visible, out.count, out.status = d.shown, d.count, status
+    return "ProjectPreview", out
 end
 
 local function update(d, event, action)
@@ -191,7 +240,7 @@ local function update(d, event, action)
     local out = {handle=d.handle, seq=event.seq}
     if event.kind == "query" or event.kind == "toggle" then
         assert(event.seq > d.seq and type(event.query) == "string")
-        d.completed = nil
+        d.completed, d.first = nil, nil
         if event.kind == "toggle" then return toggle(d, event, action, out) end
         change_query(d, event)
         out.query, out.status = d.query, d.params.status
@@ -199,6 +248,7 @@ local function update(d, event, action)
         return "ProjectQuery", out
     end
     assert(event.seq == d.seq, "obsolete search sequence")
+    if event.kind == "preview" then return preview(d, event, action, out) end
     if event.kind == "timer" then
         assert(d.timer and d.timer == event.timer_id and d.stage == "query")
         d.timer, d.stage = nil, "timer"
@@ -206,7 +256,7 @@ local function update(d, event, action)
         assert(d.callback, "missing search request")
         d.stage = "started"
         out.query, out.request_id = d.query, d.request_id
-        out.regex, out.preview = d.regex, true
+        out.regex, out.preview = d.regex, d.request_preview
         return "ProjectSearch", out
     end
     assert(d.callback and math.type(event.request_id) == "integer"
@@ -214,15 +264,19 @@ local function update(d, event, action)
     if event.kind == "first" then
         assert(d.stage == "started" and type(event.item) == "table")
         d.stage = "first"
+        if d.preview then d.first = {freeze(event.item)} end
         refresh(d, {event.item}, assert(listeners[first_match]), red,
             {request_id=d.request_id, item=event.item})
     else
-        validate_result(event.result)
+        validate_result(event.result, d.request_preview)
         local done = d.callback
         d.stage, d.callback = "complete", nil
         -- The result callback owns its tables and can edit or retain them.
         -- Keep the host's original rows private until the selection callback.
-        if root and event.result.error == "" then d.completed = freeze(event.result.items, true) end
+        d.first = nil
+        if (root or d.preview) and event.result.error == "" then
+            d.completed = freeze(event.result.items, true)
+        end
         refresh(d, event.result.items, done, event.result, d.request_id)
     end
     out.request_id, out.status, out.count = d.request_id, d.params.status, d.count
@@ -260,6 +314,7 @@ local function select_row(work, d, event, selected, action)
     assert(event.handle == d.handle and event.seq == d.seq and event.request_id == d.request_id)
     local row = assert(d.completed[event.index])
     assert(row.id == event.row_id and type(row.id) == "string", "wrong project row")
+    if d.preview then row.preview = d.shown and row.data.preview or null end
     local loc = row.data.location
     assert(loc.column_encoding == "utf8-byte" and type(loc.path) == "string"
         and math.type(loc.line) == "integer" and math.type(loc.column) == "integer")
@@ -287,8 +342,9 @@ end
 
 function project.answer(work, d, cancelled, selected, action)
     assert(d.query_handler and cancelled)
-    d.seq, d.request_id, d.query = 0, 0, ""
+    d.seq, d.request_id, d.query, d.turn = 0, 0, "", 0
     d.params.project_search = {handle=d.handle}
+    if d.preview then d.params.project_search.preview = d.preview end
     if d.toggle then
         d.params.project_search.toggle = d.toggle
         d.params.project_search.regex = d.regex
