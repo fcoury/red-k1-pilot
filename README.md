@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Open a result in a split
+
+Run the [split demo](examples/split-result/preview.py) after building the editor and plugin worker. It uses a temporary project.
+
+```fish
+env -u NO_COLOR python3 -B examples/split-result/preview.py
+```
+
+1. **Find the definition.** Enter `:ProjectSearch` and type `stroke`. Wait for **4 matches**.
+2. **Open a split.** Press Ctrl-S to open `canvas.rs` below `main.rs`, or Ctrl-V to open it on the right. The cursor lands at line 8, column 12.
+3. **Switch panes.** Press Ctrl-W then `w` to switch focus. Use `:close` on the new pane to return to the source.
+4. **Try another match.** Repeat the search and press Down. Enter opens the match in the current pane. Use `:qa!` to quit.
+
+The editor supports two panes. The [split permission](src/cli/README.md#open-a-project-result-in-a-split) applies only to completed search results.
+
 ## Open a search result
 
 After building both programs, try the [navigation demo](examples/open-result/preview.py) in a temporary project.
@@ -397,7 +412,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L705) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L722) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -458,6 +473,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-17-colors` | [Match the editor background across both split headers and the divider](tests/split_colors.py) |
 | `phase-9.5-g-18` | [Find matching lines in saved project files](reports/phase-9.5-g-18/README.md) |
 | `phase-9.5-g-19` | [Open a selected result in the current pane](reports/phase-9.5-g-19/README.md) |
+| `phase-9.5-g-20` | [Open a search result below or on the right](reports/phase-9.5-g-20/README.md) |
 
 ## Earlier in-memory preview
 

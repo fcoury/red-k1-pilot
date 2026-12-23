@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.20 opening a result in a split
+
+Compare Ctrl-S and Ctrl-V through the unchanged plugin. The [reference driver](../../phase95g20/reference_split.py) observes the picker, both panes and the active cursor, switches focus twice, then checks saved history. The [contract](../../phase95g20/contract.md) separates two-pane comparisons from the original's ability to open a third pane.
+
+The [worker checks](../../phase95g20/channel_split.py) mutate the callback's rows and action bindings. The [live checks](../../phase95g20/live_split.py) delay or forge replies, change paths, resize the terminal and exercise the older grants. See the [protocol](../../phase95g20/abi.md) and [commands](../README.md#phase-95g20-checks).
+
 ## Batch G.19 opening a selected project result
 
 Drive Enter through the [original Lua selection handler](../../reference/plugins/project_search.lua#L288) in a temporary workspace. Compare the marked row, active file and text, Vim position, dirty state, mode, errors and query history. Keep identical saved bytes on disk. The [contract](../../phase95g19/contract.md) lists allowable presentation differences. Compare stored history within the same project, independent of the enclosing file format.

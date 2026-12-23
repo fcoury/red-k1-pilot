@@ -1,5 +1,11 @@
 # Findings
 
+## Batch G.20
+
+Two readers challenged `999be46`. Both confirmed that creating a distinct pane moved the source viewport too soon and that a Lua callback could change retained results. The host rejected a changed location, but the action saw the modified item. The worker now snapshots rows before invoking Lua. A 500-row test exposed the ordinary dialog copy limit. The worker now honors the existing 2 MiB project budget for that snapshot.
+
+The [review suite](../../phase95g20/review_split.py) also covers an off-by-one PageDown stride and different scroll positions in short horizontal destinations. See the [repair evidence](../../reports/phase-9.5-g-20/README.md#review-and-repairs).
+
 ## Batch G.19
 
 Both reviewers reproduced these cases on `a7ac183`. See the [review probes](../../phase95g19/review_open.py) and [report](../../reports/phase-9.5-g-19/README.md#review-and-repairs).

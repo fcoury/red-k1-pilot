@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.20.** Bind both shortcut descriptors to the same command and require its existing search and open grants. Keep the chosen row and direction together in [K1](../../src/plugins/project-open.k1). The [worker](../../native/plugins/src/project_search.lua) copies the final items before calling the script. That snapshot belongs to the suspended dialog until replacement, dismissal or selection. The final proposal must match the host's original direction and target.
+
+Stage the destination only after checking the two-pane limit. Keep the staged editor alive through the history update. On success the [workspace](../../src/cli/workspace.k1) takes ownership. Preserve the inactive source's scroll offsets across the split. Fit the target with the usual cursor owner, including the second bounds check for short panes.
+
 **Batch G.19.** [K1](../../src/plugins/project-open.k1) owns the highlighted result. The [worker](../../native/plugins/src/project_search.lua) verifies its ID, runs the selected callback and returns a proposal only after the command finishes. Keep the picker modal while that proposal is pending. Escape or Ctrl-C cancels it. Ignore additional selection and editing input during that interval.
 
 Keep a compact, host-owned [fingerprint](../../src/platform/walk.c) of the saved bytes, exact path and descriptor identities. Verify the same target under the current visibility and private file rules. Stage an editor from those bytes or reuse an identical clean buffer. Validate cursor bounds before updating history. Preserve the destination editor until publication and release it on any failed check. The query arena owns target strings and stamps through dismissal. Copy persistent values into their destination owners.

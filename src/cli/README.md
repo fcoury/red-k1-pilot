@@ -112,6 +112,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
 | `--grant-project-search OWNER/COMMAND` | Let one startup Lua command search saved project files and preview matching lines. |
 | `--grant-project-open OWNER/COMMAND` | Open a verified final result in the current pane. Requires the same project search command. |
+| `--grant-project-split OWNER/COMMAND` | Open a verified match below or on the right. Requires both project grants for that command. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -170,6 +171,22 @@ Enter `:ProjectSearch` and type a regex. Wait for the final count, use Up or Dow
 The grant shares the resolved root with the script. Each successful selection moves the trimmed query to the front of a per-root list of up to 100 entries. History stays in memory unless you explicitly configure `--plugin-state`. That option writes to private plugin storage and can record sensitive searches. Omitting the open grant keeps the previous preview-only behavior.
 
 The grant cannot open arbitrary paths, create files or choose a new split. See the [selection limits](../../reports/phase-9.5-g-19/README.md#limits-and-rollback).
+
+### Open a project result in a split
+
+Try the [disposable split demo](../../README.md#open-a-result-in-a-split). To enable the same keys on a project, give all three grants to the same command.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-open project_search/ProjectSearch \
+    --grant-project-split project_search/ProjectSearch src/editor.k1
+```
+
+In Vim mode, wait for the completed result count. Use Ctrl-S to open below or Ctrl-V to open on the right. Enter still opens in place. The new pane gets focus. Press Ctrl-W then `w` to visit the original position.
+
+The editor accepts two panes. If you see `Already split`, use `:close` in the pane you want to close and repeat the search. Refused splits leave the layout, buffers and search history intact. See [limits and rollback](../../reports/phase-9.5-g-20/README.md#limits-and-rollback).
 
 ### Breadcrumb permission
 

@@ -144,3 +144,7 @@ compatibility	OpenLocation	reference/src/editor.rs	Require a matching visible ro
 compatibility	history_by_cwd	reference/plugins/project_search.lua	Keep up to 100 trimmed submitted queries per owner and resolved project root after a valid choice	partial
 compatibility	byte_to_grapheme	reference/src/unicode_utils.rs	Clamp a verified search column to the editor line and reject offsets inside UTF-8 scalars	review-1
 compatibility	project_selection	native/plugins/src/project_search.lua	Require integer callback line and column before comparing the proposed location	review-1
+compatibility	project_split	phase95g20/abi.md	Bind horizontal and vertical actions to one explicit command and freeze the direction with the result index	partial
+compatibility	split_source	src/cli/workspace.k1	Preserve both source scroll offsets until focus moves back to the original pane	review-1
+compatibility	project_page	src/plugins/dialog-layout.k1	Reserve the action row before dividing the list and preview	review-1
+compatibility	project_action_item	native/plugins/src/project_search.lua	Snapshot original rows before the result callback within the existing project query budget	review-2

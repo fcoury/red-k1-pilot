@@ -1,0 +1,22 @@
+{
+  "debug": {
+    "accepted": [
+      "current",
+      "horizontal",
+      "vertical"
+    ],
+    "cancelled": true,
+    "current_only_denied": true,
+    "invalid": 28
+  },
+  "release": {
+    "accepted": [
+      "current",
+      "horizontal",
+      "vertical"
+    ],
+    "cancelled": true,
+    "current_only_denied": true,
+    "invalid": 28
+  }
+}

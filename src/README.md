@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L705). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L722). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Ctrl-S or Ctrl-V on a project search result
+
+1. The [dialog](plugins/dialog-host.k1) checks both action descriptors against the startup grant. The [input handler](plugins/dialog-input.k1) records the direction and highlighted row together.
+2. The [worker](../native/plugins/src/project_search.lua) saves a private copy of the completed results before the plugin sees them. It calls the original Lua action with the chosen item and query.
+3. The [selection handler](plugins/project-open.k1) verifies the direction and reuses Enter’s file and history checks below. It rejects a third pane before staging a destination.
+4. The [workspace](cli/workspace.k1) splits the window and focuses the destination. The source keeps its scroll position until refocused. [Cursor placement](plugins/queries.k1) handles short panes.
 
 ## Follow Enter on a project search result
 
