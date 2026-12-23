@@ -92,3 +92,10 @@ compatibility	show_references	reference/plugins/lsp_symbols.lua	Validate an auto
 compatibility	track_lsp_progress	reference/plugins/lsp_symbols.lua	Compare token text for references and preserve typed events for a separate overlay owner	review-1
 compatibility	default_item_filter_score	reference/src/ui/picker.rs	Treat an empty explicit parent as present and apply smart case before equality tiers	review-1
 compatibility	toggle_preview	reference/src/ui/picker.rs	Use Alt-P or F4 after custom actions and preserve the selected row across resize	review-1
+compatibility	InlayHints	reference/src/editor.rs	Request the visible range and forward only validated kind, label and UTF-16 position fields	partial
+compatibility	render_if_ready	reference/plugins/inlay_hints.lua	Bind the layer to the current view, revision, owner, theme and request before painting	partial
+compatibility	config_loaded	reference/plugins/inlay_hints.lua	An empty settings table also triggers a second initial request	review-1
+compatibility	line_hint_text	reference/plugins/inlay_hints.lua	Budget the formatted layer separately and clip complete graphemes on expansion	review-1
+compatibility	Eol	reference/src/editor/rendering.rs	Reserve one blank cell for standalone zero-width clusters and clamp a scrolled line end to zero	review-1
+compatibility	GetViewportLayout	reference/src/editor.rs	Include the Insert cursor line in the visible extent even after a final newline	review-1
+compatibility	viewport:changed	reference/plugins/inlay_hints.lua	Invalidate outstanding hints on silent preview jumps and refresh only the affected owner	review-1

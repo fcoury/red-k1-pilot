@@ -1,0 +1,62 @@
+{
+  "debug": {
+    "ready": true,
+    "configured": 2,
+    "rows": 64,
+    "per_line": 24,
+    "records": 256,
+    "retries": 8,
+    "invalid": 5,
+    "stale": 2,
+    "debounce": [
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ],
+      [
+        "CancelTimeout",
+        {
+          "timer_id": "t-1"
+        }
+      ],
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ]
+    ]
+  },
+  "release": {
+    "ready": true,
+    "configured": 2,
+    "rows": 64,
+    "per_line": 24,
+    "records": 256,
+    "retries": 8,
+    "invalid": 5,
+    "stale": 2,
+    "debounce": [
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ],
+      [
+        "CancelTimeout",
+        {
+          "timer_id": "t-1"
+        }
+      ],
+      [
+        "SetTimeout",
+        {
+          "delay_ms": 120
+        }
+      ]
+    ]
+  }
+}

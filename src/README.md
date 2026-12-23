@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L532). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L553). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow an inlay hint
+
+1. The [grant](plugins/viewport.k1) provides visible line numbers and two theme colors to one Lua owner. [Snapshot construction](plugins/snapshots.k1) follows the same displayed rows as the grid, including a new final line while inserting.
+2. The [worker](../native/plugins/src/inlay.rs) retains the latest guest callback. The [host](plugins/inlay.k1) checks the requested range and associates it with the file revision, plugin generation and focused view.
+3. The [language client](language/inlay.k1) submits the request without blocking the plugin queue, validates UTF-16 positions and forwards only the fields used by the script. A view change cancels obsolete work. The guest uses the existing timer service to request a refresh.
+4. [Rendering](ui/render.k1) borrows the current annotation layer for a frame and appends text after the last segment of each line. The buffer, cursor and undo history remain independent of the layer.
 
 ## Follow a reference lookup
 

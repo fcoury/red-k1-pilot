@@ -1,5 +1,11 @@
 # Findings
 
+## Batch G.11
+
+The [draft](../../reports/phase-9.5-g-11/README.md#review-and-repairs) missed an activation request for an empty plugin configuration table. It also omitted the final Insert row, collapsed standalone zero-width characters and hid hints after horizontal or search scrolling. Include the final displayed row in the range, use display cells for clipping and refresh only the hint owner on silent view changes.
+
+A 65,533-byte label passed the input budget, then exceeded the decoration budget after Lua added four bytes. The worker now trims the longest formatted label at a whole grapheme. The plugin remains active and a later edit receives fresh hints. Raw labels over the aggregate input limit still trigger a safe retry.
+
 ## Batch G.10
 
 The [review probes](../../phase95g10/review_refs.py) add cases that passed through the initial comparisons. In draft `043f4d0`, typing a dot could promote a nested result above the first root file. An uppercase query could also select a lowercase file. Preserve the explicit filename and parent and check smart case before ranking.

@@ -31,6 +31,20 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Try inlay hints
+
+Run this [offline example](examples/inlay-hints/preview.py) with the editor and plugin worker built. It copies Red’s original plugin into a temporary project with a small language server that recognizes the sample expressions.
+
+```fish
+env -u NO_COLOR python3 -B examples/inlay-hints/preview.py
+```
+
+1. Look at the italic notes after the `let` statements. The last one shows `<- (width,height) => i32`.
+2. From the first line, type `10j$i.5` and press Escape. The width changes from `12` to `12.5` and its type hint changes to `f64`.
+3. Run `:plugin-unload inlay_hints` to remove the notes. The edited number stays. Use `:q!` to exit.
+
+See [inlay hint permissions](src/cli/README.md#inlay-hint-permission) to enable the plugin with your own language server.
+
 ## Find references
 
 Run the [two-file example](examples/references/preview.py) with both binaries built. It uses Red’s original Lua plugin and a local word index in a temporary folder.
@@ -316,6 +330,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-8` | [Filter and select larger outlines while they load](reports/phase-9.5-g-8/README.md) |
 | `phase-9.5-g-9` | [Search symbols across authorized startup files](reports/phase-9.5-g-9/README.md) |
 | `phase-9.5-g-10` | [Find references and follow a use across open files](reports/phase-9.5-g-10/README.md) |
+| `phase-9.5-g-11` | [Show type and parameter hints at the ends of lines](reports/phase-9.5-g-11/README.md) |
 
 ## Earlier in-memory preview
 

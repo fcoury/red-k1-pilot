@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.11.** Keep an inlay request bound to the file revision, visible rows, window, theme and live plugin generation. Cursor motion alone can preserve the result. Scroll, resize, edits and a temporary search viewport can invalidate it. Refresh the hint owner on otherwise silent jumps. Calculate the last visible logical line once for both snapshots and the renderer, including the extra Insert row after a final newline.
+
+The [VM](../../native/plugins/src/inlay.rs) owns the original callbacks and stages activation requests until ready. An empty settings section still counts as configured. Keep only the newest callback. K1 owns server IDs, cancellation, timers, UTF-16 validation and the visible layer. Pass the worker just line numbers, colors, label parts, positions and kinds for this capability. Omit commands, edits, tooltips, locations and server paths from responses.
+
+Budget both raw label bytes and formatted decoration text. Clip at whole graphemes if separators put the formatted layer over budget. A standalone zero-width cluster occupies one blank cell. Keep joined emoji and combining marks intact. See the [protocol](../../phase95g11/abi.md).
+
 **Batch G.10.** Preserve a reference request's original file and UTF-16 position through any retries. Count a range as current if it spans the cursor's line in the same file. The Lua script uses inclusive line bounds and ignores column overlap. Keep the unfiltered sequence for processing batches. Only immediate responses with one eligible location authorize an automatic jump.
 
 Use the [shared picker protocol](../../phase95g10/abi.md). Match the supplied label and parent, even when the parent is empty. Apply smart case before equality tiers. Keep preview state local to the dialog and honor custom actions first. For reference waits use the token spelling that Lua would compare. Preserve the typed token on progress events sent to a different owner. If the progress inbox fills, transfer one event per poll into the ordered callback queue. If that queue fills too, fail the reference operation and preserve pending events.

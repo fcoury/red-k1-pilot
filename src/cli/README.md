@@ -103,6 +103,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-search OWNER` | Include the search term in that Lua owner's search events. The term can include private buffer text, especially after `*`. |
 | `--grant-viewport OWNER` | Let one explicit Lua startup script read and decorate visible lines in the focused pane. |
 | `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
+| `--grant-inlay-hints OWNER` | Let one startup Lua script request visible hints and draw end-of-line labels in the focused pane. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -128,6 +129,27 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+### Inlay hint permission
+
+Try [the offline demo](../../README.md#try-inlay-hints) first. To use a trusted language server supporting `textDocument/inlayHint`, set `server` to its absolute executable path and run this from the pilot root in fish.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root native --lsp "$server" \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/inlay_hints.lua \
+    --grant-inlay-hints inlay_hints native/unicode.rs native/search.rs
+```
+
+The plugin shows type labels by default. To include parameter names, put this section in your [settings](#settings).
+
+```toml
+[plugin_config.inlay_hints]
+parameter_hints = true
+```
+
+After you edit or scroll, the plugin waits 120 ms before requesting new hints. The labels occupy spare space at the ends of lines. They never enter saved text or undo history. Use `:plugin-unload inlay_hints` to remove them, or omit the grant and script on the next launch.
+
+The server receives the active document, including unsaved edits. The hint grant supplies visible line numbers, two theme colors, and a filtered list of positions, labels and kinds. It provides no permission to edit the document or execute commands from a label. Use separate owners for indentation guides, progress and hints. See [limits and differences](../../reports/phase-9.5-g-11/README.md#limits-and-rollback).
 
 ### Reference permission
 

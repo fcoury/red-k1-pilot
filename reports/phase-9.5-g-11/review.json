@@ -1,0 +1,74 @@
+{
+  "rust-debug": {
+    "v1-invalid": "rendered split surrogate",
+    "zero-width": "passed",
+    "empty-table": "passed",
+    "comments": "passed",
+    "at-limit": "passed",
+    "expanded": "passed",
+    "eof": "passed",
+    "horizontal": "passed",
+    "search": "passed",
+    "return": "passed"
+  },
+  "rust-release": {
+    "v1-invalid": "rendered split surrogate",
+    "zero-width": "passed",
+    "empty-table": "passed",
+    "comments": "passed",
+    "at-limit": "passed",
+    "expanded": "passed",
+    "eof": "passed",
+    "horizontal": "passed",
+    "search": "passed",
+    "return": "passed"
+  },
+  "debug": {
+    "v1-invalid": "rejected then recovered",
+    "zero-width": "passed",
+    "empty-table": "passed",
+    "comments": "passed",
+    "at-limit": "passed",
+    "expanded": "passed",
+    "eof": "passed",
+    "horizontal": "passed",
+    "search": "passed",
+    "return": "passed"
+  },
+  "release": {
+    "v1-invalid": "rejected then recovered",
+    "zero-width": "passed",
+    "empty-table": "passed",
+    "comments": "passed",
+    "at-limit": "passed",
+    "expanded": "passed",
+    "eof": "passed",
+    "horizontal": "passed",
+    "search": "passed",
+    "return": "passed"
+  },
+  "sanitize": {
+    "v1-invalid": "rejected then recovered",
+    "zero-width": "passed",
+    "empty-table": "passed",
+    "comments": "passed",
+    "at-limit": "passed",
+    "expanded": "passed",
+    "eof": "passed",
+    "horizontal": "passed",
+    "search": "passed",
+    "return": "passed"
+  },
+  "asan": {
+    "v1-invalid": "rejected then recovered",
+    "zero-width": "passed",
+    "empty-table": "passed",
+    "comments": "passed",
+    "at-limit": "passed",
+    "expanded": "passed",
+    "eof": "passed",
+    "horizontal": "passed",
+    "search": "passed",
+    "return": "passed"
+  }
+}

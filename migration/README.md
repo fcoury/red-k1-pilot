@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.11 checks
+
+The [inlay contract](../phase95g11/contract.md) compares terminal text and style against the original plugin. [The second baseline](../phase95g11/revision.py) keeps the invalid UTF-16 case from the first run as a separate check. Read the [worker protocol](../phase95g11/abi.md) and [review results](../reports/phase-9.5-g-11/README.md#review-and-repairs). Run these commands in order from the project root with both pinned Rust builds available.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g11/inventory_hints.py --diagnose
+env -u NO_COLOR python3 -B phase95g11/channel_hints.py
+env -u NO_COLOR python3 -B phase95g11/verify_hints.py
+env -u NO_COLOR python3 -B phase95g11/live_hints.py
+env -u NO_COLOR python3 -B phase95g11/inventory_hints.py
+env -u NO_COLOR python3 -B phase95g11/review_hints.py
+env -u NO_COLOR python3 -B phase95g11/regressions_hints.py
+```
+
+Only the coordinator runs `verify_hints.py --score` against the reserved cohort. Use `--scored` for the last four commands to check that receipt. After the terminal suites finish, run `env -u NO_COLOR python3 -B phase95g11/latency.py` on the verified build.
+
 ## Phase 9.5G.10 checks
 
 Read the [reference lookup contract](../phase95g10/contract.md), [picker protocol](../phase95g10/abi.md) and [review](../reports/phase-9.5-g-10/README.md#review-and-repairs). The comparison uses the pinned Red binaries and isolated terminals. From the project root run these commands in order.

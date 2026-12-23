@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.11 inlay hints
+
+The [inlay comparison](../../phase95g11/reference_hints.py) runs Red’s unmodified plugin and a local stdio server. Compare the requested visible range, end-of-line text, RGB foreground, italic emphasis, cursor, mode, dirty state and original disk bytes. Test lifecycle, debounce, retry, reply order and authority over the visible layer separately.
+
+Keep the [first baseline](../../phase95g11/baseline.json) intact. One input specified half a surrogate pair. The [revised baseline](../../phase95g11/baseline-v2.json) uses three valid offsets around that character, repeats the 17 unaffected cases and freezes fresh reserved inputs. [Review tests](../../phase95g11/review_hints.py) require both Rust’s rendering of the invalid offset and K1’s rejection followed by recovery. No reserved case from the first baseline was scored.
+
 ## Batch G.10 find references
 
 Use [the original command](../../reference/plugins/lsp_symbols.lua#L211) through a real terminal and a [scripted peer](../../phase95g10/server.py). Compare the request, current-line exclusion, visible labels, picker count, preview, file, cursor, mode, warnings and saved bytes. Check the full warning text after removing the terminal-specific marker. See the [contract](../../phase95g10/contract.md) and [reproduction commands](../README.md#phase-95g10-checks).

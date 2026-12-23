@@ -1,0 +1,27 @@
+[
+  {
+    "mode": "sanitize",
+    "elapsed_s": 1.093,
+    "passed": true
+  },
+  {
+    "mode": "debug",
+    "elapsed_s": 1.068,
+    "passed": true
+  },
+  {
+    "mode": "release",
+    "elapsed_s": 1.039,
+    "passed": true
+  },
+  {
+    "mode": "asan",
+    "elapsed_s": 0.979,
+    "passed": true
+  },
+  {
+    "mode": "sanitize",
+    "elapsed_s": 1.08,
+    "passed": true
+  }
+]

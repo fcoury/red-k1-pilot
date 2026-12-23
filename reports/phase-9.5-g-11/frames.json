@@ -1,0 +1,126 @@
+{
+  "debug": {
+    "rank-0": [
+      true,
+      true,
+      true
+    ],
+    "rank-1": [
+      true,
+      true,
+      true
+    ],
+    "rank-8": [
+      true,
+      true,
+      true
+    ],
+    "rank-12": [
+      false,
+      true,
+      true
+    ],
+    "rank-18": [
+      true,
+      true,
+      true
+    ],
+    "rank-23": [
+      true,
+      true,
+      true
+    ],
+    "multiline": [
+      true,
+      true,
+      true
+    ],
+    "down-up": [
+      true,
+      true,
+      true
+    ],
+    "tree-filter": [
+      true,
+      true,
+      true
+    ],
+    "flat-utf16": [
+      true,
+      true,
+      true
+    ],
+    "title": [
+      false,
+      true,
+      true
+    ],
+    "field-icon": [
+      true,
+      true,
+      true
+    ]
+  },
+  "release": {
+    "rank-0": [
+      true,
+      true,
+      true
+    ],
+    "rank-1": [
+      false,
+      true,
+      true
+    ],
+    "rank-8": [
+      true,
+      true,
+      true
+    ],
+    "rank-12": [
+      true,
+      true,
+      true
+    ],
+    "rank-18": [
+      true,
+      true,
+      true
+    ],
+    "rank-23": [
+      true,
+      true,
+      true
+    ],
+    "multiline": [
+      true,
+      true,
+      true
+    ],
+    "down-up": [
+      true,
+      true,
+      true
+    ],
+    "tree-filter": [
+      true,
+      true,
+      true
+    ],
+    "flat-utf16": [
+      true,
+      true,
+      true
+    ],
+    "title": [
+      true,
+      true,
+      true
+    ],
+    "field-icon": [
+      true,
+      true,
+      true
+    ]
+  }
+}
