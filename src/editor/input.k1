@@ -13,15 +13,32 @@ ns for editor {
 
   // MousePress ends Vimlet's Insert tracking even on the file label.
   // A standalone count is consumed, but a pending delete keeps its motion.
-  fn begin-bar-press(*self) {
+  fn begin-bar-press(*self, split: bool) {
     if self.config.helix { return }
     if self.vim.prefix == :none { self.count = 0 }
-    self.interrupt-vim-insert()
+    if split and self.mode == :insert {
+      // Repeating the interrupted command could insert its recorded text
+      // into the clicked pane. Keep the original entry for Escape.
+      self.vim.inserting.count = 1
+      self.vim.native-entry = :some self.vim.insert-origin
+    } else { self.interrupt-vim-insert() }
   }
 
   // An entire paste is one edit in the current Insert transaction. Never
   // send its control bytes through key handling, including during dot-repeat.
   fn _dispatch-edit(*self, event) {
+    if event is :leave-indent {
+      if self.mode == :insert and self.file.editing() and self.vim.generated-indent is :some line and
+          self.cursor().line != line { self._remove-indent() }
+      return
+    }
+    // Insert can follow focus into a document with no open transaction.
+    // Match Red's native keys by taking the undo cursor at the actual edit,
+    // even if a delayed jump failed or another press moved it again.
+    let standalone = self.mode == :insert and (not self.config.helix) and
+      (not self.file.editing()) and (event is :key or event is :paste)
+    if standalone { self.begin() }
+    defer { if standalone { self.commit() } }
     if event is :key key { return self._dispatch-key(key) }
     if event is :paste bytes {
       if self.mode != :insert or bytes.len() == 0 { return }
@@ -70,7 +87,7 @@ ns for editor {
     require self.replace(at, at, normalized) is :some after else { return }
     if self.config.helix { self._helix-after-input(after) }
     else {
-      self.vim.generated-indent = false
+      self.vim.generated-indent = :none
       if remember {
         self.vim.typed.append-in(heap, :paste normalized.copied-in(heap))
       }
@@ -99,11 +116,13 @@ ns for editor {
       _ -> return,
     }
     if next == at { return }
-    self.vim.generated-indent = false
+    self.vim.generated-indent = :none
     self.windows.current().goal = :none
     if self.config.helix {
       self.hx.append = false
       self._select(next, next)
+    } else if not self.file.editing() {
+      self.move(next)
     } else {
       // Vimlet closes the current insertion at the motion boundary.
       // Editing at the destination gets its own undo node and dot body.

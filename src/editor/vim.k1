@@ -19,13 +19,14 @@ type vim-state = {
   last: ?command,
   inserting: command,
   insertion-start: u64,
+  insert-origin: cursor,
   native-entry: ?cursor,
   typed: list[insert-event],
   repeat-keys: list[insert-event],
   recording: bool,
   playing: bool,
   played: bool,
-  generated-indent: bool,
+  generated-indent: ?u32,
   recorded: list[u32],
   a: register,
 }
@@ -55,7 +56,7 @@ ns for editor {
   fn _vim-type(*self, key: u32, replay: bool) {
     let at = self.at()
     if key == ENTER { return self._split-line(at) }
-    self.vim.generated-indent = false
+    self.vim.generated-indent = :none
     if key == BACKSPACE or key == 9 {
       if self._edit-indent(key == BACKSPACE) is :some after { self.move(after) }
       return
@@ -72,10 +73,17 @@ ns for editor {
   }
 
   fn _remove-indent(*self) {
-    if not self.vim.generated-indent { return }
-    self.vim.generated-indent = false
-    let line = self.file.map.lines.[self.cursor().line.as-size()]
-    if self.replace(line.start, line.end, .0) is :some after { self.move(after) }
+    require self.vim.generated-indent is :some generated else { return }
+    self.vim.generated-indent = :none
+    let map = self.file.map
+    if generated.as-size() >= map.lines.len() { return }
+    let line = map.lines.[generated.as-size()]
+    // A pane or symbol jump can leave this row before Escape. Only remove
+    // its untouched indentation and never move a cursor on another row.
+    if line.start == line.end or map.skip-indent(line) != line.end { return }
+    if self.replace(line.start, line.end, .0) is :some after and self.cursor().line == generated {
+      self.move(after)
+    }
   }
 
   // Red replaces the source line excluding its terminator. This also keeps
@@ -105,7 +113,7 @@ ns for editor {
     let blank = prefix.non-empty() and tail.len() == 0
     if self.replace(line.start, line.end, replacement.as-span()) is :some _ {
       self.move(cut + 1 + prefix.len())
-      self.vim.generated-indent = blank
+      self.vim.generated-indent = if blank :some self.cursor().line else :none
     }
   }
 
@@ -144,13 +152,24 @@ ns for editor {
     self._remember-insert()
     self.commit()
     self.vim.native-entry = :none
-    self.vim.generated-indent = false
+    self.vim.generated-indent = :none
     self.mode = :normal
   }
 
-  fn resume-insert-after-focus(*self) {
-    self._change(.0 | .{ key = 'i', count = 1 }, false)
-    self.interrupt-vim-insert()
+  fn _track-insert(*self, cmd: command, revision: u64, origin: cursor) {
+    self.vim.inserting = cmd
+    self.vim.insertion-start = revision
+    self.vim.insert-origin = origin
+    self.vim.native-entry = :none
+    _clear-insertion(self.vim.typed.&)
+  }
+
+  // Red keeps the original Insert entry for Escape, but the destination
+  // owns no transaction until a key or paste arrives at its live cursor.
+  fn resume-insert-after-focus(*self, origin: cursor) {
+    self.mode = :insert
+    self._track-insert(.{ key = 'i', motion = 'l', count = 1 }, self.file.revision(), origin)
+    self.vim.native-entry = :some origin
   }
 
   fn _finish-insert(*self) {
@@ -222,10 +241,7 @@ ns for editor {
       _ -> return,
     }
     if self.mode == :insert {
-      self.vim.inserting = cmd
-      self.vim.insertion-start = revision
-      self.vim.native-entry = :none
-      _clear-insertion(self.vim.typed.&)
+      self._track-insert(cmd, revision, self.cursor())
     } else {
       if self.file.revision() != revision { self.vim.last = :some cmd }
       self._finish-change(self.file.revision() != revision)

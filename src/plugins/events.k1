@@ -36,6 +36,7 @@ fn _event-cause(action: event, before: mode, helix: bool): string {
     :paste -> "InsertPastedText",
     :document-apply -> "DocumentApply",
     :document-undo -> "Undo",
+    :leave-indent -> "MousePress",
     :formatted -> "Format",
     :key code -> {
       if before != :insert {

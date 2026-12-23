@@ -7,6 +7,7 @@ type event = either {
   document-apply(document-transaction),
   document-undo,
   insert-arrow(char),
+  leave-indent,
   resize(dimensions),
   split-vertical,
   split-horizontal,
@@ -80,7 +81,7 @@ ns for editor {
     defer scratch.pop-to-mark(mark)
     self.file.changes.clear()
     if event is {
-      :key or :paste or :formatted or :document-apply or :document-undo -> {
+      :key or :paste or :formatted or :document-apply or :document-undo or :leave-indent -> {
         let start = self.cursor().line.as-size()
         let normal = self.mode == :normal and self.vim.prefix == :none
         if event is :key key { self._before-key(key) }
@@ -98,7 +99,7 @@ ns for editor {
           if event is {
             :split-vertical -> self.windows.open-split(:vertical),
             :split-horizontal -> self.windows.open-split(:horizontal),
-            :focus-next -> self.windows.focus-next(self.file.map),
+            :focus-next -> self.windows.focus-next(self.file.map, self.mode),
             _ -> {},
           }
         }

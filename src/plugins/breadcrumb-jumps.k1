@@ -173,16 +173,17 @@ ns for workspace {
     let item = plugins.active.[index]
     require self._visible-bar(item) and self.current().windows.header-at(cell) is :some hit else { return }
     let state = self.current()
-    if hit.slot != state.windows.active {
-      if (not plugins.breadcrumb-options.split-symbols()) or
-          (self.sibling().is-some() and state.vim.prefix != :none) { return }
-      state.begin-bar-press()
+    let change-focus = hit.slot != state.windows.active
+    let split = plugins.breadcrumb-options.split-symbols()
+    if change-focus and ((not split) or (self.sibling().is-some() and state.vim.prefix != :none)) { return }
+    state.begin-bar-press(split)
+    if change-focus {
       self.focus-bar()
       // Only this synchronous focus swap can carry the published pair
       // into a new visit. Recheck both positions before queuing anything.
       plugins.bar.source.epoch = plugins.breadcrumb-epoch
+      self._finish-bar-motion()
     }
-    self.current().begin-bar-press()
     require self.current().windows.active == hit.slot and
         self._bar-target(item, hit.column) is :some target else { return }
     let bar = plugins.bar
@@ -202,6 +203,16 @@ ns for workspace {
     batch.press = :some .{
       cell, epoch = plugins.press-epoch, document-epoch = self.document-epoch, child = item.child,
       prefix = self.current().vim.prefix,
+    }
+  }
+
+  // The editor owns any cleanup of an abandoned auto-indented row.
+  // Use its usual input path for history, shared views and notifications.
+  fn _finish-bar-motion(*self) {
+    let state = self.current()
+    if self.plugins.breadcrumb-options.split and state.vim.generated-indent is :some generated and
+        generated != state.cursor().line and state.file.editing() {
+      let _ = self.apply-edit(:leave-indent)
     }
   }
 
@@ -236,6 +247,7 @@ ns for workspace {
     require self._press-target(item, batch) is :some target else { return :ok "" }
     if not target.matches-location(value) { return :err COMMAND_FAILED }
     self._jump-to-symbol(item, target).try
+    self._finish-bar-motion()
     :ok ""
   }
 }

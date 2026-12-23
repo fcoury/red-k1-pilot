@@ -149,12 +149,18 @@ ns for window-manager {
     self.active = 1
   }
 
-  fn focus-next(*self, map: positions) {
+  fn focus-next(*self, map: positions, mode) {
     if self.split is :single { return }
     let height = self.bounds-at(self.active).height
     let previous = self.current()
     previous.reveal-line(previous.cursor.line.as-size(), map.last-vim-line(), height, false)
     self.active = 1 - self.active
+    if mode == :normal { self.clamp-normal-cursor(map) }
+  }
+
+  // An Insert cursor can occupy the cell after the final grapheme.
+  // Recheck it only when the view becomes active in Normal mode.
+  fn clamp-normal-cursor(*self, map: positions) {
     let pane = self.current()
     let pos = pane.cursor
     let line = map.lines.[pos.line.as-size().min(map.last-vim-line())]

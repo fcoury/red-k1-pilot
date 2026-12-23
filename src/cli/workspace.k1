@@ -207,24 +207,24 @@ ns for workspace {
 
   // The user selected the other visible header. A shared buffer keeps
   // its existing transaction and pending motion. Across documents each
-  // editor owns its own Insert transaction and undo position.
+  // editor owns its own history. Carry only the entry point for Escape.
   fn focus-bar(*self) {
     let before = self._event-state()
     let state = self.current()
-    let distinct = self.sibling().is-some()
-    let transfer = state.mode == :insert and distinct
-    if transfer {
+    let peer = self.sibling()
+    if state.mode == :insert and peer is :some index {
+      let origin = state.vim.insert-origin
       let next = state.file.session.tree.next-revision
       state.leave-insert-for-focus()
       self._order-commits(next)
+      self.files.[index].editor.resume-insert-after-focus(origin)
     }
-    if (not distinct) and (state.mode == :insert or state.pending()) {
+    if peer is :none and (state.mode == :insert or state.pending()) {
       self.leave-view()
-      state.windows.focus-next(state.file.map)
+      state.windows.focus-next(state.file.map, state.mode)
       state.prepare()
       self.plugins.bar.focus(self.window-ids.[state.windows.active])
     } else { self._focus() }
-    if transfer { self.current().resume-insert-after-focus() }
     self.current()._check-short-line()
     self._publish-changes(before, "MousePress")
   }
@@ -237,8 +237,13 @@ ns for workspace {
       let layout = state.windows
       layout.active = 1 - layout.active
       self._activate(index)
-      self.current().windows = layout
-      self.current().prepare()
+      let focused = self.current()
+      focused.windows = layout
+      let options = self.plugins.breadcrumb-options
+      if options.split and options.jumps and focused.mode == :normal {
+        focused.windows.clamp-normal-cursor(focused.file.map)
+      }
+      focused.prepare()
     } else {
       if state.windows.count() > 1 { self.leave-view() }
       let _ = state.update(:focus-next)

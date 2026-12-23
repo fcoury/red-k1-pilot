@@ -218,3 +218,109 @@ fn(test-runtime) checks-the-full-name-after-the-icon-in-a-split-trail() {
   assert(breadcrumb-outline/_matches-label("two words x::y", target, options))
   assert(not breadcrumb-outline/_matches-label("two words wrong x::y", target, options))
 }
+
+fn(test-runtime) captures-each-transferred-insert-at-the-live-jump-target() {
+  let session = _clickable-pair(true, false)
+  defer session.release()
+  _terminal-motion(session.&, "iX")
+  _publish-clickable-pair(session.&)
+  session.press-bar-at(.{ x = 4, y = 0 })
+  let state = session.current()
+  let item = session.plugins.active.[0]
+  let batch = session.plugins.queue.[session.plugins.queue.len() - 1]
+  let target = session._press-target(item, batch.&).!
+  assert(not state.file.editing())
+  session._place-plugin-cursor(target.at(state.file.map).!, 0, true)
+  let at = state.cursor()
+  _terminal-motion(session.&, "ZZZ")
+  session.key(ESCAPE).!
+  assert-equals(state.file.session.tree.nodes.len(), 3)
+  for left in ["ZZ", "Z", ""] {
+    session.key(117).!
+    assert-equals(string/wrap-bytes(state.file.map.bytes), "a👋${left}b\nsecond\n")
+  }
+  assert-equals(state.cursor(), at)
+  assert(not state.file.dirty())
+  session.focus()
+  assert(session.current().file.dirty())
+  session.key(117).!
+  assert(not session.current().file.dirty())
+}
+
+fn(test-runtime) ignores-a-pending-insert-count-on-shared-and-active-bars() {
+  for shared in [false, true] {
+    let session = _clickable-pair(true, true)
+    defer session.release()
+    _terminal-motion(session.&, "j3i")
+    _publish-clickable-pair(session.&)
+    let origin = session.current().cursor()
+    session.press-bar-at(.{ x = if shared 4 else 44, y = 0 })
+    session._place-plugin-cursor(2, 0, true)
+    session.key(89).!
+    session.key(ESCAPE).!
+    assert-equals(string/wrap-bytes(session.current().file.map.bytes), "a👋Yb\nsecond\n")
+    assert-equals(session.current().cursor().grapheme, 3)
+    session.key(117).!
+    assert-equals(session.current().cursor(), origin)
+    assert(not session.current().file.dirty())
+  }
+  let session = _clickable-pair(true, true)
+  defer session.release()
+  _terminal-motion(session.&, "3iW")
+  _publish-clickable-pair(session.&)
+  session.press-bar-at(.0)
+  session.key(ESCAPE).!
+  assert-equals(string/wrap-bytes(session.current().file.map.bytes), "Wa👋b\nsecond\n")
+}
+
+fn(test-runtime) clears-only-generated-whitespace-in-the-original-document() {
+  for shared in [false, true] {
+    let session = _clickable-pair(true, shared)
+    defer session.release()
+    let source = "work();\n    code\n"
+    assert(session.apply-edit(:formatted source.span-bytes()))
+    let state = session.current()
+    if shared { state.windows.views.[0].cursor = .0 | .{ grapheme = 2 } }
+    _terminal-motion(session.&, "2GA")
+    session.key(ENTER).!
+    assert(state.vim.generated-indent is :some 2)
+    _publish-clickable-pair(session.&)
+    session.press-bar-at(.0)
+    assert-equals(session.current().windows.active, 0)
+    assert(state.vim.generated-indent is :none)
+    let expected = if shared "work();\n    code\n\n" else "work();\n    code\n    \n"
+    assert-equals(string/wrap-bytes(state.file.map.bytes), expected)
+    session.key(ESCAPE).!
+    assert-equals(string/wrap-bytes(state.file.map.bytes), expected)
+    if shared { assert-equals(session.current().cursor().grapheme, 2) }
+    else { session.focus() }
+    session.key(117).!
+    assert-equals(string/wrap-bytes(state.file.map.bytes), source)
+  }
+}
+
+fn(test-runtime) retains-insert-end-columns-until-normal-focus() {
+  for shared in [false, true] {
+    for escape in [false, true] {
+      let session = _clickable-pair(true, shared)
+      defer session.release()
+      _terminal-motion(session.&, "jA")
+      let column = session.current().cursor().grapheme
+      _publish-clickable-pair(session.&)
+      session.press-bar-at(.0)
+      assert-equals(session.current().windows.active, 0)
+      if escape {
+        session.key(ESCAPE).!
+        session.focus()
+      } else {
+        session.press-bar-at(.{ x = 40, y = 0 })
+        assert(session.current().mode == :insert)
+        assert-equals(session.current().cursor().grapheme, column)
+        session.key(ESCAPE).!
+      }
+      assert-equals(session.current().windows.active, 1)
+      assert-equals(session.current().cursor().grapheme, column - 1)
+      assert(not session.current().file.dirty())
+    }
+  }
+}
