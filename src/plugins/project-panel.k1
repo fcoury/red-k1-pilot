@@ -1,0 +1,185 @@
+let PROJECT_PANEL_ACTION: picker-action = .{ key = :ctrl-q, name = "export", label = "Export results" }
+let RESULTS_TITLE: string = "Project Search Results"
+let RESULTS_WIDTH: size = 64
+
+fn _decode-panel-action(info: rpc-value): result[bool, string] {
+  require info.get("panel") is :some action else { return :ok false }
+  require _only-fields(action, ["key", "action", "label"]) and
+      action.get("key") is :some :str "Ctrl-q" and
+      action.get("action") is :some :str name and name == PROJECT_PANEL_ACTION.name and
+      action.get("label") is :some :str label and label == PROJECT_PANEL_ACTION.label
+    else { return :err INVALID_DIALOG }
+  :ok true
+}
+
+ns for project-picker {
+  // A cleared query can still have the last search ID. Nonempty results
+  // also need the matching final update, never the first-hit preview.
+  fn _settled(self: *project-picker, prompt: *plugin-dialog): bool {
+    if (not self.panel) or prompt.submitted or self.seq != prompt.live.seq or
+        self.text.as-span() != prompt.bytes.as-span() or self.desired != self.mode or
+        self.preview.hidden != prompt.preview-hidden { return false }
+    if self.text.is-empty() { return prompt.items.is-empty() and self.query is :none }
+    if self.request-id == 0 or prompt.items.len() != self.count { return false }
+    if self.count == 0 and self.query is :none { return true }
+    require self.query is :some query and query.owner == prompt.generation and
+        query.request == prompt.request and query.call == prompt.call and
+        query.scan.is-null() and query.project is :none and query.rows.len() == self.count
+      else { return false }
+    self.count == 0 or prompt.live.displayed == self.request-id
+  }
+
+  fn request-panel(*self, prompt: *plugin-dialog) {
+    if prompt.batch.waiting or self.phase != :idle or not self._settled(prompt) { return }
+    self.panel-turn = self.panel-turn + 1
+    self.panel-index = if prompt.marked() is :some index index + 1 else 0
+    self.phase = :panel
+  }
+
+  fn _panel-fields(self: *project-picker): string {
+    `"request_id":${self.request-id},"turn":${self.panel-turn},"index":${self.panel-index}`
+  }
+
+  fn _confirm-panel(self: *project-picker, prompt: *plugin-dialog, params: rpc-value): status {
+    let fields: span[string] = [
+      "handle", "seq", "request_id", "turn", "index", "count", "panel_id", "title", "side", "width", "focus",
+    ]
+    let index: size = if prompt.marked() is :some row row + 1 else 0
+    require self._settled(prompt) and self.panel-turn > 0 and self.panel-index == index and
+        _only-fields(params, fields) and
+        _unsigned(params.get("request_id")) == :some self.request-id and
+        _unsigned(params.get("turn")) == :some self.panel-turn and
+        _unsigned(params.get("index")) == :some self.panel-index and
+        _unsigned(params.get("count")) == :some prompt.items.len() and
+        params.get("panel_id") is :some :str "project-search-results" and
+        params.get("title") is :some :str title and title == RESULTS_TITLE and
+        params.get("side") is :some :str "right" and _unsigned(params.get("width")) == :some RESULTS_WIDTH and
+        params.get("focus") is :some :bool true else { return :err COMMAND_FAILED }
+    :ok
+  }
+}
+
+// The exporting generation owns the frozen labels. Neither the suspended
+// call nor a later picker supplies data for closing this particular panel.
+type results-panel = {
+  storage: *arena,
+  owner: u64,
+  handle: size,
+  turn: size,
+  rows: span[string],
+  selected: size,
+  scroll: size,
+  focused: bool,
+}
+
+ns for results-panel {
+  fn from-picker(prompt: *plugin-dialog, turn: size): result[*results-panel, string] {
+    if prompt.items.len() > ROW_LIMIT { return :err COMMAND_FAILED }
+    let storage = arena/init(32 * arena/kb)
+    let ready = false
+    defer { if not ready { storage.release() } }
+    let rows = storage.alloc-buffer[string](prompt.items.len())
+    let available = FILE_REPLY_BYTES
+    let frame = mem/current-arena()
+    for item in prompt.items {
+      require item.preview is :some location else { return :err COMMAND_FAILED }
+      let mark = frame.mark()
+      defer frame.pop-to-mark(mark)
+      let text = "${location.path}:${location.line + 1}:${location.column-byte + 1}: ${item.detail}"
+      if text.len() > available { return :err COMMAND_FAILED }
+      available = available - text.len()
+      rows.[it-index] = text.copied-in(storage)
+    }
+    ready = true
+    :ok storage.push[results-panel](.{
+      storage, owner = prompt.generation, handle = prompt.live.handle, turn,
+      rows = rows.as-span(), selected = 0, scroll = 0, focused = true,
+    })
+  }
+
+  fn move(*self, down: bool, visible: size) {
+    if self.rows.is-empty() { return }
+    self.selected = if down (self.selected + 1).min(self.rows.len() - 1) else _back(self.selected, 1)
+    self.scroll = self.scroll.min(self.selected).max(_back(self.selected + 1, visible))
+  }
+
+  fn page(*self, down: bool, visible: size, scrolloff: size) {
+    let step = _back(visible, 2).max(1)
+    let next = if down self.scroll + step else _back(self.scroll, step)
+    let scroll = next.min(_back(self.rows.len(), visible))
+    if scroll == self.scroll { return }
+    self.scroll = scroll
+    let margin = ((visible - 1) / 2).min(scrolloff)
+    let first = scroll + margin
+    let last = (scroll + visible - margin - 1).min(self.rows.len() - 1)
+    self.selected = self.selected.max(first).min(last)
+  }
+}
+
+ns for plugin-host {
+  fn exports-project(self: *plugin-host, binding: *document-binding): bool {
+    self.project-panel.non-empty() and self.project-panel == self.project-command and
+      self.project-panel == binding.project-command
+  }
+
+  fn clear-results-panel(*self) {
+    if self.results-panel is :some panel {
+      self.results-panel = :none
+      self.repaint = true
+      panel.storage.release()
+    }
+  }
+
+  fn close-results-panel(*self, panel: *results-panel): status {
+    defer self.clear-results-panel()
+    require self.locate(panel.owner) is :some index and
+        self.permits-project(self.active.[index], self.project-panel) else { return :ok }
+    let fields = `"op":"project_panel_close","handle":${panel.handle},"turn":${panel.turn}`
+    self.enqueue(:panel-close, [panel.owner], fields)
+  }
+
+  fn focused-panel(self: *plugin-host): bool {
+    self.results-panel is :some panel and panel.focused
+  }
+
+  fn panel-key(*self, key: u32, height: size): status {
+    require self.results-panel is :some panel and panel.focused else { return :ok }
+    let visible = _back(height, 3).max(1)
+    if key == ESCAPE { panel.focused = false; return :ok }
+    if _command(key) is {
+      'q' -> return self.close-results-panel(panel),
+      'j' -> panel.move(true, visible),
+      'k' -> panel.move(false, visible),
+      'g' -> { panel.selected = 0; panel.scroll = 0 },
+      'G' -> {
+        panel.selected = _back(panel.rows.len(), 1)
+        panel.scroll = _back(panel.rows.len(), visible)
+      },
+      _ -> {},
+    }
+    :ok
+  }
+}
+
+fn _panel-closed(reply: rpc-value, id: size): bool {
+  _only-fields(reply, ["id", "effects"]) and _unsigned(reply.get("id")) == :some id and
+    reply.get("effects") is :some :array effects and effects.is-empty()
+}
+
+ns for workspace {
+  // Recheck authority and deadline after copying, before replacing the
+  // previous snapshot. No worker-supplied text or path is retained.
+  fn _publish-panel(*self, item: plugin, batch: *plugin-batch,
+                    prompt: *plugin-dialog, project: *project-picker): status {
+    let panel = results-panel/from-picker(prompt, project.panel-turn).try
+    if (not self.plugins.exports-project(batch.documents.&)) or
+        not self._current-project-reply(item, batch, prompt) {
+      panel.storage.release()
+      return :err COMMAND_FAILED
+    }
+    self.plugins.clear-results-panel()
+    self.plugins.results-panel = :some panel
+    self.plugins.repaint = true
+    :ok
+  }
+}

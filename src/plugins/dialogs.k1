@@ -11,7 +11,7 @@ let CTRL_P: u32 = 16
 let PROMPT_HISTORY_LIMIT: size = 50
 
 type dialog-kind = either { picker, themes, input, confirm, composer }
-type picker-key = either { ctrl-s, ctrl-v, alt-p-f4 }
+type picker-key = either { ctrl-s, ctrl-v, alt-p-f4, ctrl-q }
 type picker-action = { key: picker-key, name: string, label: string }
 type dialog-item = {
   id: string,

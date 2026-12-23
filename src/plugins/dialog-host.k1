@@ -5,7 +5,10 @@ ns for plugin-host {
     if self.dialog is :some prompt {
       if (prompt.submitted or prompt.batch.handle != 0 or prompt.live.handle != 0) and not resumed { self.discard-picker-input = true }
       self.dialog = :none
-      if prompt.project is :some project { project.release-query() }
+      if prompt.project is :some project {
+        if project.panel-input is :some storage { storage.release() }
+        project.release-query()
+      }
       prompt.storage.release()
     }
   }

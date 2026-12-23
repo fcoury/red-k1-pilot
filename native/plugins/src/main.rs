@@ -88,6 +88,12 @@ impl Guest {
     fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
+        if let Some(panel) = msg.get("project_panel") {
+            ensure!(
+                panel == true && msg["project_search"] == true,
+                "invalid project panel grant"
+            );
+        }
         if let Some(preview) = msg.get("project_preview") {
             ensure!(
                 preview == true && msg["project_search"] == true,
@@ -141,11 +147,13 @@ impl Guest {
                     fields.remove("project_split");
                     fields.remove("project_toggle");
                     fields.remove("project_preview");
+                    fields.remove("project_panel");
                 }
                 if msg["project_search"] == true {
                     config["project_search"] = true.into();
                     config["project_toggle"] = (msg["project_toggle"] == true).into();
                     config["project_preview"] = (msg["project_preview"] == true).into();
+                    config["project_panel"] = (msg["project_panel"] == true).into();
                     if msg["project_open"] == true {
                         config["project_root"] = msg["project_root"].clone();
                         config["project_split"] = (msg["project_split"] == true).into();
@@ -261,6 +269,12 @@ impl Guest {
             return match self {
                 Self::Lua(vm) => vm.export().map_err(|_| LOAD),
                 Self::Husk(_) => Err(LOAD),
+            };
+        }
+        if op == "project_panel_close" {
+            return match self {
+                Self::Lua(vm) => vm.close_project_panel(msg),
+                Self::Husk(_) => Err(FAILED),
             };
         }
         let name = msg["name"].as_str().ok_or(FAILED)?;

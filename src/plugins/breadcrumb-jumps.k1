@@ -113,7 +113,7 @@ ns for workspace {
     let bar = plugins.bar
     if (not plugins.breadcrumb-options.jumps) or plugins.breadcrumb-options.enabled is :some false or
         (not item.accepts-bar-action) or
-        (not plugins.grants-breadcrumb-symbols(item)) or plugins.dialog.is-some() or self.quit or
+        (not plugins.grants-breadcrumb-symbols(item)) or plugins.dialog.is-some() or plugins.focused-panel() or self.quit or
         self.agent.modal() or self.find.active() or self.command-line.non-empty() or self.chord or
         self.files.is-empty() or bar.owner != item.generation { return false }
     let state = self.current()

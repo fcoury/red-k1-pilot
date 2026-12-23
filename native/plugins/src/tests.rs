@@ -47,6 +47,25 @@ fn project_open_requires_search_and_an_explicit_root() {
 }
 
 #[test]
+fn project_panel_requires_search_and_rejects_an_unsolicited_close() {
+    let mut request = json!({"id":1,"op":"load","owner":"lookup","language":"lua",
+        "source":"require('red').command {name='Go',run=function() end}",
+        "project_panel":true});
+    assert!(Guest::load(&request, None).is_err());
+    request["project_search"] = true.into();
+    let (mut worker, _) = Guest::load(&request, None).unwrap();
+    assert!(
+        worker
+            .dispatch(&json!({"id":2,"op":"project_panel_close","handle":1,"turn":1}))
+            .is_err()
+    );
+    for value in [json!(false), json!(1), json!("true"), Value::Null] {
+        request["project_panel"] = value;
+        assert!(Guest::load(&request, None).is_err());
+    }
+}
+
+#[test]
 fn preview_callback_is_scoped_to_the_search_worker() {
     let mut request = json!({"id":1,"op":"load","owner":"lookup","language":"lua",
         "source":"require('red').command {name='Go',run=function() end}",

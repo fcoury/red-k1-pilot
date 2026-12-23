@@ -351,8 +351,11 @@ fn host_request(
             let update = matches!(
                 method.as_str(),
                 "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols" | "ReferenceDone"
-                    | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle" | "ProjectPreview"
+                    | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle" | "ProjectPreview" | "ProjectPanel"
             );
+            if method == "ProjectPanel" && !turn.effects.messages.is_empty() {
+                return Err(mlua::Error::runtime("unexpected panel effects"));
+            }
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
             }
@@ -392,6 +395,7 @@ fn host_request(
                     | "ProjectUpdate"
                     | "ProjectToggle"
                     | "ProjectPreview"
+                    | "ProjectPanel"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
                     | "DocumentSymbols"
@@ -452,7 +456,7 @@ fn host_request(
                 matches!(
                     method.as_str(),
                     "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols"
-                        | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle" | "ProjectPreview"
+                        | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle" | "ProjectPreview" | "ProjectPanel"
                 )
             }
         };
@@ -556,6 +560,7 @@ pub(super) struct Plugin {
     hooks: BTreeMap<String, Function>,
     configure: Function,
     service_handlers: Function,
+    panel_close: Option<Function>,
     active: bool,
     triggers: Option<package::Activation>,
     meter: Arc<AtomicUsize>,
@@ -655,15 +660,21 @@ impl Plugin {
             .as_str()
             .filter(|_| !readonly && config["project_search"] == true);
         let project_access = if config["project_search"] == true && !readonly {
-            let mut access = json!({
-                "toggle":config["project_toggle"] == true,
-                "preview":config["project_preview"] == true,
-            });
-            if let Some(root) = project_root {
-                access["root"] = root.into();
-                access["split"] = (config["project_split"] == true).into();
+            let access = lua.create_table()?;
+            access.set("toggle", config["project_toggle"] == true)?;
+            access.set("preview", config["project_preview"] == true)?;
+            if config["project_panel"] == true {
+                access.set(
+                    "install_panel",
+                    lua.load(include_str!("project_panel.lua"))
+                        .into_function()?,
+                )?;
             }
-            Some(lua.to_value(&access)?)
+            if let Some(root) = project_root {
+                access.set("root", root)?;
+                access.set("split", config["project_split"] == true)?;
+            }
+            Some(access)
         } else {
             None
         };
@@ -776,13 +787,22 @@ impl Plugin {
             .set_environment(env)
             .exec()?;
         let modules = modules::seal(&loader);
-        let (specs, subscriptions, declarations, configure, configured, service_handlers): (
+        let (
+            specs,
+            subscriptions,
+            declarations,
+            configure,
+            configured,
+            service_handlers,
+            panel_close,
+        ): (
             Table,
             Table,
             Table,
             Function,
             bool,
             Function,
+            Option<Function>,
         ) = finish.call(())?;
         let mut hooks = BTreeMap::new();
         for pair in declarations.pairs::<String, Function>() {
@@ -830,6 +850,7 @@ impl Plugin {
             hooks,
             configure,
             service_handlers,
+            panel_close,
             active: false,
             triggers: None,
             source: source.to_owned(),
@@ -1037,6 +1058,25 @@ impl Plugin {
         outcome.is_ok()
             && turn.effects.messages.is_empty()
             && turn.capture.is_some_and(|capture| capture.accepted)
+    }
+
+    pub(super) fn close_project_panel(&self, msg: &Value) -> Reply {
+        let close = self.panel_close.as_ref().ok_or(FAILED)?;
+        let handle = msg["handle"].as_u64().ok_or(FAILED)?;
+        let turn = msg["turn"].as_u64().ok_or(FAILED)?;
+        if !self.active
+            || !msg.as_object().is_some_and(|fields| {
+                fields
+                    .keys()
+                    .all(|key| matches!(key.as_str(), "id" | "op" | "handle" | "turn" | "theme"))
+            })
+        {
+            return Err(FAILED);
+        }
+        // No command or event grant is active while notifying a local close.
+        self.begin(&Value::Null);
+        close.call::<()>((handle, turn)).map_err(|_| FAILED)?;
+        Ok(json!({"effects":[]}))
     }
 
     pub(super) fn invoke(&mut self, name: &str, event: bool, raw: &str, msg: &Value) -> Reply {

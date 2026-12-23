@@ -179,6 +179,7 @@ end
 
 local event_fields = {
     query={query=true}, timer={timer_id=true},
+    panel={request_id=true,turn=true,index=true},
     toggle={query=true,regex=true},
     preview={request_id=true,turn=true,index=true,visible=true},
     first={request_id=true, item=true}, result={request_id=true, result=true},
@@ -268,6 +269,10 @@ local function update(d, event, action)
         return "ProjectQuery", out
     end
     assert(event.seq == d.seq, "obsolete search sequence")
+    if event.kind == "panel" then
+        assert(d.panel and action, "unauthorized panel")
+        return project.panel.export(d, event, action, out)
+    end
     if event.kind == "preview" then return preview(d, event, action, out) end
     if event.kind == "timer" then
         assert(d.timer and d.timer == event.timer_id and d.stage == "query")
@@ -294,7 +299,7 @@ local function update(d, event, action)
         -- The result callback owns its tables and can edit or retain them.
         -- Keep the host's original rows private until the selection callback.
         d.first = nil
-        if (root or d.preview) and event.result.error == "" then
+        if (root or d.preview or d.panel) and event.result.error == "" then
             d.completed = freeze(event.result.items, true)
         end
         refresh(d, event.result.items, done, event.result, d.request_id)
@@ -364,6 +369,7 @@ function project.answer(work, d, cancelled, selected, action)
     assert(d.query_handler and cancelled)
     d.seq, d.request_id, d.query, d.turn = 0, 0, "", 0
     d.params.project_search = {handle=d.handle}
+    if d.panel then d.params.project_search.panel = d.panel end
     if d.preview then d.params.project_search.preview = d.preview end
     if d.toggle then
         d.params.project_search.toggle = d.toggle
@@ -387,6 +393,10 @@ function project.answer(work, d, cancelled, selected, action)
         assert(work.dialog == d, "project picker replaced")
         work.dialog = nil
     end
+end
+
+function project.panel_listener()
+    return listeners["panel:event:project-search-results"]
 end
 
 return project

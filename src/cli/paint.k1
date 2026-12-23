@@ -18,6 +18,7 @@ fn _send(value: string): status {
 // corresponding red-light.json roles, including the status separators.
 fn _light(rgb: u32): u32 {
   if rgb is {
+    0xdbdbe0 -> 0x2a292e, 0x606065 -> 0xc67b81,
     0xd8d8de -> 0x2b2a30, 0x101014 -> 0xfaf8f7, 0x16161b -> 0xf2efee,
     0x3c3c46 -> 0xb5b1b8, 0x6e6e78 -> 0x77757f, 0xe5484d -> 0xd93a40,
     0x63636b or 0x5f5f67 -> 0xc67b81, 0xe0e0e4 or 0xd9d9df or 0xe8e8ec -> 0x1f1e24,
@@ -131,6 +132,9 @@ ns for painter {
     let image = state.render-with(mem/current-arena(), other)
     let height = session.dimensions.height
     image.paint-overlay(session.plugins.overlay.lines, height)
+    if session.plugins.results-panel is :some panel {
+      image.paint-results(panel.rows, panel.selected, panel.scroll, height, panel.focused)
+    }
     let typed = session.command-line.as-span()
     let message = if session.find.active() and not session.invalid-command {
       _paint-search(image.&, height - 1, typed, session.find.caret-byte)

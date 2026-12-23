@@ -134,6 +134,9 @@ ns for workspace {
       access.path = host.project-search.path
       access.project = true
       access.fields = `${access.fields},"project_search":true,"project_preview":true`
+      if host.project-panel.non-empty() and host.project-panel == host.project-command {
+        access.fields = `${access.fields},"project_panel":true`
+      }
       if host.project-toggle.non-empty() and host.project-toggle == host.project-command {
         access.fields = `${access.fields},"project_toggle":true`
       }

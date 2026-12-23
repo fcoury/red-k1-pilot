@@ -40,6 +40,9 @@ local function tick(id)
 end
 local function current() return queue end
 local project = install_project and install_project(red, request, current, tick, null, project_access, freeze)
+if project_access and project_access.install_panel then
+    project.panel = project_access.install_panel(red, project, freeze, null)
+end
 local batch_timer, workspace_symbols, references = dialogs(red.ui, request, array, null, freeze,
     current, wait_dialog, tick, workspace, project)
 local initializing
@@ -357,5 +360,6 @@ return env, red, function()
     for _, command in ipairs(commands) do
         command.run = wrap(command.run)
     end
-    return commands, events, hooks, configure, #config > 0, service_handlers
+    return commands, events, hooks, configure, #config > 0, service_handlers,
+        project and project.panel and project.panel.close
 end

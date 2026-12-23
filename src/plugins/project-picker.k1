@@ -9,11 +9,15 @@ let PROJECT_ACTIONS: span[picker-action] = [
 // The prompt owns this record and its two fixed-capacity buffers. A query
 // owns its scanner and rows separately. An edit can drop them immediately
 // because pending validation needs only the submitted text, count and status.
-type project-phase = either { idle, query, delay, timer, toggle, scanning, first, result, preview }
+type project-phase = either { idle, query, delay, timer, toggle, scanning, first, result, preview, panel }
 type project-picker = {
   navigable: bool,
   toggle: bool,
   preview: project-preview,
+  panel: bool,
+  panel-turn: size,
+  panel-index: size,
+  panel-input: ?*arena,
   // Freeze the visibility of a scan when requesting its ID. Later
   // preview actions change presentation but never its payloads.
   scan-hidden: bool,
@@ -43,10 +47,11 @@ ns for plugin-dialog {
         params.get("status") is :some :str label and label == PROJECT_IDLE and
         params.get("query") is :some :str "" and params.get("selection") is :some :str "" and
         params.get("items") is :some :array rows and rows.is-empty() and
-        _only-fields(info, ["handle", "regex", "toggle", "preview"]) and
+        _only-fields(info, ["handle", "regex", "toggle", "preview", "panel"]) and
         _unsigned(info.get("handle")) is :some handle and handle > 0
       else { return :err INVALID_DIALOG }
     let preview = project-preview/decode(info).try
+    let panel = _decode-panel-action(info).try
     let toggle = info.get("toggle").is-some()
     let mode: project-mode = :regex
     if toggle or info.get("regex").is-some() {
@@ -65,7 +70,7 @@ ns for plugin-dialog {
     self.status-text = PROJECT_IDLE
     self.matches = self.storage.alloc-list[dialog-match](ROW_LIMIT)
     self.project = :some self.storage.push[project-picker](.0 | .{
-      preview, toggle, mode, desired = mode, sent = mode,
+      preview, toggle, panel, mode, desired = mode, sent = mode,
       text = self.storage.alloc-list[u8](MAX_PROMPT_BYTES),
       expected = self.storage.alloc-list[u8](256),
     })
@@ -98,6 +103,7 @@ ns for project-picker {
       :query -> "query",
       :toggle -> "toggle",
       :preview -> "preview",
+      :panel -> "panel",
       :timer -> "timer",
       :first -> "first",
       :result -> "result",
@@ -170,6 +176,11 @@ ns for project-picker {
         if method != "ProjectToggle" { return :err COMMAND_FAILED }
         self._take-toggle(params, query, current).try
       },
+      :panel -> {
+        if (not current) or method != "ProjectPanel" { return :err COMMAND_FAILED }
+        self._confirm-panel(prompt, params).try
+        self.phase = :idle
+      },
       :preview -> {
         if method != "ProjectPreview" { return :err COMMAND_FAILED }
         let resume = self.preview.confirm(params, self.request-id).try
@@ -222,6 +233,9 @@ ns for project-picker {
   }
 
   fn advance(*self, prompt: *plugin-dialog, item: *plugin, root: string, state: plugin-data): status {
+    if self.phase is :panel {
+      return self.send(prompt, item, :panel, self._panel-fields())
+    }
     if self.seq != prompt.live.seq {
       self.seq = prompt.live.seq
       self.text.clear()
@@ -287,7 +301,12 @@ ns for workspace {
       }
       require item.*.read(self.plugins.receive).try is :some reply else { return :ok }
       if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      let exporting = project.phase is :panel
       project.take-reply(prompt, reply).try
+      if exporting {
+        self._publish-panel(item.*, batch, prompt, project).try
+        return :ok
+      }
       if host/millis() >= item.deadline { return :err COMMAND_FAILED }
       self.plugins.repaint = true
       if prompt.submitted {

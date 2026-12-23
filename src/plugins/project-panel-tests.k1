@@ -1,0 +1,281 @@
+let PANEL_BINDING: string = `{"key":"Ctrl-q","action":"export","label":"Export results"}`
+
+fn _panel-picker(params: rpc-value): rpc-value {
+  let info = _with-field(params.get("project_search").!, "panel", _json(PANEL_BINDING))
+  _with-field(params, "project_search", info)
+}
+
+fn _panel-session(): workspace {
+  let session = _project-session()
+  session.plugins.dismiss-dialog()
+  session.plugins.project-panel = session.plugins.project-command
+  _pending-picker(session.&, :picker, _panel-picker(_json(PROJECT_OPEN))).!
+  session
+}
+
+fn _panel-reply(prompt: *plugin-dialog): rpc-value {
+  let project = prompt.project.!
+  let ids = project._panel-fields()
+  let props = `"panel_id":"project-search-results","title":"Project Search Results","side":"right","width":64`
+  _workspace-frame("ProjectPanel", project.seq, `$ids,"count":${prompt.items.len()},$props,"focus":true`)
+}
+
+fn(test) requires-a-matching-project-search-command-for-panel-export() {
+  let panel = "--grant-project-panel"
+  let search = "--grant-project-search"
+  let missing = "--grant-project-panel requires OWNER/COMMAND"
+  let mismatch = "--grant-project-panel requires --grant-project-search for the same OWNER/COMMAND"
+  assert(_run([panel]) == :err missing)
+  assert(_run([panel, "one"]) == :err missing)
+  assert(_run([panel, "one/Mark"]) == :err mismatch)
+  assert(_run([panel, "one/Mark", panel, "one/Mark"]) is :err "Duplicate project panel grant")
+  for other in ["two/Mark", "one/Other"] { assert(_run([panel, "one/Mark", search, other]) == :err mismatch) }
+  assert(_run([panel, "one/Mark", search, "one/Mark"]) is :err "--grant-project-search requires --plugin-host")
+}
+
+fn(test) validates-only-the-private-panel-close-acknowledgement() {
+  let valid = _json(`{"id":4,"effects":[]}`)
+  assert(_panel-closed(valid, 4))
+  assert(not _panel-closed(valid, 5))
+  for field in ["call", "params", "effects", "method", "error", "project_open"] {
+    assert(not _panel-closed(_with-field(valid, field, :null), 4))
+  }
+  assert(not _panel-closed(_json(`{"id":4,"effects":[["Print","forged"]]}`), 4))
+  assert(not _panel-closed(_json(`{"id":4,"effects":[],"effects":[]}`), 4))
+}
+
+fn(test-runtime) verifies-panel-registration-and-preserves-ordinary-quit() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert(session.quit)
+  session.quit = false
+  plugins.dismiss-dialog()
+  let params = _json(PROJECT_OPEN)
+  assert(_pending-picker(session.&, :picker, _panel-picker(params)) is :err)
+  plugins.project-panel = plugins.project-command
+  assert(_pending-picker(session.&, :picker, params) is :err)
+  for field in ["key", "action", "label", "extra"] {
+    let action = _with-field(_json(PANEL_BINDING), field, :str "other")
+    let info = _with-field(params.get("project_search").!, "panel", action)
+    assert(_pending-picker(session.&, :picker, _with-field(params, "project_search", info)) is :err)
+  }
+  _pending-picker(session.&, :picker, _panel-picker(params)).!
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  assert(not (project.navigable or project.toggle or prompt.actions.non-empty()))
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert(not session.quit)
+  assert(project.phase is :panel and project.preview.turn == 0)
+  assert-equals(project._panel-fields(), `"request_id":0,"turn":1,"index":0`)
+  prompt.batch.waiting = true
+  project.take-reply(prompt, _panel-reply(prompt)).!
+  let snapshot = results-panel/from-picker(prompt, project.panel-turn).!
+  assert(snapshot.rows.is-empty() and snapshot.focused)
+  plugins.results-panel = :some snapshot
+  plugins.dismiss-dialog()
+  plugins.remove(0)
+  assert(plugins.results-panel is :none and plugins.repaint)
+  session.key(105).!
+  session.key(120).!
+  assert(session.key(CTRL_Q) is :err)
+  assert(not session.quit)
+}
+
+fn(test-runtime) exports-only-confirmed-host-rows-and-serializes-picker-input() {
+  let session = _panel-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  prompt.insert("x".span-bytes()).!
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert(not session.quit)
+  assert(project.phase is :idle and project.panel-turn == 0)
+  project.seq = prompt.live.seq
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  project.request-id = 1
+  let query = file-query/new(prompt.generation, prompt.request, prompt.call)
+  project.query = :some query
+  query.configure-project(prompt.as-text()).!
+  _feed-search(query, "x first\n雪 x second\n")
+  assert(not query._matches("/root"))
+  project.phase = :first
+  prompt.batch.waiting = true
+  project.expect-update(prompt, 1, PROJECT_FIRST)
+  let first = `"request_id":1,"count":1,"status":"Searching (1/500)"`
+  project.take-reply(prompt, _workspace-frame("ProjectUpdate", 1, first)).!
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert(project.phase is :scanning and project.panel-turn == 0)
+  assert(not query._matches("/root"))
+  query.close-scan()
+  let _ = query.response("/root")
+  project.phase = :result
+  prompt.batch.waiting = true
+  project.expect-update(prompt, 2, "2 matches")
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert(project.phase is :result and project.panel-turn == 0)
+  let result = `"request_id":1,"count":2,"status":"2 matches"`
+  project.take-reply(prompt, _workspace-frame("ProjectUpdate", 1, result)).!
+  assert(query.rows.[1].target is :none and query.stamp is :none)
+  _dispatch-input(session.&, :arrow 106)
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert-equals(project._panel-fields(), `"request_id":1,"turn":1,"index":2`)
+  prompt.batch.waiting = true
+  let reply = _panel-reply(prompt)
+  for key in ["id", "method", "call", "params", "effects"] {
+    assert(project.take-reply(prompt, _with-field(reply, key, :uint 8)) is :err)
+  }
+  let fields: span[string] = [
+    "handle", "seq", "turn", "request_id", "index", "count", "panel_id", "title", "side", "width", "focus", "rows",
+  ]
+  for field in fields {
+    let params = _with-field(reply.get("params").!, field, :uint 8)
+    assert(project.take-reply(prompt, _with-field(reply, "params", params)) is :err)
+  }
+  _dispatch-input(session.&, :key CTRL_Q)
+  _dispatch-input(session.&, :key ESCAPE)
+  _dispatch-input(session.&, :paste "later".span-bytes())
+  assert(prompt.next-queued() is :none and prompt.row == 1 and project.panel-turn == 1)
+  project.take-reply(prompt, reply).!
+  assert(project.take-reply(prompt, reply) is :err)
+  _dispatch-input(session.&, prompt.next-queued().!)
+  assert(project.panel-turn == 2 and project.preview.turn == 0)
+  prompt.batch.waiting = true
+  assert(project.take-reply(prompt, reply) is :err)
+  project.take-reply(prompt, _panel-reply(prompt)).!
+  assert(prompt.next-queued() is :some :key code and code == ESCAPE)
+  let panel = results-panel/from-picker(prompt, project.panel-turn).!
+  session.plugins.results-panel = :some panel
+  _dispatch-input(session.&, prompt.next-queued().!)
+  assert(prompt.next-queued() is :none and project.panel-input is :none)
+  assert(prompt.as-text() == "xlater" and project.query is :none)
+  session.plugins.dismiss-dialog()
+  assert(panel.selected == 0 and panel.scroll == 0 and panel.turn == 2)
+  assert-equals(panel.rows.[1], "/root/sub/α.txt:2:5: 雪 x second")
+}
+
+fn(test-runtime) keeps-panel-navigation-local-and-closes-the-exporting-turn() {
+  let session = _panel-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let prompt = plugins.dialog.!
+  let body = string-builder/new()
+  for i in 0.until(42) { body.write("x$i\n") }
+  prompt.insert("x".span-bytes()).!
+  _settle-history-query(prompt, body.build())
+  let panel = results-panel/from-picker(prompt, 3).!
+  plugins.results-panel = :some panel
+  plugins.dismiss-dialog()
+  plugins.remove-first()
+  let before = session._event-state()
+  session.config.scrolloff = :some SCROLLOFF
+  _dispatch-input(session.&, :page true)
+  assert(panel.scroll == 19 and panel.selected == 22)
+  _dispatch-input(session.&, :page false)
+  assert(panel.scroll == 0 and panel.selected == 17)
+  _dispatch-input(session.&, :key 71)
+  assert(panel.scroll == 21 and panel.selected == 41)
+  _dispatch-input(session.&, :arrow 107)
+  assert(panel.scroll == 21 and panel.selected == 40)
+  _dispatch-input(session.&, :key 103)
+  _dispatch-input(session.&, :key 106)
+  assert(panel.scroll == 0 and panel.selected == 1)
+  for input in [:key ENTER, :key 105, :key 58, :paste "x".span-bytes(), :bar-press 2]: span[terminal-input] {
+    _dispatch-input(session.&, input)
+  }
+  assert(before == session._event-state() and session.command-line.is-empty())
+  session.resize(.{ width = 60, height = 12 })
+  assert(panel.scroll == 0 and panel.selected == 1)
+  let input: decoder = .0 | .{ held = :some 6 }
+  _dispatch-input(session.&, input.next-for-picker(0, [], :panel).!)
+  assert(panel.scroll == 7 and panel.selected == 10)
+  session.config.scrolloff = :some 0
+  _dispatch-input(session.&, :page false)
+  assert(panel.scroll == 0 and panel.selected == 8)
+  session.config.scrolloff = :some 100
+  _dispatch-input(session.&, :page true)
+  assert(panel.scroll == 7 and panel.selected == 11)
+  _dispatch-input(session.&, :key ESCAPE)
+  _dispatch-input(session.&, :key 106)
+  assert(session.current().cursor().line == 1 and not panel.focused)
+  _dispatch-input(session.&, :key CTRL_W)
+  _dispatch-input(session.&, :key 119)
+  assert(panel.focused)
+  _dispatch-input(session.&, :key 113)
+  assert(plugins.results-panel is :none and plugins.queue.len() == 1)
+  let batch = plugins.queue.[0]
+  assert(batch.operation is :panel-close and batch.generations == [plugins.active.[0].generation])
+  assert-equals(batch.fields, `"op":"project_panel_close","handle":7,"turn":3`)
+  assert(not (batch.documents.granted or batch.listener() or session.current().file.dirty()))
+  plugins.remove-first()
+}
+
+fn(test-runtime) clips-panel-cells-with-theme-selection-and-keeps-the-source-cursor-visible() {
+  let session = _panel-session()
+  defer session.release()
+  let image = session.current().as-display().render(mem/current-arena())
+  let prefix = string/wrap-byte-buffer(buffer/filled[u8](63, 97))
+  let rows = ["${prefix}雪", "x${(27: u8).as-char()}y"]: span[string]
+  image.put(14, 0, "雪", TEXT)
+  let saved = image.row(22).[16]
+  image.paint-results(rows, 0, 0, 24, true)
+  assert(image.row(0).[14].text == " ")
+  assert(image.row(0).[15].text == " " and image.row(0).[16].text == "P" and image.row(0).[16].style.bits == 1)
+  assert(image.row(1).[79].text == " " and image.row(1).[78].text == "a")
+  for c in image.row(1).drop(16) { assert(c.style == PANEL_SELECTED) }
+  assert(image.row(2).[16].text == "x" and image.row(2).[17].text == "y")
+  assert(_light(PANEL_SELECTED.fg) == 0x2a292e and _light(PANEL_SELECTED.bg) == 0xc67b81)
+  assert(image.row(22).[16] == saved)
+  session.resize(.{ width = 48, height = 10 })
+  let narrow = session.current().as-display().render(mem/current-arena())
+  let cursor = narrow.row(narrow.caret.y).[narrow.caret.x]
+  narrow.paint-results(rows, 0, 0, 10, false)
+  assert(narrow.row(narrow.caret.y).[narrow.caret.x] == cursor)
+  narrow.paint-results(rows, 0, 0, 10, true)
+  assert(narrow.row(0).[0].text == "P")
+}
+
+fn(test-runtime) shows-the-panel-hint-beside-every-project-shortcut() {
+  let session = _preview-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-panel = plugins.project-command
+  let picker = _with-preview(_toggle-picker(true, true), _json(PREVIEW_ACTION))
+  _pending-picker(session.&, :picker, _panel-picker(picker)).!
+  let prompt = plugins.dialog.!
+  session.resize(.{ width = 48, height = 10 })
+  let image = session.current().as-display().render(mem/current-arena())
+  assert(image.dialog-with-preview(prompt, :none))
+  let box = _dialog-area(prompt, 48, 10)
+  let hints = string-builder/new()
+  for c in image.row(box.y + box.height - 2) { hints.write(c.text) }
+  assert(hints.build().contains-string("Ctrl-s Ctrl-v Alt-p / F4 Ctrl-Q Export"))
+  assert(prompt.action-answer(:ctrl-q) is :none and prompt.actions == PROJECT_ACTIONS)
+}
+
+fn(test-runtime) keeps-a-settled-error-empty-with-the-last-search-id() {
+  let session = _panel-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  prompt.insert("[".span-bytes()).!
+  project.seq = prompt.live.seq
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  project.request-id = 5
+  project.phase = :result
+  prompt.batch.waiting = true
+  project.expect-update(prompt, 0, "Invalid regex")
+  let result = `"request_id":5,"count":0,"status":"Invalid regex"`
+  project.take-reply(prompt, _workspace-frame("ProjectUpdate", 1, result)).!
+  _dispatch-input(session.&, :key CTRL_Q)
+  assert-equals(project._panel-fields(), `"request_id":5,"turn":1,"index":0`)
+  prompt.batch.waiting = true
+  project.take-reply(prompt, _panel-reply(prompt)).!
+  assert(prompt.status-text == "Invalid regex" and prompt.as-text() == "[")
+  let panel = results-panel/from-picker(prompt, 1).!
+  session.plugins.results-panel = :some panel
+  assert(panel.rows.is-empty())
+}

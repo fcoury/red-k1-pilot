@@ -55,7 +55,7 @@ ns for plugin-host {
 ns for project-picker {
   fn permitted(self: *project-picker, host: *plugin-host, binding: *document-binding, splits: bool): bool {
     self.navigable == host.opens-project(binding) and self.toggle == host.toggles-project(binding) and
-      splits == host.splits-project(binding)
+      self.panel == host.exports-project(binding) and splits == host.splits-project(binding)
   }
 
   fn _take-toggle(*self, params: rpc-value, query: string, current: bool): status {

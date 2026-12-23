@@ -144,6 +144,7 @@ ns for workspace {
     if self.agent.approval.is-some() { return :ok }
     if self.agent.composer is :some prompt { return prompt.insert(bytes) }
     if self.plugins.dialog is :some prompt { return prompt.insert(bytes) }
+    if self.plugins.focused-panel() { return :ok }
     if self.command-line.non-empty() {
       let text = string/wrap-bytes(bytes)
       if self.invalid-command or _safe(text) != text {
@@ -158,13 +159,21 @@ ns for workspace {
 
   fn key(*self, key: u32): status {
     self.plugins.restore.cancelled = true
-    if key == CTRL_Q { return self.request-quit(false) }
+    if key == CTRL_Q {
+      if (not self.agent.modal()) and self.plugins.dialog is :some prompt and
+          prompt.project is :some project and project.panel {
+        project.request-panel(prompt)
+        return :ok
+      }
+      return self.request-quit(false)
+    }
     if self.agent.modal() { return self.agent-key(key) }
     if self.plugins.dialog is :some prompt {
       self.notice = ""
       if prompt.key(key, self.dimensions.width).try is :some answer { return self._submit-dialog(prompt, answer) }
       return :ok
     }
+    if self.plugins.focused-panel() { return self.plugins.panel-key(key, self.dimensions.height) }
     if self.find.active() {
       self.notice = ""
       return self._search-key(key)
@@ -188,7 +197,11 @@ ns for workspace {
       if _command(key) is {
         'v' -> return self.split-pane(true, ""),
         's' -> return self.split-pane(false, ""),
-        'w' or 'h' or 'j' or 'k' or 'l' -> self.focus(),
+        'w' -> {
+          if self.plugins.results-panel is :some panel { panel.focused = true }
+          else { self.focus() }
+        },
+        'h' or 'j' or 'k' or 'l' -> self.focus(),
         'c' -> return self.close-pane(),
         _ -> {},
       }

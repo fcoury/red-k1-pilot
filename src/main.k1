@@ -14,7 +14,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-breadcrumb-jumps OWNER] [--grant-split-breadcrumbs OWNER]
               [--grant-split-symbols OWNER] [--grant-split-jumps OWNER]
               [--grant-symbols OWNER/COMMAND] [--grant-project-search OWNER/COMMAND]
-              [--grant-project-toggle OWNER/COMMAND]
+              [--grant-project-toggle OWNER/COMMAND] [--grant-project-panel OWNER/COMMAND]
               [--grant-project-open OWNER/COMMAND] [--grant-project-split OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
@@ -77,6 +77,10 @@ Escape or Ctrl-C closes the picker. This grant does not allow navigation.
 Add --grant-project-toggle OWNER/COMMAND for the same command to switch
 between regex and literal matching with Alt-R. Use --plugin-state PATH
 to remember the mode between sessions.
+Add --grant-project-panel OWNER/COMMAND for the same command to export
+completed results with Ctrl-Q. Escape closes the picker and leaves a
+read-only panel. Move with j/k, arrows, g/G, PageUp/PageDown or Ctrl-B/F.
+Escape returns to editing, Ctrl-W w refocuses the panel and q closes it.
 Add --grant-project-open OWNER/COMMAND for the same command to press Enter
 on a completed match, open it in the current pane and remember the query
 for that workspace. Only unchanged saved results can open. Press Ctrl-H
@@ -156,6 +160,23 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     if session._preview-theme().is-some() or (previous is :some light and light != session.config.light) {
       session._theme-transition(previous)
     }
+  }
+  if session.plugins.dialog is :some prompt and prompt.project is :some project and project.phase is :panel {
+    prompt.queue-input(action)
+    if prompt.queued.overflow { session.notice = "Picker input too large" }
+    return
+  }
+  if (not session.agent.modal()) and session.plugins.dialog is :none and
+      session.plugins.results-panel is :some panel and panel.focused {
+    if action is :page down {
+      panel.page(down, _back(session.dimensions.height, 3).max(1), session.config.scrolloff ? 0)
+      return
+    }
+    if action is :arrow key {
+      if session.plugins.panel-key(key, session.dimensions.height) is :err message { session.notice = message }
+      return
+    }
+    if not (action is :key) { return }
   }
   let quitting = action is :key code and code == CTRL_Q
   if session.plugins.dialog is :some prompt and prompt.submitted and not quitting {
@@ -301,9 +322,11 @@ fn _terminal-loop(session: *workspace): status {
       thread/sleep-ms(1)
       continue
     }
-    let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.actions else []
+    let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.action-hints() else []
     let keys: picker-keys = if (not small) and (not session.agent.modal()) and
-      session.plugins.dialog is :some picker picker.input-mode() else :ordinary
+      session.plugins.dialog is :some picker picker.input-mode()
+    else if (not small) and (not session.agent.modal()) and session.plugins.focused-panel() :panel
+    else :ordinary
     input.bind-mouse(if small :none else session._mouse-epoch())
     let action = if (not small) and session.plugins.dialog is :some prompt and
         prompt.next-queued() is :some event event
@@ -314,6 +337,7 @@ fn _terminal-loop(session: *workspace): status {
     if redraw { session.plugins.restore.cancelled = true }
     if small {
       if action is :key key and key == CTRL_Q {
+        if session.plugins.dialog is :some prompt and prompt.project is :some project and project.panel { continue }
         if session.request-quit(false) is :ok { break }
         session.notice = "Unwritten changes. Resize to continue"
       }
@@ -355,6 +379,7 @@ fn _run(args: span[string]): status {
   let project-toggle = ""
   let project-open = ""
   let project-split = ""
+  let project-panel = ""
   let grants: list[string] = .0
   let document-grants: list[string] = .0
   let workspace-grants: list[string] = .0
@@ -402,6 +427,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-project-toggle requires OWNER/COMMAND" }
         if project-toggle.non-empty() { return :err "Duplicate project toggle grant" }
         project-toggle = arg
+      } else if option == "--grant-project-panel" {
+        if not _valid-grant(arg) { return :err "--grant-project-panel requires OWNER/COMMAND" }
+        if project-panel.non-empty() { return :err "Duplicate project panel grant" }
+        project-panel = arg
       } else if option == "--grant-project-open" {
         if not _valid-grant(arg) { return :err "--grant-project-open requires OWNER/COMMAND" }
         if project-open.non-empty() { return :err "Duplicate project open grant" }
@@ -503,14 +532,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.23)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.24)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-project-search" or "--grant-project-toggle" or
+      "--grant-project-search" or "--grant-project-toggle" or "--grant-project-panel" or
       "--grant-project-open" or "--grant-project-split" or "--grant-references" or
       "--grant-workspace-symbols" or "--grant-symbols" or
       "--grant-split-jumps" or "--grant-split-symbols" or "--grant-split-breadcrumbs" or
@@ -544,6 +573,10 @@ fn _run(args: span[string]): status {
   if option == "--grant-project-toggle" { return :err "--grant-project-toggle requires OWNER/COMMAND" }
   if project-toggle.non-empty() and project-toggle != project-command {
     return :err "--grant-project-toggle requires --grant-project-search for the same OWNER/COMMAND"
+  }
+  if option == "--grant-project-panel" { return :err "--grant-project-panel requires OWNER/COMMAND" }
+  if project-panel.non-empty() and project-panel != project-command {
+    return :err "--grant-project-panel requires --grant-project-search for the same OWNER/COMMAND"
   }
   if option == "--grant-project-open" { return :err "--grant-project-open requires OWNER/COMMAND" }
   if option == "--grant-project-split" { return :err "--grant-project-split requires OWNER/COMMAND" }
@@ -694,7 +727,7 @@ fn _run(args: span[string]): status {
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
-      project-search, project-command, project-open, project-split, project-toggle,
+      project-search, project-command, project-open, project-split, project-toggle, project-panel,
       symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },

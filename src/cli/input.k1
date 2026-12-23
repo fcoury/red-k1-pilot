@@ -8,7 +8,7 @@ type terminal-input = either {
 // Derive this for each read. In particular, byte 8 must revert to
 // Backspace as soon as the authorized project dialog closes.
 type picker-keys = either {
-  ordinary, symbols, project, toggle(bool),
+  ordinary, symbols, panel, project, toggle(bool),
   preview({ navigable: bool, toggle: bool, page-results: bool }),
 }
 
@@ -21,7 +21,7 @@ ns for picker-keys {
 
   // Ctrl-F and Ctrl-B scroll Red's preview while it is enabled. The
   // compact preview has one line, so only the hidden case pages results.
-  fn pages-results(self): bool { self is :preview keys and keys.page-results }
+  fn pages-results(self): bool { self is :panel or (self is :preview keys and keys.page-results) }
 }
 
 ns for plugin-dialog {
@@ -210,6 +210,9 @@ ns for decoder {
     }
     let text = string/wrap-bytes(sequence.as-span())
     if _f4(kind, text) { return preview }
+    if kind == 91 and text == "113;5u" and _picker-shortcut(actions, :ctrl-q) is :picker-action {
+      return :key CTRL_Q
+    }
     if _project-key(kind, text, keys) is :some event { return event }
     if text is {
       "A" -> :arrow 107,
@@ -244,7 +247,7 @@ ns for decoder {
     if code == 127 or code == 8 { return :ok :key BACKSPACE }
     // Raw terminals deliver Ctrl-J as LF and Enter as CR. Other owners
     // continue to accept either line ending as Enter.
-    if keys != :ordinary {
+    if keys != :ordinary and keys != :panel {
       if code == 10 or code == 11 { return :ok :arrow (if code == 10 106 else 107) }
       if code == 4 or code == 21 { return :ok :page (code == 4) }
     }

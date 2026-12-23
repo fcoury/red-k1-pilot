@@ -15,13 +15,15 @@ type project-preview = {
 
 ns for plugin-dialog {
   // The extra hint never becomes an open action or grants split access.
-  // Use only static labels and the dialog's validated actions.
+  // The frame owns the list until reset. Its labels borrow constants or
+  // validated actions that expire at dismissal.
   fn action-hints(self: *plugin-dialog): span[picker-action] {
-    if self.project is :some project and project.preview.registered {
-      if self.actions.is-empty() { return [PROJECT_PREVIEW_ACTION] }
-      return [self.actions.[0], self.actions.[1], PROJECT_PREVIEW_ACTION]
-    }
-    self.actions
+    require self.project is :some project else { return self.actions }
+    let hints: list[picker-action] = .0
+    hints.append-span(self.actions)
+    if project.preview.registered { hints.append(PROJECT_PREVIEW_ACTION) }
+    if project.panel { hints.append(PROJECT_PANEL_ACTION) }
+    hints.as-span()
   }
 }
 

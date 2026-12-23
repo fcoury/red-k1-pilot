@@ -178,6 +178,8 @@ type plugin-host = {
   project-toggle: string,
   project-open: string,
   project-split: string,
+  project-panel: string,
+  results-panel: ?*results-panel,
   symbol-files: span[symbol-file],
   symbol-search: ?*symbol-search,
   symbol-icons,
@@ -243,6 +245,7 @@ ns for plugin-host {
     if self.breadcrumb-scroll is :some saved and saved.owner == generation { self.breadcrumb-scroll = :none }
     if self.active.[index].reads-progress { self.release-progress() }
     if self.overlay.owner == generation { self.clear-overlay() }
+    if self.results-panel is :some panel and panel.owner == generation { self.clear-results-panel() }
     if self.guides.owner == generation { self.clear-guides() }
     self.services.retire(generation)
     self.active.[index].release()

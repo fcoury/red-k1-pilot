@@ -1,4 +1,4 @@
-// Only a submitted picker owns deferred input. Never pass keys to a
+// A submitted picker or pending export owns deferred input. Never pass keys to a
 // different dialog, even when the same command immediately opens it.
 let MAX_PICKER_EVENTS: size = 256
 type picker-input = {
@@ -12,7 +12,12 @@ ns for plugin-dialog {
   fn queue-input(*self, event: terminal-input) {
     let queue = self.queued.&
     if queue.overflow { return }
-    if not (event is :key or event is :arrow or event is :picker-action or event is :paste) { return }
+    let storage = self.storage
+    if self.project is :some project and project.phase is :panel {
+      if event is :idle or event is :ignored or event is :bar-press or event is :pane-press { return }
+      if project.panel-input is :none { project.panel-input = :some arena/init(16 * arena/kb) }
+      storage = project.panel-input.!
+    } else if not (event is :key or event is :arrow or event is :picker-action or event is :paste) { return }
     let n = if event is :paste bytes bytes.len() else 0
     if queue.events.len() >= MAX_PICKER_EVENTS or n > MAX_PROMPT_BYTES - queue.paste-bytes {
       // A partial sequence can change the meaning of Enter. Drop the
@@ -22,10 +27,10 @@ ns for plugin-dialog {
     }
     let owned = event
     if event is :paste bytes {
-      owned = :paste bytes.copied-in(self.storage)
+      owned = :paste bytes.copied-in(storage)
       queue.paste-bytes = queue.paste-bytes + n
     }
-    queue.events.append-in(self.storage, owned)
+    queue.events.append-in(storage, owned)
   }
 
   fn resume-input(*self, previous: *plugin-dialog) {
@@ -34,10 +39,19 @@ ns for plugin-dialog {
     for event in queue.events.as-span().drop(queue.next) { self.queue-input(event) }
   }
 
-  // A pasted byte span borrows this prompt until dismissal. Dispatch
-  // one event per frame, preserving order through repeated actions.
+  // Each pasted span borrows the prompt until dismissal, or the export
+  // queue until the next call after its last event. Drain in order.
   fn next-queued(*self): ?terminal-input {
     let queue = self.queued.&
+    if self.project is :some project {
+      if project.phase is :panel { return :none }
+      let done = queue.overflow or queue.next >= queue.events.len()
+      if done and project.panel-input is :some storage {
+        self.queued = .0
+        project.panel-input = :none
+        storage.release()
+      }
+    }
     if self.submitted or queue.overflow or queue.next >= queue.events.len() { return :none }
     let event = queue.events.[queue.next]
     queue.next = queue.next + 1

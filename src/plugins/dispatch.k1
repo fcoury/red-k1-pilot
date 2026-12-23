@@ -1,7 +1,7 @@
 // A batch is one invocation or an event multicast in registration order.
 // Capture generation IDs, never references to the movable active list.
 // Its encoded fields and recipient list stay on the heap until dequeue.
-type plugin-operation = either { command, agent, ready, event, saved }
+type plugin-operation = either { command, agent, ready, event, saved, panel-close }
 type plugin-batch = {
   operation: plugin-operation,
   generations: span[u64],
@@ -134,6 +134,7 @@ ns for plugin-host {
 
   fn release(*self) {
     self.dismiss-dialog()
+    self.clear-results-panel()
     self.close-symbols()
     self.close-symbol-search()
     self.close-query()
@@ -256,7 +257,11 @@ ns for workspace {
         return :err COMMAND_FAILED
       }
       let fields = self._delivery-fields(item.*, batch).try
-      let check-owner = (batch.operation is :ready) or ((item.reads-inlay or item.reads-breadcrumbs) and batch.listener())
+      if batch.operation is :panel-close and not self.plugins.permits-project(item.*, self.plugins.project-panel) {
+        return :err COMMAND_FAILED
+      }
+      let check-owner = batch.operation is :panel-close or batch.operation is :ready or
+        ((item.reads-inlay or item.reads-breadcrumbs) and batch.listener())
       if item.lua and check-owner and host/child-current(item.child) != 1 {
         return :err COMMAND_FAILED
       }
@@ -268,6 +273,11 @@ ns for workspace {
     if self.plugins.dialog is :some prompt and prompt.project.is-some() and
         host/millis() < item.deadline and self.input.queued() { return :ok :none }
     require item.*.read(self.plugins.receive).try is :some reply else { return :ok :none }
+    if batch.operation is :panel-close {
+      if (not _panel-closed(reply, item.last-id)) or host/child-current(item.child) != 1 or
+          host/millis() >= item.deadline { return :err COMMAND_FAILED }
+      return :ok :some ""
+    }
     if self.plugins.dialog is :some prompt and prompt.project is :some project {
       let message = self._finish-project-open(item.*, batch, prompt, project, reply).try
       return :ok :some message

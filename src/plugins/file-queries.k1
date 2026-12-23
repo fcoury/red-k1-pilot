@@ -178,13 +178,20 @@ ns for file-query {
     let stored: ?*dialog-item = :none
     let target: ?*project-target = :none
     if display is :some item {
-      if self.stamp is :some stamp and item.preview is :some location {
-        target = :some self.storage.push[project-target](.{
-          stamp, byte = self.row.byte, id = item.id.copied-in(self.storage),
-          location = location | .{ path = location.path.copied-in(self.storage) },
-        })
+      // Every project row retains its typed saved-file location. Only
+      // a navigation grant supplies a stamp and allocates an open target.
+      let preview: ?picker-location = :none
+      if item.preview is :some source {
+        let location = source | .{ path = source.path.copied-in(self.storage) }
+        preview = :some location
+        if self.stamp is :some stamp {
+          target = :some self.storage.push[project-target](.{
+            stamp, byte = self.row.byte, id = item.id.copied-in(self.storage), location,
+          })
+        }
       }
       stored = :some self.storage.push[dialog-item](.0 | .{
+        preview,
         label = item.label.copied-in(self.storage),
         annotation = item.annotation.copied-in(self.storage),
         detail = item.detail.copied-in(self.storage),

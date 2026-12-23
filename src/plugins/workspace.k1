@@ -172,8 +172,8 @@ ns for workspace {
     :none
   }
 
-  // A fast :wq still owes its listeners a save. Use a shared deadline
-  // across the queue so a stalled child cannot hold the terminal open.
+  // Flush saves and explicit panel closes even on immediate quit. Use
+  // one shared deadline so a stalled child cannot hold the terminal open.
   fn finish-plugins(*self) {
     let plugins = self.plugins.&
     if plugins.dialog is :some prompt and plugins.locate(prompt.generation) is :some index {
@@ -183,9 +183,11 @@ ns for workspace {
     let deadline = host/millis() + PLUGIN_TIMEOUT
     let scratch = mem/current-arena()
     while host/millis() < deadline {
-      let saved = false
-      for batch in plugins.queue { if batch.operation is :saved { saved = true; break } }
-      if not saved { break }
+      let flush = false
+      for batch in plugins.queue {
+        if batch.operation is :saved or batch.operation is :panel-close { flush = true; break }
+      }
+      if not flush { break }
       let mark = scratch.mark()
       defer scratch.pop-to-mark(mark)
       if not plugins._cancel-load() { thread/sleep-ms(2); continue }

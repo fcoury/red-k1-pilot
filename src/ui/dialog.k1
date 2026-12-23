@@ -33,6 +33,7 @@ fn _action-hint(label: string, width: size): string {
   let compact = label
   if compact.starts-with("Open ") { compact = compact.drop(5) }
   else if compact.starts-with("Toggle ") { compact = compact.drop(7) }
+  if compact == "Export results" { compact = "Export" }
   if compact.ends-with(" split") { compact = compact.take(compact.len() - 6) }
   let cells: size = 0
   for cluster in grapheme/as-clusters-in(mem/current-arena(), compact).! {
@@ -105,18 +106,23 @@ ns for grid {
     self._dialog-line(x, y, width, grapheme/as-clusters-in(mem/current-arena(), text).!, style, :replace)
   }
 
+  // A covering surface can start on the second cell of a wide glyph.
+  // Erase the leading cell too so the terminal cannot draw across it.
+  fn _clip-left(self, x: size, y: size) {
+    if x == 0 { return }
+    let previous = self.row(y).[x - 1]
+    if previous.text.len() > 1 and
+        grapheme/as-clusters-in(mem/current-arena(), previous.text).!.[0].cells > 1 {
+      self.put(x - 1, y, " ", previous.style)
+    }
+  }
+
   fn _dialog-frame(self, box: bounds, prompt: *plugin-dialog) {
     let x = box.x
     let right = x + box.width - 1
     let last = box.y + box.height - 1
     for y in box.y.until(last + 1) {
-      // When the left edge lands on a wide glyph's continuation, erase
-      // its leading cell too. The next document frame restores both.
-      let previous = self.row(y).[x - 1]
-      if previous.text.len() > 1 and
-          grapheme/as-clusters-in(mem/current-arena(), previous.text).!.[0].cells > 1 {
-        self.put(x - 1, y, " ", previous.style)
-      }
+      self._clip-left(x, y)
       if y == box.y or y == last {
         self.row(y).slice(x + 1, right).fill(.{ text = "─", style = DIALOG_EDGE })
         self.put(x, y, if y == box.y "┌" else "└", DIALOG_EDGE)
@@ -171,11 +177,13 @@ ns for grid {
     let remaining = width
     for action in actions {
       let key = if action.key is {
-        :ctrl-s -> "Ctrl-s", :ctrl-v -> "Ctrl-v", :alt-p-f4 -> "Alt-p / F4",
+        :ctrl-s -> "Ctrl-s", :ctrl-v -> "Ctrl-v", :alt-p-f4 -> "Alt-p / F4", :ctrl-q -> "Ctrl-Q",
       }
-      let budget = remaining / (actions.len() - it-index)
+      // On the smallest viewport keep all four shortcuts separated.
+      let tight = actions.len() == 4 and width < 56 and it-index < 3
+      let budget = if tight key.len() + 1 else remaining / (actions.len() - it-index)
       self.ascii(col, y, key, DIALOG_TITLE)
-      let room = budget - key.len() - 2
+      let room = _back(budget, key.len() + 2)
       let hint = _action-hint(action.label, room)
       let _ = self._dialog-label(col + key.len() + 1, y, room, hint, DIALOG_EDGE)
       remaining = remaining - budget
