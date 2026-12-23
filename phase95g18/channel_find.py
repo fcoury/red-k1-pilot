@@ -47,7 +47,15 @@ def check(vm):
         data=dict(preview=dict(path="/test", line=0, column=0)),
     )
     first = event("first", request_id=1, item=row)
-    hit = dict(items=[row], total=1, preview_enabled=True, error="", truncated=False)
+    hit = dict(
+        items=[row],
+        total=1,
+        preview_enabled=True,
+        error="",
+        truncated=False,
+        generation=0,
+        root=".",
+    )
     done = event("result", request_id=1, result=hit)
     clear = event("query", 2, query="")
     flow = [*request, first, done, clear, value(None)]
@@ -110,10 +118,13 @@ def check(vm):
         and outcome[-1] == end,
         "superseded request",
     )
-    full = dict(hit, items=[dict(row, id=str(n)) for n in range(500)], total=501, truncated=True)
+    full = dict(hit, items=[dict(row, id=str(n)) for n in range(500)], total=500, truncated=True)
     for result, description in [
         (full, "500 matches (limit reached)"),
-        (dict(hit, items=[], error="Invalid regex"), "Invalid regex"),
+        (
+            dict(hit, items=[], total=0, preview_enabled=False, error="Invalid regex"),
+            "Invalid regex",
+        ),
     ]:
         reply = exchange(vm, [*request, event("result", request_id=1, result=result), value(None)])
         require(
@@ -124,6 +135,14 @@ def check(vm):
             "result status",
         )
     bad = [
+        [*start, event("query", query="abc", path="../secret")],
+        [*start, event("query", handle=1.0, query="abc")],
+        [*start, query, event("timer", timer_id="p-1-1", query="abc")],
+        [*request, event("first", request_id=1.0, item=row)],
+        [*request, event("result", request_id=1, result=dict(hit, generation=99))],
+        [*request, event("result", request_id=1, result=dict(hit, total=-2))],
+        [*request, event("result", request_id=1, result=dict(hit, total=2))],
+        [*request, event("result", request_id=1, result=dict(hit, extra=True))],
         [*start, event("query", handle=2, query="x")],
         [*start, event("query", 0, query="x")],
         [*start, query, query],
@@ -143,7 +162,11 @@ def check(vm):
         [*request, event("result", request_id=1, result=dict(hit, items=full["items"] + [row]))],
     ]
     for transcript in bad:
-        require("error" in exchange(vm, transcript)[-1], "accepted stale or foreign event")
+        replies = exchange(vm, transcript)
+        require(
+            len(replies) == len(transcript) and "error" in replies[-1],
+            "did not reject stale or foreign event on its own turn",
+        )
     return dict(
         cancelled=5, rejections=len(bad), updates=actual[4:-1], limit=500, replacement=outcome[-2]
     )

@@ -18,6 +18,7 @@ struct walk {
     FTS *tree;
     char root[PATH_MAX];
     char *rules[MAX_RULES];
+    size_t base[MAX_RULES];
     size_t count;
 };
 
@@ -98,6 +99,40 @@ fail:
     return NULL;
 }
 
+// fnmatch's FNM_PATHNAME does not let ** consume directory separators.
+// Match whole path components, retrying from the most recent globstar.
+static int matches_rule(const char *pattern, const char *path) {
+    if (!strstr(pattern, "**/") && !strstr(pattern, "/**"))
+        return !fnmatch(pattern, path, FNM_PATHNAME);
+    const char *retry = NULL, *next = NULL;
+    while (*path) {
+        if (!strncmp(pattern, "**/", 3)) {
+            pattern += 3;
+            retry = pattern;
+            next = path;
+            continue;
+        }
+        if (!strcmp(pattern, "**")) return 1;
+        size_t n = strcspn(pattern, "/"), m = strcspn(path, "/");
+        char glob[MAX_PATTERN + 1], part[PATH_MAX];
+        if (n > MAX_PATTERN || m >= PATH_MAX) return 0;
+        memcpy(glob, pattern, n);
+        glob[n] = 0;
+        memcpy(part, path, m);
+        part[m] = 0;
+        if (pattern[n] == path[m] && !fnmatch(glob, part, 0)) {
+            if (!pattern[n]) return 1;
+            pattern += n + 1;
+            path += m + 1;
+        } else {
+            if (!retry || !(next = strchr(next, '/'))) return 0;
+            path = ++next;
+            pattern = retry;
+        }
+    }
+    return 0;
+}
+
 static int ignored(struct walk *walk, const char *path, const char *name, int directory) {
     if (*name == '.') return 1;
     int ignore = 0;
@@ -116,14 +151,8 @@ static int ignored(struct walk *walk, const char *path, const char *name, int di
             pattern[n-1] = '\0';
             rule = pattern;
         }
-        // A leading globstar includes the root. In particular, **/*.md
-        // matches doc.md even though fnmatch requires a literal slash.
-        while (!strncmp(rule, "**/", 3)) {
-            rule += 3;
-            rooted = 0;
-        }
-        const char *target = rooted || strchr(rule, '/') ? path : name;
-        if (!fnmatch(rule, target, FNM_PATHNAME)) ignore = !negate;
+        const char *target = rooted || strchr(rule, '/') ? path + walk->base[i] : name;
+        if (matches_rule(rule, target)) ignore = !negate;
     }
     return ignore;
 }
@@ -281,12 +310,13 @@ int red_walk_next(struct walk *walk, char *out, size_t capacity) {
 // Unlike the editor's own :grep, a plugin query must not re-resolve a
 // previously checked path. Keep each ancestor open until its children
 // are consumed and read only the entry returned by the last scan step.
-struct scan_level { DIR *dir; size_t length; };
+struct scan_level { DIR *dir; size_t length, rule_start; };
 struct plugin_scan {
     struct walk *rules;
     struct scan_level levels[MAX_DEPTH];
     int recursive, depth, readable, listing_error;
     size_t base;
+    uint64_t private_device, private_inode;
     struct stat last;
     char path[PATH_MAX];
 };
@@ -298,10 +328,22 @@ void red_scan_close(struct plugin_scan *s) {
     free(s);
 }
 
+// Rules are relative to their directory and expire on ascent. Read them
+// through the directory descriptor that will supply the actual entries.
+static int scan_rules(struct walk *rules, int fd, size_t base) {
+    size_t start = rules->count;
+    if (read_rules(rules, fd, ".gitignore") || read_rules(rules, fd, ".ignore") ||
+        read_rules(rules, fd, ".rgignore")) return -1;
+    for (size_t i = start; i < rules->count; i++) rules->base[i] = base;
+    return 0;
+}
+
 static int push_level(struct plugin_scan *s, int fd, size_t n) {
+    size_t start = s->rules->count;
+    if (s->depth && scan_rules(s->rules, fd, n)) { close(fd); return -1; }
     DIR *dir = fdopendir(fd);
     if (!dir) { close(fd); return -1; }
-    s->levels[s->depth++] = (struct scan_level){dir, n};
+    s->levels[s->depth++] = (struct scan_level){dir, n, start};
     return 0;
 }
 
@@ -321,8 +363,18 @@ struct plugin_scan *red_scan_open(const char *root, const char *relative, int re
 #else
     int fd = open(root, scan_flags);
 #endif
-    if (fd < 0 || !s->rules || read_rules(s->rules, fd, ".gitignore") ||
-        read_rules(s->rules, fd, ".ignore") || read_rules(s->rules, fd, ".rgignore")) goto fail;
+    if (fd < 0 || !s->rules) goto fail;
+    int git = openat(fd, ".git", scan_flags);
+    if (git >= 0) {
+        int info = openat(git, "info", scan_flags);
+        close(git);
+        if (info >= 0) {
+            int failed = read_rules(s->rules, info, "exclude");
+            close(info);
+            if (failed) goto fail;
+        }
+    }
+    if (scan_rules(s->rules, fd, 0)) goto fail;
     if (strcmp(relative, ".")) {
         char copy[PATH_MAX];
         strcpy(copy, relative);
@@ -343,6 +395,7 @@ struct plugin_scan *red_scan_open(const char *root, const char *relative, int re
                     s->listing_error = -4;
                 } else if (!rest && S_ISREG(st.st_mode) && st.st_nlink == 1) {
                     s->listing_error = -3;
+                    s->last = st;
                 } else goto fail;
                 close(fd);
                 return s;
@@ -350,6 +403,7 @@ struct plugin_scan *red_scan_open(const char *root, const char *relative, int re
             close(fd);
             fd = next;
             strcat(s->path, "/");
+            if (scan_rules(s->rules, fd, strlen(s->path))) goto fail;
         }
     }
     s->base = strlen(s->path);
@@ -361,8 +415,19 @@ fail:
     return NULL;
 }
 
+void red_scan_exclude(struct plugin_scan *s, uint64_t device, uint64_t inode) {
+    s->private_device = device;
+    s->private_inode = inode;
+}
+
+static int private_entry(const struct plugin_scan *s, const struct stat *st) {
+    return s->private_inode && (uint64_t)st->st_ino == s->private_inode &&
+           (uint64_t)st->st_dev == s->private_device;
+}
+
 int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
     if (!s || !out) return -1;
+    if (s->listing_error == -3 && private_entry(s, &s->last)) return -1;
     if (s->listing_error) return s->listing_error;
     s->readable = 0;
     for (int i = 0; i < 64; i++) {
@@ -373,6 +438,8 @@ int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
         if (!entry) {
             if (errno) return -1;
             closedir(level.dir);
+            while (s->rules->count > level.rule_start)
+                free(s->rules->rules[--s->rules->count]);
             s->depth--;
             continue;
         }
@@ -382,7 +449,7 @@ int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
         struct stat st;
         if (fstatat(parent, name, &st, AT_SYMLINK_NOFOLLOW)) continue;
         int directory = S_ISDIR(st.st_mode);
-        if (!directory && (!S_ISREG(st.st_mode) || st.st_nlink != 1)) continue;
+        if (!directory && (!S_ISREG(st.st_mode) || st.st_nlink != 1 || private_entry(s, &st))) continue;
         size_t len = level.length + strlen(name);
         if (len + 1 >= sizeof s->path || len - s->base + 1 > capacity) continue;
         strcpy(s->path + level.length, name);
@@ -411,7 +478,7 @@ int red_scan_read(struct plugin_scan *s, unsigned char *out, size_t capacity) {
     if (fd < 0) return -1;
     struct stat st;
     int result = -1;
-    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 && !private_entry(s, &st) &&
         s->last.st_dev == st.st_dev && s->last.st_ino == st.st_ino &&
         (uint64_t)st.st_size <= capacity) {
         size_t used = 0;

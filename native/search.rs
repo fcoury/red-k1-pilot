@@ -1,5 +1,7 @@
 //! Red's regex engine supplies byte ranges only. The K1 workspace owns
 //! the search, cursor, match cache and all plugin-visible state.
+use grep_matcher::Matcher;
+use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use regex::Regex;
 use std::time::{Duration, Instant};
 
@@ -16,6 +18,89 @@ const INVALID: usize = usize::MAX;
 const TOO_LARGE: usize = usize::MAX - 1;
 const TIME_LIMIT: usize = usize::MAX - 2;
 const BUDGET: Duration = Duration::from_millis(250);
+
+// Project searches use Red's line matcher. Parsed literals determine case
+// sensitivity, and empty spans still identify a matching line. K1 owns
+// traversal, the query lifetime, cancellation and result limits.
+/// # Safety
+/// The pattern must be readable for len bytes. The caller owns the returned
+/// opaque handle until one call to red_project_free.
+#[no_mangle]
+pub unsafe extern "C" fn red_project_compile(pattern: *const u8, len: usize) -> *mut RegexMatcher {
+    if pattern.is_null() || len == 0 || len > MAX_PATTERN {
+        return std::ptr::null_mut();
+    }
+    let Ok(text) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(pattern, len) }) else {
+        return std::ptr::null_mut();
+    };
+    RegexMatcherBuilder::new()
+        .case_smart(true)
+        .multi_line(true)
+        .line_terminator(Some(b'\n'))
+        .ban_byte(Some(0))
+        .build(text)
+        .map_or(std::ptr::null_mut(), |m| Box::into_raw(Box::new(m)))
+}
+
+/// # Safety
+/// matcher must be null or a live handle returned by red_project_compile.
+#[no_mangle]
+pub unsafe extern "C" fn red_project_free(matcher: *mut RegexMatcher) {
+    if !matcher.is_null() {
+        drop(unsafe { Box::from_raw(matcher) });
+    }
+}
+
+/// # Safety
+/// The handle must remain live. Input and output must be disjoint and
+/// valid for len bytes and capacity ranges respectively. No view escapes.
+/// Returns capacity + 1 if truncated, or INVALID on failure.
+#[no_mangle]
+pub unsafe extern "C" fn red_project_matches(
+    matcher: *const RegexMatcher,
+    text: *const u8,
+    len: usize,
+    output: *mut ByteRange,
+    capacity: usize,
+) -> usize {
+    if matcher.is_null()
+        || len > MAX_BYTES
+        || capacity > MAX_BYTES
+        || (len != 0 && text.is_null())
+        || (capacity != 0 && output.is_null())
+    {
+        return INVALID;
+    }
+    let bytes = if len == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(text, len) }
+    };
+    let mut count = 0;
+    let start = Instant::now();
+    let mut expired = false;
+    let result = unsafe { &*matcher }.find_iter(bytes, |hit| {
+        if start.elapsed() >= BUDGET {
+            expired = true;
+            return false;
+        }
+        if count < capacity {
+            unsafe {
+                output.add(count).write(ByteRange {
+                    start: hit.start() as u32,
+                    end: hit.end() as u32,
+                });
+            }
+        }
+        count += 1;
+        count <= capacity
+    });
+    if result.is_err() || expired {
+        INVALID
+    } else {
+        count
+    }
+}
 
 /// Return the number of nonempty matches or a sentinel above the maximum
 /// capacity. Only a successful result makes that many entries readable.
@@ -90,6 +175,31 @@ pub unsafe extern "C" fn red_find_matches(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_regex_uses_parsed_case_and_preserves_empty_spans() {
+        for (pattern, line, expected) in [
+            (r"\x41mber", "amber", 0),
+            (r"\S+mber", "AMBER", 1),
+            ("^$", "", 1),
+            ("$", "画", 1),
+            ("x", "xxx", 2),
+        ] {
+            let matcher = unsafe { red_project_compile(pattern.as_ptr(), pattern.len()) };
+            assert!(!matcher.is_null());
+            let mut hit = ByteRange { start: 0, end: 0 };
+            let n = unsafe { red_project_matches(matcher, line.as_ptr(), line.len(), &mut hit, 1) };
+            unsafe { red_project_free(matcher) };
+            assert_eq!(n, expected);
+            if pattern == "$" {
+                assert_eq!((hit.start, hit.end), (3, 3));
+            }
+        }
+        for pattern in ["[", r"\n", r"\x00"] {
+            assert!(unsafe { red_project_compile(pattern.as_ptr(), pattern.len()) }.is_null());
+        }
+        unsafe { red_project_free(std::ptr::null_mut()) };
+    }
 
     fn find(text: &[u8], pattern: &[u8], output: &mut [ByteRange]) -> usize {
         unsafe {

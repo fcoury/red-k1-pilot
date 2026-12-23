@@ -69,9 +69,36 @@ local function refresh(d, items, callback, ...)
     assert(d.count and type(d.params.status) == "string", "missing search update")
 end
 
+local event_fields = {
+    query={query=true}, timer={timer_id=true},
+    first={request_id=true, item=true}, result={request_id=true, result=true},
+}
+
+local function validate_result(result)
+    local fields = {items=true, total=true, generation=true, root=true,
+        preview_enabled=true, error=true, truncated=true}
+    assert(type(result) == "table" and type(result.items) == "table"
+        and getmetatable(result.items) == getmetatable(red.array())
+        and math.type(result.total) == "integer" and result.total >= #result.items
+        and result.total <= 500 and math.type(result.generation) == "integer"
+        and result.generation == 0 and type(result.root) == "string"
+        and type(result.error) == "string" and type(result.truncated) == "boolean"
+        and type(result.preview_enabled) == "boolean", "invalid search result")
+    for k in pairs(result) do assert(fields[k], "unknown result field") end
+    if result.error == "" then
+        assert(result.preview_enabled and (result.truncated or result.total == #result.items))
+    else
+        assert(result.total == 0 and not result.truncated and not result.preview_enabled)
+    end
+end
+
 local function update(d, event)
-    assert(type(event) == "table" and event.handle == d.handle
+    assert(type(event) == "table" and math.type(event.handle) == "integer" and event.handle == d.handle
         and math.type(event.seq) == "integer", "foreign search handle")
+    local fields = assert(event_fields[event.kind], "unknown search event")
+    for k in pairs(event) do
+        assert(k == "kind" or k == "handle" or k == "seq" or fields[k], "unknown search field")
+    end
     local out = {handle=d.handle, seq=event.seq}
     if event.kind == "query" then
         assert(event.seq > d.seq and type(event.query) == "string")
@@ -93,14 +120,15 @@ local function update(d, event)
         out.regex, out.preview = true, true
         return "ProjectSearch", out
     end
-    assert(d.callback and event.request_id == d.request_id, "obsolete search result")
+    assert(d.callback and math.type(event.request_id) == "integer"
+        and event.request_id == d.request_id, "obsolete search result")
     if event.kind == "first" then
         assert(d.stage == "started" and type(event.item) == "table")
         d.stage = "first"
         refresh(d, {event.item}, assert(listeners[first_match]), red,
             {request_id=d.request_id, item=event.item})
     else
-        assert(event.kind == "result" and type(event.result) == "table")
+        validate_result(event.result)
         local done = d.callback
         d.stage, d.callback = "complete", nil
         refresh(d, event.result.items, done, event.result, d.request_id)

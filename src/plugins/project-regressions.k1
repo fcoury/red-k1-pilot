@@ -1,0 +1,74 @@
+fn(test-runtime) matches-blank-lines-and-eol-byte-columns-without-a-phantom-row() {
+  for pattern in ["^$", "$", "^"] {
+    let query = file-query/new(1, 1, 1)
+    defer query.release()
+    query.configure-project(pattern).!
+    _feed-search(query, "\n雪\n\n")
+    for 0.until(4) { if query.length == 0 or query._matches("/root") { break } }
+    let rows = _array(_json(query.response("/root")), "items")
+    assert-equals(rows.len(), if pattern == "^$" 2 else 3)
+    assert(rows.[0].get("detail") is :some :str "")
+    assert(rows.[0].get("annotation") is :some :str "sub/:1:1")
+    assert-equals(json/to-string(rows.[0].get("preview").!.get("matches").!), "[[0,0]]")
+    assert-equals(_array(rows.[0], "detail_matches").len(), 0)
+    assert(rows.[rows.len() - 1].get("annotation") is :some :str "sub/:3:1")
+    if pattern == "$" {
+      assert(rows.[1].get("annotation") is :some :str "sub/:2:4")
+      assert-equals(json/to-string(rows.[1].get("preview").!.get("matches").!), "[[3,3]]")
+    }
+    query.close-scan()
+    assert(not query.project.is-some())
+    assert(query.rows.[0].display.!.detail.is-empty())
+  }
+}
+
+fn(test-runtime) derives-smart-case-from-regex-literals-and-rejects-line-terminators() {
+  let samples: span[{ pattern: string, count: size }] = [
+    .{ pattern = "\\x41mber", count = 1 },
+    .{ pattern = "\\S+mber", count = 3 },
+  ]
+  for sample in samples {
+    let query = file-query/new(1, 1, 1)
+    defer query.release()
+    query.configure-project(sample.pattern).!
+    _feed-search(query, "amber\nAMBER\nAmber")
+    for 0.until(4) { if query.length == 0 or query._matches("/root") { break } }
+    assert-equals(query.total, sample.count)
+    if sample.count == 1 { assert-equals(query.rows.[0].line, 2) }
+  }
+  let query = file-query/new(1, 1, 1)
+  defer query.release()
+  assert(query.configure-project("\\n") is :err "Invalid regex")
+  assert(query.configure-project("a\nb") is :err "Invalid regex")
+  assert(not query.project.is-some())
+  query.configure-project("end$").!
+  let long = string/wrap-byte-buffer(buffer/filled[u8](16 * arena/kb + 1, 120))
+  _feed-search(query, "${long}end\n")
+  assert(not query._matches("/root"))
+  assert-equals(query.total, 0)
+  assert-equals(query.progress.byte, 16 * arena/kb)
+  assert(not query._matches("/root"))
+  assert-equals(query.total, 1)
+  assert-equals(query.rows.[0].display.!.annotation, "sub/:1:16386")
+}
+
+fn(test-runtime) keeps-matched-detail-visible-with-long-filenames-and-annotations() {
+  let session = _project-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let long = string/wrap-byte-buffer(buffer/filled[u8](128, 120))
+  let item: dialog-item = .0 | .{ label = long, annotation = long, detail = "violet77" }
+  prompt.items = [item]
+  prompt.matches.append-in(prompt.storage, .{ index = 0, rank = 0 })
+  for width in [48, 80, 120] {
+    session.resize(.{ width, height = 24 })
+    let image = session.current().as-display().render(mem/current-arena())
+    let box = _dialog-area(prompt, width, 24)
+    assert(image.dialog(prompt))
+    let text = string-builder/new()
+    for cell in image.row(box.y + 3).slice(box.x, box.x + box.width) {
+      text.write(cell.text)
+    }
+    assert(text.build().ends-with("  violet77 │"))
+  }
+}

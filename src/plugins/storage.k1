@@ -110,10 +110,14 @@ ns for plugin-data {
     if next.len() > MAX_BYTES { return :err "Plugin storage exceeds 512 KiB" }
     if host/millis() >= deadline { return :err STORAGE_FAILURE }
     if self.path.non-empty() {
-      let code = host/store-private(self.path.to-c(), next.data-ptr(), next.len(),
-        self.bytes.data-ptr(), self.bytes.len(), if self.bytes.non-empty() 1 else 0)
+      // An atomic save changes the inode. Only replace the exclusion
+      // identity after the staged descriptor was committed successfully.
+      let saved: file-identity = .0
+      let code = host/store-private-tracked(self.path.to-c(), next.data-ptr(), next.len(),
+        self.bytes.data-ptr(), self.bytes.len(), if self.bytes.non-empty() 1 else 0, saved.&)
       if code == -8 or code == -9 { return :err "Plugin state changed on disk" }
       if code < 0 { return :err "Cannot write private plugin state (${_file-error(code)})" }
+      self.identity = saved
     }
     self.bytes.clear()
     self.bytes.append-span-in(heap, next.span-bytes())

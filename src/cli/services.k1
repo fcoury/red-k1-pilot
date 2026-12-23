@@ -4,6 +4,7 @@ ns(lib("redhost")) host {
   fn(extern("red_walk_next")) walk-next(walk: ptr, out: ptr, cap: size): i32
   fn(extern("red_walk_close")) walk-close(walk: ptr)
   fn(extern("red_scan_open")) scan-open(root: *u8, relative: *u8, recursive: i32): ptr
+  fn(extern("red_scan_exclude")) scan-exclude(scan: ptr, device: u64, inode: u64)
   fn(extern("red_scan_next")) scan-next(scan: ptr, out: ptr, cap: size): i32
   fn(extern("red_scan_read")) scan-read(scan: ptr, out: ptr, cap: size): i32
   fn(extern("red_scan_close")) scan-close(scan: ptr)
@@ -33,8 +34,8 @@ ns(lib("redhost")) host {
   fn(extern("red_package_close")) package-close(dir: ptr)
   fn(extern("red_package_discover")) package-discover(path: *u8, out: ptr, cap: size): i32
   fn(extern("red_load_private_tracked")) load-private(path: *u8, out: ptr, cap: size, id: *file-identity): i32
-  fn(extern("red_store_private")) store-private(path: *u8, bytes: ptr, count: size,
-                                               expected: ptr, length: size, policy: i32): i32
+  fn(extern("red_store_private_tracked")) store-private-tracked(path: *u8, bytes: ptr, count: size,
+    expected: ptr, length: size, policy: i32, id: *file-identity): i32
 }
 
 // The startup arena holds the resolved root until the session ends.

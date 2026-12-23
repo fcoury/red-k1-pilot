@@ -159,7 +159,7 @@ ns for project-picker {
       let query = file-query/new(prompt.generation, prompt.request, prompt.call)
       self.query = :some query
       query.configure-project(string/wrap-bytes(self.text.as-span())).try
-      query.open(root, state.path).try
+      query.open(root, state).try
     }
     require self.query is :some query and query.project is :some regex else { return :err FILE_DENIED }
     let done = query.advance(root, state).try
@@ -194,8 +194,7 @@ ns for project-picker {
           return self.send(prompt, item, :first, `$id,"item":${query.rows.[0].json}`)
         }
         if not done { return :ok }
-        host/scan-close(query.scan)
-        query.scan = ptr/null
+        query.close-scan()
         let count = query.rows.len()
         let suffix = if query.truncated " (limit reached)" else ""
         self.expect-update(prompt, count, "$count matches$suffix")

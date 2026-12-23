@@ -50,6 +50,14 @@ fn _directory-path(path: string): result[string, string] {
   :ok string/join(parts, "/")
 }
 
+// Count starts in a validated file. A byte regex can split a scalar,
+// in which case its partial prefix counts as one replacement character.
+fn _detail-scalars(bytes: span[u8]): size {
+  let count: size = 0
+  for byte in bytes { if byte & 0xc0 != 0x80 { count = count + 1 } }
+  count
+}
+
 // A picker detail uses scalar indices into a clipped, UTF-8 aligned
 // window. The location and stored preview always use full-line bytes.
 // Both representations borrow the file and frame until _record-match copies them.
@@ -77,8 +85,8 @@ fn _picker-match(root: string, row: search-row, text: string, preview: bool):
     if hit.start >= end or hit.end <= start { continue }
     let left = hit.start.max(start)
     let right = hit.end.min(end)
-    let lo = scalar + utf8/count-code-points(string/wrap-bytes(bytes.slice(byte, left)))
-    scalar = lo + utf8/count-code-points(string/wrap-bytes(bytes.slice(left, right)))
+    let lo = scalar + _detail-scalars(bytes.slice(byte, left))
+    scalar = lo + _detail-scalars(bytes.slice(left, right))
     byte = right
     if highlights.non-empty() { marks.write(",") }
     highlights.append(.{ start = lo, end = scalar })
@@ -205,7 +213,7 @@ ns for file-query {
   fn _matches(*self, root: string): bool {
     let text = string/wrap-byte-buffer(self.file.take(self.length))
     let stop = (self.progress.byte + 16 * arena/kb).min(text.len())
-    if self.project is :some regex { return regex.collect(self, root, text) }
+    if self.project is :some regex { return regex.collect(self, root, text, stop) }
     for 0.until(16) {
       if not self.progress.read-row(self.storage, self.matcher, text, stop, self.row.&) { break }
       if self._record-match(root, text) { return true }
@@ -270,16 +278,31 @@ ns for file-query {
     :ok false
   }
 
-  fn open(*self, root: string, private: string): status {
+  fn open(*self, root: string, state: plugin-data): status {
+    let private = state.path
     let target = workspace-path(root, self.relative)
     if private.non-empty() and (target == private or target.starts-with("$private/")) { return :err FILE_DENIED }
     self.scan = host/scan-open(root.to-c(), self.relative.to-c(), if self.content 1 else 0)
     if self.scan.is-null() { return :err FILE_DENIED }
+    // Keep the identity of the descriptor that supplied plugin state
+    // excluded even if the file subsequently moves to another name.
+    host/scan-exclude(self.scan, state.identity.device, state.identity.inode)
     :ok
   }
 
-  fn release(self: *file-query) {
-    host/scan-close(self.scan)
+  fn close-scan(*self) {
+    if self.project is :some regex {
+      self.project = :none
+      search-regex/free-project(regex.compiled)
+    }
+    if not self.scan.is-null() {
+      host/scan-close(self.scan)
+      self.scan = ptr/null
+    }
+  }
+
+  fn release(*self) {
+    self.close-scan()
     self.storage.release()
   }
 
@@ -322,7 +345,7 @@ ns for workspace {
     }
     let query = file-query/new(item.generation, item.last-id, binding.calls)
     if query.configure(name, params) is :err reason { query.storage.release(); return :err reason }
-    if query.open(self.root, self.plugins.data.path) is :err reason { query.release(); return :err reason }
+    if query.open(self.root, self.plugins.data) is :err reason { query.release(); return :err reason }
     self.plugins.query = :some query
     :ok
   }

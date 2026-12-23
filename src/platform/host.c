@@ -327,7 +327,7 @@ static int write_all(int fd, const unsigned char *data, size_t size) {
 
 static int store_regular(const char *path, const unsigned char *bytes, size_t length,
                          const unsigned char *expected, size_t expected_length, int policy,
-                         int private_file) {
+                         int private_file, uint64_t *identity) {
     if (policy < 0 || policy > 2 || (!bytes && length) || (!expected && expected_length))
         return IO_ERROR;
     char parent[PATH_MAX], temporary[64];
@@ -343,7 +343,7 @@ static int store_regular(const char *path, const unsigned char *bytes, size_t le
 #endif
     if (dir < 0) return file_error();
     int source = -1, staged = -1, created = 0;
-    struct stat original, current;
+    struct stat original, current, replacement;
     int present = fstatat(dir, leaf, &original, AT_SYMLINK_NOFOLLOW) == 0;
     if (!present && errno != ENOENT) { rc = file_error(); goto done; }
     if (present && policy == 0) { rc = EXISTS; goto done; }
@@ -382,6 +382,7 @@ static int store_regular(const char *path, const unsigned char *bytes, size_t le
 #endif
     }
     if (fsync(staged)) { rc = file_error(); goto done; }
+    if (identity && fstat(staged, &replacement)) { rc = file_error(); goto done; }
     if (close(staged)) { staged = -1; rc = IO_ERROR; goto done; }
     staged = -1;
     if (present) {
@@ -397,6 +398,12 @@ static int store_regular(const char *path, const unsigned char *bytes, size_t le
         if (private_file && stopped) { rc = IO_ERROR; goto done; }
         if (linkat(dir, temporary, dir, leaf, 0)) { rc = file_error(); goto done; }
     }
+    // Keep the previous exclusion on failure. The descriptor, not the
+    // destination name, identifies the newly published private state.
+    if (identity) {
+        identity[0] = (uint64_t)replacement.st_dev;
+        identity[1] = (uint64_t)replacement.st_ino;
+    }
     rc = 0;
 done:
     if (staged >= 0) close(staged);
@@ -408,11 +415,17 @@ done:
 
 int red_store(const char *path, const unsigned char *bytes, size_t length,
               const unsigned char *expected, size_t expected_length, int policy) {
-    return store_regular(path, bytes, length, expected, expected_length, policy, 0);
+    return store_regular(path, bytes, length, expected, expected_length, policy, 0, NULL);
+}
+
+int red_store_private_tracked(const char *path, const unsigned char *bytes, size_t length,
+                              const unsigned char *expected, size_t expected_length, int policy,
+                              uint64_t *identity) {
+    if (policy != 0 && policy != 1) return IO_ERROR;
+    return store_regular(path, bytes, length, expected, expected_length, policy, 1, identity);
 }
 
 int red_store_private(const char *path, const unsigned char *bytes, size_t length,
                       const unsigned char *expected, size_t expected_length, int policy) {
-    if (policy != 0 && policy != 1) return IO_ERROR;
-    return store_regular(path, bytes, length, expected, expected_length, policy, 1);
+    return red_store_private_tracked(path, bytes, length, expected, expected_length, policy, NULL);
 }
