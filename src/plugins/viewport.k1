@@ -134,6 +134,9 @@ ns for workspace {
       access.path = host.project-search.path
       access.project = true
       access.fields = `${access.fields},"project_search":true`
+      if host.project-open.non-empty() and host.project-open == host.project-command {
+        access.fields = `${access.fields},"project_open":true,"project_root":${json/to-string(self.root)}`
+      }
     }
     host.stage(origin, self.root, self.config, startup, access)
   }

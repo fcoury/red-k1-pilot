@@ -7,6 +7,9 @@ let PROJECT_FIRST: string = "Searching (1/500)"
 // because pending validation needs only the submitted text, count and status.
 type project-phase = either { idle, query, delay, timer, scanning, first, result }
 type project-picker = {
+  navigable: bool,
+  accepted: ?size,
+  cancelled: bool,
   seq: size,
   request-id: size,
   phase: project-phase,
@@ -47,6 +50,7 @@ ns for project-picker {
   }
 
   fn invalidate(*self, prompt: *plugin-dialog) {
+    prompt.live.displayed = 0
     prompt.items = []
     prompt.matches.clear()
     prompt.row = 0
@@ -145,7 +149,10 @@ ns for project-picker {
             _unsigned(params.get("count")) == :some self.count and
             params.get("status") is :some :str label and label == string/wrap-bytes(self.expected.as-span())
           else { return :err COMMAND_FAILED }
-        if current { self._publish(prompt).try }
+        if current {
+          self._publish(prompt).try
+          if self.phase is :result and self.count > 0 { prompt.live.displayed = self.request-id }
+        }
         self.phase = if current and (self.phase is :first) :scanning else :idle
       },
       _ -> return :err COMMAND_FAILED,
@@ -159,6 +166,7 @@ ns for project-picker {
       let query = file-query/new(prompt.generation, prompt.request, prompt.call)
       self.query = :some query
       query.configure-project(string/wrap-bytes(self.text.as-span())).try
+      if self.navigable { query.stamp = :some .0 }
       query.open(root, state).try
     }
     require self.query is :some query and query.project is :some regex else { return :err FILE_DENIED }

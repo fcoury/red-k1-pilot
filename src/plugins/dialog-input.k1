@@ -178,7 +178,7 @@ ns for plugin-dialog {
     if key == ENTER {
       if self.picker() {
         require self.marked() is :some index else { return :ok :none }
-        if self.project.is-some() { return :ok :none }
+        if self.project is :some project { return :ok project.selection(self, index) }
         if self.kind is :themes { return :ok :some "true" }
         if self.live.handle != 0 { return :ok :some self.live.selection(index) }
         return :ok :some "${index + 1}"

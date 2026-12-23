@@ -209,7 +209,7 @@ local function schedule(dialog, handlers, picker)
     local function deliver()
         local value, call
         if dialog.project then
-            return project.answer(work, dialog, cancel)
+            return project.answer(work, dialog, cancel, submit)
         elseif dialog.query_handler or dialog.references then
             local finished
             value, finished = search.answer(work, dialog)

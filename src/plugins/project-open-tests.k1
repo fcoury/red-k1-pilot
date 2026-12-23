@@ -1,0 +1,158 @@
+fn(test) requires-the-identical-project-search-grant-before-opening() {
+  let open = "--grant-project-open"
+  let search = "--grant-project-search"
+  let missing = "--grant-project-open requires OWNER/COMMAND"
+  let mismatch = "--grant-project-open requires --grant-project-search for the same OWNER/COMMAND"
+  assert(_run([open]) == :err missing)
+  assert(_run([open, "one"]) == :err missing)
+  assert(_run([open, "one/Mark"]) == :err mismatch)
+  assert(_run([open, "one/Mark", open, "one/Mark"]) is :err "Duplicate project open grant")
+  for other in ["one/Other", "other/Mark"] {
+    assert(_run([open, "one/Mark", search, other]) == :err mismatch)
+  }
+  assert(_run([open, "one/Mark", search, "one/Mark"]) is :err "--grant-project-search requires --plugin-host")
+}
+
+fn(test) restricts-project-open-to-the-two-reads-and-one-picker() {
+  let first: document-call = .{ method = :storage "GetStorage", params = _json(`{"key":"history_by_cwd"}`) }
+  let second = first | .{ params = _json(`{"key":"filters"}`) }
+  let picker: document-call = .{ method = :dialog :picker, params = _json(PROJECT_OPEN) }
+  assert(_project-call(first, 0) and _project-call(second, 1) and _project-call(picker, 2))
+  assert(not _project-call(first, 1))
+  assert(not _project-call(first | .{ method = :storage "SetStorage" }, 0))
+  assert(not _project-call(second | .{ params = _json(`{"key":"filters","extra":true}`) }, 1))
+  assert(not _project-call(picker, 0))
+  assert(not _project-call(picker, 3))
+  assert(not _project-call(picker | .{ method = :workspace "OpenLocation" }, 2))
+}
+
+fn(test-runtime) accepts-only-the-acknowledged-project-row-and-validates-every-callback-field() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let binding = plugins.queue.[0].documents.&
+  assert(not plugins.opens-project(binding))
+  plugins.project-open = plugins.project-command
+  assert(plugins.opens-project(binding))
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  project.navigable = true
+  assert(_dialog-hint(prompt).contains-string("Enter"))
+  prompt.insert(" a ".span-bytes()).!
+  project.seq = prompt.live.seq
+  project.request-id = 1
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  project.phase = :first
+  prompt.batch.waiting = true
+  let query = file-query/new(prompt.generation, prompt.request, prompt.call)
+  project.query = :some query
+  query.configure-project(prompt.as-text()).!
+  query.stamp = :some [1, 2, 3, 4]
+  _feed-search(query, " a x\n雪 a y")
+  assert(not query._matches("/root"))
+  project.expect-update(prompt, 1, PROJECT_FIRST)
+  let first = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":1,"status":"Searching (1/500)"`)
+  project.take-reply(prompt, first).!
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  assert(not query._matches("/root"))
+  query.close-scan()
+  let _ = query.response("/root")
+  project.phase = :result
+  prompt.batch.waiting = true
+  project.expect-update(prompt, 2, "2 matches")
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  let final = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":2,"status":"2 matches"`)
+  project.take-reply(prompt, final).!
+  prompt.arrow(106, 80)
+  let answer = prompt.key(ENTER, 80).!.!
+  let fields = `"handle":7,"seq":1,"request_id":1,"index":2,"row_id":"/root/sub/α.txt:1:3"`
+  assert-equals(answer, `{"kind":"select",$fields}`)
+  let location = `{"path":"/root/sub/α.txt","line":1,"column":3,"column_encoding":"utf8-byte"}`
+  let open = `{$fields,"direction":"current","location":$location,"history_query":"a"}`
+  let reply = _json(`{"id":1,"effects":[],"project_open":$open}`)
+  assert(project.check-reply(prompt, reply) is :err)
+  prompt.submitted = true
+  project.accepted = :some 1
+  _dispatch-input(session.&, :arrow 107)
+  _dispatch-input(session.&, :paste "other".span-bytes())
+  _dispatch-input(session.&, :key ENTER)
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  assert-equals(prompt.as-text(), " a ")
+  let selected = project.check-reply(prompt, reply).!
+  assert-equals(selected.key, "sub/α.txt")
+  assert-equals(selected.target.!.stamp.[3], 4)
+  for key in ["id", "call", "extra", "project_open", "effects"] {
+    assert(project.check-reply(prompt, _with-field(reply, key, :uint 99)) is :err)
+  }
+  let action = reply.get("project_open").!
+  for key in ["handle", "seq", "index", "row_id", "request_id", "location", "history_query", "direction", "extra"] {
+    let changed = _with-field(action, key, :uint 99)
+    assert(project.check-reply(prompt, _with-field(reply, "project_open", changed)) is :err)
+  }
+  for key in ["path", "line", "column", "column_encoding", "extra"] {
+    let changed = _with-field(action, "location", _with-field(action.get("location").!, key, :uint 99))
+    assert(project.check-reply(prompt, _with-field(reply, "project_open", changed)) is :err)
+  }
+  for key in ["direction", "history_query", "row_id"] {
+    let changed = _with-field(action, key, :str "horizontal")
+    assert(project.check-reply(prompt, _with-field(reply, "project_open", changed)) is :err)
+  }
+  _dispatch-input(session.&, :key ESCAPE)
+  assert(project.cancelled)
+  prompt.live.seq = 2
+  assert(project.check-reply(prompt, reply) is :err)
+}
+
+fn(test-runtime) stages-project-files-before-publication-and-preserves-dirty-split-undo() {
+  let session = _state-session(.0)
+  defer session.release()
+  session.execute("vsplit").!
+  _press(session.current(), "iX")
+  session.key(ESCAPE).!
+  let peer = session.current().windows.views.[1 - session.current().windows.active]
+  let location: picker-location = .{ path = "/new", line = 1, column-byte = 8 }
+  let text = "head\r\ná🌙 match\n".span-bytes()
+  assert(session._stage-project(location | .{ column-byte = 6 }, text) is :err)
+  assert(session._stage-project(location | .{ line = 2 }, text) is :err)
+  let target = session._stage-project(location, text).!
+  defer target.release()
+  assert-equals(session.files.len(), 2)
+  assert-equals(session.active, 0)
+  target.publish(session.&)
+  assert-equals(session.files.len(), 3)
+  assert-equals(session.current().cursor().line, 1)
+  assert-equals(session.current().cursor().grapheme, 3)
+  assert-equals(session.current().file.map.bytes, text)
+  assert(not session.current().file.dirty())
+  let windows = session.current().windows
+  assert(windows.views.[1 - windows.active].cursor == peer.cursor)
+  assert(windows.views.[1 - windows.active].buffer == peer.buffer)
+  let reuse = session._stage-project(location, text).!
+  defer reuse.release()
+  assert(not reuse.fresh.is-some())
+  assert(session._stage-project(location, "changed".span-bytes()) is :err)
+  assert(session._stage-project(location | .{ path = "/a" }, text) is :err "Cannot open result. Target has unsaved changes")
+  session.focus()
+  assert(session.current().file.dirty())
+  _press(session.current(), "u")
+  _expect(session.current(), "a👋b\nsecond\n")
+}
+
+fn(test-runtime) commits-project-history-per-directory-and-preserves-other-owners() {
+  let data: plugin-data = .0
+  defer data.release()
+  let until = u64/max-value
+  data.remember-project("one", "/root", "", until).!
+  assert(data.bytes.is-empty())
+  data.remember-project("two", "/root", "other", until).!
+  data.remember-project("one", "/sub", "nested", until).!
+  for i in 0.until(101) { data.remember-project("one", "/root", "q$i", until).! }
+  data.remember-project("one", "/root", "q4", until).!
+  let owners = data.owners().!
+  let dirs = owners.get("one").!.get("history_by_cwd").!
+  let current = _array(dirs, "/root")
+  assert-equals(current.len(), 100)
+  assert(current.[0] is :str "q4" and current.[1] is :str "q100" and current.[99] is :str "q1")
+  assert(_array(dirs, "/sub").[0] is :str "nested")
+  assert(_array(owners.get("two").!.get("history_by_cwd").!, "/root").[0] is :str "other")
+}

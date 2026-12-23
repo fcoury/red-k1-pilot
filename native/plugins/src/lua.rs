@@ -204,6 +204,9 @@ struct Turn {
     picker_tick: bool,
     picker_ticks: u32,
     live_picker: bool,
+    project_picker: bool,
+    project_selection: bool,
+    project_open: Option<Value>,
     has_symbols: bool,
     windows: Option<Value>,
     viewport: Option<Value>,
@@ -255,6 +258,16 @@ fn host_request(
     meter: Arc<AtomicUsize>,
 ) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
+        // A selection finishes the command. Capture the one proposal until
+        // every guest callback succeeds. No nested host I/O is allowed here.
+        if state.lock().unwrap().project_selection {
+            let mut turn = state.lock().unwrap();
+            if method != "ProjectOpen" || turn.project_open.is_some() || readonly {
+                return Err(mlua::Error::runtime("unexpected project selection call"));
+            }
+            turn.project_open = Some(decode_bounded(lua, params, LIMIT).map_err(mlua::Error::runtime)?);
+            return Ok(mlua::Value::Nil);
+        }
         if !readonly && state.lock().unwrap().jump.is_some() {
             let decoded = decode_bounded(lua, params, 512 * 1024);
             {
@@ -428,6 +441,7 @@ fn host_request(
         let incremental = {
             let mut turn = state.lock().unwrap();
             if method == "OpenPicker" {
+                turn.project_picker = params.get("project_search").is_some();
                 turn.live_picker = params.get("workspace").is_some()
                     || params.get("references").is_some()
                     || params.get("project_search").is_some();
@@ -463,6 +477,7 @@ fn host_request(
             let value = &response["value"];
             if turn.live_picker && value["kind"] == "select" {
                 turn.live_picker = false;
+                turn.project_selection = turn.project_picker;
             } else {
                 let limit = if turn.live_picker { 4096 } else { 64 };
                 if turn.picker_ticks >= limit {
@@ -634,6 +649,12 @@ impl Plugin {
             options["startup_session_resumed"] = resumed.into();
         }
         let cwd = config["cwd"].as_str().map(str::to_owned);
+        let project_root = config["project_root"]
+            .as_str()
+            .filter(|_| !readonly && config["project_search"] == true);
+        if let Some(root) = project_root {
+            options["cwd"] = json!(root);
+        }
         let config_state = state.clone();
         let setting = lua.create_function(move |lua, key: Option<String>| {
             if readonly {
@@ -724,6 +745,7 @@ impl Plugin {
                     None
                 },
                 project_search,
+                project_root,
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;
@@ -1242,6 +1264,11 @@ impl Plugin {
         let mut result = json!({"effects":turn.effects.messages});
         if let Err(reason) = outcome {
             result["error"] = json!(reason);
+        } else if turn.project_selection {
+            if !turn.effects.messages.is_empty() {
+                return Err(FAILED);
+            }
+            result["project_open"] = turn.project_open.ok_or(FAILED)?;
         }
         Ok(result)
     }

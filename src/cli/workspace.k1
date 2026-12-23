@@ -87,11 +87,19 @@ ns for workspace {
     let initial: ?span[u8] = if path.is-empty() :none else self._load-document(path).try
     let index = self.files.len()
     let file = opened-file/new(self.config, self.dimensions, index, path, initial)
+    self._publish-file(file)
+    :ok index
+  }
+
+  // The caller transfers a fully validated editor, including its saved
+  // bytes. No path is opened again between validation and installation.
+  fn _publish-file(*self, file: opened-file) {
+    let index = self.files.len()
     self.files.append-in(heap, file)
+    let path = self.files.[index].path()
     if path.non-empty() and self.plugins.notify-file("file:opened", path, index) is :err reason {
       self.notice = reason
     }
-    :ok index
   }
 
   fn sibling(*self): ?size {

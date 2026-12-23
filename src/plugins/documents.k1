@@ -214,6 +214,10 @@ ns for workspace {
     }
     let binding = batch.documents.&
     let request = _document-call(reply, item.last-id, binding.calls).try
+    if self.plugins.opens-project(binding) and
+        ((not _project-call(request, binding.calls)) or host/child-current(item.child) != 1) {
+      return :err COMMAND_FAILED
+    }
     let ready-read = batch.operation is :ready and request.method is :storage "GetStorage"
     let chain = request.method is :symbol-chain
     if chain and ((not batch.listener()) or not self.plugins.grants-breadcrumb-symbols(item)) {

@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn project_open_requires_search_and_an_explicit_root() {
+    let mut msg = json!({"id":1,"op":"load","language":"lua","owner":"lookup",
+        "source":"local r=require('red'); r.command{name='Go',run=function() end}",
+        "project_search":true, "project_open":true,"project_root":"/fixture"});
+    assert!(Guest::load(&msg, None).is_ok());
+    for key in ["project_search", "project_open", "project_root"] {
+        let mut missing = msg.clone();
+        missing.as_object_mut().unwrap().remove(key);
+        assert!(Guest::load(&missing, None).is_err());
+    }
+    for value in [json!(false), json!(1), json!("true"), Value::Null] {
+        let mut bad = msg.clone();
+        bad["project_open"] = value;
+        assert!(Guest::load(&bad, None).is_err());
+    }
+    for value in [
+        json!(""),
+        json!("relative"),
+        json!("/bad\u{0}dir"),
+        Value::Null,
+    ] {
+        msg["project_root"] = value;
+        assert!(Guest::load(&msg, None).is_err());
+    }
+}
+
+#[test]
 fn project_search_topics_are_private_to_explicit_lua() {
     let mut msg = json!({"id":1,"op":"load","language":"lua","owner":"lookup",
         "source":r#"local r=require('red')

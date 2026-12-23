@@ -1,7 +1,7 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
 local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace,
-    breadcrumbs, defer_symbols, install_chain, install_project = ...
+    breadcrumbs, defer_symbols, install_chain, install_project, project_root = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -39,7 +39,7 @@ local function tick(id)
     end
 end
 local function current() return queue end
-local project = install_project and install_project(red, request, current, tick, null)
+local project = install_project and install_project(red, request, current, tick, null, project_root)
 local batch_timer, workspace_symbols, references = dialogs(red.ui, request, array, null, freeze,
     current, wait_dialog, tick, workspace, project)
 local initializing
@@ -197,6 +197,9 @@ bind(red.buffers, "text", "GetBufferText", "start_line", "end_line")
 function red.storage.set(key, ...)
     assert(type(key) == "string" and select("#", ...) == 1)
     local value = ...
+    if queue and queue.project_selection then
+        return project.history(queue.project_selection, key, value)
+    end
     if value == nil then value = null end
     local _, err = call("SetStorage", { key = key, value = value })
     if err then return nil, err end
@@ -292,6 +295,9 @@ function red.buffers.open(id)
 end
 
 function red.editor.open_location(location, direction)
+    if queue and queue.project_selection then
+        return project.open(queue.project_selection, location, direction)
+    end
     -- A sole reference closes the picker from inside the result callback.
     -- Wait for the host to confirm the close before requesting the jump.
     if queue and queue.reference_reply then

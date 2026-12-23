@@ -4,7 +4,9 @@ let MAX_DIRECTORY_ENTRIES: size = 4096
 let MATCH_DETAIL_BYTES: size = 2048
 
 type directory-error = either { regular-file, missing }
-type file-result = { group: size, key: string, line: size, json: string, display: ?*dialog-item }
+type file-result = {
+  group: size, key: string, line: size, json: string, display: ?*dialog-item, target: ?*project-target,
+}
 
 // The host owns a single suspended call. Only the query arena retains
 // its arguments, matcher, current file and encoded rows. The pending row
@@ -23,6 +25,7 @@ type file-query = {
   generation: i64,
   matcher,
   project: ?*project-regex,
+  stamp: ?project-stamp,
   progress: search-progress,
   row: search-row,
   entry: buffer[u8],
@@ -103,14 +106,17 @@ fn _picker-match(root: string, row: search-row, text: string, preview: bool):
   let stored = `{$common,"matches":[${spans.build()}]}`
   let location = `{$common,"column_encoding":"utf8-byte"}`
   let data = `{"location":$location,"preview":$stored}`
-  let id = json/to-string("$path:${row.line}:$column")
+  let id = "$path:${row.line}:$column"
   let annotation = "${parent.build()}:${row.line + 1}:${column + 1}"
   let info = `"label":${json/to-string(label)},"kind":"FileMatch","annotation":${json/to-string(annotation)}`
   let display = `"detail":${json/to-string(detail)},"detail_matches":[${marks.build()}]`
   let shown = if preview stored else "null"
   .{
-    json = `{"id":$id,$info,$display,"data":$data,"preview":$shown}`,
-    display = .0 | .{ label, annotation, detail, highlights = highlights.as-span() },
+    json = `{"id":${json/to-string(id)},$info,$display,"data":$data,"preview":$shown}`,
+    display = .0 | .{
+      id, label, annotation, detail, highlights = highlights.as-span(),
+      preview = :some .{ path, line = row.line, column-byte = column },
+    },
   }
 }
 
@@ -119,7 +125,8 @@ ns for file-query {
     let storage = arena/init(64 * arena/kb)
     storage.push[file-query](.{
       storage, owner, request, call, scan = ptr/null, path = "", relative = ".", content = false, preview = false,
-      generation = 0, project = :none, matcher = .0, progress = .0, row = .0, entry = storage.alloc-buffer[u8](4096),
+      generation = 0, project = :none, stamp = :none, matcher = .0, progress = .0, row = .0,
+      entry = storage.alloc-buffer[u8](4096),
       file = .0, length = 0, rows = .0, bytes = 0, total = 0, truncated = false, cancelled = false, issue = :none,
     })
   }
@@ -169,7 +176,14 @@ ns for file-query {
     }
     self.bytes = self.bytes + json.len()
     let stored: ?*dialog-item = :none
+    let target: ?*project-target = :none
     if display is :some item {
+      if self.stamp is :some stamp and item.preview is :some location {
+        target = :some self.storage.push[project-target](.{
+          stamp, id = item.id.copied-in(self.storage),
+          location = location | .{ path = location.path.copied-in(self.storage) },
+        })
+      }
       stored = :some self.storage.push[dialog-item](.0 | .{
         label = item.label.copied-in(self.storage),
         annotation = item.annotation.copied-in(self.storage),
@@ -178,7 +192,7 @@ ns for file-query {
       })
     }
     self.rows.append-in(self.storage, .{
-      group, key = key.copied-in(self.storage), line, json = json.copied-in(self.storage), display = stored,
+      group, key = key.copied-in(self.storage), line, json = json.copied-in(self.storage), display = stored, target,
     })
   }
 
@@ -267,6 +281,11 @@ ns for file-query {
       if count > 0 {
         let bytes = data.take(count.as-size()).as-span()
         if utf8/is-valid(bytes) and not bytes.position(0).is-some() {
+          if self.stamp.is-some() {
+            let stamp: project-stamp = .0
+            if host/scan-stamp(self.scan, data.data-ptr(), bytes.len(), stamp.&) != 1 { return :err FILE_DENIED }
+            self.stamp = :some stamp
+          }
           self.row.path = name
           self.length = bytes.len()
           self.progress = search-progress/new(string/wrap-bytes(bytes))

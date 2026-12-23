@@ -263,7 +263,16 @@ ns for workspace {
       item.send(fields).try
       batch.sent = true
     }
+    // Let an Escape already queued for a submitted selection cancel it
+    // before a fast worker can publish the destination on the next poll.
+    if self.plugins.dialog is :some prompt and prompt.project.is-some() and
+        host/millis() < item.deadline and self.input.queued() { return :ok :none }
     require item.*.read(self.plugins.receive).try is :some reply else { return :ok :none }
+    if self.plugins.dialog is :some prompt and prompt.project is :some project {
+      let message = self._finish-project-open(item.*, batch, prompt, project, reply).try
+      return :ok :some message
+    }
+    if reply.get("project_open").is-some() { return :err COMMAND_FAILED }
     if reply.get("call").is-some() {
       self._answer-call(item.*, batch, reply).try
       return :ok :none

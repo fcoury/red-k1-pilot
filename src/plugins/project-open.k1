@@ -1,0 +1,193 @@
+// The scanner writes an opaque 32-byte stamp. The query owns a copy
+// with each selected file's name and byte position through dismissal.
+type(alias) project-stamp = array[u64, 4]
+type project-target = { stamp: project-stamp, id: string, location: picker-location }
+let PROJECT_STALE: string = "Cannot open result. File changed or unavailable"
+let PROJECT_DIRTY: string = "Cannot open result. Target has unsaved changes"
+
+ns for plugin-host {
+  fn opens-project(self: *plugin-host, binding: *document-binding): bool {
+    self.project-open.non-empty() and self.project-open == self.project-command and
+      self.project-open == binding.project-command
+  }
+}
+
+// The command can read its two settings before suspending the picker.
+// No nested navigation or guest-provided storage write is part of selection.
+fn _project-call(request: document-call, previous: size): bool {
+  if previous == 2 { return request.method is :dialog :picker and request.params.get("project_search").is-some() }
+  require previous < 2 and request.method is :storage "GetStorage" and
+      _only-fields(request.params, ["key"]) and request.params.get("key") is :some :str key else { return false }
+  key == (if previous == 0 "history_by_cwd" else "filters")
+}
+
+ns for project-picker {
+  // A first hit can be visible while the scanner is still running.
+  // Only an acknowledged final response sets displayed for this query.
+  fn _as-result(self: *project-picker, prompt: *plugin-dialog, index: size): ?file-result {
+    require self.navigable and self.phase is :idle and (not prompt.batch.waiting) and
+        self.seq == prompt.live.seq and self.request-id > 0 and self.request-id == prompt.live.displayed and
+        self.text.non-empty() and self.text.as-span() == prompt.bytes.as-span() and
+        prompt.marked() == :some index and index < prompt.items.len() and
+        self.query is :some query and query.owner == prompt.generation and
+        query.request == prompt.request and query.call == prompt.call and
+        query.scan.is-null() and (not query.project.is-some()) and
+        query.rows.len() == self.count and self.count == prompt.items.len() else { return :none }
+    :some query.rows.[index]
+  }
+
+  fn selection(self: *project-picker, prompt: *plugin-dialog, index: size): ?string {
+    require (not prompt.submitted) and (not self.accepted.is-some()) and
+        self._as-result(prompt, index) is :some row and row.target is :some target else { return :none }
+    let request = `"handle":${prompt.live.handle},"seq":${self.seq},"request_id":${self.request-id}`
+    :some `{"kind":"select",$request,"index":${index + 1},"row_id":${json/to-string(target.id)}}`
+  }
+
+  // The proposal is evidence of the guest callback, never the authority
+  // for the file to read. The returned row still belongs to the query.
+  fn check-reply(self: *project-picker, prompt: *plugin-dialog, reply: rpc-value): result[file-result, string] {
+    let fields: span[string] = ["handle", "seq", "request_id", "index", "row_id", "location", "direction", "history_query"]
+    require prompt.submitted and self.accepted is :some index and
+        self._as-result(prompt, index) is :some row and row.target is :some target and
+        _only-fields(reply, ["id", "effects", "project_open"]) and _unsigned(reply.get("id")) == :some prompt.request and
+        reply.get("effects") is :some :array effects and effects.is-empty() and
+        reply.get("project_open") is :some action and _only-fields(action, fields) and
+        _unsigned(action.get("handle")) == :some prompt.live.handle and
+        _unsigned(action.get("seq")) == :some self.seq and _unsigned(action.get("request_id")) == :some self.request-id and
+        _unsigned(action.get("index")) == :some (index + 1) and action.get("row_id") is :some :str id and id == target.id and
+        action.get("direction") is :some :str "current" and action.get("location") is :some location and
+        _only-fields(location, ["path", "line", "column", "column_encoding"]) and
+        location.get("column_encoding") is :some :str "utf8-byte" and
+        location.get("path") is :some :str path and path == target.location.path and
+        _unsigned(location.get("line")) == :some target.location.line and
+        _unsigned(location.get("column")) == :some target.location.column-byte and
+        action.get("history_query") is :some history else { return :err COMMAND_FAILED }
+    let query = _trim-prompt(prompt.as-text())
+    if query.is-empty() {
+      if not (history is :null) { return :err COMMAND_FAILED }
+    } else {
+      require history is :str text and text == query else { return :err COMMAND_FAILED }
+    }
+    :ok row
+  }
+}
+
+ns for plugin-data {
+  // Build the new owner image in this frame. commit copies the encoded
+  // values before the prompt and the old storage bytes can expire.
+  fn remember-project(*self, owner: string, root: string, query: string, deadline: u64): status {
+    if query.is-empty() { return :ok }
+    if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
+    let owners = self.owners().try
+    let entries = owners.get(owner) ? :object .0
+    let directories = entries.get("history_by_cwd") ? :null
+    if not (directories is :object or directories is :null) { return :err STORAGE_FAILURE }
+    let history: list[rpc-value] = .0
+    history.append(:str query)
+    if directories.get(root) is :some previous and not (previous is :null) {
+      require previous is :array items else { return :err STORAGE_FAILURE }
+      for entry in items {
+        require entry is :str text else { return :err STORAGE_FAILURE }
+        if text != query { history.append(entry) }
+        if history.len() == 100 { break }
+      }
+    }
+    let next = _with-field(directories, root, :array history.as-span())
+    self.commit(_with-field(owners, owner, _with-field(entries, "history_by_cwd", next)), deadline)
+  }
+}
+
+// A staged file owns its editor until publish transfers it to the
+// workspace. Reuse keeps only an index, never a view into the file list.
+type project-destination = { index: size, line: size, grapheme: size, fresh: ?*opened-file }
+
+ns for project-destination {
+  fn release(*self) {
+    if self.fresh is :some file { file.editor.release(); self.fresh = :none }
+  }
+
+  fn publish(*self, session: *workspace) {
+    if self.fresh is :some file {
+      session._publish-file(file.*)
+      self.fresh = :none
+    }
+    if session.active != self.index { session.select(self.index) }
+    session._place-plugin-cursor(self.grapheme, self.line, true)
+  }
+}
+
+ns for workspace {
+  // Re-read only the scanner's own relative name. The returned view
+  // belongs to this frame, until copied by opened-file/new.
+  fn _read-project(self: *workspace, relative: string, target: *project-target): result[span[u8], string] {
+    let state = self.plugins.data.&
+    let startup = self.plugins.restore.&
+    if (not _valid-path(relative)) or target.location.path != workspace-path(self.root, relative) {
+      return :err PROJECT_STALE
+    }
+    let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
+    let n = host/project-read(self.root.to-c(), relative.to-c(), target.stamp.&,
+      state.path.to-c(), state.identity.&, startup.config-path.to-c(), startup.config-id.&,
+      bytes.data-ptr(), bytes.len())
+    if n <= 0 or n.as-size() > bytes.len() { return :err PROJECT_STALE }
+    let text = bytes.take(n.as-size()).as-span()
+    if text.position(0).is-some() or not utf8/is-valid(text) { return :err PROJECT_STALE }
+    :ok text
+  }
+
+  fn _current-opening(self: *workspace, item: plugin, batch: *plugin-batch, prompt: *plugin-dialog): bool {
+    self._owns-dialog(prompt, item, batch) and self.plugins.opens-project(batch.documents.&) and
+      self._current-project(item, batch.documents.&) and self.plugins.locate(item.generation) is :some i and
+      self.plugins.active.[i].child == item.child and self.plugins.active.[i].last-id == item.last-id and
+      host/millis() < item.deadline and host/child-current(item.child) == 1
+  }
+
+  fn _stage-project(self: *workspace, location: picker-location, bytes: span[u8]):
+      result[project-destination, string] {
+    let destination: project-destination = .0 | .{ index = self.files.len(), line = location.line }
+    let file = if self.find(location.path) is :some existing {
+      let known = self.files.[existing].&
+      if known.path() != location.path or (not known.exists) or known.conflict { return :err PROJECT_STALE }
+      if known.editor.file.dirty() { return :err PROJECT_DIRTY }
+      if known.editor.file.map.bytes != bytes or not known.editor.accepts-external-edit() { return :err PROJECT_STALE }
+      destination.index = existing
+      known
+    } else {
+      let new = opened-file/new(self.config, self.dimensions, destination.index, location.path, :some bytes)
+      let fresh = mem/current-arena().push[opened-file](new)
+      destination.fresh = :some fresh
+      fresh
+    }
+    let map = file.editor.file.map
+    require location.at(map) is :some at else {
+      destination.release()
+      return :err PROJECT_STALE
+    }
+    destination.grapheme = at - map.lines.[location.line].start
+    :ok destination
+  }
+
+  // Keep the prompt modal until the final reply. A stale file is a
+  // recoverable command error, while a forged proposal retires the worker.
+  fn _finish-project-open(*self, item: plugin, batch: *plugin-batch, prompt: *plugin-dialog,
+                          project: *project-picker, reply: rpc-value): result[string, string] {
+    if not self._current-opening(item, batch, prompt) { return :err COMMAND_FAILED }
+    let row = project.check-reply(prompt, reply).try
+    if project.cancelled { return :ok "" }
+    require row.target is :some target else { return :err COMMAND_FAILED }
+    let location = target.location
+    require self._read-project(row.key, target) is :ok bytes else { return :ok PROJECT_STALE }
+    let destination = if self._stage-project(location, bytes) is {
+      :err reason -> return :ok reason,
+      :ok ready -> ready,
+    }
+    defer destination.release()
+    let data = self.plugins.data.&
+    if data.path.non-empty() and self.find(data.path).is-some() { return :ok PLUGIN_STATE_CONFLICT }
+    if not self._current-opening(item, batch, prompt) { return :err COMMAND_FAILED }
+    let query = _trim-prompt(prompt.as-text())
+    if data.remember-project(item.owner, self.root, query, item.deadline) is :err reason { return :ok reason }
+    destination.publish(self)
+    :ok ""
+  }
+}

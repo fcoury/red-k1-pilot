@@ -88,6 +88,16 @@ impl Guest {
     fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
+        if msg.get("project_open").is_some() || msg.get("project_root").is_some() {
+            ensure!(
+                msg["project_search"] == true
+                    && msg["project_open"] == true
+                    && msg["project_root"].as_str().is_some_and(|path| {
+                        path.starts_with('/') && path.len() < 4096 && !path.contains('\0')
+                    }),
+                "invalid project open grant"
+            );
+        }
         if let Some(grant) = msg.get("project_search") {
             ensure!(
                 grant == true
@@ -109,9 +119,13 @@ impl Guest {
                     fields.remove("inlay");
                     fields.remove("breadcrumbs");
                     fields.remove("project_search");
+                    fields.remove("project_root");
                 }
                 if msg["project_search"] == true {
                     config["project_search"] = true.into();
+                    if msg["project_open"] == true {
+                        config["project_root"] = msg["project_root"].clone();
+                    }
                 }
                 if let Some(snapshot) = msg.get("breadcrumbs") {
                     ensure!(

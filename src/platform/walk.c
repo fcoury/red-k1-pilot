@@ -11,6 +11,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#endif
 
 enum { MAX_RULES = 1024, MAX_PATTERN = 1024, MAX_DEPTH = 64 };
 
@@ -314,7 +317,7 @@ struct scan_level { DIR *dir; size_t length, rule_start; };
 struct plugin_scan {
     struct walk *rules;
     struct scan_level levels[MAX_DEPTH];
-    int recursive, depth, readable, listing_error;
+    int recursive, depth, readable, listing_error, stamped_read;
     size_t base;
     uint64_t private_device, private_inode;
     struct stat last;
@@ -427,6 +430,7 @@ static int private_entry(const struct plugin_scan *s, const struct stat *st) {
 
 int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
     if (!s || !out) return -1;
+    s->stamped_read = 0;
     if (s->listing_error == -3 && private_entry(s, &s->last)) return -1;
     if (s->listing_error) return s->listing_error;
     s->readable = 0;
@@ -469,7 +473,8 @@ int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
     return -2;
 }
 
-int red_scan_read(struct plugin_scan *s, unsigned char *out, size_t capacity) {
+static int scan_read(struct plugin_scan *s, unsigned char *out, size_t capacity,
+                     const char *expected_path) {
     if (!s || !s->readable || !out || capacity > 512 * 1024) return -1;
     s->readable = 0;
     struct scan_level level = s->levels[s->depth - 1];
@@ -490,9 +495,105 @@ int red_scan_read(struct plugin_scan *s, unsigned char *out, size_t capacity) {
             used += (size_t)n;
         }
         unsigned char extra;
-        if (read(fd, &extra, 1) == 0) result = (int)used;
+        if (read(fd, &extra, 1) != 0) goto done;
+        if (expected_path) {
+#ifdef F_GETPATH
+            // A case-folding volume may resolve an obsolete spelling to a
+            // renamed entry. Ask the descriptor that supplied the bytes.
+            char resolved[PATH_MAX];
+            if (fcntl(fd, F_GETPATH, resolved) < 0 || strcmp(resolved, expected_path)) goto done;
+#else
+            goto done;
+#endif
+            struct stat current;
+            if (fstatat(dirfd(level.dir), s->path + level.length, &current, AT_SYMLINK_NOFOLLOW)
+                || current.st_dev != st.st_dev || current.st_ino != st.st_ino
+                || current.st_nlink != 1 || (uint64_t)current.st_size != used) goto done;
+        }
+        result = (int)used;
+        s->stamped_read = 1;
     }
 done:
     close(fd);
+    return result;
+}
+
+int red_scan_read(struct plugin_scan *s, unsigned char *out, size_t capacity) {
+    return scan_read(s, out, capacity, NULL);
+}
+
+// The picker keeps one opaque value per matching file. Include all
+// directory identities so a moved subtree cannot substitute
+// a different traversal even when the same leaf inode is put back.
+int red_scan_stamp(struct plugin_scan *s, const unsigned char *bytes, size_t length,
+                   unsigned char *stamp) {
+    if (!s || !s->stamped_read || !stamp || !bytes || length > 512 * 1024 ||
+        (uint64_t)s->last.st_size != length || !s->depth) return 0;
+#ifdef __APPLE__
+    CC_SHA256_CTX hash;
+    if (!CC_SHA256_Init(&hash)) return 0;
+    for (int i = 0; i <= s->depth; i++) {
+        struct stat st = s->last;
+        if (i < s->depth && fstat(dirfd(s->levels[i].dir), &st)) return 0;
+        const uint64_t id[] = {(uint64_t)st.st_dev, (uint64_t)st.st_ino,
+                               (uint64_t)st.st_birthtimespec.tv_sec,
+                               (uint64_t)st.st_birthtimespec.tv_nsec};
+        if (!CC_SHA256_Update(&hash, id, sizeof id)) return 0;
+    }
+    const uint64_t size = length;
+    return CC_SHA256_Update(&hash, s->path, (CC_LONG)strlen(s->path) + 1) &&
+           CC_SHA256_Update(&hash, &size, sizeof size) &&
+           CC_SHA256_Update(&hash, bytes, (CC_LONG)length) && CC_SHA256_Final(stamp, &hash);
+#else
+    return 0;
+#endif
+}
+
+// Reapply the scanner's visibility policy to just the host-selected path.
+// Keep ancestor descriptors until the bytes and their provenance agree.
+int red_project_read(const char *root, const char *relative, const unsigned char *stamp,
+                     const char *state_path, const uint64_t *state_id,
+                     const char *config_path, const uint64_t *config_id,
+                     unsigned char *out, size_t capacity) {
+    if (!root || !relative || !stamp || !out || !*relative || *relative == '/' ||
+        strlen(relative) >= PATH_MAX - 1 || strpbrk(relative, "\r\n")) return -1;
+    struct plugin_scan *s = red_scan_open(root, ".", 1);
+    if (!s) return -1;
+    int result = -1;
+    char copy[PATH_MAX];
+    strcpy(copy, relative);
+    char *rest = copy, *part;
+    while ((part = strsep(&rest, "/")) != NULL) {
+        if (!*part || *part == '.') goto done;
+        struct scan_level level = s->levels[s->depth - 1];
+        int parent = dirfd(level.dir);
+        strcpy(s->path + level.length, part);
+        if (ignored(s->rules, s->path, part, rest != NULL)) goto done;
+        if (rest) {
+            if (s->depth >= MAX_DEPTH) goto done;
+            int child = openat(parent, part, scan_flags);
+            if (child < 0) goto done;
+            size_t n = strlen(s->path);
+            s->path[n] = '/';
+            if (push_level(s, child, n + 1)) goto done;
+            continue;
+        }
+        if (fstatat(parent, part, &s->last, AT_SYMLINK_NOFOLLOW) ||
+            !S_ISREG(s->last.st_mode) || s->last.st_nlink != 1 || !(s->last.st_mode & 0444) ||
+            protected_file(state_path, state_id, &s->last) ||
+            protected_file(config_path, config_id, &s->last)) goto done;
+        char absolute[PATH_MAX];
+        int len = snprintf(absolute, sizeof absolute, "%s%s%s", root,
+                           !strcmp(root, "/") ? "" : "/", relative);
+        if (len <= 0 || (size_t)len >= sizeof absolute) goto done;
+        s->readable = 1;
+        int n = scan_read(s, out, capacity, absolute);
+        unsigned char found[32];
+        if (n <= 0 || !red_scan_stamp(s, out, (size_t)n, found) ||
+            memcmp(found, stamp, sizeof found)) goto done;
+        result = n;
+    }
+done:
+    red_scan_close(s);
     return result;
 }

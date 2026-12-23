@@ -1,6 +1,6 @@
 -- This continuation belongs to one suspended external-filter picker. It
 -- keeps callbacks here. K1 owns the scanner, rows and their display lifetime.
-local red, request, current, tick, null = ...
+local red, request, current, tick, null, root = ...
 local project, listeners = {}, {}
 local first_match = "workspace_search:first_match"
 
@@ -102,6 +102,7 @@ local function update(d, event)
     local out = {handle=d.handle, seq=event.seq}
     if event.kind == "query" then
         assert(event.seq > d.seq and type(event.query) == "string")
+        d.completed = nil
         d.stage, d.seq, d.query = "query", event.seq, event.query
         refresh(d, {}, d.query_handler, d.query)
         assert(not d.callback and (d.timer ~= nil) == (#d.query > 0), "search not replaced")
@@ -132,12 +133,57 @@ local function update(d, event)
         local done = d.callback
         d.stage, d.callback = "complete", nil
         refresh(d, event.result.items, done, event.result, d.request_id)
+        if root and event.result.error == "" then d.completed = event.result.items end
     end
     out.request_id, out.status, out.count = d.request_id, d.params.status, d.count
     return "ProjectUpdate", out
 end
 
-function project.answer(work, d, cancelled)
+-- Only the submitted query can become history. The host reconstructs
+-- the bounded list in its own storage after rechecking the selected file.
+function project.history(choice, key, value)
+    assert(choice.query ~= "" and not choice.history_query and key == "history_by_cwd"
+        and type(value) == "table" and type(value[root]) == "table"
+        and value[root][1] == choice.query, "invalid project history")
+    choice.history_query = choice.query
+end
+
+function project.open(choice, location, direction)
+    assert(not current().dialog and not choice.opened and direction == "current"
+        and type(location) == "table", "invalid project direction")
+    for key in pairs(location) do assert(choice.location[key] ~= nil) end
+    for key, value in pairs(choice.location) do assert(location[key] == value) end
+    choice.opened = true
+end
+
+local selection_fields = {kind=true, handle=true, seq=true, request_id=true, index=true, row_id=true}
+
+local function select_row(work, d, event, selected)
+    assert(root and d.completed and d.stage == "complete" and selected, "selection unavailable")
+    for key in pairs(event) do assert(selection_fields[key], "unexpected selection field") end
+    for _, key in ipairs({"handle", "seq", "request_id", "index"}) do
+        assert(math.type(event[key]) == "integer")
+    end
+    assert(event.handle == d.handle and event.seq == d.seq and event.request_id == d.request_id)
+    local row = assert(d.completed[event.index])
+    assert(row.id == event.row_id and type(row.id) == "string", "wrong project row")
+    local loc = row.data.location
+    assert(loc.column_encoding == "utf8-byte" and type(loc.path) == "string"
+        and math.type(loc.line) == "integer" and math.type(loc.column) == "integer")
+    local choice = { query=red.text.trim(d.query), location={
+        path=loc.path, line=loc.line, column=loc.column, column_encoding=loc.column_encoding,
+    }}
+    work.project_selection = choice
+    selected(row)
+    work.project_selection = nil
+    assert(choice.opened and not work.dialog and (choice.query == "" or choice.history_query))
+    request("ProjectOpen", {
+        handle=d.handle, seq=d.seq, request_id=d.request_id, index=event.index, row_id=event.row_id,
+        location=choice.location, direction="current", history_query=choice.history_query or null,
+    })
+end
+
+function project.answer(work, d, cancelled, selected)
     assert(d.query_handler and cancelled)
     d.seq, d.request_id = 0, 0
     d.params.project_search = {handle=d.handle}
@@ -146,6 +192,9 @@ function project.answer(work, d, cancelled)
         local reply = request(method, params)
         assert(reply.ok, reply.error)
         work.dialog = d
+        if type(reply.value) == "table" and reply.value.kind == "select" then
+            return select_row(work, d, reply.value, selected)
+        end
         if reply.value == null then
             cancelled({})
             assert(not d.callback and not d.timer, "uncancelled project search")
