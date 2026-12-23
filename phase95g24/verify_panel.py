@@ -23,7 +23,7 @@ from reference_panel import (
     record,
 )
 from terminal import environment
-from reference_panel import fixed
+from cohort_panel_v2 import fixed
 
 sys.path.insert(0, str(ROOT / "phase95g23"))
 from verify_preview import host, snapshot as previous_snapshot, require

@@ -394,3 +394,63 @@ fn(test-runtime) cancels-deferred-selection-before-an-open-can-write-history() {
     assert(prompt.next-queued() is :none)
   }
 }
+
+fn(test-runtime) leaves-the-results-title-and-both-status-rows-outside-short-project-pickers() {
+  let session = _preview-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-panel = plugins.project-command
+  let picker = _with-preview(_toggle-picker(true, true), _json(PREVIEW_ACTION))
+  _pending-picker(session.&, :picker, _panel-picker(picker)).!
+  let prompt = plugins.dialog.!
+  let body = string-builder/new()
+  for i in 0.until(32) { body.write("x$i\n") }
+  prompt.insert("x".span-bytes()).!
+  _settle-history-query(prompt, body.build())
+  let panel = results-panel/from-picker(prompt, 1).!
+  plugins.results-panel = :some panel
+  session._sync-panel-width()
+  let sizes: span[dimensions] = [
+    .{ width = 120, height = 12 }, .{ width = 120, height = 14 }, .{ width = 104, height = 11 },
+    .{ width = 120, height = 10 }, .{ width = 80, height = 11 }, .{ width = 48, height = 10 },
+  ]
+  for hidden in [false, true] {
+    if hidden { _dispatch-input(session.&, :picker-action :alt-p-f4) }
+    for viewport in sizes {
+      session.resize(viewport)
+      let width = viewport.width
+      let height = viewport.height
+      let capacity = _symbol-height(height) - 1
+      let rows = if hidden capacity else _rows-with-preview(width, capacity)
+      assert(prompt.symbol-height == rows)
+      _dispatch-input(session.&, :page true)
+      assert(prompt.row == rows and prompt.symbol-top == 1)
+      let image = session.current().as-display().render(mem/current-arena())
+      let status = image.row(height - 2).as-span().copied()
+      let bottom = image.row(height - 1).as-span().copied()
+      image.paint-results(panel.rows, 0, 0, height, true)
+      let preview = session.as-picker-preview(prompt)
+      assert(preview.is-some() == prompt.shows-preview(width, height))
+      assert(image.dialog-with-preview(prompt, preview))
+      let title = string-builder/new()
+      for c in image.row(0) { title.write(c.text) }
+      assert(title.build().contains-string(RESULTS_TITLE))
+      let box = _dialog-area(prompt, width, height)
+      assert(box.y >= 1 and box.y + box.height <= height - 2)
+      let hints = string-builder/new()
+      for y in box.y.until(box.y + box.height) {
+        for c in image.row(y) { hints.write(c.text) }
+      }
+      let content = hints.build()
+      for label in ["Find in Files", "Ctrl-Q", "Alt-p / F4", "Ctrl-s", "Ctrl-v", "32 matches"] {
+        assert(content.contains-string(label))
+      }
+      assert(image.row(box.y + 1).[box.x + 4].text == "x")
+      assert(image.row(box.y + 2 + rows).[box.x + 2].text == "›")
+      assert(image.row(height - 2).as-span() == status and image.row(height - 1).as-span() == bottom)
+      _dispatch-input(session.&, :page false)
+      assert(prompt.row == 0 and prompt.symbol-top == 0)
+    }
+  }
+}

@@ -81,8 +81,11 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
   if prompt.live.handle != 0 or prompt.preview-hidden {
     w = w.max(prompt.symbol-width(width) + 4).min(width - 4)
   }
-  let h = rows.min(height - 2)
-  .{ x = (width - w) / 2, y = (height - 2 - h) / 2, width = w, height = h }
+  // Keep row zero for the results title. With an odd spare row, give
+  // the space to the top before compacting a full-height picker.
+  let top: size = if prompt.project is :some project and project.panel 1 else 0
+  let h = rows.min(height - 2 - top)
+  .{ x = (width - w) / 2, y = ((height - 2 - h) / 2).max(top), width = w, height = h }
 }
 
 type zero-width = either { replace, expand-tabs, skip }
@@ -261,8 +264,18 @@ ns for grid {
     let rows = box.height - 4
     let hints = prompt.action-hints()
     if hints.non-empty() {
-      self.*._picker-hints(hints, x, divider + rows, width)
-      rows = rows - 1
+      let results = prompt.matches.len().min(prompt.symbol-height)
+      if prompt.project is :some project and project.panel and preview.is-some() and rows < results + 2 {
+        // A wide, short picker can fill every row above the status bar.
+        // Put shortcuts beside its fixed ASCII title to keep the page,
+        // query, count and preview intact.
+        let offset = prompt.title.len() + 2
+        self.*.fill(x + offset, box.y, width - offset, CURRENT)
+        self.*._picker-hints(hints, x + offset, box.y, width - offset)
+      } else {
+        self.*._picker-hints(hints, x, divider + rows, width)
+        rows = rows - 1
+      }
     }
     if preview is :some clusters {
       let _ = self.*._dialog-line(x, divider + rows, width, clusters, CURRENT, :expand-tabs)

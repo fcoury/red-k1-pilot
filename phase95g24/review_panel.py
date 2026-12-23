@@ -24,13 +24,23 @@ from reference_panel import (
     command,
     begin,
     export,
+    record,
+    F4,
     TITLE,
     GRANT,
     EXPORT,
 )
 from live_panel import relay, raw, close_panel
 
-COMMON = ["split-120", "split-140", "split-120-light", "split-140-light"]
+SHORT = {
+    "wide-12": (120, 12, False),
+    "wide-14": (120, 14, False),
+    "wide-16": (110, 16, False),
+    "compact-11": (104, 11, False),
+    "hidden-10": (120, 10, True),
+    "hidden-11": (80, 11, True),
+}
+COMMON = ["split-120", "split-140", "split-120-light", "split-140-light", *SHORT]
 CANCEL = {
     f"{prefix}-{which}-{cancel}": (prefix, accept, stop)
     for prefix in ("control", "held", "burst")
@@ -69,6 +79,16 @@ ALL = COMMON + list(CANCEL) + list(GUEST) + list(ARGS)
 
 
 def exercise(exe, vm, name):
+    if name in SHORT:
+        width, height, hide = SHORT[name]
+        c = example(
+            name, "j", "k", width=width, height=height, count=32, before=[F4] if hide else []
+        )
+        data = record(exe, c, vm)
+        require(data["picker"]["visible"] and data["picker"]["title"], "covered title")
+        require(data["picker"]["status"] == "32 matches", "lost count")
+        require([v["selected"] for v in data["views"]] == [1, 2, 1], "lost navigation")
+        return
     if name in ARGS:
         opts, reason = ARGS[name]
         with tempfile.TemporaryDirectory(dir=WORK) as d:
