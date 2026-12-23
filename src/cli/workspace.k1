@@ -140,6 +140,7 @@ ns for workspace {
 
   fn _select(*self, index: size) {
     if index == self.active { return }
+    let bar-owner = if self.plugins.breadcrumb-scroll is :some saved saved.owner else self.plugins.bar.owner
     self._leave-breadcrumbs()
     self.leave-document()
     let layout = self.current().windows
@@ -160,6 +161,14 @@ ns for workspace {
     layout.views.[slot] = pane
     state.windows = layout
     self._resize-views()
+    // A temporary extra row can pull the target back one line at EOF.
+    // Retain its previous scroll offsets until the same owner replies.
+    if bar-owner != 0 and layout.split is :single {
+      self.plugins.breadcrumb-scroll = :some .{
+        owner = bar-owner, epoch = self.document-epoch, fitted = self._event-state(),
+        top = pane.top, skip-column = pane.skip-column,
+      }
+    }
   }
 
   fn focus(*self) {

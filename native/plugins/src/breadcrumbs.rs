@@ -53,11 +53,13 @@ pub(super) struct Bar {
     hide_directory: bool,
     hide_file: bool,
     marker: Option<String>,
-    rendered: Option<Trail>,
+    // Lua suppresses repeated updates by window ID. Remember both
+    // possible panes across a split, even while neither bar is painted.
+    rendered: Vec<Trail>,
     window: Option<Window>,
     // The pilot reuses its buffer number after Save As. Distinguish
     // path incarnations in the guest's per-document render cache only.
-    incarnation: u32,
+    renamed: BTreeMap<u64, u32>,
 }
 
 fn printable(s: &str) -> bool {
@@ -111,7 +113,12 @@ impl Bar {
         let window: Window =
             serde_json::from_value(snapshot["window"].clone()).map_err(|_| INVALID)?;
         if window.document_id > i32::MAX as u64
-            || window.breadcrumb_components.len() > 256
+            || window
+                .breadcrumb_components
+                .iter()
+                .map(|part| part.len() + 1)
+                .sum::<usize>()
+                > 4096
             || window
                 .breadcrumb_components
                 .iter()
@@ -123,7 +130,16 @@ impl Bar {
             w.document_id == window.document_id
                 && w.breadcrumb_components != window.breadcrumb_components
         }) {
-            self.incarnation = self.incarnation.checked_add(1).ok_or(INVALID)?;
+            let version = self.renamed.entry(window.document_id).or_default();
+            *version = version.checked_add(1).ok_or(INVALID)?;
+        }
+        if let Some(index) = self
+            .rendered
+            .iter()
+            .position(|entry| entry.window == window.window_id)
+        {
+            let latest = self.rendered.remove(index);
+            self.rendered.push(latest);
         }
         self.window = Some(window);
         let (r, g, b) = if light { (250, 248, 247) } else { (16, 16, 20) };
@@ -133,7 +149,8 @@ impl Bar {
     pub(super) fn windows(&self) -> Option<Value> {
         let w = self.window.as_ref()?;
         let file = w.breadcrumb_components.join("/");
-        let document = (u64::from(self.incarnation) << 31) | w.document_id;
+        let version = self.renamed.get(&w.document_id).copied().unwrap_or(0);
+        let document = (u64::from(version) << 31) | w.document_id;
         Some(json!({"windows":[{
             "id":w.window_id,"window_id":w.window_id,"active":true,
             "buffer_index":w.buffer_index,"document_id":document,
@@ -207,7 +224,11 @@ impl Bar {
             }
             segments.push(part);
         }
-        self.rendered = Some(Trail {
+        self.rendered.retain(|entry| entry.window != id);
+        if self.rendered.len() == 2 {
+            self.rendered.remove(0);
+        }
+        self.rendered.push(Trail {
             window: id,
             path: self.visible(&window.breadcrumb_components).to_vec(),
             segments: Value::Array(segments),
@@ -215,8 +236,13 @@ impl Bar {
         Ok(())
     }
 
+    pub(super) fn close_window(&mut self, id: u64) {
+        self.rendered.retain(|entry| entry.window != id);
+    }
+
     pub(super) fn publish(&self) -> Value {
-        let (Some(w), Some(marker), Some(trail)) = (&self.window, &self.marker, &self.rendered)
+        let (Some(w), Some(marker), Some(trail)) =
+            (&self.window, &self.marker, self.rendered.last())
         else {
             return Value::Null;
         };
@@ -270,7 +296,7 @@ pub(super) fn install(lua: &Lua, ctx: &Table, state: State) -> Result<()> {
                 return Err(mlua::Error::runtime("unknown window bar"));
             }
             bar.marker = None;
-            bar.rendered = None;
+            bar.rendered.clear();
             Ok(())
         })?,
     )?;

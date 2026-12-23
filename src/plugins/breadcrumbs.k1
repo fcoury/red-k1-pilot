@@ -16,6 +16,57 @@ type breadcrumb-options = {
 }
 
 ns for breadcrumb-options {
+  fn is-table(header: string): bool {
+    if header.len() < 3 or (not header.starts-with("[")) or not header.ends-with("]") { return false }
+    let body = header.slice(1, header.len() - 1).split-once(".")
+    require body.after is :some tail else { return false }
+    let parent = body.before.trim-ascii-space()
+    let name = tail.trim-ascii-space()
+    (parent == "plugin_config" or parent == "'plugin_config'" or parent == "\"plugin_config\"") and
+      (name == "barbecue" or name == "'barbecue'" or name == "\"barbecue\"")
+  }
+
+  // The two single-line labels accept TOML literal or basic strings.
+  // Backslash escapes for control characters cannot appear on a bar.
+  fn _label(raw: string): ?string {
+    if raw.len() < 2 { return :none }
+    let quote = raw.[0]
+    if quote != '"' and quote != '\'' { return :none }
+    let out = string-builder/new()
+    let i: size = 1
+    while i < raw.len() {
+      let c = raw.[i]
+      i = i + 1
+      if c == quote {
+        let tail = raw.drop(i).trim-ascii-space()
+        if tail.non-empty() and not tail.starts-with("#") { return :none }
+        return :some out.build()
+      }
+      if quote == '"' and c == '\\' {
+        if i == raw.len() { return :none }
+        let escape = raw.[i]
+        i = i + 1
+        if escape == '"' or escape == '\\' {
+          out.write-byte(escape.as-u8())
+        } else {
+          if escape != 'u' and escape != 'U' { return :none }
+          let digits: size = if escape == 'u' 4 else 8
+          if digits > raw.len() - i { return :none }
+          let cp: u32 = 0
+          for c in raw.slice(i, i + digits) {
+            require c.to-ascii-hex-digit() is :some nibble else { return :none }
+            cp = (cp << 4) + nibble.as[u32]
+          }
+          if cp > 0x10ffff or (cp >= 0xd800 and cp <= 0xdfff) { return :none }
+          utf8/write-codepoint(out.&, cp)
+          i = i + digits
+        }
+      } else { out.write-byte(c.as-u8()) }
+      if out.peek().len() > 4096 { return :none }
+    }
+    :none
+  }
+
   fn parse(*self, key: string, raw: string): status {
     let value = raw.split-once("#").before.trim-ascii-space()
     if key is {
@@ -26,7 +77,7 @@ ns for breadcrumb-options {
       "show_file" -> { self.show-file = :some settings/_boolean(value).try },
       "show_symbols" -> { self.show-symbols = :some settings/_boolean(value).try },
       "separator" or "truncate_marker" -> {
-        require symbol-icons/_quoted(raw) is :ok text and text.len() <= 4096 and
+        require _label(raw) is :some text and
             _safe-breadcrumb(text) else { return :err "expected single-line text up to 4096 bytes" }
         if key == "separator" { self.separator = :some text }
         else { self.truncate-marker = :some text }
@@ -125,6 +176,7 @@ type breadcrumb-bar = {
   owner: u64,
   window-id: size,
   document-id: size,
+  light: bool,
   storage: ?*arena,
   content: breadcrumb-content,
 }
@@ -174,7 +226,8 @@ ns for plugin-host {
 
   fn replace-breadcrumbs(*self, binding: view-binding, content: breadcrumb-content) {
     if self.bar.owner == binding.generation and self.bar.window-id == binding.window-id and
-        self.bar.document-id == binding.document-id and self.bar.content == content { return }
+        self.bar.document-id == binding.document-id and self.bar.light == binding.light and
+        self.bar.content == content { return }
     self.clear-breadcrumbs()
     let storage = arena/init(16 * arena/kb)
     let parts = storage.alloc-buffer[overlay-line](content.segments.len())
@@ -184,7 +237,7 @@ ns for plugin-host {
     let owned: breadcrumb-content = .{ marker = content.marker.copied-in(storage), segments = parts.as-span() }
     self.bar = .{
       owner = binding.generation, window-id = binding.window-id, document-id = binding.document-id,
-      storage = :some storage, content = owned,
+      light = binding.light, storage = :some storage, content = owned,
     }
     self.repaint = true
   }
@@ -194,6 +247,7 @@ ns for workspace {
   // The caller is already replacing or reflowing the active window and
   // invalidating its viewport. Never carry the old row to another document.
   fn _leave-breadcrumbs(*self) {
+    self.plugins.breadcrumb-scroll = :none
     self.plugins.clear-breadcrumbs()
     self.current().windows.has-breadcrumbs = false
   }
@@ -212,6 +266,13 @@ ns for workspace {
     let visible = plugins.bar.owner != 0
     if state.windows.has-breadcrumbs == visible { return }
     let before = self._event-state()
+    if visible and plugins.breadcrumb-scroll is :some saved {
+      plugins.breadcrumb-scroll = :none
+      if saved.owner == plugins.bar.owner and saved.epoch == self.document-epoch and saved.fitted == before {
+        state.windows.current().top = saved.top
+        state.windows.current().skip-column = saved.skip-column
+      }
+    }
     state.windows.has-breadcrumbs = visible
     state.prepare()
     self._publish-changes(before, "WindowBar")
@@ -239,7 +300,61 @@ ns for workspace {
       return :ok message
     }
     if content is :some next { self.plugins.replace-breadcrumbs(binding, next) }
-    else { self.plugins.clear-breadcrumbs() }
+    else {
+      self.plugins.breadcrumb-scroll = :none
+      self.plugins.clear-breadcrumbs()
+    }
     :ok message
+  }
+}
+
+// The modal picker blocks the listener queue. Project only the bundled
+// file icon for its exact extension and color until the theme reply arrives.
+fn _preview-icon(path: string, fg: u32, light: bool): u32 {
+  let name = ""
+  for part in path.split("/") { name = part }
+  let extension = ""
+  for part in name.split(".") { extension = part }
+  let key = string-builder/new()
+  for c in extension { key.write-char(c.to-ascii-lower()) }
+  let pair: { dark: u32, light: u32 } = if key.build() is {
+    "cjs" or "js" or "json" -> .{ dark = 0xcbcb41, light = 0x666620 },
+    "fish" or "sh" -> .{ dark = 0x4d5a5e, light = 0x3a4446 },
+    "jsx" -> .{ dark = 0x20c2e3, light = 0x158197 },
+    "lock" -> .{ dark = 0xbbbbbb, light = 0x5e5e5e },
+    "lua" -> .{ dark = 0x51a0cf, light = 0x366b8a },
+    "md" or "markdown" -> .{ dark = 0xdddddd, light = 0x4a4a4a },
+    "mjs" -> .{ dark = 0xf1e05a, light = 0x504b1e },
+    "rs" -> .{ dark = 0xdea584, light = 0x6f5242 },
+    "toml" -> .{ dark = 0x9c4221, light = 0x753219 },
+    "ts" -> .{ dark = 0x519aba, light = 0x36677c },
+    "zsh" -> .{ dark = 0x89e051, light = 0x447028 },
+    _ -> return fg,
+  }
+  if light and fg == pair.dark { return pair.light }
+  if (not light) and fg == pair.light { return pair.dark }
+  fg
+}
+
+ns for workspace {
+  // The preview borrows labels from the published bar. Its styles live
+  // in the frame only and never replace the worker's committed colors.
+  fn as-breadcrumbs(self: *workspace): breadcrumb-content {
+    let bar = self.plugins.bar
+    require bar.owner != 0 and self.plugins.breadcrumb-options.show-symbols is :some false else {
+      return bar.content
+    }
+    let light = self._preview-theme() ? self.config.light
+    if light == bar.light { return bar.content }
+    let parts = bar.content.segments
+    for part in parts {
+      if part.style.bits != LITERAL_FG { continue }
+      let color = _preview-icon(self.files.[self.active].path(), part.style.fg, light)
+      if color == part.style.fg { break }
+      let copy = parts.copied().inner-buffer()
+      copy.[it-index].style.fg = color
+      return bar.content | .{ segments = copy.as-span() }
+    }
+    bar.content
   }
 }

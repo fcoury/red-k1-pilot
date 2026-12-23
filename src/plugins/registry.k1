@@ -148,6 +148,7 @@ type plugin-host = {
   breadcrumbs: script-grant,
   breadcrumb-options,
   bar: breadcrumb-bar,
+  breadcrumb-scroll: ?{ owner: u64, epoch: u64, fitted: event-state, top: size, skip-column: size },
   parameter-hints: ?bool,
   inlay-epoch: u64,
   pending-inlay: ?inlay-request,
@@ -217,6 +218,7 @@ ns for plugin-host {
     if self.symbol-search is :some search and search.generation == generation { self.close-symbol-search() }
     if self.active.[index].reads-inlay { self.retire-inlay() }
     if self.bar.owner == generation { self.clear-breadcrumbs() }
+    if self.breadcrumb-scroll is :some saved and saved.owner == generation { self.breadcrumb-scroll = :none }
     if self.active.[index].reads-progress { self.release-progress() }
     if self.overlay.owner == generation { self.clear-overlay() }
     if self.guides.owner == generation { self.clear-guides() }

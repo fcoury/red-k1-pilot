@@ -24,8 +24,23 @@ fn(test) reads-only-granted-breadcrumb-settings-and-rejects-malformed-values() {
     "show_symbols", "show_folder_icon=false extra", "separator=12", "truncate_marker=false",
     "separator='a'\n'separator'='b'", "[plugin_config.barbecue]\nenabled=true",
     `separator="\u001b"`, `separator="\u009b"`, `truncate_marker="\u202e"`, `separator="\n"`,
+    `separator="\U0000001B"`, `separator="\U00110000"`, `separator="\U0000D800"`,
+    `separator="\Uffffffff"`, `separator="\Uabcd"`, `separator="\uD835"`,
   ]
   for line in invalid { assert(options.parse("$table$line") is :err) }
+  options.parse(`[ plugin_config . barbecue ]
+separator = "\U0001F4BB" # laptop
+truncate_marker = "\u2026"`).!
+  assert(options.breadcrumb-options.separator is :some "💻")
+  assert-equals(options.breadcrumb-options.marker(), "…")
+  options.parse(`[ 'plugin_config' . "barbecue" ]
+separator = '\U0001F4BB'
+truncate_marker = "\\\\U0001F4BB"`).!
+  assert(options.breadcrumb-options.separator is :some `\U0001F4BB`)
+  assert-equals(options.breadcrumb-options.marker(), `\U0001F4BB`)
+  options.parse(`['plugin_config'."barbecue"]
+show_file=true`).!
+  assert(options.breadcrumb-options.show-file is :some true)
 }
 
 fn(test) limits-breadcrumbs-to-the-requested-root-and-owner() {
@@ -295,4 +310,140 @@ fn(test-runtime) clips-breadcrumb-segments-by-cells-and-inherits-the-retained-st
   assert-equals(row.[0].style, divider)
   assert-equals(row.[3].text, " ")
   assert-equals(row.[4].text, "é")
+}
+
+fn(test-runtime) uses-whole-segment-widths-between-breadcrumb-labels() {
+  let image: grid = .0 | .{ cells = mem/current-arena().alloc-buffer[cell](49), width = 49 }
+  let short = "لا"
+  let wide = "$short${string/wrap-byte-buffer(buffer/filled[u8](39, 120))}"
+  for text in [short, wide] {
+    let segments: span[overlay-line] = [
+      .{ text, style = TEXT }, .{ text = "  ", style = TEXT },
+      .{ text = " ", style = TEXT }, .{ text = "x.rs", style = TEXT },
+    ]
+    image.paint-breadcrumbs(.{ marker = "…", segments })
+    let row = image.row(0)
+    let end = if text == short 1 else 40
+    assert-equals(row.[0].text, "ل")
+    if text == wide {
+      assert-equals(row.[1].text, "ا")
+      for cell in row.slice(2, end) { assert-equals(cell.text, "x") }
+    }
+    assert-equals(row.[end].text, " ")
+    assert-equals(row.[end + 1].text, "")
+    assert-equals(row.[end + 3].text, "")
+    assert-equals(row.[end + 8].text, "s")
+  }
+  // The final glyph can extend past the grid despite an exact fit.
+  image.width = 1
+  image.paint-breadcrumbs(.{ marker = "…", segments = [.{ text = short, style = TEXT }] })
+  assert-equals(image.row(0).[0].text, "ل")
+  // A joined clipped suffix leaves room for a prior segment.
+  image.width = 4
+  image.paint-breadcrumbs(.{ marker = "…", segments = [
+    .{ text = "1234", style = TEXT }, .{ text = "لاx", style = TEXT },
+  ] })
+  assert-equals(image.row(0).[0].text, "…")
+  assert-equals(image.row(0).[1].text, "4")
+  assert-equals(image.row(0).[2].text, "ل")
+  assert-equals(image.row(0).[3].text, "ا")
+  image.paint-breadcrumbs(.{ marker = short, segments = [.{ text = "12345", style = TEXT }] })
+  assert-equals(image.row(0).[0].text, "ل")
+  assert-equals(image.row(0).[1].text, "3")
+  assert-equals(image.row(0).[3].text, "5")
+}
+
+fn(test-runtime) restores-the-file-scroll-position-only-if-the-user-has-not-moved() {
+  for wrap in [true, false] {
+    let session = _state-session(.0 | .{ wrap })
+    defer session.release()
+    let host = session.plugins.&
+    let text = string-builder/new()
+    for 0.until(45) { text.write("item\n") }
+    assert(session.apply-edit(:formatted text.build().span-bytes()))
+    host.replace-breadcrumbs(session._view-binding(1), .0)
+    session._sync-breadcrumbs()
+    _press(session.current(), "G4k")
+    let expected = session.current().windows.current().*
+    assert-equals(expected.cursor.line, 40)
+    assert-equals(expected.top, 24)
+    session.execute("bn").!
+    assert(host.bar.storage is :none)
+    host.replace-breadcrumbs(session._view-binding(1), .0)
+    session._sync-breadcrumbs()
+    session.execute("bp").!
+    assert(host.bar.storage is :none)
+    host.replace-breadcrumbs(session._view-binding(1), .0)
+    session._sync-breadcrumbs()
+    assert-equals(session.current().windows.current().top, expected.top)
+    assert-equals(session.current().windows.bounds-at(0).height, 21)
+    session.execute("bn").!
+    session.execute("bp").!
+    _press(session.current(), "gg")
+    host.replace-breadcrumbs(session._view-binding(1), .0)
+    session._sync-breadcrumbs()
+    assert-equals(session.current().windows.current().top, 0)
+    session.plugin-command("plugin-unload", "one").!
+    assert-equals(session.current().windows.bounds-at(0).height, 22)
+  }
+}
+
+fn(test-runtime) drops-resized-ready-replies-and-releases-the-row-when-disabled() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  let owner = plugin/new("bar", "/bar.lua", ptr/null)
+  owner.reads-breadcrumbs = true
+  owner.last-id = 2
+  owner.register(_json(`{"id":1,"events":["editor:ready","window:layout_changed"],"commands":[]}`)).!
+  plugins.activate(owner).!
+  let batch: plugin-batch = .0 | .{ operation = :ready, sent = true, generations = [2], view = session._view-binding(2) }
+  let reply = _json(`{"id":2,"effects":[],"breadcrumb_bar":$FILE_TRAIL}`)
+  session.resize(.{ width = 60, height = 12 })
+  session.resize(.{ width = 80, height = 24 })
+  _expect-events(plugins, ["editor:ready", "window:layout_changed", "window:layout_changed"])
+  let _ = session._breadcrumb-reply(2, batch.&, reply).!
+  session._sync-breadcrumbs()
+  assert(plugins.bar.storage is :none)
+  assert-equals(session.current().windows.bounds-at(0).height, 22)
+  batch.operation = :event
+  batch.view = session._view-binding(2)
+  let _ = session._breadcrumb-reply(2, batch.&, reply).!
+  session._sync-breadcrumbs()
+  assert-equals(session.current().windows.bounds-at(0).height, 21)
+  batch.view = session._view-binding(2)
+  plugins.breadcrumb-options.enabled = :some false
+  let _ = session._breadcrumb-reply(2, batch.&, _with-field(reply, "breadcrumb_bar", :null)).!
+  session._sync-breadcrumbs()
+  assert-equals(session.current().windows.bounds-at(0).height, 22)
+  batch.view = session._view-binding(2)
+  assert(session._breadcrumb-reply(2, batch.&, reply) is :err)
+  assert(plugins.bar.storage is :none)
+}
+
+fn(test-runtime) projects-only-the-matching-guest-icon-while-the-theme-dialog-owns-the-queue() {
+  let session = _state-session(.0)
+  defer session.release()
+  let file = opened-file/new(session.config, session.dimensions, 2, "/src/colors.js", :some "x".span-bytes())
+  session.files.append-in(heap, file)
+  session.select(2)
+  let plugins = session.plugins.&
+  let icon: overlay-line = .{ text = " ", style = TEXT | .{ fg = 0xcbcb41, bits = LITERAL_FG } }
+  plugins.replace-breadcrumbs(session._view-binding(1), .{ marker = "…", segments = [icon] })
+  session._sync-breadcrumbs()
+  session.invoke-plugin("Mark", false).!
+  _pending-picker(session.&, :themes, _json("{}")).!
+  _dispatch-input(session.&, :arrow 106)
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0xcbcb41)
+  plugins.breadcrumb-options.show-symbols = :some false
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0x666620)
+  assert-equals(plugins.bar.content.segments.[0].style.fg, 0xcbcb41)
+  plugins.dismiss-dialog()
+  session._theme-transition(:some true)
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0xcbcb41)
+  session.config.light = true
+  assert-equals(session.as-breadcrumbs().segments.[0].style.fg, 0x666620)
+  assert-equals(_preview-icon("other.JS", 0x666620, false), 0xcbcb41)
+  assert-equals(_preview-icon("other.rs", 0xcbcb41, true), 0xcbcb41)
+  assert-equals(_preview-icon("other.js", 0x123456, true), 0x123456)
 }

@@ -1,57 +1,58 @@
+// Red measures the full string between segments. Some scripts, including
+// Arabic lam-alef, occupy fewer cells together than the cluster widths sum to.
+fn _breadcrumb-cells(text: string): size {
+  if text.is-empty() { return 0 }
+  plugin-unicode/text-width(text.data-ptr(), text.len()).max(0)
+}
+
+// Clipping alone uses individual grapheme widths. The result borrows the
+// original segment or marker until the bar is replaced or released.
+fn _clip-breadcrumb(text: string, width: size, suffix: bool): string {
+  if width == 0 or text.is-empty() { return "" }
+  require grapheme/as-clusters-in(mem/current-arena(), text) is :some clusters else { return "" }
+  let bytes: size = 0
+  let cells: size = 0
+  for i in 0.until(clusters.len()) {
+    let cluster = clusters.[if suffix clusters.len() - 1 - i else i]
+    if cluster.cells > width - cells { break }
+    cells = cells + cluster.cells
+    bytes = bytes + cluster.text.len()
+  }
+  if suffix text.drop(text.len() - bytes) else text.take(bytes)
+}
+
 ns for grid {
-  // The frame owns cluster lists. Text borrows the published bar for
-  // this paint only, including the marker and any partial segment.
   fn paint-breadcrumbs(self, content: breadcrumb-content) {
     self.fill(0, 0, self.width, TEXT)
-    let frame = mem/current-arena()
-    let parts = frame.alloc-buffer[span[grapheme]](content.segments.len())
+    let parts = content.segments
     let cells: size = 0
-    for part in content.segments {
-      require grapheme/as-clusters-in(frame, part.text) is :some clusters else { return }
-      parts.[it-index] = clusters
-      for cluster in clusters { cells = cells + cluster.cells }
-    }
+    for part in parts { cells = cells + _breadcrumb-cells(part.text) }
     let x: size = 0
     if cells > self.width {
-      require grapheme/as-clusters-in(frame, content.marker) is :some source else { return }
-      let marker = source
-      let remaining = self.width
-      for cluster in marker {
-        if cluster.cells > remaining { marker = marker.take(it-index); break }
-        remaining = remaining - cluster.cells
-      }
-      // Take a suffix of each segment. If a wide glyph fails to fit,
-      // an earlier segment may still fill the last available cell.
+      let marker = _clip-breadcrumb(content.marker, self.width, false)
+      x = _breadcrumb-cells(marker)
+      let remaining = _back(self.width, x)
+      let kept = mem/current-arena().alloc-buffer[overlay-line](parts.len())
       let style = TEXT
       let i = parts.len()
-      while i > 0 {
+      while i > 0 and remaining > 0 {
         i = i - 1
-        let clusters = parts.[i]
-        let first = clusters.len()
-        if remaining > 0 {
-          while first > 0 and clusters.[first - 1].cells <= remaining {
-            first = first - 1
-            remaining = remaining - clusters.[first].cells
-          }
-        }
-        parts.[i] = clusters.drop(first)
-        if parts.[i].non-empty() { style = content.segments.[i].style }
+        let part = parts.[i]
+        let text = _clip-breadcrumb(part.text, remaining, true)
+        if text.non-empty() { style = part.style }
+        kept.[i] = part | .{ text }
+        remaining = _back(remaining, _breadcrumb-cells(text))
       }
-      x = self._breadcrumb-label(x, marker, style)
+      parts = kept.as-span().drop(i)
+      if marker.non-empty() { let _ = self.label(0, 0, marker, style) }
     }
     for part in parts {
-      x = self._breadcrumb-label(x, part, content.segments.[it-index].style)
+      if x >= self.width { break }
+      if part.text.is-empty() { continue }
+      // label bounds each cluster against the row even when the whole
+      // string occupies fewer cells. Advance as Red does after the draw.
+      let _ = self.label(x, 0, part.text, part.style)
+      x = x + _breadcrumb-cells(part.text)
     }
-  }
-
-  fn _breadcrumb-label(self, start: size, clusters: span[grapheme], style): size {
-    let x = start
-    for cluster in clusters {
-      if cluster.cells == 0 { continue }
-      self.fill(x, 0, cluster.cells, style)
-      self.put(x, 0, cluster.text, style)
-      x = x + cluster.cells
-    }
-    x
   }
 }

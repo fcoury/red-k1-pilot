@@ -853,6 +853,9 @@ impl Plugin {
         if let Some(snapshot) = self.initial_bar.take() {
             self.attach_bar(&snapshot).map_err(anyhow::Error::msg)?;
             self.events.entry("editor:ready".into()).or_default();
+            // Reload invalidates the view epoch even if the path stays
+            // put. Republish the cached trail with a fresh host binding.
+            self.events.entry("file:reloaded".into()).or_default();
         }
         {
             let mut turn = self.state.lock().unwrap();
@@ -1023,6 +1026,12 @@ impl Plugin {
                 return Err(INVALID);
             }
             self.attach_bar(&msg["breadcrumbs"])?;
+            if name == "window:closed"
+                && let Some(id) = msg["payload"]["window_id"].as_u64()
+                && let Some(bar) = self.state.lock().unwrap().bar.as_mut()
+            {
+                bar.close_window(id);
+            }
             if (self.layers.is_some() || self.hints.is_some())
                 && let Some(view) = msg.get("view")
             {

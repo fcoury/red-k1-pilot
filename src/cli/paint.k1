@@ -109,7 +109,7 @@ ns for painter {
     if session.find.active() { state.mode = :search }
     state.matches = session.as-search-ink()
     state.guides = session.as-guides()
-    state.breadcrumbs = session.plugins.bar.content
+    state.breadcrumbs = session.as-breadcrumbs()
     state.hints = session.as-inlay-marks()
     if state.label.is-empty() { state.label = "[No Name]" }
     else {

@@ -126,6 +126,33 @@ def check(vm):
         require(
             trial != init and "error" in exchange(vm, [trial])[0], "invalid bar accepted: " + before
         )
+    # Saving under another path can invalidate this buffer's guest
+    # cache. Other buffers must keep their document IDs.
+    probe = dict(
+        init,
+        source=init["source"].replace(
+            'id = "file", text = file,', 'id = "file", text = file .. "/" .. window.document_id,'
+        ),
+    )
+    markers = exchange(
+        vm,
+        [
+            probe,
+            ready,
+            changed,
+            previous,
+            event(6, "file:saved", view("new.rs"), document_id=1),
+            event(7, "window:buffer_changed", other),
+        ],
+    )
+    require(
+        text(markers[2]) == text(markers[-1]) and text(markers[-1]).endswith("/2"),
+        "a rename affected another document",
+    )
+    split = event(3, "window:focused", view("docs/guide.md", 1, win=2))
+    closed = event(4, "window:closed", first, window_id=2)
+    out = exchange(vm, [init, ready, split, closed])
+    require(out[-1]["breadcrumb_bar"] == a["breadcrumb_bar"], "lost surviving window")
     return dict(
         default=a["breadcrumb_bar"],
         light=shown["breadcrumb_bar"],
