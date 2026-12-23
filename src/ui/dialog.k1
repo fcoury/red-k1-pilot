@@ -6,6 +6,10 @@ let DIALOG_ACTIVE: style = .{ fg = 0xe0e0e4, bg = 0x34313d, bits = 1 }
 
 fn _dialog-hint(prompt: *plugin-dialog): string {
   if prompt.project is :some project {
+    if project.toggle and not prompt.submitted {
+      if project.navigable { return " Alt-R toggle regex  Ctrl-H older  Ctrl-L newer Enter Esc/Ctrl-C " }
+      return " Alt-R toggle regex  Esc / Ctrl-C cancel "
+    }
     if project.navigable and not prompt.submitted {
       return " Ctrl-H older  Ctrl-L newer  Enter open  Esc / Ctrl-C cancel "
     }
@@ -128,7 +132,8 @@ ns for grid {
     self.put(end, box.y, " ", CURRENT)
     let hint = _dialog-hint(prompt)
     if prompt.project.is-some() and hint.len() > box.width - 3 {
-      hint = " Ctrl-H Ctrl-L Enter Esc / Ctrl-C cancel "
+      hint = if (prompt.input-mode() is :toggle) " Alt-R Ctrl-H Ctrl-L Enter Esc/Ctrl-C "
+        else " Ctrl-H Ctrl-L Enter Esc / Ctrl-C cancel "
     }
     self.ascii(right - hint.len() - 1, last, hint, DIALOG_EDGE)
   }
@@ -139,7 +144,7 @@ ns for grid {
     let left = grapheme/as-clusters-in(mem/current-arena(), before).!
     // Red fits a full project query before clamping its caret. Zero-cell
     // clusters still occupy bytes in the prompt but never reach the terminal.
-    let project = prompt.input-mode() == :project
+    let project = prompt.input-mode().can-recall()
     let zero: zero-width = if project :skip else :replace
     let minimum: size = if project 0 else 1
     let available = width - minimum
@@ -237,6 +242,10 @@ ns for grid {
     let needed = prompt.status-text.len() + (if prompt.live.busy 2 else 0)
     if prompt.project.is-some() or (prompt.live.references and needed > status-width) { status-width = width }
     else { self.*.ascii(x + status-width, divider, count, DIALOG_EDGE) }
+    if prompt.project is :some project and project.mode is :literal {
+      status-width = width - 10
+      self.*.ascii(x + width - 9, divider, " literal ", DIALOG_TITLE)
+    }
     if prompt.status-text.non-empty() {
       let status = if prompt.live.busy "${prompt.live.spinner()} ${prompt.status-text}" else prompt.status-text
       let _ = self.*._dialog-label(x, divider, status-width, status, DIALOG_EDGE)

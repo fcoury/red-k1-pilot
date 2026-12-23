@@ -307,13 +307,17 @@ end
 function ui.open_picker(title, items, options, handlers)
     if project and options and options.external_filter then
         fields(options, {external_filter=true, placeholder=true, status=true, actions=true, badges=true})
-        assert(options.external_filter == true and #items == 0 and #options.badges == 0)
+        assert(options.external_filter == true and #items == 0)
         local params = picker(title, {placeholder=options.placeholder, status=options.status})
-        if project.split then
+        local d = { method="OpenPicker", params=params, project=true, regex=true }
+        if project.split or project.toggle then
             assert(type(handlers.action) == "function", "missing project action handler")
-            params.actions = project.split_actions(freeze(options.actions), array())
+            local bindings = freeze(options.actions)
+            if project.split then params.actions = project.split_actions(bindings, array()) end
+            if project.toggle then d.toggle = project.toggle_action(bindings) end
         end
-        return schedule({ method="OpenPicker", params=params, project=true }, handlers, true)
+        d.regex = project.read_badges(d, options.badges)
+        return schedule(d, handlers, true)
     end
     local d = { method = "OpenPicker", params = picker(title, options) }
     set_items(d, items)
@@ -361,8 +365,9 @@ function ui.update_picker_items(id, items)
 end
 if project then
     function ui.update_picker_badges(id, badges)
-        assert(pending(id).project and type(badges) == "table" and next(badges) == nil,
-               "unsupported project filters")
+        local d = pending(id)
+        assert(d.project and project.read_badges(d, badges) == d.regex, "wrong project mode")
+        d.confirmed_badges = true
     end
 end
 function ui.update_picker_query(id, text) pending(id).params.query = string_arg(text) end

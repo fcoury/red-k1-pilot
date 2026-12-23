@@ -129,6 +129,11 @@ ns for workspace {
   // The command stream authenticates the owner. Neither document nor
   // workspace grants affect private storage. Never trust a guest owner.
   fn _storage-request(*self, item: plugin, name: string, params: rpc-value): result[string, string] {
+    self._storage-request-for(item, name, params, "")
+  }
+
+  fn _storage-request-for(*self, item: plugin, name: string, params: rpc-value,
+                          project-command: string): result[string, string] {
     require item.lua and self.plugins.locate(item.generation) is :some index and
         self.plugins.active.[index].owner == item.owner and host/millis() < item.deadline else {
       return :err STORAGE_FAILURE
@@ -146,6 +151,15 @@ ns for workspace {
       let value: rpc-value = if key == "latest" and startup.permits(self.plugins.active.[index]) {
         startup.latest(entries) ? :null
       } else { entries.get(key) ? :null }
+      if project-command.non-empty() and key == "filters" {
+        if not self.plugins.permits-project(item, project-command) { return :err STORAGE_FAILURE }
+        let mode = _project-mode(value).try
+        // A previous session may have enabled literal matching. Keep
+        // its bytes intact when this command has only the regex grant.
+        if mode is :literal and self.plugins.project-toggle != project-command {
+          value = _project-filters(:regex)
+        }
+      }
       return :ok `{"ok":true,"value":{"value":${json/to-string(value)}}}`
     }
     require name == "SetStorage" and _only-fields(params, ["key", "value"]) and

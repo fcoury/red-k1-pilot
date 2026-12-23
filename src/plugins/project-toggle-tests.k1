@@ -1,0 +1,228 @@
+fn(test) requires-one-toggle-grant-matching-the-project-command() {
+  let grant = "--grant-project-toggle"
+  let search = "--grant-project-search"
+  let command = "one/Mark"
+  let missing = "--grant-project-toggle requires OWNER/COMMAND"
+  let mismatch = "--grant-project-toggle requires --grant-project-search for the same OWNER/COMMAND"
+  assert(_run([grant]) == :err missing)
+  assert(_run([grant, "one"]) == :err missing)
+  assert(_run([grant, command]) == :err mismatch)
+  assert(_run([grant, command, grant, command]) is :err "Duplicate project toggle grant")
+  for other in ["one/Other", "two/Mark"] {
+    assert(_run([grant, command, search, other]) == :err mismatch)
+  }
+  assert(_run([grant, command, search, command]) is :err "--grant-project-search requires --plugin-host")
+}
+
+fn(test) keeps-both-alt-r-encodings-local-to-the-authorized-picker() {
+  for keys in [:ordinary, :symbols, :project, :toggle false, :toggle true]: span[picker-keys] {
+    let input: decoder = .0 | .{ held = :some 114 }
+    let key = input._escape([], keys)
+    let csi = _project-key(91, "114;3u", keys)
+    if keys is :toggle {
+      assert(key is :toggle-regex and csi is :some :toggle-regex)
+      assert(input.held is :none)
+    } else {
+      assert(key == :key ESCAPE and input.held is :some 114)
+      assert(csi is :none)
+    }
+    for wrong in ["82;3u", "114;5u", "114;3~", "114;3:3u"] {
+      assert(_project-key(91, wrong, keys) is :none)
+    }
+    assert(_project-key(79, "114;3u", keys) is :none)
+    assert(_project-key(91, "104;5u", keys).is-some() == keys.can-recall())
+  }
+}
+
+let REGEX_ACTION: string = `{"key":"Alt-r","action":"toggle_regex","label":"Toggle regex"}`
+
+fn _toggle-picker(regex: bool, splits: bool): rpc-value {
+  let params = if splits _project-actions() else _json(PROJECT_OPEN)
+  let info = _json(`{"handle":7,"regex":$regex,"toggle":$REGEX_ACTION}`)
+  _with-field(params, "project_search", info)
+}
+
+fn(test-runtime) validates-the-toggle-descriptor-grant-and-stored-filters-independently() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  let params = _toggle-picker(true, false)
+  assert(_pending-picker(session.&, :picker, params) is :err)
+  plugins.project-toggle = plugins.project-command
+  assert(_pending-picker(session.&, :picker, _json(PROJECT_OPEN)) is :err)
+  assert(_pending-picker(session.&, :picker, _toggle-picker(false, false)) is :err)
+  assert(_pending-picker(session.&, :picker, _toggle-picker(true, true)) is :err)
+  for info in [
+    `{"handle":7,"regex":true}`, `{"handle":7,"toggle":$REGEX_ACTION}`,
+    `{"handle":7,"regex":true,"toggle":$REGEX_ACTION,"badges":[]}`,
+    `{"handle":7,"regex":true,"toggle":$REGEX_ACTION,"regex":true}`,
+  ] {
+    assert(_pending-picker(session.&, :picker, _with-field(params, "project_search", _json(info))) is :err)
+  }
+  for key in ["key", "action", "label", "extra"] {
+    let bad = _with-field(_json(REGEX_ACTION), key, :str "toggle_hidden")
+    let info = _with-field(params.get("project_search").!, "toggle", bad)
+    assert(_pending-picker(session.&, :picker, _with-field(params, "project_search", info)) is :err)
+  }
+  for invalid in ["42", "[]", "true", "{}", `{"regex":false}`, `{"hidden":true,"follow":false,"ignored":false,"regex":true}`] {
+    plugins.data.commit(_json(`{"one":{"filters":$invalid}}`), u64/max-value).!
+    assert(_pending-picker(session.&, :picker, params) is :err)
+    assert(plugins.data.remember-mode("one", :literal, u64/max-value) is :err)
+    plugins.project-toggle = ""
+    assert(_pending-picker(session.&, :picker, _json(PROJECT_OPEN)) is :err)
+    let key = _json(`{"key":"filters"}`)
+    assert(session._storage-request-for(plugins.active.[0], "GetStorage", key, plugins.project-command) is :err)
+    plugins.project-toggle = plugins.project-command
+  }
+  for key in ["hidden", "ignored", "follow", "extra"] {
+    assert(_project-mode(_with-field(_project-filters(:literal), key, :bool true)) is :err)
+  }
+  plugins.data.commit(_json(`{"one":{"filters":null}}`), u64/max-value).!
+  _pending-picker(session.&, :picker, params).!
+  let prompt = plugins.dialog.!
+  assert(prompt.input-mode() is :toggle false)
+  assert(prompt.actions.is-empty() and not prompt.project.!.navigable)
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  let binding = plugins.queue.[0].documents.&
+  plugins.project-toggle = "one/Other"
+  assert(not prompt.project.!.permitted(plugins, binding, false))
+}
+
+fn(test-runtime) preserves-both-histories-and-masks-literal-mode-for-the-original-grant() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let data = plugins.data.&
+  let entries = `"history_by_cwd":{"/root":["x"]},"picker_history_by_cwd":{"/root":["y"]},"note":4`
+  data.commit(_json(`{"one":{$entries},"two":{"note":true}}`), u64/max-value).!
+  assert(data.project-mode("one") is :ok :regex)
+  data.remember-mode("one", :literal, u64/max-value).!
+  let saved = data.bytes.as-span().copied-in(mem/current-arena())
+  let owners = data.owners().!
+  assert(owners.get("two").!.get("note") is :some :bool true)
+  let filters = json/to-string(_project-filters(:literal))
+  assert-equals(json/to-string(owners.get("one").!), `{$entries,"filters":$filters}`)
+  let item = plugins.active.[0]
+  let key = _json(`{"key":"filters"}`)
+  let command = plugins.project-command
+  for granted in [false, true] {
+    plugins.project-toggle = if granted command else ""
+    let reply = session._storage-request-for(item, "GetStorage", key, command).!
+    let value = _json(reply).get("value").!.get("value").!
+    assert(_project-mode(value).! == (if granted :literal else :regex))
+    assert(data.project-mode("one") is :ok :literal)
+    assert-equals(data.bytes.as-span(), saved)
+  }
+  assert(data.remember-mode("one", :regex, 0) is :err)
+  assert-equals(data.bytes.as-span(), saved)
+  plugins.dismiss-dialog()
+  _pending-picker(session.&, :picker, _toggle-picker(false, false)).!
+  let prompt = plugins.dialog.!
+  let screen = session.current().as-display().render(mem/current-arena())
+  assert(screen.dialog(prompt))
+  let box = _dialog-area(prompt, 80, 24)
+  let line = string-builder/new()
+  for cell in screen.row(box.y + 2) { line.write(cell.text) }
+  let status = line.build()
+  assert(status.contains-string("literal") and status.contains-string(PROJECT_IDLE) and status.contains-string("─"))
+  assert(_dialog-hint(prompt).contains-string("Alt-R"))
+}
+
+fn _pending-toggle(prompt: *plugin-dialog) {
+  let project = prompt.project.!
+  project.phase = :toggle
+  project.sent = project.desired
+  project.seq = prompt.live.seq
+  project.text.clear()
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  prompt.batch.waiting = true
+}
+
+fn(test-runtime) drains-superseded-toggles-and-preserves-the-recall-draft() {
+  let session = _history-session(`{"one":{"picker_history_by_cwd":{"/root":["foo.bar"]}}}`, true)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-toggle = plugins.project-command
+  _pending-picker(session.&, :picker, _toggle-picker(true, true)).!
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  prompt.insert("draft".span-bytes()).!
+  _dispatch-input(session.&, :recall true)
+  _settle-history-query(prompt, "fooXbar\nfoo.bar")
+  assert(prompt.items.len() == 2)
+  _dispatch-input(session.&, :toggle-regex)
+  assert(prompt.as-text() == "foo.bar" and prompt.depth == 1)
+  assert(prompt.items.is-empty() and project.query is :none and prompt.live.displayed == 0)
+  assert(prompt.action-answer(:ctrl-v) is :none and prompt.key(ENTER, 80) is :ok :none)
+  _pending-toggle(prompt)
+  let response = `"query":"foo.bar","request_id":2,"regex":false,"preview":true,"status":"$PROJECT_WAIT"`
+  let reply = _workspace-frame("ProjectToggle", 3, response)
+  for field in ["id", "call", "method", "other"] {
+    assert(project.take-reply(prompt, _with-field(reply, field, :uint 7)) is :err)
+  }
+  for field in ["handle", "seq", "query", "request_id", "regex", "preview", "status", "extra"] {
+    let params = _with-field(reply.get("params").!, field, :uint 9)
+    assert(project.take-reply(prompt, _with-field(reply, "params", params)) is :err)
+  }
+  let forged = _with-field(reply.get("params").!, "regex", :bool true)
+  assert(project.take-reply(prompt, _with-field(reply, "params", forged)) is :err)
+  _dispatch-input(session.&, :toggle-regex)
+  assert(project.mode is :regex and project.sent is :literal and project.desired is :regex)
+  project.take-reply(prompt, reply).!
+  assert(project.mode is :literal and project.desired is :regex and project.phase is :idle)
+  assert(project.request-id == 2 and prompt.items.is-empty())
+  _pending-toggle(prompt)
+  let again = `"query":"foo.bar","request_id":3,"regex":true,"preview":true,"status":"$PROJECT_WAIT"`
+  project.take-reply(prompt, _workspace-frame("ProjectToggle", 4, again)).!
+  assert(project.phase is :scanning and project.mode is :regex)
+  _dispatch-input(session.&, :recall false)
+  assert(prompt.as-text() == "draft" and prompt.depth == 0)
+}
+
+fn(test-runtime) accepts-empty-toggles-without-an-id-and-validates-the-next-timer-mode() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-toggle = plugins.project-command
+  _pending-picker(session.&, :picker, _toggle-picker(true, false)).!
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  _dispatch-input(session.&, :toggle-regex)
+  _pending-toggle(prompt)
+  let empty = `"query":"","preview":true,"regex":false,"status":"$PROJECT_IDLE"`
+  assert(project.take-reply(prompt, _workspace-frame("ProjectToggle", 1, `$empty,"request_id":1`)) is :err)
+  project.take-reply(prompt, _workspace-frame("ProjectToggle", 1, `$empty,"request_id":0`)).!
+  assert(project.phase is :idle and project.request-id == 0 and project.mode is :literal)
+  prompt.insert("[".span-bytes()).!
+  project.seq = prompt.live.seq
+  project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+  project.phase = :timer
+  prompt.batch.waiting = true
+  let search = `"query":"[","request_id":1,"preview":true`
+  assert(project.take-reply(prompt, _workspace-frame("ProjectSearch", 2, `$search,"regex":true`)) is :err)
+  project.take-reply(prompt, _workspace-frame("ProjectSearch", 2, `$search,"regex":false`)).!
+  assert(project.phase is :scanning and project.request-id == 1)
+}
+
+fn(test-runtime) matches-literal-metacharacters-with-smart-case-and-byte-columns() {
+  let cases: span[{ pattern: string, count: size }] = [
+    .{ pattern = "foo.bar", count = 2 }, .{ pattern = "Foo.bar", count = 1 },
+    .{ pattern = "[", count = 1 }, .{ pattern = "画.", count = 1 },
+  ]
+  for sample in cases {
+    let query = file-query/new(1, 1, 1)
+    defer query.release()
+    query.configure-project-mode(sample.pattern, :literal).!
+    _feed-search(query, "🌙 Foo.bar\nfooXbar\nfoo.bar\n[\n画.\n画X")
+    for 0.until(8) { if query.length == 0 or query._matches("/root") { break } }
+    assert-equals(query.total, sample.count)
+    if sample.pattern == "foo.bar" { assert-equals(query.rows.[0].display.!.annotation, "sub/:1:6") }
+  }
+  let query = file-query/new(1, 1, 1)
+  defer query.release()
+  let huge = string/wrap-byte-buffer(buffer/filled[u8](MAX_SEARCH_BYTES + 1, 97))
+  assert(query.configure-project-mode(huge, :literal) is :err "Search too large")
+}

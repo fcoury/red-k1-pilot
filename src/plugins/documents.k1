@@ -214,8 +214,9 @@ ns for workspace {
     }
     let binding = batch.documents.&
     let request = _document-call(reply, item.last-id, binding.calls).try
-    if self.plugins.opens-project(binding) and
-        ((not _project-call(request, binding.calls)) or host/child-current(item.child) != 1) {
+    if (self.plugins.opens-project(binding) or self.plugins.toggles-project(binding)) and
+        ((not self._current-project(item, binding)) or (not _project-call(request, binding.calls)) or
+          host/child-current(item.child) != 1) {
       return :err COMMAND_FAILED
     }
     let ready-read = batch.operation is :ready and request.method is :storage "GetStorage"
@@ -280,7 +281,7 @@ ns for workspace {
     let result = if request.method is :restore {
       self._restore-request(item, batch, request.params)
     } else if request.method is :storage name {
-      let answer = self._storage-request(item, name, request.params)
+      let answer = self._storage-request-for(item, name, request.params, binding.project-command)
       if ready-read and request.params.get("key") is :some :str "latest" {
         batch.read-latest = answer is :ok body and body.len() <= MAX_PLUGIN_PAYLOAD
       }

@@ -27,6 +27,22 @@ const BUDGET: Duration = Duration::from_millis(250);
 /// opaque handle until one call to red_project_free.
 #[no_mangle]
 pub unsafe extern "C" fn red_project_compile(pattern: *const u8, len: usize) -> *mut RegexMatcher {
+    unsafe { compile_project(pattern, len, false) }
+}
+
+/// Compile a literal query with the same smart-case and line rules as Red.
+/// # Safety
+/// The input must be readable for len bytes. Release the returned handle
+/// with red_project_free, exactly as for red_project_compile.
+#[no_mangle]
+pub unsafe extern "C" fn red_project_compile_literal(
+    pattern: *const u8,
+    len: usize,
+) -> *mut RegexMatcher {
+    unsafe { compile_project(pattern, len, true) }
+}
+
+unsafe fn compile_project(pattern: *const u8, len: usize, literal: bool) -> *mut RegexMatcher {
     if pattern.is_null() || len == 0 || len > MAX_PATTERN {
         return std::ptr::null_mut();
     }
@@ -38,6 +54,7 @@ pub unsafe extern "C" fn red_project_compile(pattern: *const u8, len: usize) -> 
         .multi_line(true)
         .line_terminator(Some(b'\n'))
         .ban_byte(Some(0))
+        .fixed_strings(literal)
         .build(text)
         .map_or(std::ptr::null_mut(), |m| Box::into_raw(Box::new(m)))
 }
@@ -199,6 +216,26 @@ mod tests {
             assert!(unsafe { red_project_compile(pattern.as_ptr(), pattern.len()) }.is_null());
         }
         unsafe { red_project_free(std::ptr::null_mut()) };
+    }
+
+    #[test]
+    fn literal_project_matches_keep_smart_case_and_utf8_byte_offsets() {
+        for (pattern, line, range) in [
+            ("foo.bar", "FOOxBAR 画 Foo.Bar", Some((12, 19))),
+            ("Foo.Bar", "foo.bar", None),
+            ("[", "é[", Some((2, 3))),
+            (r"\d+", r"3 \d+", Some((2, 5))),
+        ] {
+            let matcher = unsafe { red_project_compile_literal(pattern.as_ptr(), pattern.len()) };
+            assert!(!matcher.is_null());
+            let mut hit = ByteRange { start: 0, end: 0 };
+            let count =
+                unsafe { red_project_matches(matcher, line.as_ptr(), line.len(), &mut hit, 1) };
+            unsafe { red_project_free(matcher) };
+            assert_eq!(count, usize::from(range.is_some()));
+            assert_eq!((count == 1).then_some((hit.start, hit.end)), range);
+        }
+        assert!(unsafe { red_project_compile_literal(std::ptr::null(), 1) }.is_null());
     }
 
     fn find(text: &[u8], pattern: &[u8], output: &mut [ByteRange]) -> usize {

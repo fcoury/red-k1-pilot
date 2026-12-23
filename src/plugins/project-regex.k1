@@ -3,6 +3,7 @@ ns(lib("redunicode")) search-regex {
   // line and returns start/end byte offsets, including zero-width matches.
   // Capacity + 1 signals a full valid prefix. SIZE_MAX signals failure.
   fn(extern("red_project_compile")) compile-project(pattern: ptr, len: size): ptr
+  fn(extern("red_project_compile_literal")) compile-literal(pattern: ptr, len: size): ptr
   fn(extern("red_project_matches")) project-matches(matcher: ptr, text: ptr, len: size,
                                                   output: ptr, capacity: size): size
   fn(extern("red_project_free")) free-project(matcher: ptr)
@@ -13,12 +14,19 @@ ns(lib("redunicode")) search-regex {
 type project-regex = { compiled: ptr, output: buffer[search-hit], failure: string }
 
 ns for file-query {
-  // Only a validated picker timer can request regex matching. The ordinary
-  // SearchWorkspaceContent grant continues to accept literal patterns only.
   fn configure-project(*self, query: string): status {
+    self.configure-project-mode(query, :regex)
+  }
+
+  // Only the project picker uses the acknowledged mode. Ordinary file
+  // queries keep their own literal matcher and do not share these filters.
+  fn configure-project-mode(*self, query: string, mode: project-mode): status {
     if self.project.is-some() or query.is-empty() { return :err "Invalid regex" }
     if query.len() > MAX_SEARCH_BYTES { return :err "Search too large" }
-    let compiled = search-regex/compile-project(query.data-ptr(), query.len())
+    let compiled = if mode is {
+      :regex -> search-regex/compile-project(query.data-ptr(), query.len()),
+      :literal -> search-regex/compile-literal(query.data-ptr(), query.len()),
+    }
     if compiled.is-null() { return :err "Invalid regex" }
     self.project = :some self.storage.push[project-regex](.{
       compiled, output = self.storage.alloc-buffer[search-hit](SPANS_PER_LINE), failure = "",

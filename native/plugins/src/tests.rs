@@ -47,6 +47,20 @@ fn project_open_requires_search_and_an_explicit_root() {
 }
 
 #[test]
+fn project_toggle_requires_a_search_grant_but_no_navigation() {
+    let mut request = json!({"id":1,"op":"load","owner":"project_search","language":"lua",
+        "source":"require('red').command {name='Go',run=function() end}",
+        "project_toggle":true});
+    assert!(Guest::load(&request, None).is_err());
+    request["project_search"] = true.into();
+    assert!(Guest::load(&request, None).is_ok());
+    for value in [json!(false), json!(1), json!("true"), Value::Null] {
+        request["project_toggle"] = value;
+        assert!(Guest::load(&request, None).is_err());
+    }
+}
+
+#[test]
 fn project_search_topics_are_private_to_explicit_lua() {
     let mut msg = json!({"id":1,"op":"load","language":"lua","owner":"lookup",
         "source":r#"local r=require('red')

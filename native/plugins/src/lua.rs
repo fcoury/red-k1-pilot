@@ -351,7 +351,7 @@ fn host_request(
             let update = matches!(
                 method.as_str(),
                 "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols" | "ReferenceDone"
-                    | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate"
+                    | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle"
             );
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
@@ -390,6 +390,7 @@ fn host_request(
                     | "ProjectQuery"
                     | "ProjectSearch"
                     | "ProjectUpdate"
+                    | "ProjectToggle"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
                     | "DocumentSymbols"
@@ -450,7 +451,7 @@ fn host_request(
                 matches!(
                     method.as_str(),
                     "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols"
-                        | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate"
+                        | "ProjectQuery" | "ProjectSearch" | "ProjectUpdate" | "ProjectToggle"
                 )
             }
         };
@@ -652,8 +653,14 @@ impl Plugin {
         let project_root = config["project_root"]
             .as_str()
             .filter(|_| !readonly && config["project_search"] == true);
+        let toggle =
+            config["project_toggle"] == true && config["project_search"] == true && !readonly;
         let project_access = if let Some(root) = project_root {
-            Some(lua.to_value(&json!({"root":root, "split":config["project_split"] == true}))?)
+            Some(lua.to_value(
+                &json!({"root":root, "split":config["project_split"] == true, "toggle":toggle}),
+            )?)
+        } else if toggle {
+            Some(lua.to_value(&json!({"toggle":true}))?)
         } else {
             None
         };

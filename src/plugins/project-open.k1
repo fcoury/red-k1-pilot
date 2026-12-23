@@ -175,9 +175,14 @@ ns for workspace {
   }
 
   fn _current-opening(self: *workspace, item: plugin, batch: *plugin-batch, prompt: *plugin-dialog): bool {
-    self._owns-dialog(prompt, item, batch) and self.plugins.opens-project(batch.documents.&) and
+    self.plugins.opens-project(batch.documents.&) and self._current-project-reply(item, batch, prompt)
+  }
+
+  fn _current-project-reply(self: *workspace, item: plugin, batch: *plugin-batch, prompt: *plugin-dialog): bool {
+    self._owns-dialog(prompt, item, batch) and
       self._current-project(item, batch.documents.&) and self.plugins.locate(item.generation) is :some i and
-      self.plugins.active.[i].child == item.child and self.plugins.active.[i].last-id == item.last-id and
+      self.plugins.active.[i].owner == item.owner and self.plugins.active.[i].child == item.child and
+      self.plugins.active.[i].last-id == item.last-id and
       host/millis() < item.deadline and host/child-current(item.child) == 1
   }
 
@@ -219,7 +224,10 @@ ns for workspace {
   // recoverable command error, while a forged proposal retires the worker.
   fn _finish-project-open(*self, item: plugin, batch: *plugin-batch, prompt: *plugin-dialog,
                           project: *project-picker, reply: rpc-value): result[string, string] {
-    if not self._current-opening(item, batch, prompt) { return :err COMMAND_FAILED }
+    if (not self._current-opening(item, batch, prompt)) or
+        not project.permitted(self.plugins.&, batch.documents.&, prompt.actions.non-empty()) {
+      return :err COMMAND_FAILED
+    }
     let row = project.check-reply(prompt, reply).try
     if project.cancelled { return :ok "" }
     require row.target is :some target and project.accepted is :some choice else { return :err COMMAND_FAILED }

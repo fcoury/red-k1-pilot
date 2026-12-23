@@ -200,6 +200,9 @@ function red.storage.set(key, ...)
     if queue and queue.project_selection then
         return project.history(queue.project_selection, key, value)
     end
+    if project and project.active() then
+        return project.store_filter(project.active(), key, value)
+    end
     if value == nil then value = null end
     local _, err = call("SetStorage", { key = key, value = value })
     if err then return nil, err end

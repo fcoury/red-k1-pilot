@@ -5,9 +5,44 @@ local root = access and access.root
 local project, listeners = {}, {}
 local first_match = "workspace_search:first_match"
 project.split = access and access.split
+project.toggle = access and access.toggle
 
 local directions = {open_horizontal="horizontal", open_vertical="vertical"}
 local split_keys = {open_horizontal="Ctrl-s", open_vertical="Ctrl-v"}
+
+function project.toggle_action(bindings)
+    assert(type(bindings) == "table" and getmetatable(bindings) == getmetatable(red.array()))
+    local found
+    for _, entry in ipairs(bindings) do
+        if entry.key == "Alt-r" or entry.action == "toggle_regex" then
+            assert(not found and entry.key == "Alt-r" and entry.action == "toggle_regex"
+                and entry.label == "Toggle regex", "invalid regex binding")
+            found = {key=entry.key, action=entry.action, label=entry.label}
+        end
+    end
+    return assert(found, "missing regex binding")
+end
+
+function project.read_badges(d, badges)
+    assert(type(badges) == "table")
+    if next(badges) == nil then return true end
+    assert(d.toggle and rawget(badges, 1) == "literal" and next(badges) == 1
+        and next(badges, 1) == nil, "unsupported project filters")
+    return false
+end
+
+-- The action may propose exactly one preference. K1 independently
+-- reconstructs the stored value after checking the continuation.
+function project.store_filter(d, key, value)
+    assert(d.toggle and d.stage == "toggle" and not d.saved and key == "filters")
+    local flags = freeze(value)
+    assert(type(flags) == "table" and flags.regex == d.regex and flags.hidden == false
+        and flags.ignored == false and flags.follow == false, "unsupported filter change")
+    for k in pairs(flags) do
+        assert(k == "regex" or k == "hidden" or k == "ignored" or k == "follow")
+    end
+    d.saved = true
+end
 
 -- ProjectSearch registers other actions too. Only the two authorized
 -- shortcuts may be presented, each under its original guest binding.
@@ -57,8 +92,9 @@ end
 
 function project.register(spec, callback)
     local d = assert(project.active())
-    assert(d.stage == "timer" and not d.callback and type(callback) == "function")
-    assert(spec.pattern == d.query and spec.regex == true and spec.preview == true
+    assert((d.stage == "timer" or (d.stage == "toggle" and d.saved))
+        and not d.callback and type(callback) == "function")
+    assert(spec.pattern == d.query and spec.regex == d.regex and spec.preview == true
         and not spec.ignored and not spec.hidden and not spec.follow and spec.generation == nil,
         "unsupported search options")
     d.request_id = d.request_id + 1
@@ -84,17 +120,20 @@ end
 
 local function refresh(d, items, callback, ...)
     d.expected, d.count, d.params.status = {}, nil, nil
+    d.confirmed_badges = false
     for i, row in ipairs(items) do
         assert(i <= 500 and type(row.id) == "string")
         d.expected[i] = row.id
     end
     callback(...)
     d.expected = nil
+    assert(not d.toggle or d.confirmed_badges, "missing project badges")
     assert(d.count and type(d.params.status) == "string", "missing search update")
 end
 
 local event_fields = {
     query={query=true}, timer={timer_id=true},
+    toggle={query=true,regex=true},
     first={request_id=true, item=true}, result={request_id=true, result=true},
 }
 
@@ -116,7 +155,33 @@ local function validate_result(result)
     end
 end
 
-local function update(d, event)
+local function change_query(d, event)
+    d.stage, d.seq, d.query = "query", event.seq, event.query
+    refresh(d, {}, d.query_handler, d.query)
+    assert(not d.callback and (d.timer ~= nil) == (#d.query > 0), "search not replaced")
+end
+
+local function toggle(d, event, action, out)
+    assert(d.toggle and event.regex == (not d.regex) and action, "unexpected regex toggle")
+    -- Input can advance while another response is draining. Bring the
+    -- guest up to date before it cancels the old timer or scanner.
+    if d.query ~= event.query then change_query(d, event) end
+    local previous = d.request_id
+    d.stage, d.seq, d.regex, d.saved = "toggle", event.seq, event.regex, false
+    refresh(d, {}, action, {action=d.toggle.action, query=d.query})
+    assert(d.saved and not d.timer and d.count == 0, "incomplete regex toggle")
+    if d.query == "" then
+        assert(not d.callback and d.request_id == previous)
+        d.stage, out.request_id = "query", 0
+    else
+        assert(d.callback and d.request_id == previous + 1, "missing immediate search")
+        d.stage, out.request_id = "started", d.request_id
+    end
+    out.query, out.regex, out.preview, out.status = d.query, d.regex, true, d.params.status
+    return "ProjectToggle", out
+end
+
+local function update(d, event, action)
     assert(type(event) == "table" and math.type(event.handle) == "integer" and event.handle == d.handle
         and math.type(event.seq) == "integer", "foreign search handle")
     local fields = assert(event_fields[event.kind], "unknown search event")
@@ -124,12 +189,11 @@ local function update(d, event)
         assert(k == "kind" or k == "handle" or k == "seq" or fields[k], "unknown search field")
     end
     local out = {handle=d.handle, seq=event.seq}
-    if event.kind == "query" then
+    if event.kind == "query" or event.kind == "toggle" then
         assert(event.seq > d.seq and type(event.query) == "string")
         d.completed = nil
-        d.stage, d.seq, d.query = "query", event.seq, event.query
-        refresh(d, {}, d.query_handler, d.query)
-        assert(not d.callback and (d.timer ~= nil) == (#d.query > 0), "search not replaced")
+        if event.kind == "toggle" then return toggle(d, event, action, out) end
+        change_query(d, event)
         out.query, out.status = d.query, d.params.status
         out.timer_id, out.delay_ms = d.timer, d.timer and 100 or 0
         return "ProjectQuery", out
@@ -142,7 +206,7 @@ local function update(d, event)
         assert(d.callback, "missing search request")
         d.stage = "started"
         out.query, out.request_id = d.query, d.request_id
-        out.regex, out.preview = true, true
+        out.regex, out.preview = d.regex, true
         return "ProjectSearch", out
     end
     assert(d.callback and math.type(event.request_id) == "integer"
@@ -223,8 +287,12 @@ end
 
 function project.answer(work, d, cancelled, selected, action)
     assert(d.query_handler and cancelled)
-    d.seq, d.request_id = 0, 0
+    d.seq, d.request_id, d.query = 0, 0, ""
     d.params.project_search = {handle=d.handle}
+    if d.toggle then
+        d.params.project_search.toggle = d.toggle
+        d.params.project_search.regex = d.regex
+    end
     local method, params = d.method, d.params
     while true do
         local reply = request(method, params)
@@ -239,7 +307,7 @@ function project.answer(work, d, cancelled, selected, action)
             work.dialog = nil
             return
         end
-        method, params = update(d, reply.value)
+        method, params = update(d, reply.value, action)
         assert(work.dialog == d, "project picker replaced")
         work.dialog = nil
     end

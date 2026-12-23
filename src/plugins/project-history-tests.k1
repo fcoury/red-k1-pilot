@@ -128,7 +128,8 @@ fn(test-runtime) retires-selected-results-on-recall-and-rejects-the-old-acknowle
 }
 
 fn(test-runtime) commits-raw-enter-queries-apart-from-trimmed-split-history() {
-  let session = _history-session(`{"one":{"history_by_cwd":null,"filters":42,
+  let filters = `{"hidden":false,"ignored":false,"follow":false,"regex":false}`
+  let session = _history-session(`{"one":{"history_by_cwd":null,"filters":$filters,
     "picker_history_by_cwd":{"/other":["private"]}},"two":{"key":true}}`, true)
   defer session.release()
   let data = session.plugins.data.&
@@ -150,7 +151,7 @@ fn(test-runtime) commits-raw-enter-queries-apart-from-trimmed-split-history() {
   assert-equals(_as-project-history(entries, PICKER_HISTORY_KEY, "/root").!, [" a ", "b", " a ", "a"])
   assert-equals(_as-project-history(entries, "history_by_cwd", "/root").!, ["b", "right", "a"])
   assert-equals(_as-project-history(entries, PICKER_HISTORY_KEY, "/other").!, ["private"])
-  assert(_unsigned(entries.get("filters")) == :some 42)
+  assert-equals(json/to-string(entries.get("filters").!), filters)
   assert(owners.get("two").!.get("key") is :some :bool true)
 }
 

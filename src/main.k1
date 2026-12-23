@@ -14,6 +14,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-breadcrumb-jumps OWNER] [--grant-split-breadcrumbs OWNER]
               [--grant-split-symbols OWNER] [--grant-split-jumps OWNER]
               [--grant-symbols OWNER/COMMAND] [--grant-project-search OWNER/COMMAND]
+              [--grant-project-toggle OWNER/COMMAND]
               [--grant-project-open OWNER/COMMAND] [--grant-project-split OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
@@ -72,6 +73,9 @@ preview in symbol and reference pickers with Alt-p or F4.
 Use --grant-project-search OWNER/COMMAND with --plugin OWNER.lua to search
 saved text under --root from Find in Files. Type a regex. Escape or Ctrl-C
 closes the picker. This grant allows previews only, with no file navigation.
+Add --grant-project-toggle OWNER/COMMAND for the same command to switch
+between regex and literal matching with Alt-R. Use --plugin-state PATH
+to remember the mode between sessions.
 Add --grant-project-open OWNER/COMMAND for the same command to press Enter
 on a completed match, open it in the current pane and remember the query
 for that workspace. Only unchanged saved results can open. Press Ctrl-H
@@ -175,8 +179,15 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     },
     :recall older -> {
       if (not session.agent.modal()) and session.plugins.dialog is :some prompt and
-          prompt.input-mode() == :project {
+          prompt.input-mode().can-recall() {
         prompt._recall(older)
+      }
+    },
+    :toggle-regex -> {
+      if (not session.agent.modal()) and session.plugins.dialog is :some prompt and
+          prompt.project is :some project and project.toggle {
+        project.desired = project.desired.flipped()
+        prompt._query-edited()
       }
     },
     :picker-action key -> {
@@ -335,6 +346,7 @@ fn _run(args: span[string]): status {
   let workspace-command = ""
   let reference-command = ""
   let project-command = ""
+  let project-toggle = ""
   let project-open = ""
   let project-split = ""
   let grants: list[string] = .0
@@ -380,6 +392,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-project-search requires OWNER/COMMAND" }
         if project-command.non-empty() { return :err "Duplicate project search grant" }
         project-command = arg
+      } else if option == "--grant-project-toggle" {
+        if not _valid-grant(arg) { return :err "--grant-project-toggle requires OWNER/COMMAND" }
+        if project-toggle.non-empty() { return :err "Duplicate project toggle grant" }
+        project-toggle = arg
       } else if option == "--grant-project-open" {
         if not _valid-grant(arg) { return :err "--grant-project-open requires OWNER/COMMAND" }
         if project-open.non-empty() { return :err "Duplicate project open grant" }
@@ -481,14 +497,15 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.21)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.22)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-project-search" or "--grant-project-open" or "--grant-project-split" or "--grant-references" or
+      "--grant-project-search" or "--grant-project-toggle" or
+      "--grant-project-open" or "--grant-project-split" or "--grant-references" or
       "--grant-workspace-symbols" or "--grant-symbols" or
       "--grant-split-jumps" or "--grant-split-symbols" or "--grant-split-breadcrumbs" or
       "--grant-breadcrumb-jumps" or
@@ -518,6 +535,10 @@ fn _run(args: span[string]): status {
     if state-path.is-empty() { return :err "--grant-restore requires --plugin-state" }
   }
   if option == "--grant-project-search" { return :err "--grant-project-search requires OWNER/COMMAND" }
+  if option == "--grant-project-toggle" { return :err "--grant-project-toggle requires OWNER/COMMAND" }
+  if project-toggle.non-empty() and project-toggle != project-command {
+    return :err "--grant-project-toggle requires --grant-project-search for the same OWNER/COMMAND"
+  }
   if option == "--grant-project-open" { return :err "--grant-project-open requires OWNER/COMMAND" }
   if option == "--grant-project-split" { return :err "--grant-project-split requires OWNER/COMMAND" }
   if project-split.non-empty() and project-split != project-open {
@@ -667,7 +688,8 @@ fn _run(args: span[string]): status {
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
-      project-search, project-command, project-open, project-split, symbol-icons = settings.symbol-icons,
+      project-search, project-command, project-open, project-split, project-toggle,
+      symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
       search-grants = search-grants.as-span(),

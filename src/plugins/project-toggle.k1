@@ -1,0 +1,80 @@
+// Zero is the original regex behavior. The worker can only confirm a
+// mode change after the host has sent the matching picker continuation.
+type project-mode = either { regex, literal }
+
+ns for project-mode {
+  fn from-regex(regex: bool): project-mode { if regex :regex else :literal }
+
+  fn flipped(self): project-mode { if (self is :regex) :literal else :regex }
+}
+
+fn _project-mode(value: rpc-value): result[project-mode, string] {
+  if value is :null { return :ok :regex }
+  require _only-fields(value, ["hidden", "ignored", "follow", "regex"]) and
+      value.get("hidden") is :some :bool false and value.get("ignored") is :some :bool false and
+      value.get("follow") is :some :bool false and value.get("regex") is :some :bool regex
+    else { return :err STORAGE_FAILURE }
+  :ok project-mode/from-regex(regex)
+}
+
+// Construct the settings locally in the request arena. Only the mode
+// crosses the picker boundary and no guest can supply visibility options.
+fn _project-filters(mode: project-mode): rpc-value {
+  :object [
+    .{ key = "hidden", value = :bool false },
+    .{ key = "ignored", value = :bool false },
+    .{ key = "follow", value = :bool false },
+    .{ key = "regex", value = :bool (mode is :regex) },
+  ]
+}
+
+ns for plugin-data {
+  fn project-mode(self, owner: string): result[project-mode, string] {
+    let owners = self.owners().try
+    require owners.get(owner) is :some entries else { return :ok :regex }
+    _project-mode(entries.get("filters") ? :null)
+  }
+
+  fn remember-mode(*self, owner: string, mode: project-mode, deadline: u64): status {
+    let owners = self.owners().try
+    let entries = owners.get(owner) ? :object .0
+    let _ = _project-mode(entries.get("filters") ? :null).try
+    if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
+    let updated = _with-field(entries, "filters", _project-filters(mode))
+    self.commit(_with-field(owners, owner, updated), deadline)
+  }
+}
+
+ns for plugin-host {
+  fn toggles-project(self: *plugin-host, binding: *document-binding): bool {
+    self.project-toggle.non-empty() and self.project-toggle == self.project-command and
+      self.project-toggle == binding.project-command
+  }
+}
+
+ns for project-picker {
+  fn permitted(self: *project-picker, host: *plugin-host, binding: *document-binding, splits: bool): bool {
+    self.navigable == host.opens-project(binding) and self.toggle == host.toggles-project(binding) and
+      splits == host.splits-project(binding)
+  }
+
+  fn _take-toggle(*self, params: rpc-value, query: string, current: bool): status {
+    require self.toggle and self.sent == self.mode.flipped() and
+        _only-fields(params, ["handle", "seq", "query", "regex", "preview", "request_id", "status"]) and
+        params.get("query") is :some :str echo and echo == query and
+        params.get("regex") is :some :bool regex and project-mode/from-regex(regex) == self.sent and
+        params.get("preview") is :some :bool true and
+        _unsigned(params.get("request_id")) is :some id and params.get("status") is :some :str label
+      else { return :err COMMAND_FAILED }
+    if query.is-empty() {
+      if id != 0 or label != PROJECT_IDLE { return :err COMMAND_FAILED }
+    } else {
+      if id != self.request-id + 1 or label != PROJECT_WAIT { return :err COMMAND_FAILED }
+      // Superseded searches still consumed a request ID in Lua.
+      self.request-id = id
+    }
+    self.mode = self.sent
+    self.phase = if current and query.non-empty() :scanning else :idle
+    :ok
+  }
+}

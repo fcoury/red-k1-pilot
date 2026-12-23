@@ -45,7 +45,11 @@ ns for workspace {
     if prompt.project is :some project {
       if not self._current-project(item, batch.documents.&) { return :err FILE_DENIED }
       project.navigable = self.plugins.opens-project(batch.documents.&)
-      if prompt.actions.non-empty() != self.plugins.splits-project(batch.documents.&) {
+      if not project.permitted(self.plugins.&, batch.documents.&, prompt.actions.non-empty()) {
+        return :err INVALID_DIALOG
+      }
+      let saved = self.plugins.data.project-mode(item.owner).try
+      if project.toggle and project.mode != saved {
         return :err INVALID_DIALOG
       }
       if project.navigable { prompt.load-project-history(self.plugins.data, item.owner, self.root).try }
@@ -98,7 +102,9 @@ ns for workspace {
   fn _answer-dialog(*self, prompt: *plugin-dialog, item: *plugin, value: string): status {
     if prompt.project is :some project {
       let binding = self.plugins.queue.[0].documents.&
-      if (not self._current-project(item.*, binding)) or host/child-current(item.child) != 1 {
+      if (not self._current-project(item.*, binding)) or
+          (not project.permitted(self.plugins.&, binding, prompt.actions.non-empty())) or
+          host/child-current(item.child) != 1 {
         return :err COMMAND_FAILED
       }
       if value != "null" {

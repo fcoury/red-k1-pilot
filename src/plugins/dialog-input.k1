@@ -95,7 +95,7 @@ ns for plugin-dialog {
     if not utf8/is-valid(bytes) { return :err "Invalid UTF-8 paste" }
     let lines = self._prompt-lines(bytes)
     // Even a paste starting with a newline detaches project recall.
-    if lines.len() == 0 and self.input-mode() != :project { return :ok }
+    if lines.len() == 0 and not self.input-mode().can-recall() { return :ok }
     self._replace(if self.selected 0 else self.caret-byte, lines)
   }
 

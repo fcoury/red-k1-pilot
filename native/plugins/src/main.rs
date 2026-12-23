@@ -88,6 +88,12 @@ impl Guest {
     fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
+        if let Some(toggle) = msg.get("project_toggle") {
+            ensure!(
+                toggle == true && msg["project_search"] == true,
+                "invalid project toggle grant"
+            );
+        }
         if let Some(split) = msg.get("project_split") {
             ensure!(
                 split == true && msg["project_open"] == true,
@@ -127,9 +133,11 @@ impl Guest {
                     fields.remove("project_search");
                     fields.remove("project_root");
                     fields.remove("project_split");
+                    fields.remove("project_toggle");
                 }
                 if msg["project_search"] == true {
                     config["project_search"] = true.into();
+                    config["project_toggle"] = (msg["project_toggle"] == true).into();
                     if msg["project_open"] == true {
                         config["project_root"] = msg["project_root"].clone();
                         config["project_split"] = (msg["project_split"] == true).into();

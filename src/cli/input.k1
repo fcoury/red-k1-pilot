@@ -2,16 +2,23 @@
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
   key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]),
-  recall(bool), bar-press(size), pane-press(point),
+  recall(bool), toggle-regex, bar-press(size), pane-press(point),
   resize, closed, ignored, idle, warning(string),
 }
 // Derive this for each read. In particular, byte 8 must revert to
 // Backspace as soon as the authorized project dialog closes.
-type picker-keys = either { ordinary, symbols, project }
+type picker-keys = either { ordinary, symbols, project, toggle(bool) }
+
+ns for picker-keys {
+  fn can-recall(self): bool { self is :project or self is :toggle true }
+}
 
 ns for plugin-dialog {
   fn input-mode(self: *plugin-dialog): picker-keys {
-    if self.project is :some project and project.navigable { return :project }
+    if self.project is :some project {
+      if project.toggle and not self.submitted { return :toggle project.navigable }
+      if project.navigable { return :project }
+    }
     if self.symbol-height != 0 :symbols else :ordinary
   }
 }
@@ -55,12 +62,17 @@ fn _picker-shortcut(actions: span[picker-action], key: picker-key): terminal-inp
 }
 
 fn _history-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-input {
-  if keys != :project or prefix != 91 { return :none }
+  if (not keys.can-recall()) or prefix != 91 { return :none }
   if sequence is {
     "104;5u" -> :some :recall true,
     "108;5u" -> :some :recall false,
     _ -> :none,
   }
+}
+
+fn _project-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-input {
+  if prefix == 91 and sequence == "114;3u" and keys is :toggle { return :some :toggle-regex }
+  _history-key(prefix, sequence, keys)
 }
 
 fn _f4(prefix: i32, sequence: string): bool {
@@ -153,6 +165,7 @@ ns for decoder {
     let preview: terminal-input = if (keys == :ordinary) _picker-shortcut(actions, :alt-p-f4)
       else :picker-action :alt-p-f4
     let kind = self._read(20)
+    if kind == 114 and keys is :toggle { return :toggle-regex }
     if kind == 112 and preview is :picker-action { return preview }
     if kind != 91 and kind != 79 {
       if kind != -1 { self.held = :some kind }
@@ -176,7 +189,7 @@ ns for decoder {
     }
     let text = string/wrap-bytes(sequence.as-span())
     if _f4(kind, text) { return preview }
-    if _history-key(kind, text, keys) is :some event { return event }
+    if _project-key(kind, text, keys) is :some event { return event }
     if text is {
       "A" -> :arrow 107,
       "B" -> :arrow 106,
@@ -203,7 +216,7 @@ ns for decoder {
     if code < 0 { return :err "Terminal input error" }
     if code >= 128 { return :ok self._utf8(code) }
     if code == 27 { return :ok self._escape(actions, keys) }
-    if keys == :project and (code == 8 or code == 12) { return :ok :recall (code == 8) }
+    if keys.can-recall() and (code == 8 or code == 12) { return :ok :recall (code == 8) }
     if code == 19 { return :ok _picker-shortcut(actions, :ctrl-s) }
     if code == 22 { return :ok _picker-shortcut(actions, :ctrl-v) }
     if code == 127 or code == 8 { return :ok :key BACKSPACE }
