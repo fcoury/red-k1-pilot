@@ -56,6 +56,7 @@ ns for workspace {
     if self.search.pending() { self.search.release() }
     if self._cancel-inlay() is :err reason { self.disconnect-server(reason) }
     if self._cancel-breadcrumb() is :err reason { self.disconnect-server(reason) }
+    if self.plugins.breadcrumb-options.split-symbols() { return }
     if self.server.close-document() is :err reason { self.disconnect-server(reason) }
   }
 
@@ -70,6 +71,7 @@ ns for workspace {
     self.plugins.invalidate-inlay()
     self.plugins.cancel-inlay = :none
     self.plugins.cancel-breadcrumb = :none
+    self.plugins.cancel-second = :none
     self.server.release()
   }
 
@@ -105,7 +107,8 @@ ns for workspace {
         host/child-stop(job.child)
         return :err "Format failed: cannot send input"
       }
-    } else if (not self.server.running()) or file.label.len() == 0 {
+    } else if (not self.server.running()) or file.label.len() == 0 or
+        (self.plugins.breadcrumb-options.split-symbols() and not self._pinned-symbol(self.active).is-some()) {
       return :err "Format unavailable"
     }
     self.job = :some job
@@ -157,12 +160,15 @@ ns for workspace {
     require _unsigned(message.get("id")) is :some id else { return :ok false }
     if id == 1 and not self.server.initialized {
       self.server.configure(message).try
-      self.server.sync(self.current().file.&).try
+      self._sync-server().try
       return :ok false
     }
-    if self.plugins.pending-breadcrumb is :some pending and pending.server-id is :some current and current == id {
-      self._receive-breadcrumb(pending, message)
-      return :ok false
+    for slot in 0.until(2) {
+      if self.plugins.breadcrumb-at(slot) is :some pending and pending.server-id == :some id {
+        self.plugins.set-breadcrumb(slot, :none)
+        self._receive-breadcrumb(pending, message)
+        return :ok false
+      }
     }
     if self.plugins.pending-inlay is :some pending and pending.server-id is :some current and current == id {
       self._receive-inlay(pending, message)
@@ -185,7 +191,7 @@ ns for workspace {
     let source = string/wrap-bytes(self.current().file.map.bytes)
     if message.get("result") is :some result and formatted-text(source, result) is :some next {
       self._finish-format(next.span-bytes())
-      self.server.sync(self.current().file.&).try
+      self._sync-server().try
     } else { self.notice = "Format failed: invalid edit" }
     :ok true
   }
@@ -199,7 +205,7 @@ ns for workspace {
       self.plugins.cancel-symbol = :none
       client.cancel(id).try
     }
-    client.sync(self.current().file.&).try
+    self._sync-server().try
     self._poll-inlay().try
     self._poll-breadcrumb().try
     if client.initialized and self.job is :some job and job.child.is-null() and not job.id.is-some() {

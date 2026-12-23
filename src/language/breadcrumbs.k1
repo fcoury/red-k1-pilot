@@ -16,17 +16,33 @@ ns for plugin-host {
       not (item.packaged or item.discovered)
   }
 
-  fn retire-breadcrumb(*self) {
-    if self.pending-breadcrumb is :some request and request.server-id is :some id {
-      self.cancel-breadcrumb = :some id
+  // Slots belong to pending documents, independent of pane order.
+  fn breadcrumb-at(self: *plugin-host, slot: size): ?breadcrumb-request {
+    if slot == 0 self.pending-breadcrumb else self.second-breadcrumb
+  }
+
+  fn set-breadcrumb(*self, slot: size, request: ?breadcrumb-request) {
+    if slot == 0 { self.pending-breadcrumb = request }
+    else { self.second-breadcrumb = request }
+  }
+
+  fn retire-at(*self, slot: size) {
+    if self.breadcrumb-at(slot) is :some request and request.server-id is :some id {
+      if slot == 0 { self.cancel-breadcrumb = :some id }
+      else { self.cancel-second = :some id }
     }
-    self.pending-breadcrumb = :none
+    self.set-breadcrumb(slot, :none)
+  }
+
+  fn retire-breadcrumb(*self) {
+    self.retire-at(0)
+    self.retire-at(1)
   }
 
   fn invalidate-breadcrumb(*self) {
     self.invalidate-presses()
     self.breadcrumb-epoch = self.breadcrumb-epoch + 1
-    self.retire-breadcrumb()
+    if not self.breadcrumb-options.split-symbols() { self.retire-breadcrumb() }
   }
 }
 
@@ -85,6 +101,9 @@ ns for workspace {
   }
 
   fn _stage-breadcrumb(*self, item: *plugin, batch: *plugin-batch, value: rpc-value, visible: bool): status {
+    if self.plugins.breadcrumb-options.split-symbols() {
+      return self._stage-outlines(item, batch, value, visible)
+    }
     let request = _breadcrumb-requests(value, item.*, batch).try
     item.last-breadcrumb = request.id
     if request.count == 0 or (not visible) or batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch or
@@ -107,15 +126,21 @@ ns for workspace {
   }
 
   fn _current-breadcrumb(self: *workspace, item: plugin, batch: *plugin-batch): bool {
+    if self.plugins.breadcrumb-options.split-symbols() {
+      return self._outline-current(item, batch.outline-result, batch.breadcrumb-id)
+    }
     self.plugins.grants-breadcrumb-symbols(item) and item.last-breadcrumb == batch.breadcrumb-id and
       batch.breadcrumb-source == self._breadcrumb-source(item.generation) and self._breadcrumb-path().is-some()
   }
 
   fn _breadcrumb-live(self: *workspace, request: breadcrumb-request): bool {
     let generation = request.source.generation
-    require request.source == self._breadcrumb-source(generation) and
-        self.plugins.locate(generation) is :some index else { return false }
+    require self.plugins.locate(generation) is :some index else { return false }
     let item = self.plugins.active.[index]
+    if self.plugins.breadcrumb-options.split-symbols() {
+      return self._outline-current(item, request.source, request.id) and host/child-alive(item.child) == 1
+    }
+    if request.source != self._breadcrumb-source(generation) { return false }
     self.plugins.grants-breadcrumb-symbols(item) and item.last-breadcrumb == request.id and
       self._breadcrumb-path().is-some() and host/child-alive(item.child) == 1
   }
@@ -125,7 +150,6 @@ ns for workspace {
   fn _finish-breadcrumb(*self, pending: breadcrumb-request, result: result[string, string],
                         targets: span[symbol-target]) {
     let plugins = self.plugins.&
-    plugins.pending-breadcrumb = :none
     if not self._breadcrumb-live(pending) { return }
     let value = if result is :ok body body else `{"ok":false,"error":"Document symbols unavailable"}`
     let payload = `{"request_id":${pending.id},"result":$value}`
@@ -136,6 +160,7 @@ ns for workspace {
     }
     let batch = plugins.queue.[plugins.queue.len() - 1].&
     batch.breadcrumb-source = pending.source
+    batch.outline-result = pending.source
     batch.breadcrumb-id = pending.id
     batch.breadcrumb-success = result is :ok
     if batch.breadcrumb-success and plugins.breadcrumb-options.jumps {
@@ -144,18 +169,25 @@ ns for workspace {
   }
 
   fn _receive-breadcrumb(*self, pending: breadcrumb-request, message: rpc-value) {
-    require self._breadcrumb-live(pending) and self._breadcrumb-path() is :some path else {
-      self.plugins.pending-breadcrumb = :none
-      return
+    require self._breadcrumb-live(pending) else { return }
+    let index = pending.source.buffer-index
+    let path = if self.plugins.breadcrumb-options.split-symbols() {
+      require self._pinned-symbol(index) is :some pin else { return }
+      pin.name
+    } else {
+      require self._breadcrumb-path() is :some name else { return }
+      name
     }
+    require self.server.as-document-uri(pending.source) is :some uri and
+        uri == file-uri(self.files.[index].path()) else { return }
     let flow: symbol-flow = .{
-      storage = mem/current-arena(), file = self.active, path,
-      uri = self.server.as-uri(), revision = pending.source.revision,
+      storage = mem/current-arena(), file = index, path,
+      uri, revision = pending.source.revision,
       generation = pending.source.generation, epoch = pending.source.epoch,
       request = pending.id, call = 0, pending = false, server-id = :none,
       answer = "", failure = "", total = 0, targets = .0, accepted = :none, icons = .0,
     }
-    let source = string/wrap-bytes(self.current().file.map.bytes)
+    let source = string/wrap-bytes(self.files.[index].editor.file.map.bytes)
     let result = flow.normalize-value(message, source, true)
     self._finish-breadcrumb(pending, result, flow.targets.as-span())
   }
@@ -165,36 +197,50 @@ ns for workspace {
       self.plugins.cancel-breadcrumb = :none
       if self.server.running() { self.server.cancel(id).try }
     }
+    if self.plugins.cancel-second is :some id {
+      self.plugins.cancel-second = :none
+      if self.server.running() { self.server.cancel(id).try }
+    }
     :ok
   }
 
   fn _poll-breadcrumb(*self): status {
     self._cancel-breadcrumb().try
-    require self.plugins.pending-breadcrumb is :some pending else { return :ok }
+    for slot in 0.until(2) {
+      if self.plugins.breadcrumb-at(slot) is :some pending {
+        self._poll-outline(slot, pending).try
+      }
+    }
+    :ok
+  }
+
+  fn _poll-outline(*self, slot: size, pending: breadcrumb-request): status {
     if not self._breadcrumb-live(pending) {
-      self.plugins.retire-breadcrumb()
+      self.plugins.retire-at(slot)
       return self._cancel-breadcrumb()
     }
     let client = self.server.&
     if host/millis() >= pending.deadline or not client.running() {
       if pending.server-id is :some id and client.running() { client.cancel(id).try }
+      self.plugins.set-breadcrumb(slot, :none)
       self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE, [])
       return :ok
     }
     if pending.server-id.is-some() or not client.initialized { return :ok }
-    if (not client.can-read-symbols) or (not client.tracking) or client.uri.is-empty() or
-        client.revision != pending.source.revision or client.as-uri() != file-uri(self.files.[self.active].path()) {
+    require client.can-read-symbols and client.as-document-uri(pending.source) is :some uri and
+        uri.non-empty() and uri == file-uri(self.files.[pending.source.buffer-index].path()) else {
+      self.plugins.set-breadcrumb(slot, :none)
       self._finish-breadcrumb(pending, :err SYMBOL_UNAVAILABLE, [])
       return :ok
     }
-    let params = `{"textDocument":{"uri":"${client.as-uri()}"}}`
+    let params = `{"textDocument":{"uri":"$uri"}}`
     let latest = pending
     for 0.until(pending.count) {
       let id = client.request("textDocument/documentSymbol", params).try
       if latest.server-id is :some earlier { client.cancel(earlier).try }
       latest.server-id = :some id
     }
-    self.plugins.pending-breadcrumb = :some latest
+    self.plugins.set-breadcrumb(slot, :some latest)
     :ok
   }
 }

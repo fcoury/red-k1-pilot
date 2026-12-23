@@ -1,0 +1,202 @@
+fn(test-runtime) scopes-split-symbols-to-one-script-with-both-trail-grants() {
+  let grant = "--grant-split-symbols"
+  let file = "--grant-breadcrumbs"
+  let split = "--grant-split-breadcrumbs"
+  assert(_run([grant]) is :err "--grant-split-symbols requires OWNER")
+  assert(_run([grant, "a.lua"]) is :err)
+  assert(_run([grant, "a", grant, "a"]) is :err "Duplicate split symbols grant")
+  assert(_run([grant, "a", file, "a"]) is :err)
+  assert(_run([grant, "a", split, "a"]) is :err)
+  assert(_run([grant, "b", split, "a", file, "a"]) is :err)
+  assert(_run([grant, "a", split, "a", file, "a", "--plugin-host", "/worker",
+               "--plugin-dir", "a.lua"]) is :err)
+  for other in ["--grant-breadcrumb-symbols", "--grant-breadcrumb-jumps"] {
+    assert(_run([grant, "a", split, "a", file, "a", other, "a"]) is :err)
+  }
+}
+
+fn _outline-session(shared: bool): workspace {
+  let session = _split-session(true, shared)
+  session.root = "/"
+  session.split-provider = true
+  session.pin-symbol-files()
+  let plugins = session.plugins.&
+  plugins.breadcrumb-options.symbols = true
+  let item = plugins.active.[0].&
+  item.breadcrumb-origin = :some session._breadcrumb-source(0)
+  item.outline-origins = session._outline-sources(0)
+  plugins.breadcrumbs = .{ path = item.path, source = item.path }
+  session
+}
+
+fn(test-runtime) sends-only-visible-pinned-indexes-and-never-exposes-activation-flags-again() {
+  for shared in [true, false] {
+    let session = _outline-session(shared)
+    defer session.release()
+    let item = session.plugins.active.[0]
+    let startup = session._breadcrumb-fields(false, true)
+    let expected = if shared "[0]" else "[0,1]"
+    assert(startup.contains-string(`"symbol_buffers":$expected`))
+    for flag in ["split", "symbols", "split_symbols"] {
+      assert(startup.contains-string(`"$flag":true`))
+    }
+    let batch = _split-delivery(session.&)
+    let fields = session._delivery-fields(item, batch.&).!
+    let snapshot = _json(`{$fields}`).get("breadcrumbs").!
+    assert(_only-fields(snapshot, ["window", "light", "sibling", "symbol_buffers"]))
+    assert-equals(json/to-string(snapshot.get("symbol_buffers").!), expected)
+    assert(session._mouse-epoch() is :none)
+    session.focus()
+    assert-equals(session._outline-sources(1).buffers-json(), expected)
+    session.split-provider = false
+    assert-equals(session._outline-sources(1).buffers-json(), "[]")
+    session.split-provider = true
+    let late = opened-file/new(.0, session.dimensions, 2, "/late.rs", :some "x".span-bytes())
+    session.files.append-in(heap, late)
+    session.select(2)
+    let peer = if shared "[0]" else "[1]"
+    assert-equals(session._outline-sources(1).buffers-json(), peer)
+    session.focus()
+    session.close-pane().!
+    assert-equals(session._outline-sources(1).buffers-json(), "[]")
+  }
+}
+
+fn(test-runtime) rejects-outside-or-missing-documents-and-save-as-at-the-pin-boundary() {
+  let session = _outline-session(false)
+  defer session.release()
+  session.root = "/src"
+  for path in ["/src2/outside", "/src/new", "/src/file"] {
+    let index = session.files.len()
+    let initial: ?span[u8] = if it-index == 1 :none else :some "x".span-bytes()
+    let file = opened-file/new(.0, session.dimensions, index, path, initial)
+    session.files.append-in(heap, file)
+  }
+  session.pin-symbol-files()
+  assert-equals(session._outline-sources(1).buffers-json(), "[]")
+  session.select(2)
+  session.files.[3].exists = true
+  session.select(3)
+  assert-equals(session._outline-sources(1).buffers-json(), "[]")
+  session.select(4)
+  assert-equals(session._outline-sources(1).buffers-json(), "[4]")
+  session.files.[4].editor.release()
+  session.files.[4] = opened-file/new(.0, session.dimensions, 4, "/src/moved", :some "x".span-bytes())
+  assert-equals(session._outline-sources(1).buffers-json(), "[]")
+}
+
+fn _outline-request(index: size, id: size): rpc-value {
+  _json(`{"request_id":$id,"buffer_index":$index,"document_id":${index + 1},"revision":0}`)
+}
+
+fn(test) limits-ready-to-two-requests-per-buffer-including-a-stale-load() {
+  let a = _outline-request(0, 1)
+  let b = _outline-request(1, 2)
+  let again = _outline-request(0, 3)
+  assert(_within-outline-limit([a, b], 0, 2))
+  assert(not _within-outline-limit([a, b], 0, 1))
+  assert(not _within-outline-limit([a, b, again], 0, 2))
+  assert(_within-outline-limit([a, b, again], 1, 2))
+}
+
+fn(test-runtime) validates-both-sources-before-staging-and-retains-the-newest-id-per-file() {
+  let session = _outline-session(false)
+  defer session.release()
+  let plugins = session.plugins.&
+  let owner = plugins.active.[0].&
+  let batch = _split-delivery(session.&)
+  let first = _outline-request(0, 1)
+  let second = _outline-request(1, 2)
+  let bad: span[rpc-value] = [
+    _outline-request(0, 2), _outline-request(1, 1), _outline-request(2, 2),
+    _with-field(second, "document_id", :int 1), _with-field(second, "revision", :int 1),
+    _with-field(second, "request_id", :float 2.0), _with-field(second, "uri", :str "file:///a"),
+  ]
+  for entry in bad {
+    assert(session._stage-breadcrumb(owner, batch.&, :array [first, entry], true) is :err)
+    assert(plugins.pending-breadcrumb is :none and plugins.second-breadcrumb is :none)
+    assert-equals(owner.last-breadcrumb, 0)
+  }
+  batch.operation = :ready
+  let both: rpc-value = :array [first, second, _outline-request(1, 3), _outline-request(0, 4)]
+  session._stage-breadcrumb(owner, batch.&, both, true).!
+  let a = plugins.pending-breadcrumb.!
+  let b = plugins.second-breadcrumb.!
+  assert-equals(a.count, 2)
+  assert-equals(b.count, 2)
+  assert-equals(a.id, 4)
+  assert-equals(b.id, 3)
+  assert(session._stage-breadcrumb(owner, batch.&, both, true) is :err)
+  plugins.pending-breadcrumb = :some (a | .{ server-id = :some 14 })
+  plugins.second-breadcrumb = :some (b | .{ server-id = :some 13 })
+  session.focus()
+  session.key(108).!
+  batch = _split-delivery(session.&)
+  session._stage-breadcrumb(owner, batch.&, :array [_outline-request(0, 5)], true).!
+  assert-equals(plugins.pending-breadcrumb.!.id, 5)
+  assert-equals(plugins.pending-breadcrumb.!.deadline, a.deadline)
+  assert(plugins.pending-breadcrumb.!.server-id is :some 14)
+  assert(plugins.second-breadcrumb.!.server-id is :some 13)
+  assert(not session._outline-current(owner.*, a.source, 4))
+  assert(session._outline-current(owner.*, b.source, 3))
+  assert(session.apply-edit(:formatted "changed".span-bytes()))
+  assert(plugins.pending-breadcrumb is :none)
+  assert(plugins.cancel-breadcrumb is :some 14)
+  assert(session._outline-current(owner.*, b.source, 3))
+  session.focus()
+  session.close-pane().!
+  assert(plugins.second-breadcrumb is :none)
+  session._split-into(true, 1, true, :none)
+  assert(not session._outline-current(owner.*, b.source, 3))
+}
+
+fn(test-runtime) pairs-read-only-symbol-labels-and-rejects-stale-projections() {
+  let session = _outline-session(false)
+  defer session.release()
+  let batch = _split-delivery(session.&)
+  let leaf = _json(`{"id":"symbol:active","text":"Active","current":true}`)
+  let peer = _json(`{"id":"symbol:peer","text":"Peer","current":true}`)
+  let active = _with-field(_json(PEER_TRAIL), "segments", :array [leaf])
+  let other = _with-field(_json(FILE_TRAIL), "segments", :array [peer])
+  let reply = _with-field(_with-field(_json(BOTH_TRAILS), "breadcrumb_bar", active), "sibling_bar", other)
+  let invalid = _with-field(other, "segments", :array [_with-field(peer, "action", :str "jump")])
+  let forged = _with-field(reply, "sibling_bar", invalid)
+  assert(session._breadcrumb-reply(1, batch.&, forged) is :err)
+  assert(session.plugins.bar.storage is :none)
+  let _ = session._breadcrumb-reply(1, batch.&, reply).!
+  assert-equals(session.as-breadcrumbs().segments.[0].text, "Active")
+  assert-equals(session.as-sibling-breadcrumbs().segments.[0].text, "Peer")
+  assert-equals(session.as-sibling-breadcrumbs().segments.[0].style.bits, 1)
+  session.focus()
+  session.focus()
+  let _ = session._breadcrumb-reply(1, batch.&, _json(NO_TRAILS)).!
+  assert(session.plugins.bar.storage.is-some())
+  session.split-provider = false
+  batch = _split-delivery(session.&)
+  assert(session._breadcrumb-reply(1, batch.&, reply) is :err)
+}
+
+fn(test-runtime) switches-diagnostics-and-lsp-versions-without-crossing-documents() {
+  let client: server = .0
+  defer client.release()
+  client.version = 5
+  client.uri.append-span-in(heap, "file:///a".span-bytes())
+  client.previous.append-span-in(heap, "alpha".span-bytes())
+  client.peer.version = 6
+  client.peer.uri.append-span-in(heap, "file:///b".span-bytes())
+  client.peer.previous.append-span-in(heap, "bravo".span-bytes())
+  client.publish(_json(`{"uri":"file:///a","version":5,"diagnostics":[{"message":"first"}]}`))
+  client.publish(_json(`{"uri":"file:///b","version":6,"diagnostics":[{"message":"second"}]}`))
+  client.publish(_json(`{"uri":"file:///b","version":5,"diagnostics":[]}`))
+  assert-equals(string/wrap-bytes(client.messages.as-span()), "first")
+  client.initialized = true
+  client._switch-document().!
+  assert-equals(client.as-uri(), "file:///b")
+  assert-equals(string/wrap-bytes(client.previous.as-span()), "bravo")
+  assert-equals(string/wrap-bytes(client.messages.as-span()), "second")
+  client.clear-diagnostics()
+  client._switch-document().!
+  assert-equals(client.version, 5)
+  assert-equals(string/wrap-bytes(client.previous.as-span()), "alpha")
+  assert-equals(string/wrap-bytes(client.messages.as-span()), "first")
+}

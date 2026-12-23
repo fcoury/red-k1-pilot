@@ -3,6 +3,7 @@
 type script-scope = either { viewport, progress, inlay, breadcrumbs, symbols, workspace-symbols, references }
 type script-access = {
   path: string, fields: string, inlay: ?inlay-origin, breadcrumbs: ?breadcrumb-source,
+  outline-origins: outline-sources,
 }
 type script-grant = { source: string, path: string }
 
@@ -109,6 +110,7 @@ ns for workspace {
     } else if host.breadcrumbs.permits(origin, startup, host.active.as-span(), :breadcrumbs) {
       .0 | .{
         path = host.breadcrumbs.path, breadcrumbs = :some self._breadcrumb-source(0),
+        outline-origins = self._outline-sources(0),
         fields = self._breadcrumb-fields(self.config.light, true),
       }
     } else if host.inlay.permits(origin, startup, host.active.as-span(), :inlay) {

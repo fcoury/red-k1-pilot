@@ -19,6 +19,8 @@ type plugin-batch = {
   end-line: size,
   theme: ?bool,
   breadcrumb-source,
+  outline-sources,
+  outline-result: breadcrumb-source,
   sibling: ?breadcrumb-sibling,
   breadcrumb-id: size,
   breadcrumb-success: bool,
@@ -27,6 +29,7 @@ type plugin-batch = {
   press: ?breadcrumb-press,
   redraw-only: bool,
   renamed: bool,
+  saved-index: size,
   inlay-id: size,
   has-hints: bool,
 }
@@ -175,11 +178,13 @@ ns for workspace {
       batch.view = self._view-binding(item.generation)
       batch.view.light = batch.theme ? batch.view.light
       batch.breadcrumb-source = self._breadcrumb-source(item.generation)
+      batch.outline-sources = self._outline-sources(item.generation)
       batch.sibling = self._breadcrumb-sibling()
       if not batch.breadcrumb-cursor.is-some() { batch.breadcrumb-cursor = :some self.current().cursor() }
       let renamed = batch.operation is :saved and batch.renamed and
-        batch.breadcrumb-epoch == self.plugins.breadcrumb-epoch and self.plugins.grants-breadcrumb-symbols(item)
-      fields = "$fields${self._breadcrumb-snapshot(batch.view.light, false, renamed, batch.sibling)}"
+        self._save-visible(batch) and self.plugins.grants-breadcrumb-symbols(item)
+      let snapshot = self._breadcrumb-snapshot(batch.view.light, false, renamed, batch.sibling, batch.outline-sources)
+      fields = "$fields$snapshot"
       if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     } else if batch.listener() and item.lua and item.reads-inlay {
       batch.view = self._inlay-binding(item.generation)
@@ -196,6 +201,13 @@ ns for workspace {
       if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     }
     :ok fields
+  }
+
+  fn _save-visible(self: *workspace, batch: *plugin-batch): bool {
+    if self.plugins.breadcrumb-options.split-symbols() {
+      return self.active == batch.saved-index or self.sibling() == :some batch.saved-index
+    }
+    batch.breadcrumb-epoch == self.plugins.breadcrumb-epoch
   }
 
   // Forbid unsolicited output before sending a request. Any protocol
@@ -225,7 +237,7 @@ ns for workspace {
     if not batch.sent {
       // Never pair a stale save with another document's live window.
       // Other subscribers still receive their original save notification.
-      if batch.operation is :saved and batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch and
+      if batch.operation is :saved and (not self._save-visible(batch)) and
           self.plugins.grants-breadcrumb-symbols(item.*) { return :ok :some "" }
       if batch.breadcrumb-id != 0 and not self._current-breadcrumb(item.*, batch) { return :ok :some "" }
       if batch.press.is-some() and not self._press-target(item.*, batch).is-some() { return :ok :some "" }

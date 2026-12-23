@@ -20,6 +20,7 @@ type workspace = {
   // Paths borrow the startup arena until the workspace is released.
   root: string,
   formatter: string,
+  split-provider: bool,
   plugins: plugin-host,
   agent: agent-session,
   server,
@@ -52,9 +53,9 @@ ns for workspace {
     }
     if saving and host/interrupted() != 0 { self.plugins.limit-shutdown(host/millis()) }
     self.find.release()
+    if self.server.running() { let _ = self._sync-server() }
     self.plugins.release()
     if self.server.running() {
-      let _ = self.server.sync(self.current().file.&)
       self.server.shutdown()
     }
     self.server.release()
@@ -156,6 +157,10 @@ ns for workspace {
 
   fn _select-in-pane(*self, index: size, new-window: bool) {
     if index == self.active { return }
+    let windows = self.current().windows.&
+    if windows.count() == 1 or windows.views.[1 - windows.active].buffer.number != self.active + 1 {
+      self._expire-outline(self.active)
+    }
     let bar-owner = if self.plugins.breadcrumb-scroll is :some saved saved.owner else self.plugins.bar.owner
     self._leave-breadcrumbs()
     self.leave-document()
@@ -221,6 +226,7 @@ ns for workspace {
     if self.current().windows.count() == 1 { return :err "Cannot close the only view" }
     let before = self._event-state()
     let prior = self.current().windows.views.[1 - self.current().windows.active]
+    if prior.buffer.number != self.active + 1 { self._expire-outline(self.active) }
     self._remember-pane(prior)
     self._remember-pane(self.current().windows.current().*)
     self._focus()
@@ -301,6 +307,8 @@ ns for workspace {
       }
     }
     if self.plugins.breadcrumb-options.symbols {
+      self._expire-outline(self.active)
+      next.outline-epoch = file.outline-epoch
       self.plugins.forget-outline(self.active)
       self._leave-breadcrumbs()
       layout.has-breadcrumbs = false
@@ -308,6 +316,9 @@ ns for workspace {
     next.editor.windows = layout
     self.leave-document()
     self.find.cache.release()
+    if self.plugins.breadcrumb-options.split-symbols() {
+      if self.server.close-document() is :err reason { self.disconnect-server(reason) }
+    }
     file.editor.release()
     file.* = next
     self._resize-views()
@@ -333,6 +344,7 @@ ns for workspace {
     let previous = file.path()
     let renamed = previous != path
     file.write(path, force).try
+    self._expire-outline(self.active)
     self.plugins.forget-outline(self.active)
     self.plugins.invalidate-breadcrumb()
     if renamed {
@@ -342,7 +354,7 @@ ns for workspace {
       }
       self.leave-document()
     }
-    if self.server.save-document(file.editor.file.&) is :err reason {
+    if self._save-server() is :err reason {
       self.disconnect-server(reason)
     }
     self.notice = "Written"

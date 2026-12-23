@@ -240,6 +240,7 @@ ns for plugin-host {
         (not load.candidate.packaged) and path == self.breadcrumbs.path {
       load.candidate.reads-breadcrumbs = true
       if self.breadcrumb-options.symbols { load.candidate.breadcrumb-origin = :some origin }
+      load.candidate.outline-origins = access.outline-origins
     }
     self.staging = :some load
     :ok

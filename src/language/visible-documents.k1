@@ -1,0 +1,89 @@
+// Swapping ownership moves list headers, never copies or aliases their
+// backing bytes across the two documents.
+fn _exchange-document-field[t](left: *t, right: *t) {
+  let saved = left.*
+  left.* = right.*
+  right.* = saved
+}
+
+ns for server {
+  fn _swap-editors(*self) {
+    _exchange-document-field(self.document-id.&, self.peer.document-id.&)
+    _exchange-document-field(self.tracking.&, self.peer.tracking.&)
+    _exchange-document-field(self.revision.&, self.peer.revision.&)
+    _exchange-document-field(self.diagnostics.&, self.peer.diagnostics.&)
+    _exchange-document-field(self.messages.&, self.peer.messages.&)
+  }
+
+  fn _swap-images(*self) {
+    _exchange-document-field(self.version.&, self.peer.version.&)
+    _exchange-document-field(self.uri.&, self.peer.uri.&)
+    _exchange-document-field(self.previous.&, self.peer.previous.&)
+  }
+
+  fn _swap-documents(*self) {
+    self._swap-editors()
+    self._swap-images()
+  }
+
+  // Editor identity advances immediately. The wire image advances only
+  // on delivery, in order with any changes queued before initialize.
+  fn _switch-document(*self): status {
+    self._deliver(:switched).try
+    self._swap-editors()
+    :ok
+  }
+
+  // Both URI views expire on close or release. Never infer the source
+  // of a reply from whichever pane currently holds focus.
+  fn as-document-uri(self: *server, source: breadcrumb-source): ?string {
+    if self.tracking and self.document-id == source.document-id and self.revision == source.revision {
+      return :some self.as-uri()
+    }
+    let peer = self.peer.&
+    if peer.tracking and peer.document-id == source.document-id and peer.revision == source.revision {
+      return :some string/wrap-bytes(peer.uri.as-span())
+    }
+    :none
+  }
+}
+
+ns for workspace {
+  // Keep the active slot empty for an unpinned file. This also denies
+  // implicit access through formatting, inlay and document symbol calls.
+  fn _sync-server(*self): status {
+    let client = self.server.&
+    if not client.running() { return :ok }
+    if not self.plugins.breadcrumb-options.split-symbols() { return client.sync(self.current().file.&) }
+    self._cancel-breadcrumb().try
+    let active = if self._pinned-symbol(self.active).is-some() self.active + 1 else 0
+    let peer: size = if self.sibling() is :some index and self._pinned-symbol(index).is-some() index + 1 else 0
+    if (active != 0 and client.peer.document-id == active) or (peer != 0 and client.document-id == peer) {
+      client._switch-document().try
+    }
+    if client.tracking and client.document-id != active { client.close-document().try }
+    if client.peer.tracking and client.peer.document-id != peer {
+      client._switch-document().try
+      client.close-document().try
+      client._switch-document().try
+    }
+    if active != 0 { client.sync(self.current().file.&).try }
+    if peer != 0 {
+      let file = self.files.[peer - 1].editor.file.&
+      if (not client.peer.tracking) or client.peer.revision != file.revision() {
+        client._switch-document().try
+        client.sync(file).try
+        client._switch-document().try
+      }
+    }
+    :ok
+  }
+
+  fn _save-server(*self): status {
+    if self.plugins.breadcrumb-options.split-symbols() {
+      self._sync-server().try
+      if not self._pinned-symbol(self.active).is-some() { return :ok }
+    }
+    self.server.save-document(self.current().file.&)
+  }
+}

@@ -18,6 +18,7 @@ ns for save-mode {
 }
 
 type document-event = either {
+  switched,
   opened({ path: string, text: string }),
   changed(string),
   saved,
@@ -54,7 +55,7 @@ ns for opening-queue {
     let payload = if event is {
       :opened file -> file.path.len() + file.text.len(),
       :changed text -> text.len(),
-      :saved or :closed -> 0,
+      :saved or :closed or :switched -> 0,
     }
     let size-bytes = payload + types/size[document-event]
     if self.items.len() >= MAX_QUEUED_EVENTS or size-bytes > MAX_QUEUED_BYTES - self.bytes {
@@ -65,7 +66,7 @@ ns for opening-queue {
     let owned: document-event = if event is {
       :opened file -> :opened .{ path = file.path.copied-in(frame), text = file.text.copied-in(frame) },
       :changed text -> :changed text.copied-in(frame),
-      :saved or :closed -> event,
+      :saved or :closed or :switched -> event,
     }
     self.items.append-in(frame, owned)
     self.bytes = self.bytes + size-bytes
@@ -97,6 +98,7 @@ ns for server {
     if not self.tracking {
       self._deliver(:opened .{ path = string/wrap-bytes(file.label), text }).try
       self.tracking = true
+      self.document-id = file.id.number
     } else if file.revision() != self.revision {
       self._deliver(:changed text).try
     } else { return :ok }
@@ -115,6 +117,7 @@ ns for server {
     self.clear-diagnostics()
     if self.tracking {
       self.tracking = false
+      self.document-id = 0
       self._deliver(:closed).try
     }
     :ok
@@ -129,8 +132,10 @@ ns for server {
 
   fn _emit(*self, event: document-event): status {
     if event is {
+      :switched -> self._swap-images(),
       :opened file -> {
-        self.version = self.version + 1
+        self.last-version = self.last-version + 1
+        self.version = self.last-version
         let uri = file-uri(file.path)
         self.uri.append-span-in(heap, uri.span-bytes())
         let lang = language/detect(file.path).id()
@@ -140,7 +145,8 @@ ns for server {
         self._remember(file.text)
       },
       :changed text -> {
-        self.version = self.version + 1
+        self.last-version = self.last-version + 1
+        self.version = self.last-version
         let doc = `{"uri":"${self.as-uri()}","version":${self.version}}`
         let before = string/wrap-bytes(self.previous.as-span())
         let change = content-change(before, text, self.incremental)

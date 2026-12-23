@@ -44,16 +44,17 @@ struct Segment {
     action: Option<String>,
 }
 
-// The callback never owns an LSP handle. Keep only the newest
-// continuation, while preserving both requests made during activation.
+// At most two visible buffers can have outstanding lookups. The request
+// sequence belongs to the owner, while supersession is per buffer.
 #[derive(Default)]
 struct Outline {
     next: u32,
-    pending: Option<Pending>,
+    pending: BTreeMap<u32, Pending>,
     staged: Vec<Value>,
 }
 
 struct Pending {
+    request: u32,
     callback: Function,
     document: u64,
     revision: u64,
@@ -71,6 +72,9 @@ pub(super) struct Bar {
     outline: Option<Outline>,
     jumps: bool,
     split: bool,
+    // Present only for the separately granted split-symbol mode. Each
+    // attachment replaces this list with the current authorized indexes.
+    symbol_buffers: Option<Vec<u32>>,
     sibling: Option<Window>,
     hide_directory: bool,
     hide_file: bool,
@@ -90,11 +94,14 @@ fn printable(s: &str) -> bool {
 }
 
 pub(super) fn options(input: &Value) -> Result<Value> {
+    let combined = input["split_symbols"] == true;
     ensure!(
-        input
-            .get("split")
-            .is_none_or(|v| v == true && input.get("symbols").is_none()),
-        "split breadcrumbs are file-only"
+        input.get("split").is_none_or(|v| v == true)
+            && input.get("split_symbols").is_none_or(|v| v == true)
+            && combined == (input["split"] == true && input["symbols"] == true)
+            && combined == input.get("symbol_buffers").is_some()
+            && !(combined && input.get("jumps").is_some()),
+        "invalid split symbol grant"
     );
     ensure!(
         input
@@ -144,6 +151,7 @@ impl Bar {
         let options = &snapshot["options"];
         Self {
             split: snapshot["split"] == true,
+            symbol_buffers: (snapshot["split_symbols"] == true).then(Vec::new),
             jumps: snapshot["jumps"] == true,
             outline: (snapshot["symbols"] == true
                 && options["show_symbols"] != false
@@ -194,6 +202,29 @@ impl Bar {
             .get("sibling")
             .map(Self::parse_window)
             .transpose()?;
+        let mut authorized = Vec::new();
+        if self.symbol_buffers.is_some() {
+            let indexes = snapshot["symbol_buffers"].as_array().ok_or(INVALID)?;
+            if indexes.len() > 2 {
+                return Err(INVALID);
+            }
+            for index in indexes {
+                let id = index
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or(INVALID)?;
+                if authorized.contains(&id)
+                    || !std::iter::once(&window)
+                        .chain(&sibling)
+                        .any(|w| w.buffer_index == id && !w.breadcrumb_components.is_empty())
+                {
+                    return Err(INVALID);
+                }
+                authorized.push(id);
+            }
+        } else if snapshot.get("symbol_buffers").is_some() {
+            return Err(INVALID);
+        }
         if let Some(other) = &sibling {
             let shared = other.document_id == window.document_id;
             if !self.split
@@ -238,6 +269,23 @@ impl Bar {
         }
         self.window = Some(window);
         self.sibling = sibling;
+        if let Some(buffers) = &mut self.symbol_buffers {
+            *buffers = authorized;
+        }
+        // Arrivals may be crossed, so never clear the other pane's callback
+        // just because focus moved. Obsolete views cannot be resurrected.
+        if let Some(outline) = &mut self.outline {
+            outline.pending.retain(|index, p| {
+                self.symbol_buffers
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(index))
+                    && self.window.iter().chain(&self.sibling).any(|w| {
+                        *index == w.buffer_index
+                            && w.revision == p.revision
+                            && w.breadcrumb_components.join("/") == p.file
+                    })
+            });
+        }
         let (r, g, b) = if light { (250, 248, 247) } else { (16, 16, 20) };
         Ok(json!({"theme":{"style":{"bg":{"Rgb":{"r":r,"g":g,"b":b}}}}}))
     }
@@ -271,6 +319,14 @@ impl Bar {
         self.outline.is_some()
     }
 
+    fn allows_symbols(&self, index: u32) -> bool {
+        self.has_symbols()
+            && self
+                .symbol_buffers
+                .as_ref()
+                .is_none_or(|ids| ids.contains(&index))
+    }
+
     // Ordinary saves keep the guest's displayed trail while a refresh
     // runs. Reload and Save As replace the source, even when both paths
     // project to the same basename.
@@ -286,18 +342,19 @@ impl Bar {
         if replaced {
             self.renamed
                 .insert(id, version.checked_add(1).ok_or(INVALID)?);
+            // A save can finish after focus changed or while both windows
+            // show this document. Don't count the rename again in attach().
             if self.window.as_ref().is_some_and(|w| w.document_id == id) {
-                // attach() must not count this rename twice.
                 self.window = None;
             }
+            if self.sibling.as_ref().is_some_and(|w| w.document_id == id) {
+                self.sibling = None;
+            }
         }
-        if let Some(outline) = self.outline.as_mut()
-            && outline
+        if let Some(outline) = self.outline.as_mut() {
+            outline
                 .pending
-                .as_ref()
-                .is_some_and(|p| p.document == document)
-        {
-            outline.pending = None;
+                .retain(|_, pending| pending.document != document);
         }
         Ok(saved)
     }
@@ -305,27 +362,37 @@ impl Bar {
     fn schedule(&mut self, index: u32, callback: Function) -> mlua::Result<u32> {
         let window = self
             .window
-            .as_ref()
+            .iter()
+            .chain(&self.sibling)
+            .find(|w| w.buffer_index == index)
             .ok_or_else(|| mlua::Error::runtime("no breadcrumb window"))?;
         let doc = self.guest_document(window);
         let outline = self
             .outline
             .as_mut()
             .ok_or_else(|| mlua::Error::runtime("no breadcrumb symbols"))?;
-        if window.buffer_index != index
-            || window.breadcrumb_components.is_empty()
-            || outline.staged.len() >= 2
+        if window.breadcrumb_components.is_empty()
+            || outline
+                .staged
+                .iter()
+                .filter(|r| r["buffer_index"] == index)
+                .count()
+                >= 2
             || outline.next >= i32::MAX as u32
         {
             return Err(mlua::Error::runtime("invalid outline request"));
         }
         outline.next += 1;
-        outline.pending = Some(Pending {
-            callback,
-            document: doc,
-            revision: window.revision,
-            file: window.breadcrumb_components.join("/"),
-        });
+        outline.pending.insert(
+            index,
+            Pending {
+                request: outline.next,
+                callback,
+                document: doc,
+                revision: window.revision,
+                file: window.breadcrumb_components.join("/"),
+            },
+        );
         outline
             .staged
             .push(json!({"request_id":outline.next,"buffer_index":index,
@@ -337,12 +404,23 @@ impl Bar {
         &mut self,
         payload: &Value,
     ) -> Result<(Function, Value), &'static str> {
-        let w = self.window.as_ref().ok_or(INVALID)?;
+        let id = payload["request_id"].as_u64().ok_or(INVALID)?;
+        let (&index, pending) = self
+            .outline
+            .as_ref()
+            .ok_or(INVALID)?
+            .pending
+            .iter()
+            .find(|(_, p)| u64::from(p.request) == id)
+            .ok_or(INVALID)?;
+        let w = self
+            .window
+            .iter()
+            .chain(&self.sibling)
+            .find(|w| w.buffer_index == index)
+            .ok_or(INVALID)?;
         let doc = self.guest_document(w);
-        let outline = self.outline.as_mut().ok_or(INVALID)?;
-        let pending = outline.pending.as_ref().ok_or(INVALID)?;
-        if payload["request_id"] != outline.next
-            || pending.document != doc
+        if pending.document != doc
             || pending.revision != w.revision
             || pending.file != w.breadcrumb_components.join("/")
         {
@@ -366,18 +444,28 @@ impl Bar {
             }
             _ => return Err(INVALID),
         }
-        Ok((outline.pending.take().ok_or(INVALID)?.callback, result))
+        let outline = self.outline.as_mut().ok_or(INVALID)?;
+        Ok((
+            outline.pending.remove(&index).ok_or(INVALID)?.callback,
+            result,
+        ))
     }
 
     pub(super) fn publish_requests(&mut self, reply: &mut Value) {
-        let (Some(outline), Some(w)) = (&mut self.outline, &self.window) else {
+        let Some(outline) = &mut self.outline else {
             return;
         };
         let mut current = std::mem::take(&mut outline.staged);
         current.retain(|r| {
-            r["document_id"] == w.document_id
-                && r["revision"] == w.revision
-                && r["buffer_index"] == w.buffer_index
+            self.window.iter().chain(&self.sibling).any(|w| {
+                r["document_id"] == w.document_id
+                    && r["revision"] == w.revision
+                    && r["buffer_index"] == w.buffer_index
+                    && self
+                        .symbol_buffers
+                        .as_ref()
+                        .is_none_or(|ids| ids.contains(&w.buffer_index))
+            })
         });
         if !current.is_empty() {
             reply["breadcrumb_requests"] = Value::Array(current);
@@ -428,7 +516,7 @@ impl Bar {
             let mut part = json!({"id":row.id,"text":row.text});
             if let Some(id) = symbol {
                 ensure!(
-                    self.has_symbols()
+                    self.allows_symbols(window.buffer_index)
                         && !id.is_empty()
                         && row.action.as_deref()
                             == Some(format!("jump:{}:{id}", self.guest_document(window)).as_str())
@@ -595,7 +683,7 @@ impl Jump {
 pub(super) fn deferred_symbols(lua: &Lua, state: State) -> mlua::Result<Function> {
     lua.create_function(move |_, (index, callback): (u32, Function)| {
         let mut turn = state.lock().unwrap();
-        let Some(bar) = turn.bar.as_mut().filter(|b| b.has_symbols()) else {
+        let Some(bar) = turn.bar.as_mut().filter(|b| b.allows_symbols(index)) else {
             return Ok(None);
         };
         bar.schedule(index, callback).map(Some)

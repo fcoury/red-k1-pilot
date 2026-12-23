@@ -104,6 +104,7 @@ ns for workspace {
     if not state.accepts-external-edit() { self.document-epoch = self.document-epoch + 1 }
     let changed = state.file.revision() != revision
     if changed {
+      self._expire-outline(self.active)
       self.plugins.forget-outline(self.active)
       self.plugins.invalidate-breadcrumb()
       self._publish-buffer()

@@ -1,0 +1,151 @@
+// A snapshot keeps values only. Window IDs belong to bar validation.
+// The outline belongs to the same file until it leaves both windows.
+type outline-sources = { entries: array[?breadcrumb-source, 2] }
+
+ns for outline-sources {
+  fn find(self, index: size): ?breadcrumb-source {
+    for i in 0.until(self.entries.len()) {
+      let entry = self.entries.[i]
+      if entry is :some source and source.buffer-index == index { return entry }
+    }
+    :none
+  }
+
+  fn buffers-json(self): string {
+    let indexes: list[size] = .0
+    for i in 0.until(self.entries.len()) {
+      if self.entries.[i] is :some source { indexes.append(source.buffer-index) }
+    }
+    json/to-string(indexes.as-span())
+  }
+}
+
+// Count the load request even when its original document has already
+// left. A ready batch has at most four entries, so a scan needs no map.
+fn _within-outline-limit(prior: span[rpc-value], index: size, limit: size): bool {
+  let count: size = 1
+  for request in prior {
+    if _unsigned(request.get("buffer_index")) == :some index { count = count + 1 }
+  }
+  count <= limit
+}
+
+ns for workspace {
+  // Pins borrow startup storage through workspace close, including across
+  // a server disconnect. No request can authorize a path from the worker.
+  fn _pinned-symbol(self: *workspace, index: size): ?symbol-file {
+    let pins = self.plugins.symbol-files
+    if (not self.split-provider) or index >= pins.len() or index >= self.files.len() { return :none }
+    let file = self.files.[index].&
+    let pin = pins.[index]
+    if pin.path.is-empty() or file.path() != pin.path or (not file.exists) or
+        file.editor.file.id.number != index + 1 { return :none }
+    :some pin
+  }
+
+  fn _outline-sources(self: *workspace, generation: u64): outline-sources {
+    let sources: outline-sources = .0
+    if not self.plugins.breadcrumb-options.split-symbols() { return sources }
+    let peer = self.sibling() ? self.active
+    let slot: size = 0
+    for index in [self.active.min(peer), self.active.max(peer)] {
+      if it-index == 1 and self.active == peer { break }
+      if not self._pinned-symbol(index).is-some() { continue }
+      let file = self.files.[index].&
+      sources.entries.[slot] = :some .{
+        generation, buffer-index = index, document-id = index + 1,
+        revision = file.editor.file.revision(), epoch = file.outline-epoch, window-id = 0,
+      }
+      slot = slot + 1
+    }
+    sources
+  }
+
+  fn _expire-outline(*self, index: size) {
+    if not self.plugins.breadcrumb-options.split-symbols() { return }
+    let file = self.files.[index].&
+    file.outline-epoch = file.outline-epoch + 1
+    file.outline-request = 0
+    for slot in 0.until(2) {
+      if self.plugins.breadcrumb-at(slot) is :some pending and pending.source.buffer-index == index {
+        self.plugins.retire-at(slot)
+      }
+    }
+  }
+
+  fn _outline-current(self: *workspace, item: plugin, source: breadcrumb-source, id: size): bool {
+    let index = source.buffer-index
+    (not self.quit) and self.plugins.grants-breadcrumb-symbols(item) and
+      self._outline-sources(item.generation).find(index) == :some source and
+      id != 0 and self.files.[index].outline-request == id
+  }
+
+  // Validate the entire array before touching either pending request.
+  // Activation can have observed other documents than editor:ready.
+  fn _stage-outlines(*self, item: *plugin, batch: *plugin-batch, value: rpc-value, visible: bool): status {
+    let ready = batch.operation is :ready
+    let limit: size = if ready 2 else 1
+    let options = self.plugins.breadcrumb-options
+    require visible and (not (options.enabled is :some false)) and (not (options.show-symbols is :some false)) and
+        value is :array requests and requests.non-empty() and requests.len() <= 2 * limit else {
+      return :err COMMAND_FAILED
+    }
+    let id = item.last-breadcrumb
+    let staged: array[breadcrumb-request, 2] = .0
+    let origins: array[bool, 2] = .0
+    for request in requests {
+      require _only-fields(request, ["request_id", "buffer_index", "document_id", "revision"]) and
+          _unsigned(request.get("request_id")) is :some next and next > id and
+          _unsigned(request.get("buffer_index")) is :some index and
+          _within-outline-limit(requests.take(it-index), index, limit) else { return :err COMMAND_FAILED }
+      id = next
+      let initial: ?breadcrumb-source = :none
+      if ready {
+        for origin in item.outline-origins.entries.& {
+          if origin is :some source and source.matches(request) and not origins.[it-index] {
+            origins.[it-index] = true
+            initial = :some (source | .{ generation = item.generation })
+            break
+          }
+        }
+      }
+      if initial is :some source and batch.outline-sources.find(index) != :some source { continue }
+      require batch.outline-sources.find(index) is :some source and source.matches(request) else {
+        return :err COMMAND_FAILED
+      }
+      let slot: size = if batch.outline-sources.entries.[0] == :some source 0 else 1
+      let target = staged.[slot].&
+      target.source = source
+      target.count = target.count + 1
+      target.id = id
+    }
+    item.last-breadcrumb = id
+    let current = self._outline-sources(item.generation)
+    for entry in staged.& {
+      if entry.count == 0 or self.quit { continue }
+      let index = entry.source.buffer-index
+      if current.find(index) != :some entry.source { continue }
+      self._submit-outline(entry).try
+    }
+    :ok
+  }
+
+  fn _submit-outline(*self, request: breadcrumb-request): status {
+    let file = self.files.[request.source.buffer-index].&
+    file.outline-request = request.id
+    file.loaded-breadcrumb = :none
+    let free: ?size = :none
+    for slot in 0.until(2) {
+      if self.plugins.breadcrumb-at(slot) is :some pending {
+        if pending.source == request.source {
+          // Keep the original deadline and both activation submissions.
+          self.plugins.set-breadcrumb(slot, :some (pending | .{ id = request.id }))
+          return :ok
+        }
+      } else if not free.is-some() { free = :some slot }
+    }
+    require free is :some slot else { return :err COMMAND_FAILED }
+    self.plugins.set-breadcrumb(slot, :some (request | .{ deadline = host/millis() + SERVICE_TIMEOUT }))
+    :ok
+  }
+}

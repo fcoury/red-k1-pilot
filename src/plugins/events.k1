@@ -78,7 +78,10 @@ ns for plugin-host {
   fn notify-saved(*self, path: string, index: size, renamed: bool): status {
     let slot = self.queue.len()
     self.notify-file("file:saved", path, index).try
-    if slot < self.queue.len() { self.queue.[slot].renamed = renamed }
+    if slot < self.queue.len() {
+      self.queue.[slot].renamed = renamed
+      self.queue.[slot].saved-index = index
+    }
     :ok
   }
 

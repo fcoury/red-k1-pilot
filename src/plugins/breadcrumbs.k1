@@ -20,6 +20,8 @@ type breadcrumb-options = {
 }
 
 ns for breadcrumb-options {
+  fn split-symbols(self): bool { self.split and self.symbols }
+
   fn is-table(header: string, names: span[string]): bool {
     if header.len() < 3 or (not header.starts-with("[")) or not header.ends-with("]") { return false }
     let count: size = 0
@@ -171,11 +173,11 @@ ns for workspace {
   }
 
   fn _breadcrumb-fields(self: *workspace, light: bool, startup: bool): string {
-    self._breadcrumb-snapshot(light, startup, false, self._breadcrumb-sibling())
+    self._breadcrumb-snapshot(light, startup, false, self._breadcrumb-sibling(), self._outline-sources(0))
   }
 
   fn _breadcrumb-snapshot(self: *workspace, light: bool, startup: bool, renamed: bool,
-                          other: ?breadcrumb-sibling): string {
+                          other: ?breadcrumb-sibling, sources: outline-sources): string {
     let windows = self.current().windows.&
     let window = self._breadcrumb-window(self.window-ids.[windows.active], windows.current().*)
     let sibling = if other is :some peer `,"sibling":${self._breadcrumb-window(peer.window-id, peer.view)}` else ""
@@ -184,7 +186,11 @@ ns for workspace {
     let grant = if startup and self.plugins.breadcrumb-options.symbols `,"symbols":true` else ""
     let jumps = if grant.non-empty() and self.plugins.breadcrumb-options.jumps `,"jumps":true` else ""
     let change = if renamed `,"renamed":true` else ""
-    `,"breadcrumbs":{"light":$light,"window":$window$sibling$config$split$grant$jumps$change}`
+    let scopes = if self.plugins.breadcrumb-options.split-symbols() {
+      let access = if startup `,"split_symbols":true` else ""
+      `$access,"symbol_buffers":${sources.buffers-json()}`
+    } else ""
+    `,"breadcrumbs":{"light":$light,"window":$window$sibling$config$split$grant$jumps$change$scopes}`
   }
 }
 
@@ -399,8 +405,12 @@ ns for workspace {
         self.plugins.locate(generation) is :some index else { return :err COMMAND_FAILED }
     let item = self.plugins.active.[index].&
     let granted = self.plugins.grants-breadcrumb-symbols(item.*)
+    let options = self.plugins.breadcrumb-options
+    let paired-symbols = granted and options.split-symbols()
+    let symbols = granted and not (options.show-symbols is :some false)
     let allowed: span[string] = if batch.sibling.is-some() {
-      ["id", "effects", "breadcrumb_bar", "sibling_bar"]
+      if paired-symbols ["id", "effects", "breadcrumb_bar", "sibling_bar", "breadcrumb_requests"]
+      else ["id", "effects", "breadcrumb_bar", "sibling_bar"]
     } else ["id", "effects", "breadcrumb_bar", "breadcrumb_requests"]
     require item.lua and item.reads-breadcrumbs and
         _only-fields(reply, allowed) and
@@ -409,28 +419,25 @@ ns for workspace {
       return :err COMMAND_FAILED
     }
     let message = _effect-messages(effects, item.owner, true).try
-    let options = self.plugins.breadcrumb-options
     let content: ?breadcrumb-trail = if (bar is :null) :none else {
       if options.enabled is :some false { return :err COMMAND_FAILED }
-      let symbols = granted and not (options.show-symbols is :some false)
-      :some _parse-trail(bar, binding, options.marker(), symbols).try
+      let eligible = (not paired-symbols) or batch.outline-sources.find(binding.buffer-index).is-some()
+      :some _parse-trail(bar, binding, options.marker(), symbols and eligible).try
     }
     let sibling: ?sibling-bar = :none
     if batch.sibling is :some peer {
-      require options.split and (not granted) and peer.window-id != binding.window-id and
+      require options.split and peer.window-id != binding.window-id and
           reply.get("sibling_bar") is :some other and (other is :null) == (bar is :null) else {
         return :err COMMAND_FAILED
       }
       if content.is-some() {
         let document-id = peer.view.buffer.number
-        let target = binding | .{ window-id = peer.window-id, document-id }
+        let target = binding | .{ window-id = peer.window-id, document-id, buffer-index = document-id - 1 }
+        let eligible = symbols and batch.outline-sources.find(target.buffer-index).is-some()
         sibling = :some .{
-          window-id = peer.window-id, document-id, content = _read-breadcrumbs(other, target, options.marker()).try,
+          window-id = peer.window-id, document-id, content = _read-trail(other, target, options.marker(), eligible).try,
         }
       }
-      if batch.breadcrumb-source != self._breadcrumb-source(generation) or
-          batch.breadcrumb-cursor != :some self.current().cursor() or
-          batch.sibling != self._breadcrumb-sibling() { return :ok message }
     }
     if reply.get("breadcrumb_requests") is :some requests {
       if not granted { return :err COMMAND_FAILED }
@@ -439,17 +446,28 @@ ns for workspace {
     if granted {
       // Empty outlines also complete the guest's deferred render. Wait
       // for this callback, since the theme picker can block its delivery.
-      if batch.breadcrumb-success and self._current-breadcrumb(item.*, batch) {
-        self.files.[self.active].loaded-breadcrumb = :some .{
-          generation, revision = batch.breadcrumb-source.revision,
-        }
+      let current-result = batch.breadcrumb-id != 0 and self._current-breadcrumb(item.*, batch)
+      if paired-symbols and batch.breadcrumb-id != 0 and not current-result { return :ok message }
+      if batch.breadcrumb-success and current-result {
+        let source = if paired-symbols batch.outline-result else batch.breadcrumb-source
+        self.files.[source.buffer-index].loaded-breadcrumb = :some .{ generation, revision = source.revision }
       }
-      if batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch or
-          batch.breadcrumb-source != self._breadcrumb-source(generation) or
-          batch.breadcrumb-cursor != :some self.current().cursor() { return :ok message }
-      if content is :some next and not self._breadcrumb-path().is-some() {
+      if paired-symbols {
+        let current = self._outline-sources(generation)
+        for entry in batch.outline-sources.entries.& {
+          if entry != current.entries.[it-index] { return :ok message }
+        }
+      } else if batch.breadcrumb-epoch != self.plugins.breadcrumb-epoch { return :ok message }
+      if (not paired-symbols) and content is :some next and not self._breadcrumb-path().is-some() {
         for segment in next.content.segments { if segment.style.bits == 1 { return :ok message } }
       }
+    }
+    // A document request can survive a focus change. A rendered pair
+    // must still match both views exactly at publication.
+    if granted or batch.sibling.is-some() {
+      if batch.breadcrumb-source != self._breadcrumb-source(generation) or
+          batch.breadcrumb-cursor != :some self.current().cursor() or
+          batch.sibling != self._breadcrumb-sibling() { return :ok message }
     }
     if self.quit or self._view-binding(generation) != binding or
         batch.sibling.is-some() != (self.current().windows.count() == 2) {

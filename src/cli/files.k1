@@ -79,6 +79,10 @@ type opened-file = {
   remembered: ?{ cursor, top: size },
   // Only for theme previews. The guest owns the outline across switches.
   loaded-breadcrumb: ?{ generation: u64, revision: u64 },
+  // Outline callbacks follow a document across focus changes. Departure,
+  // reload, edits and saves invalidate earlier submissions for this file.
+  outline-epoch: u64,
+  outline-request: size,
 }
 
 ns for opened-file {

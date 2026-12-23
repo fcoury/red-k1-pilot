@@ -21,6 +21,148 @@ fn bar_load() -> Value {
 }
 
 #[test]
+fn split_symbols_require_a_visible_buffer_list_and_no_actions() {
+    let mut init = bar_load();
+    let s = &mut init["breadcrumbs"];
+    s["split"] = true.into();
+    s["symbols"] = true.into();
+    s["split_symbols"] = true.into();
+    s["symbol_buffers"] = json!([1]);
+    assert!(Guest::load(&init, None).is_ok());
+    for value in [
+        json!(null),
+        json!(true),
+        json!([1, 1]),
+        json!([8]),
+        json!([1, "1"]),
+    ] {
+        let mut bad = init.clone();
+        bad["breadcrumbs"]["symbol_buffers"] = value;
+        assert!(Guest::load(&bad, None).is_err());
+    }
+    for name in ["split", "symbols", "split_symbols", "symbol_buffers"] {
+        let mut bad = init.clone();
+        bad["breadcrumbs"].as_object_mut().unwrap().remove(name);
+        assert!(Guest::load(&bad, None).is_err());
+    }
+    init["breadcrumbs"]["jumps"] = true.into();
+    assert!(Guest::load(&init, None).is_err());
+}
+
+#[test]
+fn independent_outlines_survive_focus_and_expire_on_departure() {
+    let mut init = bar_load();
+    init["source"] = r#"local r=require("red")
+        r.on("editor:ready",function()
+            r.lsp.document_symbols(1,function() r.ui.message("first") end)
+            r.lsp.document_symbols(2,function() r.ui.message("second") end)
+        end)"#
+        .into();
+    let s = &mut init["breadcrumbs"];
+    s["split"] = true.into();
+    s["symbols"] = true.into();
+    s["split_symbols"] = true.into();
+    s["symbol_buffers"] = json!([1, 2]);
+    let mut other = s["window"].clone();
+    other["window_id"] = 8.into();
+    other["buffer_index"] = 2.into();
+    other["document_id"] = 3.into();
+    other["breadcrumb_components"] = json!(["b.rs"]);
+    s["sibling"] = other.clone();
+    let (mut vm, _) = Guest::load(&init, None).unwrap();
+    let mut msg = json!({"id":2,"op":"event","name":"editor:ready","payload":{},"breadcrumbs":init["breadcrumbs"]});
+    let ready = vm.dispatch(&msg).unwrap();
+    assert_eq!(ready["breadcrumb_requests"].as_array().unwrap().len(), 2);
+    msg["breadcrumbs"]["window"] = other;
+    msg["breadcrumbs"]["sibling"] = init["breadcrumbs"]["window"].clone();
+    msg["id"] = 3.into();
+    msg["name"] = "lsp:breadcrumb-result".into();
+    msg["payload"] = json!({"request_id":1,"result":{"ok":false}});
+    assert_eq!(
+        vm.dispatch(&msg).unwrap()["effects"],
+        json!([["Print", "first"]])
+    );
+    msg["id"] = 4.into();
+    msg["name"] = "window:closed".into();
+    msg["payload"] = json!({"window_id":8});
+    msg["breadcrumbs"] = init["breadcrumbs"].clone();
+    msg["breadcrumbs"]["symbol_buffers"] = json!([1]);
+    msg["breadcrumbs"]
+        .as_object_mut()
+        .unwrap()
+        .remove("sibling");
+    vm.dispatch(&msg).unwrap();
+    msg["id"] = 5.into();
+    msg["name"] = "lsp:breadcrumb-result".into();
+    msg["payload"] = json!({"request_id":2,"result":{"ok":false}});
+    msg["breadcrumbs"] = init["breadcrumbs"].clone();
+    assert!(vm.dispatch(&msg).is_err());
+}
+
+#[test]
+fn split_symbols_cannot_render_a_symbol_for_an_unlisted_buffer() {
+    let mut init = bar_load();
+    init["source"] = r#"local r=require("red")
+        r.on("editor:ready",function()
+            r.ui.create_window_bar("barbecue",{
+                edge="top",overflow="truncate_left",priority=100,truncate_marker="...",
+                style={semantic={bold=false}}
+            })
+            r.ui.update_window_bar("barbecue",7,{
+                {id="symbol:x",text="X",action="jump:2:x",style={semantic={bold=true}}}
+            })
+        end)"#
+        .into();
+    let bar = &mut init["breadcrumbs"];
+    bar["split"] = true.into();
+    bar["symbols"] = true.into();
+    bar["split_symbols"] = true.into();
+    for accepted in [true, false] {
+        init["breadcrumbs"]["symbol_buffers"] = if accepted { json!([1]) } else { json!([]) };
+        let (mut vm, _) = Guest::load(&init, None).unwrap();
+        let event = json!({"id":2,"op":"event","name":"editor:ready","payload":{},"breadcrumbs":init["breadcrumbs"]});
+        assert_eq!(vm.dispatch(&event).is_ok(), accepted);
+    }
+}
+
+#[test]
+fn a_save_from_the_other_pane_replaces_its_guest_identity_once() {
+    let mut init = bar_load();
+    let s = &mut init["breadcrumbs"];
+    s["split"] = true.into();
+    s["symbols"] = true.into();
+    s["split_symbols"] = true.into();
+    s["symbol_buffers"] = json!([1, 2]);
+    let mut other = s["window"].clone();
+    other["window_id"] = 8.into();
+    other["buffer_index"] = 2.into();
+    other["document_id"] = 3.into();
+    other["breadcrumb_components"] = json!(["b.rs"]);
+    s["sibling"] = other;
+    init["source"] = r#"local r=require("red")
+        r.on("file:saved",function(_,event)
+            r.editor.windows(function(v)
+                assert(event.document_id==3)
+                assert(v.windows[1].document_id==2)
+                assert(v.windows[2].document_id==2147483651)
+                assert(v.windows[2].buffer_path=="changed.rs")
+                r.ui.message("renamed")
+            end)
+        end)"#
+        .into();
+    let (mut vm, _) = Guest::load(&init, None).unwrap();
+    let mut msg = json!({"id":2,"op":"event","name":"file:saved","payload":{"document_id":3,"buffer_index":2},
+        "breadcrumbs":init["breadcrumbs"]});
+    msg["breadcrumbs"]["renamed"] = true.into();
+    msg["breadcrumbs"]["sibling"]["breadcrumb_components"] = json!(["changed.rs"]);
+    msg["breadcrumbs"]["symbol_buffers"] = json!([1]);
+    assert_eq!(
+        vm.dispatch(&msg).unwrap()["effects"],
+        json!([["Print", "renamed"]])
+    );
+}
+
+#[test]
 fn split_bar_requires_distinct_windows_and_a_file_only_grant() {
     let mut init = bar_load();
     let sibling = init["breadcrumbs"]["window"].clone();

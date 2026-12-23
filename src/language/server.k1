@@ -2,9 +2,20 @@ use std/thread
 
 let MAX_MESSAGE: size = 4 * 1024 * 1024
 
-// A single stdio session follows the active file. The child owns queued
-// messages. Heap lists retain the last synchronized image, URI, active
-// work tokens and diagnostic text. An edit invalidates the diagnostics.
+// A single stdio process serves the active document and at most one
+// additional visible file. Neither the transport nor request IDs move
+// on focus. Each document owns its own heap image and diagnostics.
+type peer-document = {
+  document-id: size,
+  tracking: bool,
+  revision: u64,
+  diagnostics: size,
+  messages: list[u8],
+  version: size,
+  uri: list[u8],
+  previous: list[u8],
+}
+
 type server = {
   child: ptr,
   receive: buffer[u8],
@@ -20,6 +31,9 @@ type server = {
   active-work: list[string],
   deadline: u64,
   last-id: size,
+  document-id: size,
+  peer: peer-document,
+  last-version: size,
   version: size,
   revision: u64,
   uri: list[u8],
@@ -99,6 +113,16 @@ ns for server {
 
   fn publish(*self, params: rpc-value) {
     require params.get("uri") is :some :str uri else { return }
+    if self.peer.uri.non-empty() and uri == string/wrap-bytes(self.peer.uri.as-span()) {
+      self._swap-documents()
+      defer self._swap-documents()
+      self._publish-current(params, uri)
+      return
+    }
+    self._publish-current(params, uri)
+  }
+
+  fn _publish-current(*self, params: rpc-value, uri: string) {
     if self.uri.len() == 0 or uri != self.as-uri() { return }
     if params.get("version") is :some value {
       require _unsigned(:some value) is :some version and version == self.version else { return }
@@ -168,6 +192,10 @@ ns for server {
     }
     if self.initialized {
       let _ = self.close-document()
+      if self.peer.tracking {
+        self._swap-documents()
+        let _ = self.close-document()
+      }
       if self.request("shutdown", "null") is :ok id { self._finish-request(id, host/millis() + 100) }
     }
     let _ = self.notify("exit", "null")
@@ -180,6 +208,9 @@ ns for server {
     self.uri.inner-buffer().free-in(heap)
     self.previous.inner-buffer().free-in(heap)
     self.messages.inner-buffer().free-in(heap)
+    self.peer.uri.inner-buffer().free-in(heap)
+    self.peer.previous.inner-buffer().free-in(heap)
+    self.peer.messages.inner-buffer().free-in(heap)
     for token in self.active-work { token.span-bytes().inner-buffer().free-in(heap) }
     self.active-work.inner-buffer().free-in(heap)
     self.* = .0

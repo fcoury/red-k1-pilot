@@ -12,7 +12,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-inlay-hints OWNER]
               [--grant-breadcrumbs OWNER] [--grant-breadcrumb-symbols OWNER]
               [--grant-breadcrumb-jumps OWNER] [--grant-split-breadcrumbs OWNER]
-              [--grant-symbols OWNER/COMMAND]
+              [--grant-split-symbols OWNER] [--grant-symbols OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
               [--agent-provider PATH [--agent-read FILE [--agent-write FILE]]]
@@ -44,7 +44,10 @@ to --root, or just the filename outside it. Configure the trail in
 [plugin_config.barbecue]. Use a separate owner from viewport, progress
 and inlay hints. This grant excludes buffer text, symbols and navigation.
 Add --grant-split-breadcrumbs OWNER for that same Lua source to display
-the file trail in each pane. This option excludes symbol and jump grants.
+the file trail in each pane. Add --grant-split-symbols OWNER with --lsp
+to show read-only symbol trails for existing startup files under --root.
+In this mode only these files can reach the server. Both split options
+exclude --grant-breadcrumb-symbols and --grant-breadcrumb-jumps.
 Add --grant-breadcrumb-symbols OWNER for that same Lua source and --lsp
 to include symbol ancestors in the active file under --root. Set lowercase
 kind names in [plugin_config.barbecue.icons.overrides] to customize icons.
@@ -289,6 +292,7 @@ fn _run(args: span[string]): status {
   let inlay-owner = ""
   let breadcrumb-owner = ""
   let split-breadcrumb-owner = ""
+  let split-symbol-owner = ""
   let breadcrumb-symbol-owner = ""
   let breadcrumb-jump-owner = ""
   let symbol-command = ""
@@ -345,6 +349,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-symbols requires OWNER/COMMAND" }
         if symbol-command.non-empty() { return :err "Duplicate symbols grant" }
         symbol-command = arg
+      } else if option == "--grant-split-symbols" {
+        if not _valid-owner(arg) { return :err "--grant-split-symbols requires OWNER" }
+        if split-symbol-owner.non-empty() { return :err "Duplicate split symbols grant" }
+        split-symbol-owner = arg
       } else if option == "--grant-split-breadcrumbs" {
         if not _valid-owner(arg) { return :err "--grant-split-breadcrumbs requires OWNER" }
         if split-breadcrumb-owner.non-empty() { return :err "Duplicate split breadcrumbs grant" }
@@ -418,7 +426,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.15)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.16)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
@@ -426,7 +434,7 @@ fn _run(args: span[string]): status {
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
       "--grant-references" or "--grant-workspace-symbols" or "--grant-symbols" or
-      "--grant-split-breadcrumbs" or "--grant-breadcrumb-jumps" or
+      "--grant-split-symbols" or "--grant-split-breadcrumbs" or "--grant-breadcrumb-jumps" or
       "--grant-breadcrumb-symbols" or "--grant-breadcrumbs" or
       "--grant-inlay-hints" or "--grant-progress" or "--grant-viewport" or "--grant-session-save" or
       "--grant" or "--grant-documents" or "--grant-workspace" -> { option = arg },
@@ -490,6 +498,10 @@ fn _run(args: span[string]): status {
   if inlay-owner.non-empty() and (inlay-owner == viewport-owner or inlay-owner == progress-owner) {
     return :err "Inlay hints, progress and viewport require different owners"
   }
+  if option == "--grant-split-symbols" { return :err "--grant-split-symbols requires OWNER" }
+  if split-symbol-owner.non-empty() and split-symbol-owner != split-breadcrumb-owner {
+    return :err "--grant-split-symbols requires --grant-split-breadcrumbs for the same owner"
+  }
   if option == "--grant-split-breadcrumbs" { return :err "--grant-split-breadcrumbs requires OWNER" }
   if split-breadcrumb-owner.non-empty() {
     if split-breadcrumb-owner != breadcrumb-owner {
@@ -549,7 +561,7 @@ fn _run(args: span[string]): status {
   settings.read-inlay = inlay-owner.non-empty()
   settings.read-breadcrumbs = breadcrumb-owner.non-empty()
   settings.breadcrumb-options.split = split-breadcrumb-owner.non-empty()
-  settings.breadcrumb-options.symbols = breadcrumb-symbol-owner.non-empty()
+  settings.breadcrumb-options.symbols = breadcrumb-symbol-owner.non-empty() or split-symbol-owner.non-empty()
   settings.breadcrumb-options.jumps = breadcrumb-jump-owner.non-empty()
   settings.read(config-path).try
   if check { return _send("Configuration OK\n") }
@@ -563,6 +575,7 @@ fn _run(args: span[string]): status {
   let session: workspace = .0 | .{
     config = settings.finish(),
     root = resolve-root(root).try,
+    split-provider = split-symbol-owner.non-empty() and server.non-empty(),
     formatter, agent,
     plugins = .0 | .{
       executable = plugin-host, startup = plugins.as-span(), viewport, progress,
@@ -611,7 +624,8 @@ fn _launch(session: *workspace, settings, config-path: ?string, state-path: stri
     if path.is-empty() { return :err "Empty file name" }
     if session.open(path) is :err reason { return :err "$reason ($path)" }
   }
-  if session.plugins.workspace-command.non-empty() or session.plugins.reference-command.non-empty() {
+  if session.plugins.workspace-command.non-empty() or session.plugins.reference-command.non-empty() or
+      (session.plugins.breadcrumb-options.split-symbols() and server.non-empty()) {
     session.pin-symbol-files()
   }
   if session.agent.read.non-empty() and not session.agent-target(session.agent.read) {
