@@ -60,9 +60,51 @@ def check(vm):
         accepted.append(direction)
     require(exchange(vm, [*flow, value(None)])[-1] == dict(id=2, effects=[]), "cancel")
     split = dict(choice, action="open_vertical")
+    # A legal project result can exceed the ordinary dialog's 512 KiB.
+    dense = [dict(row(i), detail="abc" + "x" * 2200) for i in range(500)]
+    large = event("result", request_id=1, result=dict(hit, items=dense, total=len(dense)))
+    last = dict(split, index=len(dense), row_id=dense[-1]["id"])
+    result = exchange(vm, [*initial, large, value(last)])[-1]
+    require(
+        result.get("project_open")
+        == dict(
+            expected,
+            index=len(dense),
+            row_id=last["row_id"],
+            location=dense[-1]["data"]["location"],
+            direction="vertical",
+        ),
+        f"large selection {result}",
+    )
+    # Challenge both the item given to the action and the index used to retrieve it.
+    changed = (
+        startup["source"]
+        .replace(
+            "red.state.items = result.items",
+            """result.items[0] = result.items[2]
+    result.items[2].label = "changed"
+    result.items[2].data.location.column = 5
+    red.state.items = result.items""",
+        )
+        .replace(
+            'M.open_item(event.item, "vertical")',
+            'assert(event.item.label == "blue.txt")\n        M.open_item(event.item, "vertical")',
+        )
+    )
+    require(
+        "result.items[0]" in changed and "assert(event.item.label" in changed, "missing mutation"
+    )
+    edited = [dict(startup, source=changed), *flow[1:]]
+    for select, direction in ((split, "vertical"), (choice, "current")):
+        result = exchange(vm, [*edited, value(select)])[-1]
+        require(
+            result == dict(id=2, effects=[], project_open=dict(expected, direction=direction)),
+            "guest changed original row",
+        )
     old = exchange(vm, [current, *flow[1:], value(split)])
     require("actions" not in old[3]["params"] and "error" in old[-1], "current-only split")
     invalid = [[*initial, value(split)], [*flow, event("query", 3, query="x"), value(split)]]
+    invalid.append([*edited, value(dict(split, index=0))])
     for field, v in [
         ("action", "open_horizontal "),
         ("action", "current"),

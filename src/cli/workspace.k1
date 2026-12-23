@@ -161,9 +161,9 @@ ns for workspace {
     self.files.[pane.buffer.number - 1].remembered = :some .{ cursor = pane.cursor, top = pane.top }
   }
 
-  fn _select(*self, index: size) { self._select-in-pane(index, false) }
+  fn _select(*self, index: size) { self._select-in-pane(index, :none) }
 
-  fn _select-in-pane(*self, index: size, new-window: bool) {
+  fn _select-in-pane(*self, index: size, split-source: ?view) {
     if index == self.active { return }
     let windows = self.current().windows.&
     if windows.count() == 1 or windows.views.[1 - windows.active].buffer.number != self.active + 1 {
@@ -174,7 +174,16 @@ ns for workspace {
     self.leave-document()
     let layout = self.current().windows
     let slot = layout.active
-    if not new-window { self._remember-pane(layout.views.[slot]) }
+    if split-source is :some source {
+      // Split::layout changes the old pane's dimensions without scrolling
+      // its cursor into view. Preserve the position from before the split
+      // and translate the skipped source column to the narrower width.
+      layout.views.[1 - slot] = source
+      if source.skip-column != 0 and layout.split == :vertical {
+        let width = layout.bounds-at(1 - slot).width - layout.gutter
+        layout.views.[1 - slot].reflow-skip(self.current().file.map, width)
+      }
+    } else { self._remember-pane(layout.views.[slot]) }
     self._activate(index)
     let state = self.current()
     // Window::show_buffer restores the file's last departure, including
@@ -192,8 +201,11 @@ ns for workspace {
     }
     layout.views.[slot] = pane
     state.windows = layout
-    self._resize-views()
-    if not new-window { state._check-short-line() }
+    if split-source.is-some() { state.prepare() }
+    else {
+      self._resize-views()
+      state._check-short-line()
+    }
     // A temporary extra row can pull the target back one line at EOF.
     // Retain its previous scroll offsets until the same owner replies.
     if bar-owner != 0 and (layout.split is :single or self.plugins.breadcrumb-options.split) {
@@ -304,13 +316,14 @@ ns for workspace {
   // locations already identify an open buffer and never go through open.
   fn _split-into(*self, vertical: bool, index: size, named: bool, at: ?size) {
     let before = self._event-state()
-    self._remember-pane(self.current().windows.current().*)
+    let source = self.current().windows.current().*
+    self._remember-pane(source)
     self._leave-breadcrumbs()
     self.leave-view()
     self.last-window-id = self.last-window-id + 1
     self.window-ids.[1] = self.last-window-id
     let _ = self.current().update(if vertical :split-vertical else :split-horizontal)
-    self._select-in-pane(index, true)
+    self._select-in-pane(index, :some source)
     if at is :some target {
       self.current().jump(target)
       self.current().prepare()

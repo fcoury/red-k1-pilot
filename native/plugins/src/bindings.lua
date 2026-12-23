@@ -39,7 +39,7 @@ local function tick(id)
     end
 end
 local function current() return queue end
-local project = install_project and install_project(red, request, current, tick, null, project_access)
+local project = install_project and install_project(red, request, current, tick, null, project_access, freeze)
 local batch_timer, workspace_symbols, references = dialogs(red.ui, request, array, null, freeze,
     current, wait_dialog, tick, workspace, project)
 local initializing

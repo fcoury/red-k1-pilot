@@ -150,7 +150,7 @@ ns for project-destination {
     if self.direction != :single {
       session._split-into(self.direction == :vertical, self.index, true, :none)
     } else if session.active != self.index { session.select(self.index) }
-    session._place-plugin-at(self.at, self.line, true)
+    session._place-plugin-at(self.at, self.line, true, self.direction != :single)
   }
 }
 

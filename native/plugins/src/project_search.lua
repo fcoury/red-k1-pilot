@@ -1,6 +1,6 @@
 -- This continuation belongs to one suspended external-filter picker. It
 -- keeps callbacks here. K1 owns the scanner, rows and their display lifetime.
-local red, request, current, tick, null, access = ...
+local red, request, current, tick, null, access, freeze = ...
 local root = access and access.root
 local project, listeners = {}, {}
 local first_match = "workspace_search:first_match"
@@ -156,8 +156,10 @@ local function update(d, event)
         validate_result(event.result)
         local done = d.callback
         d.stage, d.callback = "complete", nil
+        -- The result callback owns its tables and can edit or retain them.
+        -- Keep the host's original rows private until the selection callback.
+        if root and event.result.error == "" then d.completed = freeze(event.result.items, true) end
         refresh(d, event.result.items, done, event.result, d.request_id)
-        if root and event.result.error == "" then d.completed = event.result.items end
     end
     out.request_id, out.status, out.count = d.request_id, d.params.status, d.count
     return "ProjectUpdate", out

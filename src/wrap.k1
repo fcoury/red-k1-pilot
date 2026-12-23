@@ -123,6 +123,18 @@ ns for view {
     }
   }
 
+  // A Vim split may narrow the inactive view. Translate its preserved
+  // first source column to a row count without fitting the cursor.
+  fn reflow-skip(*self, map: positions, width: size) {
+    let rows = segments/new(map, self.top, width, false)
+    self.skip = 0
+    loop {
+      let segment = rows.next(map)
+      if segment.limit > self.skip-column or segment.end == rows.source.end { return }
+      self.skip = self.skip + 1
+    }
+  }
+
   // Scroll in individual screen rows without losing the logical line
   // number. Measure at most one viewport of preceding logical lines.
   fn reveal-wrap(*self, map: positions, helix: bool, width: size, height: size, column: size,

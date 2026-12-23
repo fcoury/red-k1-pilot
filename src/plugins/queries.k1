@@ -84,11 +84,11 @@ ns for workspace {
     let map = state.file.map
     let target = y.min(map.last-vim-line())
     let line = map.lines.[target]
-    self._place-plugin-at((line.start + x).min(map.horizontal-last(line)), target, jump)
+    self._place-plugin-at((line.start + x).min(map.horizontal-last(line)), target, jump, false)
   }
 
   // The caller has already bounded the absolute grapheme for this row.
-  fn _place-plugin-at(*self, at: size, target: size, jump: bool) {
+  fn _place-plugin-at(*self, at: size, target: size, jump: bool, new-pane: bool) {
     let state = self.current()
     let map = state.file.map
     let before = self._event-state()
@@ -101,6 +101,9 @@ ns for workspace {
     pane.top = top
     if jump {
       state.prepare()
+      // MoveTo fits the cursor, then the split action checks bounds
+      // again. Only overlapping scroll margins can move the second fit.
+      if new-pane { state._check-short-line() }
       self._publish-changes(before, "MoveTo")
     } else {
       // Direct placement reveals only the target. Reuse normal reflow

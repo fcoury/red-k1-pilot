@@ -693,12 +693,14 @@ impl Plugin {
                     if turn.command_id.is_none() {
                         return Err(mlua::Error::runtime("dialog requires a command"));
                     }
-                    // Private selection data includes normalized symbols in
-                    // addition to the projected rows. A single batch may
-                    // exceed the 512 KiB wire limit before that projection.
+                    // Project results match K1's 2 MiB file query budget.
+                    // Normalized symbol batches can also exceed the 512 KiB
+                    // limit for an ordinary dialog before projection.
                     if items == Some(true)
-                        && turn.has_symbols
-                        && input.as_table().is_some_and(|rows| rows.raw_len() <= 64)
+                        && input.as_table().is_some_and(|rows| {
+                            (turn.project_picker && turn.live_picker && rows.raw_len() <= 500)
+                                || (turn.has_symbols && rows.raw_len() <= 64)
+                        })
                     {
                         2 * 1024 * 1024
                     } else {

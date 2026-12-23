@@ -170,3 +170,116 @@ fn(test-runtime) preserves-two-independent-cursors-and-refuses-a-dirty-shared-ta
   session.focus()
   assert(session.current().cursor() == hit)
 }
+
+fn(test-runtime) reserves-the-action-row-before-paging-project-results() {
+  for wide in [false, true] {
+    let session = _project-session()
+    defer session.release()
+    let plugins = session.plugins.&
+    plugins.dismiss-dialog()
+    plugins.project-open = plugins.project-command
+    plugins.project-split = plugins.project-command
+    if wide { session.resize(.{ width = 100, height = 20 }) }
+    _pending-picker(session.&, :picker, _project-actions()).!
+    let prompt = plugins.dialog.!
+    let project = prompt.project.!
+    prompt.insert("orchid39".span-bytes()).!
+    project.seq = prompt.live.seq
+    project.text.append-span-in(prompt.storage, prompt.bytes.as-span())
+    project.request-id = 1
+    let query = file-query/new(prompt.generation, prompt.request, prompt.call)
+    project.query = :some query
+    query.configure-project(prompt.as-text()).!
+    query.stamp = :some [1, 2, 3, 4]
+    let contents = string-builder/new()
+    for i in 0.until(12) { contents.write("orchid39 row$i\n") }
+    _feed-search(query, contents.build())
+    for 0.until(12) { if query.length == 0 or query._matches("/root") { break } }
+    query.close-scan()
+    let _ = query.response("/root")
+    project.phase = :result
+    prompt.batch.waiting = true
+    project.expect-update(prompt, 12, "12 matches")
+    let final = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":12,"status":"12 matches"`)
+    project.take-reply(prompt, final).!
+    _dispatch-input(session.&, :page true)
+    let expected: size = if wide 10 else 6
+    assert-equals(prompt.marked().!, expected)
+    let selection = _json(prompt.action-answer(if wide :ctrl-s else :ctrl-v).!)
+    assert-equals(_unsigned(selection.get("index")).!, expected + 1)
+    assert-equals(project.accepted.!.index, expected)
+  }
+}
+
+fn _split-lines(): string {
+  let text = string-builder/new()
+  for i in 1.until(25) { text.write("line$i\n") }
+  text.build()
+}
+
+fn(test-runtime) fits-a-short-project-destination-before-and-after-the-first-focus-cycle() {
+  let lines = _split-lines().span-bytes()
+  let target: picker-location = .{ path = "/new", line = 14, column-byte = 0 }
+  let initial: span[size] = [14, 14, 13, 13, 11]
+  let refocused: span[size] = [11, 11, 11, 11, 12]
+  for height in 10.until(15) {
+    let session = _state-session(.0)
+    defer session.release()
+    session.resize(.{ width = 48, height })
+    let staged = session._stage-project(target, lines, :horizontal).!
+    defer staged.release()
+    staged.publish(session.&)
+    assert-equals(session.current().windows.current().top, initial.[it-index])
+    session.focus()
+    session.focus()
+    assert-equals(session.current().windows.current().top, refocused.[it-index])
+    assert-equals(session.current().cursor().line, 14)
+  }
+}
+
+fn(test-runtime) keeps-the-inactive-source-top-until-focus-in-search-and-named-splits() {
+  let lines = _split-lines().span-bytes()
+  for project in [false, true] {
+    let session = _state-session(.0)
+    defer session.release()
+    session.files.[0].editor.release()
+    session.files.[0] = opened-file/new(.0, session.dimensions, 0, "/a", :some lines)
+    _terminal-motion(session.&, "16j")
+    let source = session.current().windows.current().*
+    assert(source.top == 0 and source.cursor.line == 16)
+    if project {
+      let target: picker-location = .{ path = "/new", line = 1, column-byte = 2 }
+      let staged = session._stage-project(target, lines, :horizontal).!
+      defer staged.release()
+      staged.publish(session.&)
+    } else { session._split-into(false, 1, true, :none) }
+    assert(session.current().windows.views.[0] == source)
+    session.focus()
+    assert(session.current().cursor() == source.cursor)
+    assert-equals(session.current().windows.current().top, 10)
+  }
+}
+
+fn(test-runtime) keeps-source-columns-when-a-new-file-narrows-the-original-pane() {
+  let line = buffer/filled[u8](2048, 120).as-span()
+  for wrap in [true, false] {
+    let options: config = .0 | .{ wrap }
+    let session = _state-session(options)
+    defer session.release()
+    session.files.[0].editor.release()
+    session.files.[0] = opened-file/new(options, session.dimensions, 0, "/a", :some line)
+    _terminal-motion(session.&, "$")
+    let before = session.current().windows.current().*
+    let gutter = session.current().windows.gutter
+    session._split-into(true, 1, true, :none)
+    let windows = session.current().windows
+    let after = windows.views.[0]
+    assert(after.cursor == before.cursor and after.top == before.top)
+    if wrap {
+      assert(before.skip-column > 0 and after.skip-column == before.skip-column)
+      assert-equals(after.skip, before.skip-column / (windows.bounds-at(0).width - gutter))
+    } else { assert(before.left > 0 and after.left == before.left) }
+    session.focus()
+    assert(session.current().cursor() == before.cursor)
+  }
+}
