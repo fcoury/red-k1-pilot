@@ -238,12 +238,23 @@ ns for editor {
     self.windows._follow-edit(self.file.map, offsets, old-text, untouched)
   }
 
+  // Only overlapping margins can make a second bounds check move a
+  // cursor that was already fitted by the preceding action.
+  fn _short-height(self: *editor): ?size {
+    if self.windows.split != :horizontal or self.wrap() { return :none }
+    let height = self.windows.bounds-at(self.windows.active).height
+    if height > 2 * self.windows.current().margin() :none else :some height
+  }
+
+  fn _check-short-line(*self) {
+    require self._short-height() is :some height else { return }
+    self.windows.current().reveal-line(self.cursor().line.as-size(), self.file.map.last-vim-line(), height, false)
+  }
+
   // A short horizontal split may have overlapping scroll margins. Red
   // checks them both before a motion or insertion and after the event.
   fn _before-key(*self, key: u32) {
-    if self.windows.split != :horizontal or self.wrap() { return }
-    let height = self.windows.bounds-at(self.windows.active).height
-    if height > 2 * self.windows.current().margin() { return }
+    require self._short-height() is :some height else { return }
     let inserting = self.mode == :insert
     let action = if _command(key) is {
       'h' or 'j' or 'k' or 'l' or '0' or '$' or 'w' or 'b' or 'i' or 'a' or 'A' or 'x' -> true,
@@ -254,13 +265,32 @@ ns for editor {
     self.windows.current().reveal-line(self.cursor().line.as-size(), last, height, false)
   }
 
+  // The terminal checks bounds in finish_cursor_motion and again after
+  // each native action. Counted motions repeat those two checks per line,
+  // with just one initial event check. prepare() owns the last check.
+  fn _finish-terminal-motion(*self, key: u32, start: size) {
+    require self._short-height() is :some height else { return }
+    let c = _command(key)
+    if c >= '1' and c <= '9' { return self._check-short-line() }
+    if c != 'j' and c != 'k' and c != 'h' and c != 'l' and c != '$' and
+        (c != '0' or self.count > 0) { return }
+    let pane = self.windows.current()
+    let last = self.file.map.last-vim-line()
+    let end = pane.cursor.line.as-size()
+    let line = start
+    loop {
+      if line < end { line = line + 1 } else if line > end { line = line - 1 }
+      pane.reveal-line(line, last, height, false)
+      if line == end { break }
+      pane.reveal-line(line, last, height, false)
+    }
+  }
+
   // In a short split Red reveals the resolved Vimlet destination before
   // the next bounds check. Atomic edits and exiting insert also finish
   // a Normal-mode update before the final viewport preparation.
   fn _reveal-vim-destination(*self, vim-destination) {
-    if self.windows.split != :horizontal or self.wrap() { return }
-    let height = self.windows.bounds-at(self.windows.active).height
-    if height > 2 * self.windows.current().margin() { return }
+    require self._short-height() is :some height else { return }
     let line = self.cursor().line.as-size()
     let last = self.file.map.last-vim-line()
     let pane = self.windows.current()

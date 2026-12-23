@@ -102,6 +102,7 @@ ns for workspace {
 
   fn resize(*self, dimensions) {
     let before = self._event-state()
+    if self.dimensions != dimensions { self.current()._check-short-line() }
     self.dimensions = dimensions
     if self.plugins.dialog is :some prompt { prompt.resize-symbols(dimensions) }
     self._resize-views()
@@ -147,22 +148,31 @@ ns for workspace {
     self._publish-changes(before, cause)
   }
 
-  fn _select(*self, index: size) {
+  fn _remember-pane(*self, pane: view) {
+    self.files.[pane.buffer.number - 1].remembered = :some .{ cursor = pane.cursor, top = pane.top }
+  }
+
+  fn _select(*self, index: size) { self._select-in-pane(index, false) }
+
+  fn _select-in-pane(*self, index: size, new-window: bool) {
     if index == self.active { return }
     let bar-owner = if self.plugins.breadcrumb-scroll is :some saved saved.owner else self.plugins.bar.owner
     self._leave-breadcrumbs()
     self.leave-document()
     let layout = self.current().windows
     let slot = layout.active
-    self.files.[self.active].remembered.[slot] = :some layout.views.[slot]
+    if not new-window { self._remember-pane(layout.views.[slot]) }
     self._activate(index)
     let state = self.current()
-    // Each split returns to its own cursor on this file. Another pane may
-    // have changed the contents since this view was last visible.
+    // Window::show_buffer restores the file's last departure, including
+    // when another pane saved it. Horizontal offsets stay with the view.
     let pane = state.windows.current().*
     if layout.count() == 2 {
-      pane = if self.files.[index].remembered.[slot] is :some saved saved
-      else .0 | .{ buffer = state.file.id }
+      pane = .0 | .{ buffer = state.file.id }
+      if self.files.[index].remembered is :some saved {
+        pane.cursor = saved.cursor
+        pane.top = saved.top
+      }
       let map = state.file.map
       let line = map.lines.[pane.cursor.line.as-size().min(map.last-vim-line())]
       pane.cursor = map.cursor-at((line.start + pane.cursor.grapheme.as-size()).min(map.horizontal-last(line)))
@@ -170,6 +180,7 @@ ns for workspace {
     layout.views.[slot] = pane
     state.windows = layout
     self._resize-views()
+    if not new-window { state._check-short-line() }
     // A temporary extra row can pull the target back one line at EOF.
     // Retain its previous scroll offsets until the same owner replies.
     if bar-owner != 0 and (layout.split is :single or self.plugins.breadcrumb-options.split) {
@@ -183,12 +194,16 @@ ns for workspace {
   fn focus(*self) {
     let before = self._event-state()
     self._focus()
+    // Cycling focus renders the destination, then completes the action
+    // with a second bounds check while both windows are still visible.
+    self.current()._check-short-line()
     self._publish-changes(before, "NextWindow")
   }
 
   fn _focus(*self) {
     let state = self.current()
     if self.sibling() is :some index {
+      state._check-short-line()
       self.leave-document()
       let layout = state.windows
       layout.active = 1 - layout.active
@@ -206,8 +221,9 @@ ns for workspace {
     if self.current().windows.count() == 1 { return :err "Cannot close the only view" }
     let before = self._event-state()
     let prior = self.current().windows.views.[1 - self.current().windows.active]
+    self._remember-pane(prior)
+    self._remember-pane(self.current().windows.current().*)
     self._focus()
-    for i in 0.until(self.files.len()) { self.files.[i].remembered = .0 }
     let state = self.current()
     let remaining = state.windows.current().*
     let paired = self.plugins.bar.sibling.is-some()
@@ -245,12 +261,13 @@ ns for workspace {
   // locations already identify an open buffer and never go through open.
   fn _split-into(*self, vertical: bool, index: size, named: bool, at: ?size) {
     let before = self._event-state()
+    self._remember-pane(self.current().windows.current().*)
     self._leave-breadcrumbs()
     self.leave-view()
     self.last-window-id = self.last-window-id + 1
     self.window-ids.[1] = self.last-window-id
     let _ = self.current().update(if vertical :split-vertical else :split-horizontal)
-    self._select(index)
+    self._select-in-pane(index, true)
     if at is :some target {
       self.current().jump(target)
       self.current().prepare()

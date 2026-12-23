@@ -68,16 +68,25 @@ ns for editor {
     }
   }
 
-  fn update(*self, event): display {
+  fn update(*self, event): display { self._update(event, false) }
+
+  fn update-terminal(*self, event) { let _ = self._update(event, true) }
+
+  // The live terminal resolves one input event into potentially many
+  // native moves. A core replay already supplies its action boundaries.
+  fn _update(*self, event, terminal: bool): display {
     let scratch = mem/current-arena()
     let mark = scratch.mark()
     defer scratch.pop-to-mark(mark)
     self.file.changes.clear()
     if event is {
       :key or :paste or :formatted or :document-apply or :document-undo -> {
+        let start = self.cursor().line.as-size()
+        let normal = self.mode == :normal and self.vim.prefix == :none
         if event is :key key { self._before-key(key) }
         if self.windows.split is :single { self._dispatch-edit(event) }
         else { self._dispatch-shared(event) }
+        if terminal and normal and event is :key key { self._finish-terminal-motion(key, start) }
       },
       :insert-arrow direction -> {
         if self.mode == :insert { self._insert-arrow(direction) }

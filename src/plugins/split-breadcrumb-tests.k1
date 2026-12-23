@@ -233,3 +233,91 @@ fn(test-runtime) closes-either-pane-with-the-other-window-id-trail-and-scroll-po
     assert(plugins.bar.storage.is-some())
   }
 }
+
+fn _publish-split-bars(session: *workspace) {
+  let other = session._breadcrumb-sibling().!
+  session.plugins.replace-bars(session._view-binding(1), .0, :some .{
+    window-id = other.window-id, document-id = other.view.buffer.number, content = .0,
+  })
+  session._sync-breadcrumbs()
+}
+
+fn _scrolling-panes(shared: bool, vertical: bool): workspace {
+  let session = _state-session(.0)
+  session.plugins.breadcrumb-options.split = true
+  session.plugins.active.[0].reads-breadcrumbs = true
+  let text = string-builder/new()
+  for 0.until(45) { text.write("item\n") }
+  let bytes = text.build().span-bytes()
+  for path in ["/a", "/b"] {
+    session.files.[it-index].editor.release()
+    session.files.[it-index] = opened-file/new(.0, session.dimensions, it-index, path, :some bytes)
+  }
+  session._split-into(vertical, if shared 0 else 1, not shared, :none)
+  _publish-split-bars(session.&)
+  session
+}
+
+fn _terminal-motion(session: *workspace, keys: string) {
+  for key in keys.span-bytes() { session.key(key.as[u32]).! }
+}
+
+fn(test-runtime) checks-both-scroll-margins-for-each-counted-terminal-move() {
+  for shared in [true, false] {
+    let session = _scrolling-panes(shared, false)
+    defer session.release()
+    session.resize(.{ width = 80, height = 17 })
+    _terminal-motion(session.&, "15j")
+    assert-equals(session.current().cursor().line, 15)
+    assert-equals(session.current().windows.current().top, 12)
+    session.focus()
+    session.resize(.{ width = 72, height = 16 })
+    let expected: span[size] = [3, 1, 1, 1, 3, 1]
+    for keys in ["15j", "j", "k", "k", "j", "j"] {
+      _terminal-motion(session.&, keys)
+      let pane = session.current().windows.current()
+      assert-equals(pane.cursor.line.as-size() - pane.top, expected.[it-index])
+    }
+  }
+}
+
+fn(test-runtime) fits-the-old-pane-before-focus-and-keeps-its-position-on-return() {
+  for shared in [true, false] {
+    let session = _scrolling-panes(shared, false)
+    defer session.release()
+    session.focus()
+    _terminal-motion(session.&, "15j")
+    session.focus()
+    session.resize(.{ width = 72, height = 18 })
+    assert-equals(session.current().windows.views.[0].top, 10)
+    for expected in [12, 13, 13] {
+      session.focus()
+      assert-equals(session.current().windows.views.[0].top, expected)
+    }
+    _terminal-motion(session.&, "j")
+    assert-equals(session.current().windows.views.[0].top, 13)
+  }
+}
+
+fn(test-runtime) restores-the-last-buffer-departure-across-slots-without-copying-a-live-cursor() {
+  for vertical in [true, false] {
+    let session = _scrolling-panes(false, vertical)
+    defer session.release()
+    session.focus()
+    _terminal-motion(session.&, "29j")
+    let saved = session.current().windows.current().*
+    session.execute("bn").!
+    _publish-split-bars(session.&)
+    session.focus()
+    session.execute("bp").!
+    _publish-split-bars(session.&)
+    assert-equals(session.current().cursor().line, 29)
+    assert-equals(session.current().windows.current().top, saved.top)
+    _terminal-motion(session.&, "j")
+    session.focus()
+    session.execute("bp").!
+    _publish-split-bars(session.&)
+    assert-equals(session.current().cursor().line, 29)
+    assert-equals(session.current().windows.views.[1].cursor.line, 30)
+  }
+}

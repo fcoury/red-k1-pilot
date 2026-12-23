@@ -378,14 +378,16 @@ ns for workspace {
     let visible = plugins.bar.owner != 0
     if state.windows.has-breadcrumbs == visible { return }
     let before = self._event-state()
+    state.windows.has-breadcrumbs = visible
     if visible and plugins.breadcrumb-scroll is :some saved {
       plugins.breadcrumb-scroll = :none
       if saved.owner == plugins.bar.owner and saved.epoch == self.document-epoch and saved.fitted == before {
         state.windows.current().top = saved.top
         state.windows.current().skip-column = saved.skip-column
+        // Repeat the buffer switch's bounds checks at its final height.
+        state._check-short-line()
       }
     }
-    state.windows.has-breadcrumbs = visible
     state.prepare()
     self._publish-changes(before, "WindowBar")
   }

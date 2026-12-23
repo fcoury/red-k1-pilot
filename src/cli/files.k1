@@ -74,7 +74,9 @@ type opened-file = {
   exists: bool,
   conflict: bool,
   last-visit: u64,
-  remembered: array[?view, 2],
+  // The last departure belongs to the buffer. Live panes keep separate
+  // views, and merely changing focus does not overwrite this position.
+  remembered: ?{ cursor, top: size },
   // Only for theme previews. The guest owns the outline across switches.
   loaded-breadcrumb: ?{ generation: u64, revision: u64 },
 }

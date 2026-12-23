@@ -99,7 +99,7 @@ ns for workspace {
     let before = self._event-state()
     let revision = state.file.revision()
     let next = state.file.session.tree.next-revision
-    let _ = state.update(event)
+    state.update-terminal(event)
     self._order-commits(next)
     if not state.accepts-external-edit() { self.document-epoch = self.document-epoch + 1 }
     let changed = state.file.revision() != revision
