@@ -106,6 +106,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-inlay-hints OWNER` | Let one startup Lua script request visible hints and draw end-of-line labels in the focused pane. |
 | `--grant-breadcrumbs OWNER` | Let one explicit startup Lua script display the active file’s path in a top row. |
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
+| `--grant-breadcrumb-jumps OWNER` | Enable mouse reports and let a click move to a visible symbol within the active file. Requires both breadcrumb grants above. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
 | `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--grant-references OWNER/COMMAND` | Find uses of the symbol under the cursor and navigate among authorized startup buffers. |
@@ -170,6 +171,21 @@ module = "P"
 ```
 
 The plugin keeps the last visible trail while an update is pending. See the [scope and limits](../../reports/phase-9.5-g-13/README.md#limits-and-rollback) for stale responses and file changes.
+
+### Breadcrumb navigation
+
+Try the [temporary project](../../README.md#click-a-symbol-breadcrumb) first. To enable navigation in your own project, set `server` to the absolute path of a trusted language server for your files. It will receive the active document. From the pilot root, for example, use a server that understands K1.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/barbecue.lua \
+    --grant-breadcrumbs barbecue --grant-breadcrumb-symbols barbecue \
+    --grant-breadcrumb-jumps barbecue --lsp "$server" src/editor.k1
+```
+
+All three flags must name the same startup script. Click the name or icon of a visible symbol in the top row. The editor places the cursor at the server’s selection start. Directory names, filenames, separators and the truncation marker have no action. A bar can retain old labels while the outline refreshes. Those labels cannot authorize jumps.
+
+The new grant enables terminal mouse reporting. This can affect how you select text in your terminal. Omit the last grant for keyboard use with a read-only trail. The grant gives the plugin no permission to open another file, switch panes or edit. See the [limits and rollback](../../reports/phase-9.5-g-14/README.md#limits-and-rollback).
 
 ### Inlay hint permission
 

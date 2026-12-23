@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.14 checks
+
+Read the [mouse comparison](../phase95g14/contract.md), [action protocol](../phase95g14/abi.md) and [review outcomes](../reports/phase-9.5-g-14/README.md#review-and-repairs). Use the pinned Rust builds, tmux and the temporary server. The runner uses the [49-column revision](../phase95g14/revision_jump.py) for the public comparison.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g14/inventory_jump.py --diagnose
+env -u NO_COLOR python3 -B phase95g14/channel_jump.py
+env -u NO_COLOR python3 -B phase95g14/verify_jump.py
+env -u NO_COLOR python3 -B phase95g14/live_jump.py
+env -u NO_COLOR python3 -B phase95g14/inventory_jump.py
+env -u NO_COLOR python3 -B phase95g14/review_jump.py
+env -u NO_COLOR python3 -B phase95g14/regressions_jump.py
+```
+
+The coordinator uses `verify_jump.py --score` on the locked candidate and `--scored` for the last four commands. The separate `env -u NO_COLOR python3 -B phase95g14/terminal_jump.py` checks the scored binaries. Run `env -u NO_COLOR python3 -B phase95g14/latency.py` after the other terminal suites finish.
+
 ## Phase 9.5G.13 checks
 
 Read the [comparison contract](../phase95g13/contract.md), [protocol](../phase95g13/abi.md) and [findings](../reports/phase-9.5-g-13/README.md#review-and-repairs). Start with the pinned Rust binaries and the local reference. The tests launch isolated projects and a fixture server.

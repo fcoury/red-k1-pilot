@@ -1,0 +1,50 @@
+{
+  "debug": {
+    "parent": {
+      "breadcrumb_jump": {
+        "column": 4,
+        "column_encoding": "utf-16",
+        "line": 1,
+        "path": "src/paint.rs"
+      },
+      "effects": [],
+      "id": 5
+    },
+    "leaf": {
+      "breadcrumb_jump": {
+        "column": 8,
+        "column_encoding": "utf-16",
+        "line": 2,
+        "path": "src/paint.rs"
+      },
+      "effects": [],
+      "id": 6
+    },
+    "denied": 17,
+    "declined": 1
+  },
+  "release": {
+    "parent": {
+      "breadcrumb_jump": {
+        "column": 4,
+        "column_encoding": "utf-16",
+        "line": 1,
+        "path": "src/paint.rs"
+      },
+      "effects": [],
+      "id": 5
+    },
+    "leaf": {
+      "breadcrumb_jump": {
+        "column": 8,
+        "column_encoding": "utf-16",
+        "line": 2,
+        "path": "src/paint.rs"
+      },
+      "effects": [],
+      "id": 6
+    },
+    "denied": 17,
+    "declined": 1
+  }
+}

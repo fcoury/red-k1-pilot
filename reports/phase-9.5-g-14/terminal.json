@@ -1,0 +1,26 @@
+{
+  "debug": [
+    "no-plugin",
+    "readonly",
+    "jump",
+    "sigterm"
+  ],
+  "release": [
+    "no-plugin",
+    "readonly",
+    "jump",
+    "sigterm"
+  ],
+  "sanitize": [
+    "no-plugin",
+    "readonly",
+    "jump",
+    "sigterm"
+  ],
+  "asan": [
+    "no-plugin",
+    "readonly",
+    "jump",
+    "sigterm"
+  ]
+}

@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.14 symbol clicks
+
+Drive [SGR mouse reports](../../phase95g14/reference_jump.py) through a real terminal. Compare the same one-based cell, bar text and styling, document rows, cursor, mode, dirty flag, error flag and disk bytes. The initial Rust observations included two widths below K1’s minimum. [Version two](../../phase95g14/revision_jump.py) keeps the original 21 other cases and uses 49 columns for the two clipping checks. The initial reserved set was never scored.
+
+Use the [review probes](../../phase95g14/review_jump.py) for mode transitions, repeated presses and incomplete reports. Visual and Visual Line explicitly record the inherited difference before a press. The three resize-prompt cases exercise only K1. [Live checks](../../phase95g14/live_jump.py) challenge identity, lifetimes and worker output. [Raw PTY checks](../../phase95g14/terminal_jump.py) inspect mouse modes and terminal restoration. See [commands](../README.md#phase-95g14-checks).
+
 ## Batch G.13 symbol breadcrumbs
 
 Run the same [barbecue script](../../reference/plugins/barbecue.lua) with a [local server](../../phase95g13/server.py). Hold activation replies and compare request method, URI, count, file trail, nested labels, emphasis, colors, document rows, cursor, dirty state and disk bytes. Check both ends of half-open UTF-16 ranges, overlapping scopes, duplicate labels, fallback and refresh. See the [contract](../../phase95g13/contract.md) and [commands](../README.md#phase-95g13-checks).

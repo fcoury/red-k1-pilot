@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.14
+
+Two independent readers reproduced stale clicks during resize. A pending reply could jump behind the resize prompt because K1 kept the previous usable dimensions. A mouse report split across that prompt could also finish against a different view. Retire both on resize and consume the remaining bytes of a stale report.
+
+The coordinator substituted another valid ID for the visible parent, then returned a matching destination for a hidden function. The draft jumped to line 9. Validating the current ordered ancestry and names closes this gap even if both declarations have the same name. Keep the [three substitutions](../../phase95g14/peer_jump.py) in the live checks.
+
+The behavior review found that Escape after an Insert-mode click moved one column left. Preserve the insert entry state on a press. Clear a standalone count and preserve a pending delete operator. The pilot’s Vim model still lacks Visual and Visual Line, so its pre-press mode differs from Red. See [review outcomes](../../reports/phase-9.5-g-14/README.md#review-and-repairs).
+
 ## Batch G.13
 
 The two [independent reviews](../../reports/phase-9.5-g-13/README.md#review-and-repairs) found differences during saves, configuration and theme selection. Keep the last painted trail while the original plugin waits for a new outline on a same-file save. Accept quoted and spaced keys in the icon override table.

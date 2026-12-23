@@ -31,6 +31,20 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Click a symbol breadcrumb
+
+Run the [offline click demo](examples/breadcrumb-jumps/preview.py) in a terminal that supports mouse reporting. It creates a temporary Rust file and uses a local outline provider.
+
+```fish
+env -u NO_COLOR python3 -B examples/breadcrumb-jumps/preview.py
+```
+
+1. Press `7G`. The top row shows **canvas › Brush › stroke**.
+2. Click **Brush**. The cursor lands on its name on line 4, column 10.
+3. Press `11G` and click **clear** to reach its definition on line 10. Use `:q` to quit.
+
+The [navigation grant](src/cli/README.md#breadcrumb-navigation) is optional. File and symbol breadcrumbs remain read-only unless you grant navigation to the same plugin.
+
 ## Try symbol breadcrumbs
 
 Watch the bar above the text follow the cursor from a module into a method. This [offline demo](examples/symbol-breadcrumbs/preview.py) runs Red’s original `barbecue.lua` with a temporary Rust file and a local server that knows its outline. Build the editor and worker first.
@@ -43,7 +57,7 @@ env -u NO_COLOR python3 -B examples/symbol-breadcrumbs/preview.py
 2. Type `11G` to see **clear**, then `17G` to leave the module for **main**.
 3. Type `gg` to return to **canvas** and `:q` to quit.
 
-The [symbol permission](src/cli/README.md#symbol-breadcrumb-permission) is optional and read-only. The bar works in one pane. Clicking a symbol is still out of scope.
+The [symbol permission](src/cli/README.md#symbol-breadcrumb-permission) is optional and read-only. The bar works in one pane. Use the [click demo](#click-a-symbol-breadcrumb) for navigation.
 
 ## Try file breadcrumbs
 
@@ -361,6 +375,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-11` | [Show type and parameter hints at the ends of lines](reports/phase-9.5-g-11/README.md) |
 | `phase-9.5-g-12` | [Show file breadcrumbs above a single pane](reports/phase-9.5-g-12/README.md) |
 | `phase-9.5-g-13` | [Follow the enclosing symbols as the cursor moves](reports/phase-9.5-g-13/README.md) |
+| `phase-9.5-g-14` | [Click an enclosing symbol to jump to its name](reports/phase-9.5-g-14/README.md) |
 
 ## Earlier in-memory preview
 

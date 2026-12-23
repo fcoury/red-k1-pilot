@@ -111,3 +111,9 @@ compatibility	lsp.symbol_chain	reference/src/plugin/document_symbols.rs	Select t
 compatibility	symbols_loaded	reference/plugins/barbecue.lua	Deliver the latest matching document outline only to the requesting bar and retain the guest’s empty-result fallback	partial
 compatibility	file_saved	reference/plugins/barbecue.lua	Keep the last painted row across a same-path save and retire the old identity on rename	review-1
 compatibility	file_icon_style	reference/plugins/barbecue.lua	Recolor a cached file icon during theme preview only after an outline was delivered for this document revision	review-2
+compatibility	hit_regions	reference/src/plugin/window_bar.rs	Compute hit regions and rendering from the same clipped segments and display widths	partial
+compatibility	window_bar:action:<id>	reference/src/editor/mouse.rs	Deliver a left press only to the active authorized bar owner and keep its action private	partial
+compatibility	bar_action	reference/plugins/barbecue.lua	Reconstruct the action with the complete symbol ID and the matching guest document incarnation	partial
+compatibility	OpenLocation	reference/plugins/barbecue.lua	Permit the one checked selection start in the active file after a successful callback	partial
+compatibility	execute_mouse_press	reference/src/editor/mouse.rs	Retire clicks and unfinished reports while the resize prompt hides the active bar	review-1
+compatibility	chain	reference/src/plugin/document_symbols.rs	Verify the current chain of normalized symbol IDs and labels before accepting a destination	review-2

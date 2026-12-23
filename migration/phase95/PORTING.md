@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.14.** Share clipped segment geometry between [painting](../../src/ui/breadcrumbs.k1) and [hit testing](../../src/plugins/breadcrumb-jumps.k1). Capture the cell, view and plugin identity for each press. Resolve it again on delivery and on reply. A prior view can become stale even when the cursor eventually returns to the same position.
+
+K1 owns the validated outline ranges, the destination and the cursor move. The [Lua worker](../../native/plugins/src/lua.rs) reconstructs the original action from its own bar, then captures one proposed location without a nested command. An exception, duplicate request, unexpected effect or mismatched location cancels the jump. Preserve the [grant boundary](../../phase95g14/abi.md) on reload. Leave ordinary document and symbol picker permissions unchanged.
+
 **Batch G.13.** Bind the extra [symbol permission](../../src/cli/README.md#symbol-breadcrumb-permission) to the same explicit Lua owner. Reuse the document symbol decoder. Match provider replies to the current server request, window, owner generation, document revision and visit. Keep cursor movement independent from those checks. An edit, departure, rename, split or owner replacement retires outstanding work.
 
 Keep the outline, fallback and labels in [barbecue.lua](../../reference/plugins/barbecue.lua). The worker filters by file and maps parents to one-based indices. [K1](../../src/plugins/symbol-chain.k1) ranks only containing ranges and stops on a missing, repeated or non-containing parent. Project the resulting indices back to the original Lua records. Strip action data before returning the displayed segments. See the [protocol](../../phase95g13/abi.md).

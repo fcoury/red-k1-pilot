@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L587). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L610). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a breadcrumb click
+
+1. [The input decoder](cli/input.k1) collects an SGR mouse report and recognizes a left press on the top row. [The renderer](ui/breadcrumbs.k1) and hit test share the same clipped cells.
+2. [The workspace](plugins/breadcrumb-jumps.k1) matches the cell to the displayed symbol and the active file’s checked outline. It queues the press for one plugin generation.
+3. [The worker](../native/plugins/src/breadcrumbs.rs) validates the private segment ID and rebuilds the Lua action. [The Lua bridge](../native/plugins/src/lua.rs) captures a single location proposal until the handler finishes.
+4. The editor checks the binding and destination again. [The picker’s placement code](plugins/symbol-picker.k1) converts the validated position into the document’s cursor coordinates and publishes the move.
 
 ## Follow a symbol breadcrumb
 
