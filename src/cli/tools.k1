@@ -63,8 +63,8 @@ ns for workspace {
   }
 
   fn cancel(*self) {
-    if self.plugins.cancel-symbols() {
-      self.notice = "Document symbols cancelled"
+    if self.plugins.cancel-symbols() is :some message {
+      self.notice = message
     } else if self.plugins.query is :some query {
       query.cancelled = true
       self.notice = "Search cancelled"
@@ -150,7 +150,7 @@ ns for workspace {
       return :ok false
     }
     if self.plugins.symbol-search is :some search and search.server-id is :some current and current == id {
-      self._receive-workspace-symbols(search, message)
+      self._receive-search-results(search, message)
       return :ok false
     }
     if self.plugins.outline is :some flow and flow.server-id is :some expected and expected == id {
@@ -205,7 +205,7 @@ ns for workspace {
         return self._handle-reply(message)
       }
       if _only-fields(message, ["jsonrpc", "method", "params"]) and message.get("params") is :some params {
-        self.plugins.receive-progress(params, client.language, reports.&)
+        self._receive-progress(params, reports.&)
       }
       frame.pop-to-mark(mark)
     }

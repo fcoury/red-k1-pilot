@@ -127,7 +127,7 @@ end
 -- chunk on the same call. Keep earlier private rows for selection.
 local function batch_timer(cancel, delay)
     local work = current()
-    if work and work.dialog and work.dialog.query_handler then
+    if work and work.dialog and (work.dialog.query_handler or work.dialog.references) then
         return search.timer(work.dialog, cancel, delay)
     end
     if cancel ~= nil then
@@ -205,8 +205,10 @@ local function schedule(dialog, handlers, picker)
     work.dialog = dialog
     local function deliver()
         local value, call
-        if dialog.query_handler then
-            value = search.answer(work, dialog)
+        if dialog.query_handler or dialog.references then
+            local finished
+            value, finished = search.answer(work, dialog)
+            if finished then return end
         elseif dialog.batch then
             value = batch_answer(work, dialog)
         else
@@ -242,7 +244,7 @@ end
 
 local function set_items(dialog, items)
     local offset
-    if dialog.query_handler then
+    if dialog.query_handler or dialog.references then
         offset = #dialog.rows
         assert(not dialog.chunk and #items >= offset and #items <= offset + 64, "invalid workspace chunk")
         items = table.move(items, offset + 1, #items, 1, array())
@@ -265,15 +267,17 @@ local function set_items(dialog, items)
         -- Only tree identity and display hints cross the boundary.
         -- Navigation uses the original selection retained in this VM.
         local symbol
-        if type(row.data) == "table" and (row.data.tree == true or dialog.query_handler)
+        if dialog.references then
+            symbol = { id = string_arg(row.id), kind = string_arg(row.kind) }
+        elseif type(row.data) == "table" and (row.data.tree == true or dialog.query_handler)
             and type(row.data.symbol) == "table" then
             local node = row.data.symbol
             symbol = { id = string_arg(node.id), kind = string_arg(row.kind) }
             if node.parent_id ~= nil and node.parent_id ~= null then
                 symbol.parent_id = string_arg(node.parent_id)
             end
-            if row.icon ~= nil and row.icon ~= null then symbol.icon = string_arg(row.icon) end
         end
+        if symbol and row.icon ~= nil and row.icon ~= null then symbol.icon = string_arg(row.icon) end
         local path = type(row.data) == "table" and row.data.search_path
         if type(path) ~= "string" then
             path = row.kind == "FilePath" and row.id or nil
@@ -340,7 +344,7 @@ function ui.update_picker_query(id, text) pending(id).params.query = string_arg(
 function ui.update_picker_status(id, text) pending(id).params.status = string_arg(text) end
 function ui.update_picker_busy(id, busy)
     local d = pending(id)
-    assert(d.query_handler and type(busy) == "boolean")
+    assert((d.query_handler or d.references) and type(busy) == "boolean")
     d.params.busy = busy
 end
 function ui.update_picker_selection(id, key)
@@ -362,4 +366,4 @@ function ui.picker(spec)
     }
 end
 
-return batch_timer, search.register
+return batch_timer, search.register, search.references

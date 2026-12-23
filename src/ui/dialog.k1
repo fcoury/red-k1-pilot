@@ -187,10 +187,15 @@ ns for grid {
     let divider = box.y + 2
     self.*.row(divider).slice(x, x + width).fill(.{ text = "─", style = DIALOG_EDGE })
     let count = " ${prompt.matches.len()}/${prompt.items.len()} "
-    self.*.ascii(x + width - count.len(), divider, count, DIALOG_EDGE)
+    // Reference statuses are checked ASCII, plus a one-cell spinner
+    // and space while busy. Keep the truncation total ahead of the count.
+    let status-width = _back(width, count.len())
+    let needed = prompt.status-text.len() + (if prompt.live.busy 2 else 0)
+    if prompt.live.references and needed > status-width { status-width = width }
+    else { self.*.ascii(x + status-width, divider, count, DIALOG_EDGE) }
     if prompt.status-text.non-empty() {
       let status = if prompt.live.busy "${prompt.live.spinner()} ${prompt.status-text}" else prompt.status-text
-      let _ = self.*._dialog-label(x, divider, width - count.len(), status, DIALOG_EDGE)
+      let _ = self.*._dialog-label(x, divider, status-width, status, DIALOG_EDGE)
     }
     let rows = box.height - 4
     if prompt.actions.non-empty() {

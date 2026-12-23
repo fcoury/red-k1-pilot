@@ -1,5 +1,5 @@
--- One suspended workspace picker owns its callbacks. The host supplies
--- fresh query text, clock ticks and validated server replies in order.
+-- One suspended symbol or reference picker owns its callbacks. The host
+-- supplies fresh query text, clock ticks and validated replies in order.
 local request, current, tick, array, null = ...
 local search = {}
 
@@ -36,6 +36,16 @@ function search.register(query, callback)
     return d.request_id
 end
 
+function search.references(callback, include_declaration)
+    local work = assert(current(), "references require a command")
+    local d = work.dialog
+    assert(d and d.method == "OpenPicker" and d.params.busy and not d.query_handler
+        and not d.callback and not d.batch and type(callback) == "function"
+        and (include_declaration == nil or include_declaration == true), "invalid reference request")
+    d.references, d.callback, d.request_id = true, callback, 1
+    return d.request_id
+end
+
 local function changed(d, event)
     assert(math.type(event.seq) == "integer" and event.seq > d.seq and type(event.query) == "string")
     -- The previous result might have crossed a keystroke and been
@@ -54,22 +64,25 @@ local function changed(d, event)
     return "WorkspaceQuery", { handle=d.handle, seq=d.seq, query=d.query, delay_ms=100, timer_id=d.timer }
 end
 
-local function fetched(d, event)
+local function fetched(work, d, event)
     assert(event.request_id == d.request_id and d.callback and type(event.result) == "table")
     local result = event.result
     local callback = d.callback
     d.callback = nil
-    d.remaining = result.ok and #result.symbols or 0
+    local key = d.references and "references" or "symbols"
+    d.remaining = result.ok and #result[key] or 0
     assert(d.remaining <= 4096 and (not result.ok or (math.type(result.total) == "integer"
         and result.total >= d.remaining)), "invalid workspace total")
     d.stage, d.batch_number = "result", 0
     d.rows = array()
     d.chunk = nil
+    if d.references then work.reference_reply = d end
     callback(result, d.request_id)
-    if result.ok and result.total > d.remaining and d.remaining > 64 then
+    work.reference_reply = nil
+    if not d.references and result.ok and result.total > d.remaining and d.remaining > 64 then
         d.params.status = "Loading 0/" .. result.total .. " symbols"
     end
-    if d.remaining > 64 then
+    if d.remaining > 64 or (d.references and result.ok and result.total > d.remaining) then
         assert(d.timer and not d.chunk, "invalid workspace loading state")
     else
         d.remaining = 0
@@ -93,13 +106,18 @@ local function advance(d, event)
     assert(d.chunk and (d.timer ~= nil) == (d.remaining > 0), "missing workspace update")
 end
 
-local function update(d, event)
-    if event.kind == "query" then return changed(d, event) end
+local function update(work, d, event)
+    if event.kind == "query" and d.query_handler then return changed(d, event) end
     assert(math.type(event.seq) == "integer" and event.seq == d.seq, "stale workspace sequence")
     local offset = #d.rows
     if event.kind == "result" then
         offset = 0
-        fetched(d, event)
+        fetched(work, d, event)
+        if d.references and work.dialog == nil then
+            assert(not d.timer and not d.chunk, "closed reference picker has updates")
+            return "ReferenceDone", {handle=d.handle, seq=d.seq, request_id=d.request_id,
+                jump=d.location ~= nil}
+        end
     else
         assert(event.kind == "timer")
         local method, params = advance(d, event)
@@ -114,7 +132,7 @@ end
 function search.answer(work, d)
     assert(d.callback and d.request_id == 1 and #d.rows == 0)
     d.seq = 0
-    d.params.workspace = { handle=d.handle, request_id=d.request_id }
+    d.params[d.references and "references" or "workspace"] = { handle=d.handle, request_id=d.request_id }
     local method, params = "OpenPicker", d.params
     while true do
         local response = request(method, params)
@@ -122,6 +140,14 @@ function search.answer(work, d)
         local event = response.value
         work.cancel_tick = d.timer
         if event == null then return end
+        if method == "ReferenceDone" then
+            assert(event == true, "unconfirmed reference outcome")
+            if d.location then
+                local reply = request("OpenLocation", {location=d.location})
+                assert(reply.ok, reply.error)
+            end
+            return nil, true
+        end
         assert(type(event) == "table" and math.type(event.handle) == "integer"
                and event.handle == d.handle, "foreign workspace handle")
         if event.kind == "select" then
@@ -139,8 +165,8 @@ function search.answer(work, d)
             d.previous, d.previous_id = d.rows, d.rows_id
         end
         work.dialog = d
-        method, params = update(d, event)
-        assert(work.dialog == d, "workspace picker replaced")
+        method, params = update(work, d, event)
+        assert(work.dialog == d or method == "ReferenceDone", "symbol picker replaced")
         work.dialog = nil
         if method == "UpdatePickerItems" then d.rows_id = d.request_id end
     end

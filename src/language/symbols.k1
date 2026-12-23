@@ -10,11 +10,11 @@ let INVALID_SYMBOL_TEXT: string = "invalid document symbol text"
 type symbol-guide = { parent: ?size, sibling: ?size }
 type symbol-target = {
   id: string, name: string, annotation: string, kind: size, guide: symbol-guide,
-  path: string, file: size,
+  path: string, file: size, excluded: bool,
   line: size, column-utf16: size, start-byte: size,
 }
 
-type symbol-range = { line: size, column-utf16: size, start-byte: size, json: string }
+type symbol-range = { line: size, column-utf16: size, end-line: size, start-byte: size, json: string }
 
 fn _symbol-range(index: text/document, value: ?rpc-value): result[symbol-range, string] {
   require value is :some range and
@@ -29,7 +29,7 @@ fn _symbol-range(index: text/document, value: ?rpc-value): result[symbol-range, 
   }
   let from = `{"line":$line,"character":$column-utf16}`
   let to = `{"line":$end-line,"character":$end-utf16}`
-  :ok .{ line, column-utf16, start-byte, json = `{"start":$from,"end":$to}` }
+  :ok .{ line, column-utf16, end-line, start-byte, json = `{"start":$from,"end":$to}` }
 }
 
 // All wire strings and the UTF-16 index expire with the response frame.
@@ -134,7 +134,7 @@ ns for symbol-decoder {
       if previous is :some last { flow.targets.[last].guide.sibling = :some n }
       previous = :some n
       flow.targets.append-in(flow.storage, .{
-        path = flow.path, file = flow.file,
+        path = flow.path, file = flow.file, excluded = false,
         id = id.copied-in(flow.storage), name = name.copied-in(flow.storage), kind,
         annotation = annotation.copied-in(flow.storage), guide = .{ parent, sibling = :none },
         line = selection.line, column-utf16 = selection.column-utf16, start-byte = selection.start-byte,

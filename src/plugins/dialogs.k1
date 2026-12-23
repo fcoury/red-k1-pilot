@@ -179,7 +179,7 @@ ns for plugin-dialog {
     if picker {
       let keys: span[string] = [
         "title", "items", "query", "selection", "selection_set", "status", "placeholder",
-        "item_layout", "actions", "continuation", "batch", "workspace", "busy",
+        "item_layout", "actions", "continuation", "batch", "workspace", "references", "busy",
       ]
       require _only-fields(params, keys) and
           params.get("items") is :some :array values and values.len() <= MAX_DIALOG_ROWS else {
@@ -194,13 +194,19 @@ ns for plugin-dialog {
         require field is :bool present else { return :err INVALID_DIALOG }
         select = select or present
       }
-      if params.get("workspace") is :some info {
+      self.live.references = params.get("references").is-some()
+      if params.get(if self.live.references "references" else "workspace") is :some info {
+        if self.live.references {
+          if params.get("workspace").is-some() or self.title != "References" or
+              self.placeholder != "Filter references" or self.status-text != FETCHING_REFERENCES {
+            return :err INVALID_DIALOG
+          }
+        } else if self.status-text != "Loading workspace symbols" { return :err INVALID_DIALOG }
         require (not select) and initial.is-empty() and values.len() == 0 and
             (not self.continuation.is-some()) and self.actions.len() == 0 and
             (not params.get("batch").is-some()) and params.get("busy") is :some :bool true and
             params.get("item_layout") is :some :str "label_first" and
             _safe(self.title) == self.title and _safe(self.placeholder) == self.placeholder and
-            self.status-text == "Loading workspace symbols" and
             _only-fields(info, ["handle", "request_id"]) and
             _unsigned(info.get("handle")) is :some handle and handle > 0 and
             _unsigned(info.get("request_id")) is :some 1 else { return :err INVALID_DIALOG }
@@ -338,7 +344,13 @@ ns for picker-query {
   // never outrank a filename match, including for Windows paths.
   fn rank(self, item: dialog-item): ?size {
     if self.text.is-empty() or item.label == self.text { return :some 0 }
-    if item.symbol.is-some() { return self._symbol-rank(item.label) }
+    if item.symbol is :some row {
+      if row.kind == "Reference" and item.search-path is :some path {
+        if item.label.equals-ignore-ascii-case(self.text) { return :some 1 }
+        return self._symbol-rank(path)
+      }
+      return self._symbol-rank(item.label)
+    }
     let name = item.label
     let path = ""
     if item.search-path is :some source { path = source }

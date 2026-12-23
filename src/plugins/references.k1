@@ -1,0 +1,134 @@
+let REFERENCE_DENIED: string = "References access denied"
+let FETCHING_REFERENCES: string = "Fetching references..."
+let WAITING_FOR_SERVER: string = "Waiting for language server..."
+let REFERENCE_ICON: string = ""
+let INVALID_REFERENCE: string = "invalid reference range"
+
+// Only a references search has an origin. Keep the same UTF-16 position
+// for retries and for the guest, regardless of edits to the local filter.
+type reference-origin = { line: size, column-utf16: size }
+
+ns for reference-origin {
+  fn to-json(self): string {
+    `{"line":${self.line},"character":${self.column-utf16}}`
+  }
+
+  fn request(self, uri: string): string {
+    let document = `"textDocument":{"uri":"$uri"},"position":${self.to-json()}`
+    `{$document,"context":{"includeDeclaration":true}}`
+  }
+}
+
+ns for symbol-icons {
+  fn reference-icon(self): string {
+    if self.enabled is :some false { return "" }
+    for entry in self.overrides { if entry.key == "reference" { return entry.value } }
+    REFERENCE_ICON
+  }
+}
+
+// Lua normalizes separators only in display and search strings. The
+// checked file name remains unchanged in the ID, preview and jump.
+fn _reference-path(file: string): string {
+  if not file.contains-string("\\") { return file }
+  let path = string-builder/new()
+  for c in file { path.write-char(if c == '\\' '/' else c) }
+  path.build()
+}
+
+ns for symbol-decoder {
+  fn append-reference(*self, location: rpc-value, file: size, origin: reference-origin): status {
+    require _symbol-range(self.index, location.get("range")) is :ok range else { return :err INVALID_REFERENCE }
+    let flow = self.flow
+    let n = flow.total
+    flow.total = n + 1
+    // Validate both ends even after the display limit. No truncated
+    // location is retained or made eligible for navigation.
+    if n >= SYMBOL_LIMIT { return :ok }
+    let excluded = file == flow.file and range.line <= origin.line and origin.line <= range.end-line
+    let id = "reference:${flow.path}:${range.line}:${range.column-utf16}"
+    if id.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
+    let path = _reference-path(flow.path)
+    let start: size = 0
+    for c in path { if c == '/' { start = it-index + 1 } }
+    let parent = path.take(_back(start, 1))
+    let label = "${path.drop(start)}:${range.line + 1}:${range.column-utf16 + 1}"
+    if n % SYMBOL_CHUNK == 0 { self.picker-bytes = 1024 }
+    if not excluded {
+      // Each tick carries two IDs, the label and parent, full search
+      // path, preview and optional icon. Bound escaped strings too.
+      let row-bytes = 256 + 2 * json/to-string(id).len() + 3 * self.file-json.len() +
+        json/to-string(flow.icons.reference-icon()).len()
+      if row-bytes > PLUGIN_REPLY_BYTES - self.picker-bytes or
+          row-bytes > MAX_PLUGIN_PAYLOAD - self.display-bytes { return :err PLUGIN_TOO_LARGE }
+      self.picker-bytes = self.picker-bytes + row-bytes
+      self.display-bytes = self.display-bytes + row-bytes
+    }
+    let record = `{"file":${self.file-json},"range":${range.json}}`
+    if record.len() + 1 > MAX_PLUGIN_PAYLOAD - self.record-bytes { return :err PLUGIN_TOO_LARGE }
+    self.record-bytes = self.record-bytes + record.len() + 1
+    self.records.append-in(self.frame, record.copied-in(self.frame))
+    // Kind zero is internal. Reference is a picker row, never a SymbolKind.
+    flow.targets.append-in(flow.storage, .{
+      path = flow.path, file = flow.file, excluded,
+      id = id.copied-in(flow.storage), name = label.copied-in(flow.storage), kind = 0,
+      annotation = parent.copied-in(flow.storage), guide = .0,
+      line = range.line, column-utf16 = range.column-utf16, start-byte = range.start-byte,
+    })
+    :ok
+  }
+}
+
+ns for symbol-flow {
+  fn _matches-reference(self: *symbol-flow, target: symbol-target, item: dialog-item): bool {
+    let path = _reference-path(target.path)
+    require item.symbol is :some row and row.kind == "Reference" and row.id == target.id and
+        row.icon == self.icons.reference-icon() and row.path == target.path and
+        row.line == target.line and row.column-utf16 == target.column-utf16 and
+        item.id == target.id and item.label == target.name and item.annotation == target.annotation and
+        item.detail.is-empty() and item.search-path is :some key else { return false }
+    key == "$path:${target.line + 1}:${target.column-utf16 + 1}"
+  }
+}
+
+type reference-outcome = either { close, jump(size), picker }
+
+ns for symbol-results {
+  // A batch remains interactive even if filtering leaves one or zero
+  // rows. Only a complete immediate result can grant an automatic jump.
+  fn reference-outcome(self: *symbol-results): reference-outcome {
+    if self.flow.total > SYMBOL_CHUNK or self.flow.total > self.flow.targets.len() { return :picker }
+    let result: reference-outcome = :close
+    for target in self.flow.targets {
+      if target.excluded { continue }
+      if result is :jump { return :picker }
+      result = :jump it-index
+    }
+    result
+  }
+}
+
+ns for workspace {
+  fn _complete-references(*self, search: *symbol-search, params: rpc-value, current: bool): status {
+    require search.origin.is-some() and search.phase is :result and search.incoming is :some results and
+        _only-fields(params, ["handle", "seq", "request_id", "jump"]) and
+        _unsigned(params.get("request_id")) == :some search.request-id and
+        params.get("jump") is :some :bool jump else { return :err COMMAND_FAILED }
+    let outcome = results.reference-outcome()
+    if outcome is :picker or jump != (outcome is :jump) { return :err COMMAND_FAILED }
+    if current and outcome is :jump index {
+      let target = results.flow.targets.[index]
+      if (not self._symbol-file-current(search.sources, target.file)) or
+          not target.at(self.files.[target.file].editor.file.map).is-some() { return :err REFERENCE_DENIED }
+      // Use the same checked display-to-target mapping as Enter. The
+      // guest may only open this index in its very next document call.
+      results.indices.[0] = index
+      results.count = 1
+      search.shown = :some results
+      search.incoming = :none
+      search.accepted = :some 0
+    }
+    search.phase = :done
+    :ok
+  }
+}

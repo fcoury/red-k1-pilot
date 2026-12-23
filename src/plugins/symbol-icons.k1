@@ -51,7 +51,7 @@ ns for symbol-icons {
       return :ok
     }
     for c in key { if c != c.to-ascii-lower() { return :ok } }
-    let known = false
+    let known = key == "reference"
     for name in SYMBOL_NAMES {
       if name.equals-ignore-ascii-case(key) { known = true; break }
     }

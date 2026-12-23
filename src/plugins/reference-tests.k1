@@ -1,0 +1,290 @@
+let REFERENCES_OPEN: string = `{"title":"References","query":"","selection":"","items":[],
+  "placeholder":"Filter references","status":"Fetching references...",
+  "item_layout":"label_first","busy":true,"references":{"handle":7,"request_id":1}}`
+
+fn(test) validates-reference-grants-position-and-icon-config() {
+  let option = "--grant-references"
+  assert(_run([option]) is :err "--grant-references requires OWNER/COMMAND")
+  assert(_run([option, "one"]) is :err "--grant-references requires OWNER/COMMAND")
+  assert(_run([option, "one/Mark"]) is :err "--grant-references requires --plugin-host")
+  assert(_run([option, "one/Mark", "--plugin-host", "/vm"]) is
+    :err "--grant-references requires an explicit --plugin OWNER.lua")
+  assert(_run([option, "one/Mark", option, "one/Find"]) is :err "Duplicate references grant")
+  let options: settings = .0 | .{ read-symbols = true }
+  options.parse(`[plugin_config.lsp_symbols.icons.overrides]
+reference = "R"`).!
+  assert-equals(options.symbol-icons.reference-icon(), "R")
+  assert(_json(options.symbol-icons.to-json()).get("overrides").!.get("reference") is :some :str "R")
+  options.symbol-icons.enabled = :some false
+  assert-equals(options.symbol-icons.reference-icon(), "")
+  assert-equals(SYMBOL_NAMES.len(), 26)
+  let origin: reference-origin = .{ line = 3, column-utf16 = 6 }
+  let request = _json(origin.request("file:///a"))
+  assert(request.get("textDocument").!.get("uri") is :some :str "file:///a")
+  assert(request.get("context").!.get("includeDeclaration") is :some :bool true)
+  assert(_unsigned(request.get("position").!.get("line")) is :some 3)
+  assert(_unsigned(request.get("position").!.get("character")) is :some 6)
+}
+
+fn _reference-session(): workspace {
+  let session = _state-session(.0)
+  session.root = "/"
+  session.pin-symbol-files()
+  let plugins = session.plugins.&
+  plugins.workspace-grants = []
+  plugins.reference-command = "one/Mark"
+  let item = plugins.active.[0].&
+  item.reads-references = true
+  item.last-id = 1
+  session.invoke-plugin("Mark", false).!
+  let batch = plugins.queue.[0].&
+  batch.sent = true
+  batch.documents.calls = 1
+  session._open-dialog(item.*, batch, :picker, _json(REFERENCES_OPEN)).!
+  session
+}
+
+fn(test-runtime) restricts-the-reference-picker-to-the-matching-script-and-command() {
+  let session = _reference-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let binding = plugins.queue.[0].documents
+  assert(binding.references)
+  assert(not (binding.workspace-symbols or binding.symbols or binding.granted or binding.provider or binding.files))
+  let item = plugins.active.[0].&
+  let grant: script-grant = .{ source = item.path, path = item.path }
+  let reload: plugin-source = .0 | .{ reload = true, path = item.path }
+  assert(grant.permits(reload, false, plugins.active.as-span(), :references))
+  assert(not grant.permits(reload, false, [], :references))
+  assert(not grant.permits(reload, false, plugins.active.as-span(), :progress))
+  plugins.reference-command = "one/Other"
+  assert(not plugins.resolve("Mark", "", false).!.references)
+  let params = _json(REFERENCES_OPEN)
+  for field in ["title", "placeholder", "status", "query", "selection", "item_layout"] {
+    assert(plugin-dialog/new(:picker, _with-field(params, field, :str "changed")) is :err)
+  }
+  for field in ["workspace", "batch", "references", "busy", "unknown"] {
+    assert(plugin-dialog/new(:picker, _with-field(params, field, :uint 1)) is :err)
+  }
+  let other = _live-session()
+  defer other.release()
+  other.plugins.dismiss-dialog()
+  other.plugins.close-symbol-search()
+  let batch = other.plugins.queue.[0].&
+  assert(other._open-dialog(other.plugins.active.[0], batch, :picker, params) is :err message and
+    message == REFERENCE_DENIED)
+}
+
+fn _reference(file: string): string { `{"uri":"file:///$file","range":$SYMBOL_SPAN}` }
+
+fn _reference-row(file: string): string {
+  let id = "reference:$file:0:3"
+  let fields = `"id":"$id","label":"$file:1:4","detail":"","annotation":"","search_path":"$file:1:4"`
+  let symbol = `"symbol":{"id":"$id","kind":"Reference"}`
+  `{$fields,$symbol,"preview":{"path":"$file","line":0,"column":3}}`
+}
+
+fn _reference-done(jump: bool): rpc-value {
+  _workspace-frame("ReferenceDone", 0, `"request_id":1,"jump":$jump`)
+}
+
+fn(test-runtime) binds-a-single-reference-to-one-validated-jump-unless-cancelled() {
+  for cancel in [false, true] {
+    let session = _reference-session()
+    defer session.release()
+    let prompt = session.plugins.dialog.!
+    let search = session.plugins.symbol-search.!
+    let a = _reference("a")
+    let b = _reference("b")
+    let foreign = _reference("outside")
+    _workspace-reply(session.&, "[$a,$foreign,$b]")
+    let body = search.incoming.!.flow.answer
+    assert(not body.contains-string("outside"))
+    let value = _json(body)
+    assert(value.get("file") is :some :str "a")
+    assert(_unsigned(value.get("total")) is :some 2)
+    assert(_array(value, "references").[1].get("file") is :some :str "b")
+    assert(search.incoming.!.reference-outcome() is :jump 1)
+    assert(session._take-search-reply(prompt, search, _reference-done(false)) is :err)
+    let done = _reference-done(true)
+    for field in ["handle", "request_id", "seq", "extra"] {
+      let forged = _with-field(done, "params", _with-field(done.get("params").!, field, :uint 99))
+      assert(session._take-search-reply(prompt, search, forged) is :err)
+    }
+    if cancel {
+      _dispatch-input(session.&, :key ESCAPE)
+      assert(prompt.submitted)
+      assert-equals(prompt.batch.answer, "null")
+    }
+    session._take-search-reply(prompt, search, done).!
+    assert(search.phase is :done)
+    assert(search.accepted.is-some() != cancel)
+    if not cancel { assert-equals(session._shown-target(search, 0).!.path, "b") }
+    session.plugins.dismiss-dialog()
+    let binding = session.plugins.queue.[0].documents.&
+    binding.calls = 2
+    let wrong = _json(`{"location":{"path":"a","line":0,"column":3,"column_encoding":"utf-16"}}`)
+    assert(session._open-workspace-symbol(session.plugins.active.[0], binding, wrong) is :err denied and
+      denied == REFERENCE_DENIED)
+    assert(search.accepted is :none)
+    assert-equals(session.active, 0)
+  }
+}
+
+fn(test-runtime) validates-duplicate-reference-rows-and-keeps-filter-edits-local() {
+  let session = _reference-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let search = session.plugins.symbol-search.!
+  prompt.insert("b".span-bytes()).!
+  assert-equals(prompt.live.seq, 0)
+  let b = _reference("b")
+  _workspace-reply(session.&, "[$b,$b]")
+  assert(session._take-search-reply(prompt, search, _reference-done(true)) is :err)
+  let row = _reference-row("b")
+  let update = _workspace-frame("UpdatePickerItems", 0,
+    `"request_id":1,"items":[$row,$row],"offset":0,"busy":false,"status":"2 references"`)
+  let params = update.get("params").!
+  let first = _json(row)
+  for field in ["id", "label", "annotation", "detail", "search_path", "preview", "symbol"] {
+    let forged = _with-field(first, field, :str "forged")
+    let bad = _with-field(update, "params", _with-field(params, "items", :array [first, forged]))
+    assert(session._take-search-reply(prompt, search, bad) is :err)
+    assert(prompt.items.is-empty())
+  }
+  session._take-search-reply(prompt, search, update).!
+  assert-equals(prompt.items.len(), 2)
+  assert-equals(prompt.items.[0].symbol.!.icon, REFERENCE_ICON)
+  assert(session.as-picker-preview(prompt).is-some())
+  prompt.arrow(106, 80)
+  assert-equals(prompt.key(ENTER, 80).!.!, prompt.live.selection(1))
+  prompt.insert("q".span-bytes()).!
+  assert(prompt.matches.is-empty())
+  assert-equals(prompt.live.seq, 0)
+  assert(prompt.key(BACKSPACE, 80) is :ok :none)
+  assert-equals(prompt.matches.len(), 2)
+  session.document-epoch = session.document-epoch + 1
+  assert(session.as-picker-preview(prompt) is :none)
+}
+
+fn(test-runtime) keeps-a-single-batched-reference-in-the-picker() {
+  let session = _reference-session()
+  defer session.release()
+  let search = session.plugins.symbol-search.!
+  let prompt = session.plugins.dialog.!
+  let rows: list[string] = .0
+  for 0.until(64) { rows.append(_reference("a")) }
+  rows.append(_reference("b"))
+  _workspace-reply(session.&, "[${string/join(rows, ",")}]")
+  assert(session._take-search-reply(prompt, search, _reference-done(true)) is :err)
+  let header = `"request_id":1,"offset":0`
+  let start = `$header,"items":[],"busy":true,"status":"Loading 0/65 references","next_timer_id":"b-7-0-1"`
+  session._take-search-reply(prompt, search, _workspace-frame("UpdatePickerItems", 0, start)).!
+  let busy = `"status":"Loading 64/65 references","timer_id":"b-7-0-1","next_timer_id":"b-7-0-2"`
+  let tick = `$header,"items":[],"busy":true,$busy`
+  search.phase = :tick
+  prompt.batch.waiting = true
+  session._take-search-reply(prompt, search, _workspace-frame("UpdatePickerItems", 0, tick)).!
+  assert(prompt.items.is-empty())
+  assert(prompt.live.busy)
+  let end = `$header,"items":[${_reference-row("b")}],"busy":false,"status":"1 references","timer_id":"b-7-0-2"`
+  search.phase = :tick
+  prompt.batch.waiting = true
+  session._take-search-reply(prompt, search, _workspace-frame("UpdatePickerItems", 0, end)).!
+  assert-equals(prompt.items.len(), 1)
+  assert(not prompt.live.busy)
+  assert(search.accepted is :none)
+  assert-equals(search.shown.!.indices.[0], 64)
+}
+
+fn(test-runtime) rejects-invalid-reference-ends-and-suppresses-server-error-text() {
+  let session = _reference-session()
+  defer session.release()
+  let search = session.plugins.symbol-search.!
+  let prompt = session.plugins.dialog.!
+  let a = _reference("a")
+  for bad in [
+    `{"start":{"line":0,"character":1},"end":{"line":0,"character":2}}`,
+    `{"start":{"line":1,"character":1},"end":{"line":0,"character":3}}`,
+    `{"start":{"line":1,"character":2},"end":{"line":1,"character":99}}`,
+  ] {
+    _workspace-reply(session.&, `[$a,{"uri":"file:///a","range":$bad}]`)
+    assert-equals(search.incoming.!.flow.failure, INVALID_REFERENCE)
+    assert(session._take-search-reply(prompt, search, _reference-done(true)) is :err)
+    session.plugins._cancel-search-request(search)
+  }
+  search.phase = :server
+  search.server-id = :some 9
+  let _ = session._handle-reply(_json(`{"id":9,"error":{"message":"outside /private/secret"}}`)).!
+  assert-equals(search.incoming.!.flow.failure, "reference request failed")
+  assert(not search.incoming.!.flow.answer.contains-string("secret"))
+}
+
+fn _reference-work(session: *workspace, params: string) {
+  let reports: list[progress-event] = .0
+  session._receive-progress(_json(params), reports.&)
+  assert(reports.is-empty())
+  assert(session.plugins.pending-progress.is-empty())
+}
+
+fn(test-runtime) waits-for-all-work-on-empty-reference-results-and-expires-the-old-id() {
+  let session = _reference-session()
+  defer session.release()
+  let search = session.plugins.symbol-search.!
+  let prompt = session.plugins.dialog.!
+  _reference-work(session.&, `{"token":"bad","value":{"kind":"begin","percentage":101}}`)
+  assert(session.server.active-work.is-empty())
+  _reference-work(session.&, `{"token":"a","value":{"kind":"begin"}}`)
+  _reference-work(session.&, `{"token":2,"value":{"kind":"report"}}`)
+  _reference-work(session.&, `{"token":"a","value":{"kind":"report"}}`)
+  assert-equals(session.server.active-work.len(), 2)
+  search.phase = :server
+  search.server-id = :some 8
+  let _ = session._handle-reply(_json(`{"id":8,"result":[${_reference("a")}]}`)).!
+  assert(search.phase is :waiting)
+  assert(search.incoming is :none)
+  assert-equals(prompt.status-text, WAITING_FOR_SERVER)
+  _reference-work(session.&, `{"token":2,"value":{"kind":"end"}}`)
+  assert-equals(session.server.active-work.len(), 1)
+  search.phase = :server
+  search.server-id = :some 9
+  session._time-out-search(prompt, search)
+  assert(search.phase is :waiting)
+  assert(session.plugins.cancel-symbol is :some 9)
+  let _ = session._handle-reply(_json(`{"id":9,"result":[${_reference("b")}]}`)).!
+  assert(search.phase is :waiting)
+  _reference-work(session.&, `{"token":"a","value":{"kind":"end"}}`)
+  assert(session.server.active-work.is-empty())
+  for n in 0.until(34) { _reference-work(session.&, `{"token":$n,"value":{"kind":"begin"}}`) }
+  assert-equals(session.server.active-work.len(), 32)
+  session.server.release()
+  assert(session.server.active-work.is-empty())
+  session._request-search(prompt, search)
+  assert-equals(search.incoming.!.flow.failure, SYMBOL_UNAVAILABLE)
+}
+
+fn(test-runtime) preserves-the-reference-truncation-total-on-the-divider() {
+  let session = _reference-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  prompt.live.busy = false
+  prompt.status-text = "4096 references (results truncated: first 4096 of 4097)"
+  let rows = prompt.storage.alloc-buffer[dialog-item](4096)
+  rows.fill(.0)
+  prompt.items = rows.as-span()
+  prompt._filter()
+  let widths: span[size] = [48, 80, 118, 200]
+  for width in widths {
+    session.resize(.{ width, height = 24 })
+    let image = session.current().as-display().render(mem/current-arena())
+    assert(image.dialog(prompt))
+    let box = _dialog-area(prompt, width, 24)
+    let divider = image.row(box.y + 2)
+    assert-equals(divider.[box.x + box.width - 1].text, "│")
+    let visible = string-builder/new()
+    for cell in divider { visible.write(cell.text) }
+    let text = visible.build()
+    if width >= 80 { assert(text.contains-string(prompt.status-text)) }
+    assert(text.contains-string("4096/4096") == (width == 200))
+  }
+}

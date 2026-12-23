@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn references_require_a_single_busy_picker_and_callback() {
+    for (open, call) in [
+        ("", "ctx.lsp.references(callback)"),
+        ("{}", "ctx.lsp.references(callback)"),
+        ("{busy=true}", "ctx.lsp.references(false)"),
+        ("{busy=true}", "ctx.lsp.references(callback, false)"),
+        (
+            "{busy=true}",
+            "ctx.lsp.references(callback) ctx.lsp.references(callback)",
+        ),
+    ] {
+        let setup = if open.is_empty() {
+            String::new()
+        } else {
+            format!("ctx.ui.open_picker('References', r.array(), {open}, {{selected=callback}})")
+        };
+        let mut guest = loaded(
+            "lua",
+            &format!(
+                r#"local r=require('red')
+                   local function callback() end
+                   r.command{{name="Find",run=function(ctx)
+                       {setup}
+                       {call}
+                   end}}"#
+            ),
+        );
+        let result = guest
+            .dispatch(&json!({"op":"command","id":2,"name":"Find"}))
+            .unwrap();
+        assert_eq!(result["error"], FAILED);
+        assert!(result.get("call").is_none());
+    }
+}
+
+#[test]
 fn workspace_symbol_callbacks_require_a_live_query_picker() {
     let mut owner = loaded(
         "lua",

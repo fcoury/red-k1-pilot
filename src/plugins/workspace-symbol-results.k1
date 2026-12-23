@@ -19,9 +19,14 @@ ns for symbol-results {
     })
   }
 
-  fn label(self: *symbol-results, end: size, count: size, first: bool): string {
+  fn label(self: *symbol-results, end: size, count: size, first: bool, references: bool): string {
     let limit = self.flow.targets.len()
     let total = self.flow.total
+    if references {
+      if end < limit { return "Loading $end/$limit references" }
+      if total > limit { return "$count references (results truncated: first $limit of $total)" }
+      return "$count references"
+    }
     if self.flow.failure.non-empty() { return "Workspace symbols unavailable: ${self.flow.failure}" }
     if first and limit > SYMBOL_CHUNK { return "Loading 0/$total symbols" }
     if end < limit { return "Loading $end/$limit symbols" }
@@ -59,12 +64,14 @@ ns for symbol-search {
 ns for workspace {
   // Keep the index for each matched open file only for this response.
   // The G.7 decoder owns validation and both payload and display budgets.
-  fn _decode-workspace-symbols(self: *workspace, search: *symbol-search, result: *symbol-results,
-                              values: span[rpc-value]): result[string, string] {
+  fn _decode-search-results(self: *workspace, search: *symbol-search, result: *symbol-results,
+                            values: span[rpc-value]): result[string, string] {
     let frame = mem/current-arena()
     let scratch = arena/init(64 * arena/kb)
     defer scratch.release()
     let flow = result.flow.&
+    let references = search.origin.is-some()
+    let invalid = if references INVALID_REFERENCE else BAD_SYMBOL_POSITION
     let indexes = frame.alloc-buffer[?text/document](search.sources.len())
     indexes.fill(:none)
     let decoder: symbol-decoder = .{
@@ -75,14 +82,17 @@ ns for workspace {
       mem/push-arena(scratch)
       defer { mem/pop-arena() }
       for value in values {
-        require value.get("location") is :some location and location.get("uri") is :some :str uri
-          else { return :err "symbol information did not include a location" }
+        let location = if references value else value.get("location") ? :null
+        require location.get("uri") is :some :str uri else {
+          if references { return :err INVALID_REFERENCE }
+          return :err "symbol information did not include a location"
+        }
         require search._source(uri) is :some index else { continue }
         if not self._symbol-file-current(search.sources, index) { return :err SYMBOL_STALE }
         require _only-fields(location, ["uri", "range"]) and location.get("range") is :some span and
             _only-fields(span, ["start", "end"]) and span.get("start") is :some start and
             span.get("end") is :some end and _only-fields(start, ["line", "character"]) and
-            _only-fields(end, ["line", "character"]) else { return :err BAD_SYMBOL_POSITION }
+            _only-fields(end, ["line", "character"]) else { return :err invalid }
         let map = self.files.[index].editor.file.map
         if not indexes.[index].is-some() {
           indexes.[index] = :some text/document/new-in(frame, string/wrap-bytes(map.bytes))
@@ -95,38 +105,50 @@ ns for workspace {
         defer scratch.pop-to-mark(mark)
         decoder.index = indexes.[index].!
         decoder.file-json = json/to-string(source.name)
-        decoder.append([value], :none, 0).try
+        if search.origin is :some origin { decoder.append-reference(location, search.file, origin).try }
+        else { decoder.append([value], :none, 0).try }
       }
     }
     let rows = string/join(decoder.records, ",")
-    let body = `{"ok":true,"total":${flow.total},"symbols":[$rows]}`
+    let body = if search.origin is :some origin {
+      let file = json/to-string(search.sources.[search.file].name)
+      `{"ok":true,"file":$file,"position":${origin.to-json()},"total":${flow.total},"references":[$rows]}`
+    } else `{"ok":true,"total":${flow.total},"symbols":[$rows]}`
     if body.len() + 256 > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     result.rows = flow.storage.alloc-buffer[dialog-item](flow.targets.len())
     result.indices = flow.storage.alloc-buffer[size](flow.targets.len())
     :ok body
   }
 
-  fn _receive-workspace-symbols(*self, search: *symbol-search, message: rpc-value) {
+  fn _receive-search-results(*self, search: *symbol-search, message: rpc-value) {
     search.server-id = :none
     require self.plugins.dialog is :some prompt and prompt.live.seq == search.seq and
         (not prompt.submitted) and search.phase is :server and self.plugins.queue.non-empty() and
         self._current-search(search, self.plugins.queue.[0].documents.&) else { return }
-    if host/millis() >= search.deadline { search.time-out(self.plugins.&); return }
+    if host/millis() >= search.deadline { self._time-out-search(prompt, search); return }
+    let references = search.origin.is-some()
     require _only-fields(message, ["jsonrpc", "id", "result", "error"]) and
         (not message.get("error").is-some()) and message.get("result") is :some data else {
       // Server error text may disclose names outside the grant.
-      search.fail("workspace symbol request failed")
+      search.fail(if references "reference request failed" else "workspace symbol request failed")
       return
     }
     let values: span[rpc-value] = if data is {
       :array rows -> rows,
       :null -> [],
-      _ -> { search.fail("workspace symbol response was not an array"); return },
+      _ -> {
+        search.fail(if references "reference response was not an array" else "workspace symbol response was not an array")
+        return
+      },
     }
     let next = symbol-results/new(search.request-id, self.plugins.symbol-icons)
     search.incoming = :some next
-    if self._decode-workspace-symbols(search, next, values) is {
+    if self._decode-search-results(search, next, values) is {
       :ok body -> {
+        if references and self.server.active-work.non-empty() and next.reference-outcome() is :close {
+          self._wait-for-work(prompt, search)
+          return
+        }
         next.flow.answer = body.copied-in(next.flow.storage)
         search.phase = :ready
       },
@@ -134,8 +156,8 @@ ns for workspace {
     }
   }
 
-  fn _update-workspace-items(*self, prompt: *plugin-dialog, search: *symbol-search, params: rpc-value,
-                             current: bool): status {
+  fn _update-search-items(*self, prompt: *plugin-dialog, search: *symbol-search, params: rpc-value,
+                          current: bool): status {
     let first = search.phase is :result
     let keys: span[string] = ["handle", "seq", "request_id", "items", "offset", "busy",
       "timer_id", "next_timer_id", "status"]
@@ -145,6 +167,8 @@ ns for workspace {
     let pending = search.incoming.is-some()
     let results = if search.incoming is :some incoming incoming
       else if search.shown is :some shown shown else return :err COMMAND_FAILED
+    let references = search.origin.is-some()
+    if references and first and not (results.reference-outcome() is :picker) { return :err COMMAND_FAILED }
     let flow = results.flow.&
     let start = results.processed
     let count = results.count
@@ -169,17 +193,18 @@ ns for workspace {
     let used: size = 0
     for i in start.until(end) {
       let target = flow.targets.[i]
-      if not _search-kind(target.kind) { continue }
+      if target.excluded or ((not references) and not _search-kind(target.kind)) { continue }
       require used < values.len() and values.[used].get("symbol") is :some symbol and
           (not symbol.get("parent_id").is-some()) and decode._item(values.[used]) is :ok item and
-          flow._matches-item(target, item, true) and self._symbol-file-current(search.sources, target.file) and
+          (if references flow._matches-reference(target, item) else flow._matches-item(target, item, true)) and
+          self._symbol-file-current(search.sources, target.file) and
           target.at(self.files.[target.file].editor.file.map).is-some() else { return :err COMMAND_FAILED }
       results.rows.[count] = item
       results.indices.[count] = i
       used = used + 1
       count = count + 1
     }
-    if used != values.len() or label != results.label(end, count, first) { return :err COMMAND_FAILED }
+    if used != values.len() or label != results.label(end, count, first, references) { return :err COMMAND_FAILED }
     if not current { return :ok }
     // A superseded batch can release incoming before its first tick.
     // Keep its loading label in bounded storage independent of the rows.

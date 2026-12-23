@@ -37,7 +37,7 @@ local function tick(id)
         end
     end
 end
-local batch_timer, workspace_symbols = dialogs(red.ui, request, array, null, freeze,
+local batch_timer, workspace_symbols, references = dialogs(red.ui, request, array, null, freeze,
     function() return queue end, wait_dialog, tick, workspace)
 local initializing
 local latest, tags = {}, {}
@@ -165,7 +165,7 @@ bind(red.documents, "snapshot", "DocumentSnapshot", "path")
 bind(red.documents, "history", "EditHistory", "scope")
 bind(red.storage, "read", "GetStorage", "key")
 bind(red.editor, "info", "GetEditorInfo")
-red.lsp = { workspace_symbols = workspace_symbols }
+red.lsp = { workspace_symbols = workspace_symbols, references = references }
 function red.lsp.document_symbols(callback, buffer_index)
     assert(type(callback) == "function", "expected a document symbol callback")
     assert(buffer_index == nil or math.type(buffer_index) == "integer")
@@ -281,6 +281,14 @@ function red.buffers.open(id)
 end
 
 function red.editor.open_location(location, direction)
+    -- A sole reference closes the picker from inside the result callback.
+    -- Wait for the host to confirm the close before requesting the jump.
+    if queue and queue.reference_reply then
+        local pending = queue.reference_reply
+        assert(not pending.location and direction == nil, "invalid automatic reference")
+        pending.location = freeze(location)
+        return
+    end
     local _, err = call("OpenLocation", { location = location, direction = direction })
     if err then return nil, err end
     return nil

@@ -69,7 +69,7 @@ ns for plugin-dialog {
       }
       self.caret-byte = offset
     }
-    if self.live.handle != 0 {
+    if self.live.handle != 0 and not self.live.references {
       self.live.seq = self.live.seq + 1
       self.live.edited-at = host/millis()
     }

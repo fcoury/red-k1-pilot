@@ -19,13 +19,13 @@ ns for plugin-host {
     flow.storage.release()
   }
 
-  fn cancel-symbols(*self): bool {
-    let cancelled = false
+  fn cancel-symbols(*self): ?string {
+    let cancelled: ?string = :none
     for i in 0.until(self.queue.len()) {
       let binding = self.queue.[i].documents.&
-      if binding.symbols and (not binding.cancelled) {
+      if (binding.symbols or binding.references) and (not binding.cancelled) {
         binding.cancelled = true
-        cancelled = true
+        cancelled = :some (if binding.references "References cancelled" else "Document symbols cancelled")
       }
     }
     cancelled

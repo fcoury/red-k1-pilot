@@ -4,12 +4,12 @@ let SEARCHING_SYMBOLS: string = "Searching workspace symbols"
 // Startup owns the names and URIs. A search owns its snapshot of the
 // revisions. No server string is passed to a filesystem function.
 type symbol-file = { path: string, uri: string, name: string, revision: u64 }
-type search-phase = either { start, server, ready, idle, delay, chunk, query, submit, result, tick }
+type search-phase = either { start, waiting, server, ready, idle, delay, chunk, query, submit, result, tick, done }
 type symbol-search = {
   storage: *arena, generation: u64, request: size, call: size, handle: size,
   file: size, epoch: u64, sources: span[symbol-file],
   seq: size, query: list[u8], status: list[u8], request-id: size, phase: search-phase,
-  server-id: ?size, deadline: u64,
+  server-id: ?size, deadline: u64, origin: ?reference-origin,
   incoming: ?*symbol-results, shown: ?*symbol-results, accepted: ?size,
 }
 
@@ -17,10 +17,12 @@ type symbol-search = {
 // returning a prior callback its visible items and query remain usable.
 type live-picker = {
   handle: size, seq: size, edited-at: u64, displayed: size, busy: bool, frame: size, chunk: bool,
-  columns: workspace-columns,
+  columns: workspace-columns, references: bool,
 }
 
 ns for live-picker {
+  fn denial(self): string { if self.references REFERENCE_DENIED else SEARCH_DENIED }
+
   fn selection(self, index: size): string {
     `{"kind":"select","handle":${self.handle},"request_id":${self.displayed},"index":${index + 1}}`
   }
@@ -77,9 +79,12 @@ ns for workspace {
   }
 
   fn _start-symbol-search(*self, prompt: *plugin-dialog, item: plugin, binding: *document-binding): status {
-    if (not binding.workspace-symbols) or (not item.reads-workspace-symbols) or binding.cancelled or
-        self.plugins.symbol-search.is-some() or self.plugins.outline.is-some() or
-        prompt.call >= MAX_DOCUMENT_CALLS or not self._current-binding(binding) { return :err SEARCH_DENIED }
+    let denial = prompt.live.denial()
+    let granted = if prompt.live.references binding.references and item.reads-references
+      else binding.workspace-symbols and item.reads-workspace-symbols
+    if (not granted) or binding.cancelled or self.plugins.symbol-search.is-some() or
+        self.plugins.outline.is-some() or prompt.call >= MAX_DOCUMENT_CALLS or
+        not self._current-binding(binding) { return :err denial }
     let storage = arena/init(8192)
     let files = storage.alloc-buffer[symbol-file](self.plugins.symbol-files.len())
     files.fill(.0)
@@ -92,27 +97,33 @@ ns for workspace {
     }
     if not self._symbol-file-current(files.as-span(), self.active) {
       storage.release()
-      return :err SEARCH_DENIED
+      return :err denial
+    }
+    let origin: ?reference-origin = :none
+    if prompt.live.references {
+      let pos = self._buffer-view(self.active).cursor
+      origin = :some .{ line = pos.line.as-size(), column-utf16 = self.files.[self.active].lsp-character(pos) }
     }
     let search = storage.push[symbol-search](.{
       storage, generation = item.generation, request = item.last-id,
       call = prompt.call, handle = prompt.live.handle, file = binding.file, epoch = binding.epoch,
-      sources = files.as-span(), query = storage.alloc-list[u8](MAX_PROMPT_BYTES),
+      sources = files.as-span(), origin, query = storage.alloc-list[u8](MAX_PROMPT_BYTES),
       seq = 0, request-id = 1, phase = :start, deadline = host/millis() + SERVICE_TIMEOUT,
       status = storage.alloc-list[u8](256), server-id = :none, incoming = :none,
       shown = :none, accepted = :none,
     })
     self.plugins.symbol-search = :some search
-    // Submit the empty query on installation, before the next key can
-    // replace it. An initializing server will be polled on the next turn.
-    if self.server.initialized { self._request-workspace-symbols(search) }
+    // Send the initial query before a key can replace it. References
+    // retain their original position even while waiting for progress.
+    if self.server.initialized { self._request-search(prompt, search) }
     prompt.matches = prompt.storage.alloc-list[dialog-match](SYMBOL_LIMIT)
     prompt.resize-symbols(self.dimensions)
     :ok
   }
 
   fn _current-search(self: *workspace, search: *symbol-search, binding: *document-binding): bool {
-    binding.workspace-symbols and (not binding.cancelled) and binding.file == search.file and
+    let granted = if search.origin.is-some() binding.references else binding.workspace-symbols
+    granted and (not binding.cancelled) and binding.file == search.file and
       binding.epoch == search.epoch and self._current-binding(binding) and
       self._symbol-file-current(search.sources, search.file) and not self.agent.modal()
   }
@@ -141,10 +152,12 @@ ns for workspace {
         search.request == item.last-id and search.call == prompt.call and search.handle == prompt.live.handle and
         self._current-search(search, self.plugins.queue.[0].documents.&) and
         host/child-current(item.child) == 1 else { return :err COMMAND_FAILED }
-    if value != "null" {
+    if value == "true" {
+      if (not search.origin.is-some()) or not (search.phase is :done) { return :err COMMAND_FAILED }
+    } else if value != "null" {
       require prompt.marked() is :some index and search.shown is :some shown and
           shown.request-id == prompt.live.displayed and value == prompt.live.selection(index) and
-          self._shown-target(search, index).is-some() else { return :err SEARCH_DENIED }
+          self._shown-target(search, index).is-some() else { return :err prompt.live.denial() }
       search.accepted = :some index
     }
     self.plugins._cancel-search-request(search)
@@ -156,10 +169,11 @@ ns for workspace {
 
   fn _open-workspace-symbol(*self, item: plugin, binding: *document-binding,
                             params: rpc-value): result[string, string] {
+    let denial = if binding.references REFERENCE_DENIED else SEARCH_DENIED
     require self.plugins.symbol-search is :some search and self._current-search(search, binding) and
         search.generation == item.generation and search.request == item.last-id and
         binding.calls == search.call + 1 and (not self.plugins.dialog.is-some()) and
-        search.accepted is :some index else { return :err SEARCH_DENIED }
+        search.accepted is :some index else { return :err denial }
     search.accepted = :none
     require self._shown-target(search, index) is :some target and
         _only-fields(params, ["location"]) and params.get("location") is :some location and
@@ -167,7 +181,7 @@ ns for workspace {
         location.get("column_encoding") is :some :str "utf-16" and
         location.get("path") is :some :str path and path == target.path and
         _unsigned(location.get("line")) == :some target.line and
-        _unsigned(location.get("column")) == :some target.column-utf16 else { return :err SEARCH_DENIED }
+        _unsigned(location.get("column")) == :some target.column-utf16 else { return :err denial }
     let map = self.files.[target.file].editor.file.map
     require target.at(map) is :some at else { return :err SYMBOL_STALE }
     let row = target.line.min(map.last-vim-line())

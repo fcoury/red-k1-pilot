@@ -15,26 +15,51 @@ ns for symbol-search {
     self.phase = phase
     :ok
   }
-
-  fn time-out(*self, plugins: *plugin-host) {
-    plugins._cancel-search-request(self)
-    self.fail("workspace symbols timed out")
-  }
 }
 
 ns for workspace {
-  fn _request-workspace-symbols(*self, search: *symbol-search) {
-    if host/millis() >= search.deadline { search.time-out(self.plugins.&); return }
+  fn _wait-for-work(*self, prompt: *plugin-dialog, search: *symbol-search) {
+    self.plugins._cancel-search-request(search)
+    search.phase = :waiting
+    prompt.status-text = WAITING_FOR_SERVER
+    self.plugins.repaint = true
+  }
+
+  fn _time-out-search(*self, prompt: *plugin-dialog, search: *symbol-search) {
+    if search.origin.is-some() and self.server.active-work.non-empty() {
+      self._wait-for-work(prompt, search)
+      return
+    }
+    self.plugins._cancel-search-request(search)
+    search.fail(if search.origin.is-some() "references timed out" else "workspace symbols timed out")
+  }
+
+  fn _request-search(*self, prompt: *plugin-dialog, search: *symbol-search) {
     if not self.server.running() { search.fail(SYMBOL_UNAVAILABLE); return }
+    if search.phase is :waiting {
+      if self.server.active-work.non-empty() { return }
+      search.phase = :start
+      search.deadline = host/millis() + SERVICE_TIMEOUT
+      prompt.status-text = FETCHING_REFERENCES
+      self.plugins.repaint = true
+    }
+    if host/millis() >= search.deadline { self._time-out-search(prompt, search); return }
     if not self.server.initialized { return }
     let source = search.sources.[search.file]
-    if not self.server.can-search-symbols { search.fail(SYMBOL_UNAVAILABLE); return }
+    let supported = if search.origin.is-some() self.server.can-find-references else self.server.can-search-symbols
+    if not supported { search.fail(SYMBOL_UNAVAILABLE); return }
     if self.server.as-uri() != source.uri or self.server.revision != source.revision {
       search.fail(SYMBOL_STALE)
       return
     }
-    let query = json/to-string(string/wrap-bytes(search.query.as-span()))
-    if self.server.request("workspace/symbol", `{"query":$query}`) is {
+    let request = if search.origin is :some origin {
+      if self.server.active-work.non-empty() { self._wait-for-work(prompt, search); return }
+      self.server.request("textDocument/references", origin.request(source.uri))
+    } else {
+      let query = json/to-string(string/wrap-bytes(search.query.as-span()))
+      self.server.request("workspace/symbol", `{"query":$query}`)
+    }
+    if request is {
       :ok id -> {
         search.server-id = :some id
         search.phase = :server
@@ -79,8 +104,9 @@ ns for workspace {
         }
       },
       :result or :tick -> {
-        if method != "UpdatePickerItems" { return :err COMMAND_FAILED }
-        self._update-workspace-items(prompt, search, params, current).try
+        if method == "ReferenceDone" { self._complete-references(search, params, current).try }
+        else if method == "UpdatePickerItems" { self._update-search-items(prompt, search, params, current).try }
+        else { return :err COMMAND_FAILED }
       },
       _ -> return :err COMMAND_FAILED,
     }
@@ -99,12 +125,18 @@ ns for workspace {
       self.plugins.repaint = true
     }
     if prompt.batch.waiting {
+      // The terminal loop polls workers first. Let an already queued
+      // Escape reach the picker before approving an automatic jump.
+      if search.origin.is-some() and (not prompt.submitted) and search.phase is :result and
+          search.incoming is :some result and result.reference-outcome() is :jump and
+          now < item.deadline and self.input.queued() { return :ok }
       require item.*.read(self.plugins.receive).try is :some reply else { return :ok }
       if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
       self._take-search-reply(prompt, search, reply).try
       if host/millis() >= item.deadline { return :err COMMAND_FAILED }
-      if prompt.submitted {
-        self._finish-symbol-search(prompt, item, prompt.batch.answer).try
+      if prompt.submitted or search.phase is :done {
+        let answer = if prompt.submitted prompt.batch.answer else "true"
+        self._finish-symbol-search(prompt, item, answer).try
         self.plugins.dismiss-dialog()
         return :ok
       }
@@ -123,10 +155,10 @@ ns for workspace {
       let value = `{$fields,"query":$query,"displayed_id":${prompt.live.displayed}}`
       return search.send(prompt, item, :query, value)
     }
-    if search.phase is :start { self._request-workspace-symbols(search) }
+    if search.phase is :start or search.phase is :waiting { self._request-search(prompt, search) }
     if search.phase is :server {
       if not self.server.running() { search.server-id = :none; search.fail(SYMBOL_UNAVAILABLE) }
-      else if now >= search.deadline { search.time-out(self.plugins.&) }
+      else if now >= search.deadline { self._time-out-search(prompt, search) }
     }
     if search.phase is :ready {
       require search.incoming is :some results else { return :err COMMAND_FAILED }

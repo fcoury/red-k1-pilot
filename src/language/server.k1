@@ -3,8 +3,8 @@ use std/thread
 let MAX_MESSAGE: size = 4 * 1024 * 1024
 
 // A single stdio session follows the active file. The child owns queued
-// messages. These heap lists retain only the last synchronized image,
-// URI and current diagnostic text. An edit invalidates the diagnostics.
+// messages. Heap lists retain the last synchronized image, URI, active
+// work tokens and diagnostic text. An edit invalidates the diagnostics.
 type server = {
   child: ptr,
   receive: buffer[u8],
@@ -14,6 +14,8 @@ type server = {
   can-format: bool,
   can-read-symbols: bool,
   can-search-symbols: bool,
+  can-find-references: bool,
+  active-work: list[string],
   deadline: u64,
   last-id: size,
   version: size,
@@ -73,6 +75,8 @@ ns for server {
     self.can-read-symbols = (symbols is :some :bool true) or (symbols is :some :object)
     let provider = caps.get("workspaceSymbolProvider")
     self.can-search-symbols = (provider is :some :bool true) or (provider is :some :object)
+    let references = caps.get("referencesProvider")
+    self.can-find-references = (references is :some :bool true) or (references is :some :object)
     let formatting = caps.get("documentFormattingProvider")
     self.can-format = (formatting is :some :bool true) or (formatting is :some :object)
     self.notify("initialized", "{}").try
@@ -171,6 +175,8 @@ ns for server {
     self.uri.inner-buffer().free-in(heap)
     self.previous.inner-buffer().free-in(heap)
     self.messages.inner-buffer().free-in(heap)
+    for token in self.active-work { token.span-bytes().inner-buffer().free-in(heap) }
+    self.active-work.inner-buffer().free-in(heap)
     self.* = .0
   }
 }

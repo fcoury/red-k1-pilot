@@ -3,7 +3,7 @@
 // delivery or retirement. Generation zero denotes only that startup gap.
 let PROGRESS_METHOD: string = "${(36: u8).as-char()}/progress"
 let MAX_PROGRESS_EVENTS: size = 64
-type progress-event = { generation: u64, token: string, report: bool, fields: string }
+type progress-event = { generation: u64, token: string, report: bool, finished: bool, fields: string }
 
 ns for progress-event {
   fn release(self) {
@@ -102,7 +102,39 @@ fn _progress-event(params: rpc-value, client: language, generation: u64): ?progr
     out.write(`,"cancellable":$enabled`)
   }
   out.write("}")
-  :some .{ generation, token, report = kind == "report", fields = out.build() }
+  :some .{ generation, token, report = kind == "report", finished = kind == "end", fields = out.build() }
+}
+
+ns for workspace {
+  // Reuse the progress validator even when the guest has no access to
+  // progress. Only an independent progress grant can receive the event.
+  fn _receive-progress(*self, params: rpc-value, reports: *list[progress-event]) {
+    let client = self.server.&
+    if self.plugins.reference-command.is-empty() {
+      self.plugins.receive-progress(params, client.language, reports)
+      return
+    }
+    let owner = self.plugins.progress-owner()
+    require _progress-event(params, client.language, owner ? 0) is :some event else { return }
+    client.track-work(event)
+    if owner.is-some() { self.plugins._queue-progress(event, reports) }
+  }
+}
+
+ns for server {
+  // Each stdio session owns at most 32 validated token spellings. No
+  // message bytes escape the frame. Repeated reports reuse the same slot.
+  fn track-work(*self, event: progress-event) {
+    let work = self.active-work.&
+    if work.position(event.token) is :some i {
+      if event.finished {
+        work.[i].span-bytes().inner-buffer().free-in(heap)
+        work.remove(i)
+      }
+    } else if (not event.finished) and work.len() < 32 {
+      work.append-in(heap, event.token.copied-in(heap))
+    }
+  }
 }
 
 ns for plugin-host {
@@ -144,6 +176,11 @@ ns for plugin-host {
   fn receive-progress(*self, params: rpc-value, client: language, reports: *list[progress-event]) {
     require self.progress-owner() is :some generation and
         _progress-event(params, client, generation) is :some event else { return }
+    self._queue-progress(event, reports)
+  }
+
+  fn _queue-progress(*self, event: progress-event, reports: *list[progress-event]) {
+    let generation = event.generation
     let pending = self.pending-progress.&
     if pending.len() + reports.len() >= MAX_PROGRESS_EVENTS { return }
     for previous in reports.* {

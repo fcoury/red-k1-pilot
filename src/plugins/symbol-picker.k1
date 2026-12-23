@@ -36,10 +36,15 @@ ns for plugin-dialog {
         _unsigned(preview.get("line")) is :some line and
         _unsigned(preview.get("column")) is :some column-utf16 else { return :err INVALID_DIALOG }
     let kind = self._label(symbol, "kind").try
-    require SYMBOL_NAMES.position(kind) is :some index else { return :err INVALID_DIALOG }
+    let icon = REFERENCE_ICON
+    if self.live.references {
+      if kind != "Reference" { return :err INVALID_DIALOG }
+    } else {
+      require SYMBOL_NAMES.position(kind) is :some index else { return :err INVALID_DIALOG }
+      icon = SYMBOL_ICONS.[index]
+    }
     let parent = ""
     if symbol.get("parent_id").is-some() { parent = self._label(symbol, "parent_id").try }
-    let icon = SYMBOL_ICONS.[index]
     if symbol.get("icon").is-some() { icon = self._label(symbol, "icon").try }
     if _safe(icon) != icon { return :err INVALID_DIALOG }
     :ok .{

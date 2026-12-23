@@ -195,7 +195,7 @@ struct Turn {
     calls: u32,
     picker_tick: bool,
     picker_ticks: u32,
-    workspace_picker: bool,
+    live_picker: bool,
     has_symbols: bool,
     windows: Option<Value>,
     viewport: Option<Value>,
@@ -290,8 +290,10 @@ fn host_request(
             else {
                 return Err(mlua::Error::runtime("request requires a command"));
             };
-            let update = method == "UpdatePickerItems"
-                || matches!(method.as_str(), "WorkspaceQuery" | "WorkspaceSymbols");
+            let update = matches!(
+                method.as_str(),
+                "UpdatePickerItems" | "WorkspaceQuery" | "WorkspaceSymbols" | "ReferenceDone"
+            );
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
             }
@@ -324,6 +326,7 @@ fn host_request(
                     | "UpdatePickerItems"
                     | "WorkspaceQuery"
                     | "WorkspaceSymbols"
+                    | "ReferenceDone"
                     | "OpenThemeBrowser"
                     | "OpenLocation"
                     | "DocumentSymbols"
@@ -375,8 +378,9 @@ fn host_request(
         let incremental = {
             let mut turn = state.lock().unwrap();
             if method == "OpenPicker" {
-                turn.workspace_picker = params.get("workspace").is_some();
-                turn.workspace_picker || params.get("batch").is_some()
+                turn.live_picker =
+                    params.get("workspace").is_some() || params.get("references").is_some();
+                turn.live_picker || params.get("batch").is_some()
             } else {
                 matches!(
                     method.as_str(),
@@ -396,22 +400,27 @@ fn host_request(
                 && response["value"]["ok"] == true
                 && response["value"]["symbols"].is_array();
         }
+        if method == "ReferenceDone" && response["value"].is_null() {
+            // Escape crossed the callback. Suppress its pending warning.
+            state.lock().unwrap().effects = Effects::default();
+        }
         if incremental && response["ok"] == true && response["value"].is_object() {
             // A document picker has at most 64 chunks. Workspace queries
             // replace one another inside a single long-lived dialog.
             let mut turn = state.lock().unwrap();
             let value = &response["value"];
-            if turn.workspace_picker && value["kind"] == "select" {
-                turn.workspace_picker = false;
+            if turn.live_picker && value["kind"] == "select" {
+                turn.live_picker = false;
             } else {
-                let limit = if turn.workspace_picker { 4096 } else { 64 };
+                let limit = if turn.live_picker { 4096 } else { 64 };
                 if turn.picker_ticks >= limit {
                     return Err(mlua::Error::runtime("too many picker updates"));
                 }
                 turn.picker_ticks += 1;
                 turn.picker_tick = true;
-                if turn.workspace_picker && value["kind"] == "result" {
-                    turn.has_symbols = value["result"]["symbols"].is_array();
+                if turn.live_picker && value["kind"] == "result" {
+                    turn.has_symbols = value["result"]["symbols"].is_array()
+                        || value["result"]["references"].is_array();
                 }
             }
             meter.store(0, Ordering::Relaxed);
@@ -538,7 +547,7 @@ impl Plugin {
                 .as_object()
                 .ok_or_else(|| anyhow::anyhow!("invalid symbol icon overrides"))?;
             ensure!(
-                overrides.len() <= 26
+                overrides.len() <= 27
                     && overrides.iter().all(|(kind, icon)| !kind.is_empty()
                         && kind.len() <= 32
                         && kind.bytes().all(|c| c.is_ascii_lowercase())
