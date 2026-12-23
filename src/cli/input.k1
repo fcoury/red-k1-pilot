@@ -87,6 +87,18 @@ fn _history-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-inp
 }
 
 fn _project-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-input {
+  if prefix == 91 and keys == :panel {
+    // Only plain Enter activates. Ctrl-J and Ctrl-K move the row.
+    if sequence is {
+      "13u" or "13;1u" -> return :some :key ENTER,
+      "27u" or "27;1u" -> return :some :key ESCAPE,
+      "99;5u" -> return :some :key CTRL_C,
+      "106;5u" -> return :some :arrow 106,
+      "107;5u" -> return :some :arrow 107,
+      "103;5u" -> return :some :key 103,
+      _ -> {},
+    }
+  }
   if prefix == 91 and sequence == "112;3u" and keys is :preview { return :some :picker-action :alt-p-f4 }
   if prefix == 91 and sequence == "114;3u" and keys.can-toggle() { return :some :toggle-regex }
   if prefix == 91 and keys.pages-results() {
@@ -183,10 +195,16 @@ ns for decoder {
   }
 
   fn _escape(*self, actions: span[picker-action], keys: picker-keys): terminal-input {
-    let preview: terminal-input = if (keys == :ordinary) _picker-shortcut(actions, :alt-p-f4)
-      else :picker-action :alt-p-f4
+    let preview: terminal-input = if keys is {
+      :ordinary -> _picker-shortcut(actions, :alt-p-f4),
+      :panel -> :ignored,
+      _ -> :picker-action :alt-p-f4,
+    }
     let kind = self._read(20)
     if kind == 114 and keys.can-toggle() { return :toggle-regex }
+    // The panel has no Alt-P binding. Treat the ambiguous legacy chord
+    // as Escape and consume its suffix so it cannot paste into the editor.
+    if kind == 112 and keys == :panel { return :key ESCAPE }
     if kind == 112 and preview is :picker-action { return preview }
     if kind != 91 and kind != 79 {
       if kind != -1 { self.held = :some kind }
@@ -247,11 +265,12 @@ ns for decoder {
     if code == 127 or code == 8 { return :ok :key BACKSPACE }
     // Raw terminals deliver Ctrl-J as LF and Enter as CR. Other owners
     // continue to accept either line ending as Enter.
-    if keys != :ordinary and keys != :panel {
+    if keys != :ordinary {
       if code == 10 or code == 11 { return :ok :arrow (if code == 10 106 else 107) }
-      if code == 4 or code == 21 { return :ok :page (code == 4) }
+      if keys == :panel {
+        if code == 7 { return :ok :key 103 }
+      } else if code == 4 or code == 21 { return :ok :page (code == 4) }
     }
-    if code == 10 and keys == :panel { return :ok :ignored }
     if code == 10 or code == 13 { return :ok :key ENTER }
     if code < 32 and code != 3 and code != 9 and code != 14 and code != 16 and
         code != 17 and code != 18 and code != 23 { return :ok :ignored }

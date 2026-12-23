@@ -273,6 +273,20 @@ fn _interact(session: *workspace): status {
   :ok
 }
 
+// A pending activation still owns cancellation under the resize prompt.
+// Ordinary editing and picker shortcuts remain disabled there.
+fn _terminal-keys(session: *workspace, small: bool): picker-keys {
+  if session.agent.modal() { return :ordinary }
+  if session.plugins.dialog is :some picker {
+    if small { return :ordinary }
+    return picker.input-mode()
+  }
+  if session.plugins.results-panel is :some panel and panel.focused {
+    if (not small) or panel.pending.is-some() { return :panel }
+  }
+  :ordinary
+}
+
 fn _terminal-loop(session: *workspace): status {
   _send(if session.plugins.breadcrumb-options.jumps "$OPEN_SCREEN$START_MOUSE" else OPEN_SCREEN).try
   let frame = arena/init(2 * arena/mb)
@@ -328,10 +342,7 @@ fn _terminal-loop(session: *workspace): status {
       continue
     }
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.action-hints() else []
-    let keys: picker-keys = if (not small) and (not session.agent.modal()) and
-      session.plugins.dialog is :some picker picker.input-mode()
-    else if (not small) and (not session.agent.modal()) and session.plugins.focused-panel() :panel
-    else :ordinary
+    let keys = _terminal-keys(session, small)
     input.bind-mouse(if small :none else session._mouse-epoch())
     let action = if (not small) and session.plugins.dialog is :some prompt and
         prompt.next-queued() is :some event event

@@ -188,7 +188,13 @@ fn _settle-history-query(prompt: *plugin-dialog, body: string) {
   query.configure-project(prompt.as-text()).!
   query.stamp = :some [1, 2, 3, 4]
   _feed-search(query, body)
-  for 0.until(4) { if query.length == 0 or query._matches("/root") { break } }
+  while query.length > 0 {
+    let before = query.progress.byte
+    let stopped = query._matches("/root")
+    assert(not stopped)
+    assert(query.progress.byte > before)
+  }
+  assert-equals(query.progress.byte, body.len())
   query.close-scan()
   let _ = query.response("/root")
   let count = query.rows.len()
@@ -197,6 +203,19 @@ fn _settle-history-query(prompt: *plugin-dialog, body: string) {
   project.expect-update(prompt, count, "$count matches")
   let fields = `"request_id":${project.request-id},"count":$count,"status":"$count matches"`
   project.take-reply(prompt, _workspace-frame("ProjectUpdate", project.seq, fields)).!
+}
+
+fn(test-runtime) settles-every-history-match-across-scan-yields() {
+  let session = _history-session(`{"one":{"picker_history_by_cwd":{"/root":["orchid"]}}}`, false)
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  _dispatch-input(session.&, :recall true)
+  // Even a fast scan yields after the first hit and every 16 more.
+  let body = string-builder/new()
+  for i in 0.until(65) { body.write("orchid $i\n") }
+  _settle-history-query(prompt, body.build())
+  assert-equals(prompt.items.len(), 65)
+  assert-equals(prompt.items.[64].detail, "orchid 64")
 }
 
 fn(test-runtime) refreshes-the-restored-draft-until-an-edit-ends-the-traversal() {

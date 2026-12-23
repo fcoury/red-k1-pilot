@@ -88,8 +88,6 @@ fn(test-runtime) freezes-the-panel-destination-and-cancels-before-ordered-close(
   panel.focused = false
   session.activate-panel().!
   panel.focused = true
-  let input: decoder = .0 | .{ held = :some 10 }
-  _dispatch-input(session.&, input.next-for-picker(0, [], :panel).!)
   assert(plugins.queue.is-empty())
   _dispatch-input(session.&, :key ENTER)
   let batch = plugins.queue.[0]
@@ -133,4 +131,73 @@ fn(test-runtime) cancels-pending-panel-input-and-retires-with-its-owner() {
     let _ = session.poll-callback()
     assert(plugins.queue.is-empty() and plugins.queued-bytes == 0)
   }
+}
+
+fn(test-runtime) distinguishes-panel-motion-from-enter-and-preserves-ordinary-paging() {
+  let session = _activation-session()
+  defer session.release()
+  let panel = session.plugins.results-panel.!
+  let raw: span[{ code: i32, selected: size }] = [
+    .{ code = 10, selected = 1 }, .{ code = 11, selected = 0 },
+    .{ code = 10, selected = 1 }, .{ code = 7, selected = 0 },
+  ]
+  for motion in raw {
+    let input: decoder = .0 | .{ held = :some motion.code }
+    _dispatch-input(session.&, input.next-for-picker(0, [], :panel).!)
+    assert(panel.selected == motion.selected and panel.pending is :none)
+  }
+  for code in [4, 21]: span[i32] {
+    let input: decoder = .0 | .{ held = :some code }
+    assert(input.next-for-picker(0, [], :panel) is :ok :ignored)
+    input.held = :some code
+    assert(input.next-for-picker(0, [], :project) is :ok :page)
+  }
+  let input: decoder = .0 | .{ held = :some 10 }
+  assert(input.next-for-picker(0, [], :ordinary) is :ok :key 13)
+  for sequence in ["106;5u", "107;5u", "106;5u", "103;5u", "106;5u"] {
+    _dispatch-input(session.&, _project-key(91, sequence, :panel).!)
+    assert(panel.selected == (if sequence == "106;5u" 1 else 0))
+    assert(panel.pending is :none)
+  }
+  for sequence in ["13;2u", "13;3u", "13;5u", "13;6u", "13;1:3u", "112;3u"] {
+    assert(_project-key(91, sequence, :panel) is :none)
+  }
+  for sequence in ["13u", "13;1u", "27u", "27;1u", "99;5u", "106;5u", "107;5u", "103;5u"] {
+    assert(_project-key(79, sequence, :panel) is :none)
+    assert(_project-key(91, sequence, :ordinary) is :none)
+    assert(_project-key(91, sequence, :project) is :none)
+  }
+  _dispatch-input(session.&, _project-key(91, "13u", :panel).!)
+  assert(panel.pending.!.selected == 1 and session.plugins.queue.len() == 1)
+  assert(_unsigned(_fields(session.plugins.queue.[0]).get("index")) == :some 2)
+}
+
+fn(test-runtime) cancels-panel-activation-with-encoded-escape-control-c-or-legacy-alt-p() {
+  let session = _activation-session()
+  defer session.release()
+  let panel = session.plugins.results-panel.!
+  for sequence in ["27u", "27;1u", "99;5u", "legacy"] {
+    _dispatch-input(session.&, _project-key(91, "13;1u", :panel).!)
+    assert(panel.pending.is-some())
+    assert(not _fit-terminal(session.&, :none))
+    let keys = _terminal-keys(session.&, true)
+    assert(keys == :panel)
+    if sequence == "legacy" {
+      let input: decoder = .0 | .{ held = :some 112 }
+      _dispatch-input(session.&, input._escape([], keys))
+      assert(input.held is :none)
+    } else {
+      _dispatch-input(session.&, _project-key(91, sequence, keys).!)
+    }
+    assert(panel.pending.!.cancelled)
+    let _ = session.poll-callback()
+    assert(panel.pending is :none and panel.focused)
+    assert(_terminal-keys(session.&, true) == :ordinary)
+    assert(_fit-terminal(session.&, :some session.dimensions))
+  }
+  let input: decoder = .0 | .{ held = :some 112 }
+  let before = session._event-state()
+  _dispatch-input(session.&, input._escape([], :panel))
+  assert(input.held is :none and not panel.focused)
+  assert(before == session._event-state())
 }
