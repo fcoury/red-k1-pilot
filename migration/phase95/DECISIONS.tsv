@@ -80,3 +80,9 @@ compatibility	symbol_batch_timeout	reference/plugins/lsp_symbols.lua	Allow one c
 compatibility	Picker::apply_update	reference/src/ui/picker.rs	Merge each 64-row display update into the current query and preserve the selected source row	partial
 compatibility	OpenLocation	reference/src/editor.rs	Require the registered worker to remain live immediately before the jump	review-1
 compatibility	PickerUpdate::Items	reference/src/ui/picker.rs	Separate the private selection copy from the bounded transport frame	review-1
+compatibility	WorkspaceSymbols	reference/src/editor.rs	Use a separate grant and filter results to known startup URIs before invoking Lua	partial
+compatibility	workspace_query	reference/plugins/lsp_symbols.lua	Invalidate old work on every edit and wait for the latest 100 ms timer	partial
+compatibility	update_workspace_symbols	reference/plugins/lsp_symbols.lua	Keep the displayed selection alive through incoming replacements and validate every row	partial
+compatibility	OpenLocation	reference/src/editor.rs	Only consume the exact approved visible index and jump using the existing buffer and UTF-16 position	partial
+compatibility	Picker::apply_update	reference/src/ui/picker.rs	Preserve selected item ID and forward empty-query Backspace as a change	review-1
+compatibility	label_first_columns	reference/src/ui/picker.rs	Keep workspace annotations visible ahead of clipped filename details	review-1

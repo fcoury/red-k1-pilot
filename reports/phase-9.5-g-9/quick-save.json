@@ -1,0 +1,87 @@
+[
+  {
+    "mode": "sanitize",
+    "elapsed_s": 1.487,
+    "methods": [
+      "initialize",
+      "initialized",
+      "textDocument/didOpen",
+      "textDocument/didChange",
+      "textDocument/didSave",
+      "textDocument/didClose",
+      "shutdown",
+      "exit"
+    ],
+    "saves": [
+      "Za\n"
+    ]
+  },
+  {
+    "mode": "release",
+    "elapsed_s": 1.379,
+    "methods": [
+      "initialize",
+      "initialized",
+      "textDocument/didOpen",
+      "textDocument/didChange",
+      "textDocument/didSave",
+      "textDocument/didClose",
+      "shutdown",
+      "exit"
+    ],
+    "saves": [
+      "Za\n"
+    ]
+  },
+  {
+    "mode": "sanitize",
+    "elapsed_s": 1.664,
+    "methods": [
+      "initialize",
+      "initialized",
+      "textDocument/didOpen",
+      "textDocument/didChange",
+      "textDocument/didSave",
+      "textDocument/didClose",
+      "shutdown",
+      "exit"
+    ],
+    "saves": [
+      "Za\n"
+    ]
+  },
+  {
+    "mode": "debug",
+    "elapsed_s": 1.571,
+    "methods": [
+      "initialize",
+      "initialized",
+      "textDocument/didOpen",
+      "textDocument/didChange",
+      "textDocument/didSave",
+      "textDocument/didClose",
+      "shutdown",
+      "exit"
+    ],
+    "saves": [
+      "Za\n"
+    ]
+  },
+  {
+    "mode": "asan",
+    "elapsed_s": 1.502,
+    "methods": [
+      "initialize",
+      "initialized",
+      "textDocument/didOpen",
+      "textDocument/didChange",
+      "textDocument/didSave",
+      "textDocument/didClose",
+      "shutdown",
+      "exit"
+    ],
+    "saves": [
+      "Za\n"
+    ]
+  }
+]

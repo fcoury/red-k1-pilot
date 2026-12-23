@@ -1,0 +1,50 @@
+{
+  "rust-debug": {
+    "items": [
+      "\udb80\ude95print_itother.rs:2:4"
+    ],
+    "selected": 0,
+    "count": 1,
+    "preview": true
+  },
+  "rust-release": {
+    "items": [
+      "\udb80\ude95print_itother.rs:2:4"
+    ],
+    "selected": 0,
+    "count": 1,
+    "preview": true
+  },
+  "debug": {
+    "items": [
+      "\udb80\ude95print_itother.rs:2:4"
+    ],
+    "selected": 0,
+    "count": 1,
+    "preview": true
+  },
+  "release": {
+    "items": [
+      "\udb80\ude95print_itother.rs:2:4"
+    ],
+    "selected": 0,
+    "count": 1,
+    "preview": true
+  },
+  "sanitize": {
+    "items": [
+      "\udb80\ude95print_itother.rs:2:4"
+    ],
+    "selected": 0,
+    "count": 1,
+    "preview": true
+  },
+  "asan": {
+    "items": [
+      "\udb80\ude95print_itother.rs:2:4"
+    ],
+    "selected": 0,
+    "count": 1,
+    "preview": true
+  }
+}

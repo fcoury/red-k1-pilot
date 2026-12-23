@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L482). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L500). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a workspace symbol search
+
+1. [Startup](main.k1) records which file arguments opened existing buffers under the root. The [command grant](plugins/registry.k1) authorizes a particular startup script and command.
+2. The [worker adapter](../native/plugins/src/workspace_symbols.lua) keeps Lua callbacks and private rows with the open picker. [The host](plugins/workspace-symbol-timers.k1) submits the empty query and invalidates previous work on every edit. It keeps locally filtering the displayed rows while the guest's 100 ms timer runs.
+3. [Result validation](plugins/workspace-symbol-results.k1) matches known URIs before passing data to Lua. The file, revision, range and location stay bound to checked targets. The original plugin selects which kinds to show.
+4. [Selection](plugins/workspace-symbols.k1) remembers which result set the user saw. A pending replacement cannot redirect the jump. The normal buffer and cursor APIs perform navigation after a final identity check.
 
 ## Follow a document symbol selection
 

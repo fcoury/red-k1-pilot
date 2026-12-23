@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.9.** Keep workspace search separate from document access. Match only exact URIs constructed from existing startup files under the root. Omit unauthorized rows before delivering the response to Lua. Never open a server-provided path. When the selected file is already open, use the editor's existing in-memory document, including unsaved changes.
+
+Bind the picker to one live generation and command. Keep the latest input sequence separate from the guest request ID, language server request ID and displayed list. Deliver the guest's timer callback after 100 ms without a new edit. An edit invalidates a superseded request immediately. Preserve the selected ID after replacement when possible. If Enter crosses a replacement, the chosen index belongs to the rows actually displayed.
+
+Keep private rows in Lua. K1 owns the authorized target list, validates the worker's display and consumes a selection once. Discard expired callbacks on retirement. See [the protocol](../../phase95g9/abi.md) and [the review](../../phase95g9/review.md).
+
 **Batch G.8.** Keep the entire outline exchange inside its original OpenPicker call. The worker keeps private selection data and transports up to 64 new display rows per tick. K1 checks the owner, request, call, handle, offset, timer, status and corresponding normalized targets. A repeated or unsolicited frame cannot advance the picker. Ordinary callbacks still use their own service channel.
 
 The initial loading status uses the number of returned symbols. Subsequent loading states describe the retained prefix. The picker merges new matches into the active query and tracks the selected source row. When Enter arrives during a callback, preserve the choice made against the displayed rows. Recheck the registered process immediately before the cursor move. A pipe can survive its original owner. See [the batch protocol](../../phase95g8/abi.md).

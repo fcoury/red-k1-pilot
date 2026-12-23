@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.9
+
+The draft `0716e79` passed all 15 visible journeys. Two independent readers tested and cross-checked additional keyboard, column and lifecycle cases. The coordinator reproduced the [findings](../../phase95g9/review.md) and integrated one repair round at `34579ea`.
+
+- **Input.** Distinguish Ctrl-J from Enter in the symbol picker. Use Ctrl-J/K to move and Ctrl-D/U to page. A Backspace on an empty query still invokes the original change handler.
+- **Columns.** Workspace rows use the widest filtered label and annotation. Preserve the annotation before clipping the path hint. The document picker retains its coordinate priority.
+- **Cancellation and failure.** Rust can discard late answers without sending a cancellation message. K1 cancels the server request as well. Keep raw server errors out of the worker because they may contain paths outside the authorized set. Both hosts can search again after an error.
+
 ## Batch G.8
 
 Two independent readers tested `2e5dc1a` against the original in both profiles and tried to refute each other's results. The coordinator reproduced the material findings. One repair round produced `924279f`. See [the review](../../phase95g8/review.md).

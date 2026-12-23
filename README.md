@@ -31,6 +31,16 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Search symbols across files
+
+Run this [disposable example](examples/workspace-symbols/preview.py) with the pinned reference and both binaries available. It starts the original Red `lsp_symbols.lua` and a local language server for two Rust files.
+
+```fish
+env -u NO_COLOR python3 -B examples/workspace-symbols/preview.py
+```
+
+Wait for `Loaded lsp_symbols`. Run `:LspWorkspaceSymbols`, type `distance`, and press Enter to jump from `main.rs` to `geometry.rs`. Search for `main` to come back. Escape cancels and `:q` closes the demo. The [workspace symbol permission](src/cli/README.md#workspace-symbol-permission) limits results to files explicitly opened at startup under the root.
+
 ## Navigate to a document symbol
 
 Use Red's original `lsp_symbols.lua` with the [local demo](examples/symbols/preview.py). It needs the pinned reference and both binaries. The demo runs a small language server against a disposable Rust file.
@@ -241,7 +251,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L482) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L500) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -290,6 +300,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-6` | [Show language server progress with Red's fidget plugin](reports/phase-9.5-g-6/README.md) |
 | `phase-9.5-g-7` | [Filter the active document's symbols and jump to a selection](reports/phase-9.5-g-7/README.md) |
 | `phase-9.5-g-8` | [Filter and select larger outlines while they load](reports/phase-9.5-g-8/README.md) |
+| `phase-9.5-g-9` | [Search symbols across authorized startup files](reports/phase-9.5-g-9/README.md) |
 
 ## Earlier in-memory preview
 

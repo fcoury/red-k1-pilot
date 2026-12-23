@@ -104,6 +104,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-viewport OWNER` | Let one explicit Lua startup script read and decorate visible lines in the focused pane. |
 | `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
+| `--grant-workspace-symbols OWNER/COMMAND` | Let one command search symbols in existing startup buffers under the root and navigate to a selection. |
 | `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
 | `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
@@ -127,6 +128,23 @@ The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
 
+### Workspace symbol permission
+
+Try [the two-file demo](../../README.md#search-symbols-across-files) first. To use your own language server, set `server` to its absolute executable path and run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root native --lsp "$server" \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/lsp_symbols.lua \
+    --grant-workspace-symbols lsp_symbols/LspWorkspaceSymbols \
+    native/unicode.rs native/search.rs
+```
+
+After the script loads, run `:LspWorkspaceSymbols`. The server must support `workspace/symbol`. Typing filters the current rows immediately and sends another search after 100 ms without an edit. A spinner indicates pending work. The status count covers the eligible results before local filtering. Use arrows or Ctrl-J/K to move, Page Down or Ctrl-D and Page Up or Ctrl-U to move by page, Enter to choose, and Escape to cancel.
+
+Use a trusted script and server. The server receives search text and the active document, including unsaved edits. The granted command sees queries and symbol metadata. Only explicitly opened, existing startup files under the root are eligible. Opening another path with `:e` does not expand the set. The editor never opens a server-supplied path to preview or select a result. A changed path, retired owner or stale result cannot authorize navigation.
+
+This grant is separate from document symbols, broad workspace access and editing. To use both symbol commands, also pass `--grant-symbols lsp_symbols/LspDocumentSymbols`. Results retain up to 4,096 authorized entries, subject to the [size limits](../../reports/phase-9.5-g-9/README.md). References and locations that need a separate resolve request remain open.
+
 ### Document symbol permission
 
 Start with the [disposable example](../../README.md#navigate-to-a-document-symbol). To use your own Rust language server instead, set `server` to the absolute path of its executable. Run from the pilot root in fish with the pinned reference and both binaries available.
@@ -143,7 +161,7 @@ Run `:LspDocumentSymbols`. Type to filter, use Up or Down and press Enter to mov
 
 The server must advertise document symbols. Up to 64 entries appear together. Larger outlines open with a loading count and gain up to 64 rows at a time. You can type, use Page Up or Page Down, select an existing match or cancel while the list grows. A new batch preserves the current selection. Try the [1,024-function example](../../examples/outline/preview.py).
 
-The picker retains the first 4,096 entries including children. A larger result shows a truncation notice. A response can still exceed the byte or nesting limits before reaching that count. The [batch report](../../reports/phase-9.5-g-8/README.md) lists those limits. Symbols from another file and invalid coordinates still return an error. Workspace symbol search and references remain open.
+The picker retains the first 4,096 entries including children. A larger result shows a truncation notice. A response can still exceed the byte or nesting limits before reaching that count. The [batch report](../../reports/phase-9.5-g-8/README.md) lists those limits. Symbols from another file and invalid coordinates still return an error.
 
 With the symbol grant enabled, these settings in `config.toml` customize the two-cell icon column. Lowercase keys name symbol kinds. Omit a key to keep the default glyph, use an empty string to hide it, or set `enabled = false` to hide all icons.
 

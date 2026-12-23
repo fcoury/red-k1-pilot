@@ -1,0 +1,58 @@
+{
+  "debug": {
+    "counts": [
+      {
+        "received": 64,
+        "shown": 42,
+        "status": "42 symbols"
+      },
+      {
+        "received": 65,
+        "shown": 43,
+        "status": "43 symbols"
+      },
+      {
+        "received": 135,
+        "shown": 90,
+        "status": "90 symbols"
+      },
+      {
+        "received": 4097,
+        "shown": 2730,
+        "status": "2730 symbols (results truncated: first 4096 of 4097; type to narrow)"
+      }
+    ],
+    "cancellations": 4,
+    "invalid": 7,
+    "displayed_selections": 4,
+    "debounce_ms": 100
+  },
+  "release": {
+    "counts": [
+      {
+        "received": 64,
+        "shown": 42,
+        "status": "42 symbols"
+      },
+      {
+        "received": 65,
+        "shown": 43,
+        "status": "43 symbols"
+      },
+      {
+        "received": 135,
+        "shown": 90,
+        "status": "90 symbols"
+      },
+      {
+        "received": 4097,
+        "shown": 2730,
+        "status": "2730 symbols (results truncated: first 4096 of 4097; type to narrow)"
+      }
+    ],
+    "cancellations": 4,
+    "invalid": 7,
+    "displayed_selections": 4,
+    "debounce_ms": 100
+  }
+}

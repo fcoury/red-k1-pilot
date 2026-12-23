@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.9 workspace symbols
+
+Run Red's unchanged `LspWorkspaceSymbols` command in real terminals with [a controlled server](../../phase95g9/server.py) and two startup documents. Compare the empty query, follow-up text, busy state, displayed rows, kind filtering, annotations, icons, count, preview, active file, cursor, dirty state and saved bytes. Keep the server gate closed until the loading or searching state is visible. Preserve the query even if the server returns a broader set. Ignore padding, colors, spinner phase and surrounding preview height.
+
+The [controls](../../phase95g9/controls_w.py) check actual animation, repeat search on empty Backspace and response delay. [Additional cases](../../phase95g9/regressions_w.py) include nested files and crossed replies. Keep the existing basename in the K1 status bar and verify the nested file by its preview path and document text. The [live checks](../../phase95g9/live_w.py) also cover errors, replacement, cancellation, file authorization and malformed replies.
+
 ## Batch G.8 incremental outlines
 
 Drive the [same original plugin](../../reference/plugins/lsp_symbols.lua) over the 64/65 boundary with the [G.7 local server](../../phase95g7/server.py). Compare final status, visible ordering, tree and icon glyphs, preview text, selected index, jump, dirty state and saved bytes. The [limit checks](../../phase95g8/regressions_z.py) also read the first terminal paint before screen polling can miss it. Keep the full received count separate from the number of retained rows.

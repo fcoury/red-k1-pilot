@@ -1,0 +1,212 @@
+{
+  "rust-debug": {
+    "down": {
+      "marked": [
+        "print_it"
+      ],
+      "file": "other.rs",
+      "position": "2:4"
+    },
+    "up": {
+      "marked": [
+        "print_it",
+        "alpha"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "paging": {
+      "marked": [
+        "row7",
+        "row0"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "columns": "registration sample.rs:",
+    "timing": {
+      "delay_ms": 146.73,
+      "queries": [
+        "",
+        "",
+        "pri"
+      ],
+      "animated": true
+    }
+  },
+  "rust-release": {
+    "down": {
+      "marked": [
+        "print_it"
+      ],
+      "file": "other.rs",
+      "position": "2:4"
+    },
+    "up": {
+      "marked": [
+        "print_it",
+        "alpha"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "paging": {
+      "marked": [
+        "row7",
+        "row0"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "columns": "registration sample.rs:",
+    "timing": {
+      "delay_ms": 136.79,
+      "queries": [
+        "",
+        "",
+        "pri"
+      ],
+      "animated": true
+    }
+  },
+  "debug": {
+    "down": {
+      "marked": [
+        "print_it"
+      ],
+      "file": "other.rs",
+      "position": "2:4"
+    },
+    "up": {
+      "marked": [
+        "print_it",
+        "alpha"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "paging": {
+      "marked": [
+        "row7",
+        "row0"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "columns": "registration sample.rs:",
+    "timing": {
+      "delay_ms": 202.4,
+      "queries": [
+        "",
+        "",
+        "pri"
+      ],
+      "animated": true
+    }
+  },
+  "release": {
+    "down": {
+      "marked": [
+        "print_it"
+      ],
+      "file": "other.rs",
+      "position": "2:4"
+    },
+    "up": {
+      "marked": [
+        "print_it",
+        "alpha"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "paging": {
+      "marked": [
+        "row7",
+        "row0"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "columns": "registration sample.rs:",
+    "timing": {
+      "delay_ms": 174.8,
+      "queries": [
+        "",
+        "",
+        "pri"
+      ],
+      "animated": true
+    }
+  },
+  "sanitize": {
+    "down": {
+      "marked": [
+        "print_it"
+      ],
+      "file": "other.rs",
+      "position": "2:4"
+    },
+    "up": {
+      "marked": [
+        "print_it",
+        "alpha"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "paging": {
+      "marked": [
+        "row7",
+        "row0"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "columns": "registration sample.rs:",
+    "timing": {
+      "delay_ms": 152.8,
+      "queries": [
+        "",
+        "",
+        "pri"
+      ],
+      "animated": true
+    }
+  },
+  "asan": {
+    "down": {
+      "marked": [
+        "print_it"
+      ],
+      "file": "other.rs",
+      "position": "2:4"
+    },
+    "up": {
+      "marked": [
+        "print_it",
+        "alpha"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "paging": {
+      "marked": [
+        "row7",
+        "row0"
+      ],
+      "file": "sample.rs",
+      "position": "6:4"
+    },
+    "columns": "registration sample.rs:",
+    "timing": {
+      "delay_ms": 205.26,
+      "queries": [
+        "",
+        "",
+        "pri"
+      ],
+      "animated": true
+    }
+  }
+}
