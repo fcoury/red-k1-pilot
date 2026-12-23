@@ -13,7 +13,6 @@ from reference_press import (
     ROOT,
     TRACE,
     public,
-    fixed,
     WORK,
     hidden,
     challenge,
@@ -23,6 +22,7 @@ from reference_press import (
     compare,
     record,
 )
+from revision_press import fixed
 from terminal import environment
 
 sys.path.insert(0, str(ROOT / "phase95g16"))

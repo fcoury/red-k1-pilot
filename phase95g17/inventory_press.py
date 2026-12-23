@@ -97,13 +97,17 @@ def check(scored):
                     and pair_result[1]["text"].endswith(" move"),
                     "missing independent outline",
                 )
-                jumped = click_pane(exe, next(presses()), worker)["frames"][0]
-                require(
-                    jumped["active"] == 2
-                    and jumped["position"] == "2:12"
-                    and jumped["file"] == "scale.rs",
-                    "inactive jump",
-                )
+                for side, filename in enumerate(("paint.rs", "scale.rs")):
+                    case = next(c for c in presses() if c["name"] == f"split-{side}")
+                    result = click_pane(exe, case, worker)
+                    jumped = result["frames"][0]
+                    require(
+                        result["initial"]["active"] == 2 - side
+                        and jumped["active"] == 1 + side
+                        and jumped["position"] == "2:12"
+                        and jumped["file"] == filename,
+                        f"inactive jump to {filename}",
+                    )
                 return "displayed two symbol trails and clicked the inactive pane's parent"
             if name == "inlay_hints":
                 rendered = hints(exe, next(c for c in tests() if c["name"] == "parameter"), worker)
