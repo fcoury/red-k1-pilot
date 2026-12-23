@@ -11,6 +11,16 @@ project.preview = access and access.preview
 local directions = {open_horizontal="horizontal", open_vertical="vertical"}
 local split_keys = {open_horizontal="Ctrl-s", open_vertical="Ctrl-v"}
 
+-- Validate before projecting a guest action. Otherwise a malformed
+-- binding would look identical to a trusted one on the host.
+local function binding(entry, key, label)
+    assert(entry.key == key and entry.label == label, "invalid project binding")
+    for field in pairs(entry) do
+        assert(field == "key" or field == "action" or field == "label", "unknown binding field")
+    end
+    return {key=key, action=entry.action, label=label}
+end
+
 -- Preserve legacy pickers that never registered a preview action. A
 -- registered binding must own both aliases, with no competing shortcut.
 function project.preview_action(bindings)
@@ -23,9 +33,8 @@ function project.preview_action(bindings)
             if chord == "alt-p" or chord == "f4" then assert(preview, "duplicate preview key") end
         end
         if preview then
-            assert(not found and entry.key == "Alt-p / F4" and entry.label == "Toggle preview",
-                "invalid preview binding")
-            found = {key=entry.key, action=entry.action, label=entry.label}
+            assert(not found, "duplicate preview binding")
+            found = binding(entry, "Alt-p / F4", "Toggle preview")
         end
     end
     return found
@@ -36,9 +45,8 @@ function project.toggle_action(bindings)
     local found
     for _, entry in ipairs(bindings) do
         if entry.key == "Alt-r" or entry.action == "toggle_regex" then
-            assert(not found and entry.key == "Alt-r" and entry.action == "toggle_regex"
-                and entry.label == "Toggle regex", "invalid regex binding")
-            found = {key=entry.key, action=entry.action, label=entry.label}
+            assert(not found and entry.action == "toggle_regex", "invalid regex binding")
+            found = binding(entry, "Alt-r", "Toggle regex")
         end
     end
     return assert(found, "missing regex binding")
@@ -73,9 +81,8 @@ function project.split_actions(options, actions)
         local name = entry.action
         if directions[name] then
             local expected = #actions == 0 and "open_horizontal" or "open_vertical"
-            assert(name == expected and entry.key == split_keys[name]
-                and entry.label == "Open " .. directions[name] .. " split", "invalid split binding")
-            actions[#actions + 1] = {action=name, key=entry.key, label=entry.label}
+            assert(name == expected, "invalid split order")
+            actions[#actions + 1] = binding(entry, split_keys[name], "Open " .. directions[name] .. " split")
         else
             assert(entry.key ~= "Ctrl-s" and entry.key ~= "Ctrl-v", "duplicate split key")
         end
@@ -133,15 +140,23 @@ end
 -- The guest may acknowledge only the host's rows, in the same order.
 -- No display text or path supplied by a guest crosses back into the editor.
 function project.items(d, items)
-    assert(type(items) == "table" and d.expected and #items == #d.expected and not d.count)
-    for i, row in ipairs(items) do
-        assert(row.id == d.expected[i], "unexpected search item")
+    assert(type(items) == "table" and d.expected and not d.count)
+    -- A sparse table can report the expected length while ipairs visits
+    -- no rows. Require exactly the keys of the host's dense sequence.
+    local count = #d.expected
+    for index in next, items do
+        assert(math.type(index) == "integer" and index >= 1 and index <= count, "extra search item")
+    end
+    for i = 1, count do
+        local row = rawget(items, i)
+        assert(type(row) == "table" and rawget(row, "id") == d.expected[i], "unexpected search item")
         if d.preview then
-            assert((d.shown and type(row.preview) == "table") or (not d.shown and row.preview == null),
+            local shown = rawget(row, "preview")
+            assert((d.shown and type(shown) == "table") or (not d.shown and shown == null),
                 "inconsistent preview visibility")
         end
     end
-    d.count = #items
+    d.count = count
 end
 
 local function refresh(d, items, callback, ...)
@@ -153,7 +168,7 @@ local function refresh(d, items, callback, ...)
     end
     callback(...)
     d.expected = nil
-    assert(not d.toggle or d.confirmed_badges, "missing project badges")
+    assert(not (d.toggle or d.preview) or d.confirmed_badges, "missing project badges")
     assert(d.count and type(d.params.status) == "string", "missing search update")
 end
 

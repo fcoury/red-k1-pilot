@@ -27,7 +27,7 @@ fn(test) scopes-the-alt-p-encoding-to-the-registered-project-picker() {
   }
   for toggle in [false, true] {
     for navigable in [false, true] {
-      let mode: picker-keys = :preview .{ navigable, toggle }
+      let mode: picker-keys = :preview .{ navigable, toggle, page-results = false }
       let input: decoder = .0 | .{ held = :some 112 }
       assert(input._escape([], mode) is :picker-action :alt-p-f4 and input.held is :none)
       assert(_project-key(91, "112;3u", mode) is :some :picker-action :alt-p-f4)
@@ -201,6 +201,72 @@ fn(test-runtime) fits-all-project-keys-and-the-marked-row-on-a-small-screen() {
     for cell in image.row(box.y + 2 + count) { row.write(cell.text) }
     assert(row.build().contains-string("› α.txt sub/:2:4"))
   }
+}
+
+fn(test-runtime) pages-with-ctrl-f-and-ctrl-b-only-when-project-preview-is-hidden() {
+  let session = _preview-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let body = string-builder/new()
+  for i in 0.until(47) { body.write("v$i foo.bar\n") }
+  prompt.insert("foo.bar".span-bytes()).!
+  _settle-history-query(prompt, body.build())
+  let input: decoder = .0
+  for mode in [:ordinary, :symbols, :project, :toggle false, :toggle true]: span[picker-keys] {
+    for code in [6, 2]: span[i32] {
+      input.held = :some code
+      assert(input.next-for-picker(0, [], mode) is :ok :ignored)
+    }
+  }
+  for hidden in [false, true, false] {
+    if hidden != prompt.preview-hidden { _dispatch-input(session.&, :picker-action :alt-p-f4) }
+    let mode = prompt.input-mode()
+    for code in [6, 2]: span[i32] {
+      input.held = :some code
+      let key = input.next-for-picker(0, prompt.actions, mode).!
+      let encoded = _project-key(91, if code == 6 "102;5u" else "98;5u", mode)
+      if hidden {
+        assert(key == :page (code == 6) and encoded == :some key)
+      } else { assert(key is :ignored and encoded is :none) }
+      _dispatch-input(session.&, key)
+      assert-equals(prompt.row, if hidden and code == 6 13 else 0)
+    }
+  }
+  assert(prompt.live.seq == 1 and prompt.live.displayed == 1)
+}
+
+fn(test-runtime) clips-the-stacked-preview-without-changing-visibility-on-resize() {
+  let session = _preview-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  _select-second-project-row(prompt)
+  let sizes: span[dimensions] = [
+    .{ width = 99, height = 10 }, .{ width = 100, height = 10 },
+    .{ width = 80, height = 11 }, .{ width = 80, height = 10 },
+  ]
+  for viewport in sizes {
+    session.resize(viewport)
+    let preview = session.as-picker-preview(prompt)
+    let painted = viewport.width == 100 or viewport.height == 11
+    assert(preview.is-some() == painted)
+    assert(not (prompt.preview-hidden or prompt.input-mode().pages-results()))
+    assert(prompt.project.!.preview.turn == 0 and prompt.row == 1)
+    let box = _dialog-area(prompt, viewport.width, viewport.height)
+    let image = session.current().as-display().render(mem/current-arena())
+    assert(image.dialog-with-preview(prompt, preview))
+    let count: size = 0
+    for y in (box.y + 3).until(box.y + box.height - 2) {
+      let row = string-builder/new()
+      for cell in image.row(y) { row.write(cell.text) }
+      if row.build().contains-string("a y") { count = count + 1 }
+    }
+    assert-equals(count, if painted 2 else 1)
+  }
+  assert(prompt.symbol-height == 1)
+  _dispatch-input(session.&, :picker-action :alt-p-f4)
+  assert(prompt.preview-hidden and prompt.symbol-height == 2)
+  session.resize(.{ width = 80, height = 11 })
+  assert(session.as-picker-preview(prompt) is :none and prompt.preview-hidden)
 }
 
 fn(test-runtime) keeps-a-hidden-scan-and-first-hit-bound-to-the-original-visibility() {

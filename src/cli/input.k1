@@ -8,7 +8,8 @@ type terminal-input = either {
 // Derive this for each read. In particular, byte 8 must revert to
 // Backspace as soon as the authorized project dialog closes.
 type picker-keys = either {
-  ordinary, symbols, project, toggle(bool), preview({ navigable: bool, toggle: bool }),
+  ordinary, symbols, project, toggle(bool),
+  preview({ navigable: bool, toggle: bool, page-results: bool }),
 }
 
 ns for picker-keys {
@@ -17,13 +18,19 @@ ns for picker-keys {
   }
 
   fn can-toggle(self): bool { self is :toggle or (self is :preview keys and keys.toggle) }
+
+  // Ctrl-F and Ctrl-B scroll Red's preview while it is enabled. The
+  // compact preview has one line, so only the hidden case pages results.
+  fn pages-results(self): bool { self is :preview keys and keys.page-results }
 }
 
 ns for plugin-dialog {
   fn input-mode(self: *plugin-dialog): picker-keys {
     if self.project is :some project {
       if project.preview.registered and not self.submitted {
-        return :preview .{ navigable = project.navigable, toggle = project.toggle }
+        return :preview .{
+          navigable = project.navigable, toggle = project.toggle, page-results = self.preview-hidden,
+        }
       }
       if project.toggle and not self.submitted { return :toggle project.navigable }
       if project.navigable { return :project }
@@ -82,6 +89,10 @@ fn _history-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-inp
 fn _project-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-input {
   if prefix == 91 and sequence == "112;3u" and keys is :preview { return :some :picker-action :alt-p-f4 }
   if prefix == 91 and sequence == "114;3u" and keys.can-toggle() { return :some :toggle-regex }
+  if prefix == 91 and keys.pages-results() {
+    if sequence == "102;5u" { return :some :page true }
+    if sequence == "98;5u" { return :some :page false }
+  }
   _history-key(prefix, sequence, keys)
 }
 
@@ -227,6 +238,7 @@ ns for decoder {
     if code >= 128 { return :ok self._utf8(code) }
     if code == 27 { return :ok self._escape(actions, keys) }
     if keys.can-recall() and (code == 8 or code == 12) { return :ok :recall (code == 8) }
+    if keys.pages-results() and (code == 6 or code == 2) { return :ok :page (code == 6) }
     if code == 19 { return :ok _picker-shortcut(actions, :ctrl-s) }
     if code == 22 { return :ok _picker-shortcut(actions, :ctrl-v) }
     if code == 127 or code == 8 { return :ok :key BACKSPACE }

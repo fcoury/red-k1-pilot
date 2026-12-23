@@ -64,7 +64,7 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
   let rows = if prompt.kind is {
     :picker or :themes -> {
       let extra: size = if prompt.action-hints().non-empty() 1 else 0
-      if (not prompt.preview-hidden) and prompt.marked() is :some index {
+      if prompt.shows-preview(width, height) and prompt.marked() is :some index {
         let item = prompt.items.[index]
         if prompt.project.is-some() or item.preview.is-some() or item.symbol.is-some() { extra = extra + 1 }
       }
