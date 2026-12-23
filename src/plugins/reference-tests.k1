@@ -444,7 +444,7 @@ fn _check-symbol-preview-toggle(session: *workspace) {
   assert(session.as-picker-preview(prompt).is-some())
   assert-equals(prompt.symbol-height, 7)
   let input: decoder = .0 | .{ held = :some 112 }
-  let toggle = input._escape-with-preview(:picker-action :alt-p-f4)
+  let toggle = input._escape([], prompt.input-mode())
   assert(toggle is :picker-action :alt-p-f4 and not input.held.is-some())
   _dispatch-input(session, toggle)
   assert(session.as-picker-preview(prompt) is :none)

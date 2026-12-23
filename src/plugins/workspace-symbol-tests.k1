@@ -286,7 +286,7 @@ fn(test-runtime) scopes-control-navigation-to-symbol-pickers-and-keeps-enter() {
   let expected: span[size] = [1, 8, 1, 0]
   for byte in keys {
     input.held = :some byte
-    _dispatch-input(session.&, input.next-for-picker(0, [], prompt.symbol-height != 0).!)
+    _dispatch-input(session.&, input.next-for-picker(0, [], prompt.input-mode()).!)
     assert-equals(prompt.row, expected.[it-index])
     assert-equals(prompt.live.seq, 0)
     input.held = :some byte
@@ -295,7 +295,7 @@ fn(test-runtime) scopes-control-navigation-to-symbol-pickers-and-keeps-enter() {
     else { assert(ordinary is :ignored) }
   }
   input.held = :some 13
-  assert(input.next-for-picker(0, [], true) is :ok :key 13)
+  assert(input.next-for-picker(0, [], :symbols) is :ok :key 13)
   prompt.arrow(106, 80)
   assert(prompt.key(BACKSPACE, 80) is :ok :none)
   assert-equals(prompt.live.seq, 1)

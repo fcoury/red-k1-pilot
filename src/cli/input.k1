@@ -2,9 +2,20 @@
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
   key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]),
-  bar-press(size), pane-press(point),
+  recall(bool), bar-press(size), pane-press(point),
   resize, closed, ignored, idle, warning(string),
 }
+// Derive this for each read. In particular, byte 8 must revert to
+// Backspace as soon as the authorized project dialog closes.
+type picker-keys = either { ordinary, symbols, project }
+
+ns for plugin-dialog {
+  fn input-mode(self: *plugin-dialog): picker-keys {
+    if self.project is :some project and project.navigable { return :project }
+    if self.symbol-height != 0 :symbols else :ordinary
+  }
+}
+
 type decoder = { held: ?i32, resized: bool, mouse: ?sgr-report, mouse-epoch: ?u64, split-bars: bool }
 
 // CSI < button ; column ; row M/m. Keep partial reports across polls.
@@ -41,6 +52,15 @@ ns for sgr-report {
 fn _picker-shortcut(actions: span[picker-action], key: picker-key): terminal-input {
   for action in actions { if action.key == key { return :picker-action key } }
   :ignored
+}
+
+fn _history-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-input {
+  if keys != :project or prefix != 91 { return :none }
+  if sequence is {
+    "104;5u" -> :some :recall true,
+    "108;5u" -> :some :recall false,
+    _ -> :none,
+  }
 }
 
 fn _f4(prefix: i32, sequence: string): bool {
@@ -129,11 +149,9 @@ ns for decoder {
     :paste content
   }
 
-  fn _escape(*self, actions: span[picker-action]): terminal-input {
-    self._escape-with-preview(_picker-shortcut(actions, :alt-p-f4))
-  }
-
-  fn _escape-with-preview(*self, preview: terminal-input): terminal-input {
+  fn _escape(*self, actions: span[picker-action], keys: picker-keys): terminal-input {
+    let preview: terminal-input = if (keys == :ordinary) _picker-shortcut(actions, :alt-p-f4)
+      else :picker-action :alt-p-f4
     let kind = self._read(20)
     if kind == 112 and preview is :picker-action { return preview }
     if kind != 91 and kind != 79 {
@@ -158,6 +176,7 @@ ns for decoder {
     }
     let text = string/wrap-bytes(sequence.as-span())
     if _f4(kind, text) { return preview }
+    if _history-key(kind, text, keys) is :some event { return event }
     if text is {
       "A" -> :arrow 107,
       "B" -> :arrow 106,
@@ -170,11 +189,11 @@ ns for decoder {
   }
 
   fn next(*self, timeout: i32, actions: span[picker-action]): result[terminal-input, string] {
-    self.next-for-picker(timeout, actions, false)
+    self.next-for-picker(timeout, actions, :ordinary)
   }
 
   fn next-for-picker(*self, timeout: i32, actions: span[picker-action],
-                     symbols: bool): result[terminal-input, string] {
+                     keys: picker-keys): result[terminal-input, string] {
     if self.resized { self.resized = false; return :ok :resize }
     if self.mouse.is-some() { return :ok self._mouse(timeout) }
     let code = if self.held.is-some() self._read(-1) else host/next(timeout)
@@ -183,16 +202,14 @@ ns for decoder {
     if code == -3 { return :ok :closed }
     if code < 0 { return :err "Terminal input error" }
     if code >= 128 { return :ok self._utf8(code) }
-    if code == 27 {
-      if symbols { return :ok self._escape-with-preview(:picker-action :alt-p-f4) }
-      return :ok self._escape(actions)
-    }
+    if code == 27 { return :ok self._escape(actions, keys) }
+    if keys == :project and (code == 8 or code == 12) { return :ok :recall (code == 8) }
     if code == 19 { return :ok _picker-shortcut(actions, :ctrl-s) }
     if code == 22 { return :ok _picker-shortcut(actions, :ctrl-v) }
     if code == 127 or code == 8 { return :ok :key BACKSPACE }
     // Raw terminals deliver Ctrl-J as LF and Enter as CR. Other owners
     // continue to accept either line ending as Enter.
-    if symbols {
+    if keys != :ordinary {
       if code == 10 or code == 11 { return :ok :arrow (if code == 10 106 else 107) }
       if code == 4 or code == 21 { return :ok :page (code == 4) }
     }

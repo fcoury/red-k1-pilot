@@ -43,6 +43,7 @@ ns for plugin-dialog {
     self.bytes.append-span-in(self.storage, bytes)
     self.goal = :none
     self.caret-byte = if self.depth == 0 self.draft-byte else self.bytes.len()
+    self._query-edited()
   }
 
   // A prompt has one fixed capacity. Only a mid-string edit needs a
@@ -69,20 +70,26 @@ ns for plugin-dialog {
       }
       self.caret-byte = offset
     }
+    self._query-edited()
+    :ok
+  }
+
+  // A recalled query retires the same rows, preview and scanner as typing.
+  fn _query-edited(*self) {
     if self.live.handle != 0 and not self.live.references {
       self.live.seq = self.live.seq + 1
       self.live.edited-at = host/millis()
     }
     if self.project is :some project { project.invalidate(self) }
     else if self.picker() { self._filter() }
-    :ok
   }
 
   fn insert(*self, bytes: span[u8]): status {
-    if self.normal or self.kind is :confirm or bytes.len() == 0 { return :ok }
+    if self.normal or self.kind is :confirm { return :ok }
     if not utf8/is-valid(bytes) { return :err "Invalid UTF-8 paste" }
     let lines = self._prompt-lines(bytes)
-    if lines.len() == 0 { return :ok }
+    // Even a paste starting with a newline detaches project recall.
+    if lines.len() == 0 and self.input-mode() != :project { return :ok }
     self._replace(if self.selected 0 else self.caret-byte, lines)
   }
 

@@ -74,7 +74,10 @@ saved text under --root from Find in Files. Type a regex. Escape or Ctrl-C
 closes the picker. This grant allows previews only, with no file navigation.
 Add --grant-project-open OWNER/COMMAND for the same command to press Enter
 on a completed match, open it in the current pane and remember the query
-for that workspace. Only unchanged saved results can open.
+for that workspace. Only unchanged saved results can open. Press Ctrl-H
+for an older query and Ctrl-L for a newer one or your original draft.
+The picker remembers the last 100 Enter queries per plugin and root.
+Use --plugin-state PATH to keep them between sessions.
 Add --grant-project-split OWNER/COMMAND for the same command to open a
 match below with Ctrl-S or to the right with Ctrl-V. Splits require Vim
 mode and a single pane. Use Ctrl-W w to switch panes or :close to return.
@@ -169,6 +172,12 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     },
     :key key -> {
       if session.key(key) is :err message { session.notice = message }
+    },
+    :recall older -> {
+      if (not session.agent.modal()) and session.plugins.dialog is :some prompt and
+          prompt.input-mode() == :project {
+        prompt._recall(older)
+      }
     },
     :picker-action key -> {
       if session.agent.modal() { return }
@@ -276,12 +285,12 @@ fn _terminal-loop(session: *workspace): status {
       continue
     }
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.actions else []
-    let symbols = (not small) and (not session.agent.modal()) and
-      session.plugins.dialog is :some picker and picker.symbol-height != 0
+    let keys: picker-keys = if (not small) and (not session.agent.modal()) and
+      session.plugins.dialog is :some picker picker.input-mode() else :ordinary
     input.bind-mouse(if small :none else session._mouse-epoch())
     let action = if (not small) and session.plugins.dialog is :some prompt and
         prompt.next-queued() is :some event event
-    else input.next-for-picker(session.timeout(), actions, symbols).try
+    else input.next-for-picker(session.timeout(), actions, keys).try
     redraw = not (action is :idle)
     if action is :closed { break }
     if action is :resize { resize = true; continue }
@@ -472,7 +481,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.20)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.21)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or

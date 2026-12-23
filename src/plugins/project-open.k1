@@ -108,31 +108,6 @@ ns for project-picker {
   }
 }
 
-ns for plugin-data {
-  // Build the new owner image in this frame. commit copies the encoded
-  // values before the prompt and the old storage bytes can expire.
-  fn remember-project(*self, owner: string, root: string, query: string, deadline: u64): status {
-    if query.is-empty() { return :ok }
-    if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
-    let owners = self.owners().try
-    let entries = owners.get(owner) ? :object .0
-    let directories = entries.get("history_by_cwd") ? :null
-    if not (directories is :object or directories is :null) { return :err STORAGE_FAILURE }
-    let history: list[rpc-value] = .0
-    history.append(:str query)
-    if directories.get(root) is :some previous and not (previous is :null) {
-      require previous is :array items else { return :err STORAGE_FAILURE }
-      for entry in items {
-        require entry is :str text else { return :err STORAGE_FAILURE }
-        if text != query { history.append(entry) }
-        if history.len() == 100 { break }
-      }
-    }
-    let next = _with-field(directories, root, :array history.as-span())
-    self.commit(_with-field(owners, owner, _with-field(entries, "history_by_cwd", next)), deadline)
-  }
-}
-
 // A staged file owns its editor until publish transfers it to the
 // workspace. Reuse keeps only an index, never a view into the file list.
 type project-destination = { index: size, line: size, at: size, direction: split, fresh: ?*opened-file }
@@ -261,8 +236,9 @@ ns for workspace {
     if not self._current-opening(item, batch, prompt) { return :err COMMAND_FAILED }
     // A resize can arrive during the file read, before the next input poll.
     if choice.direction != :single and _viewport() is :none { return :ok "" }
-    let query = _trim-prompt(prompt.as-text())
-    if data.remember-project(item.owner, self.root, query, item.deadline) is :err reason { return :ok reason }
+    if data.remember-project(item.owner, self.root, prompt.as-text(), choice.direction, item.deadline) is :err reason {
+      return :ok reason
+    }
     destination.publish(self)
     :ok ""
   }

@@ -91,9 +91,9 @@ fn(test-runtime) scopes-shortcuts-to-registered-keys-and-preserves-ordinary-esca
   input.held = :some 19
   assert(input.next(0, []) is :ok :ignored)
   input.held = :some 112
-  assert(input._escape(prompt.actions) is :picker-action :alt-p-f4)
+  assert(input._escape(prompt.actions, :ordinary) is :picker-action :alt-p-f4)
   input.held = :some 112
-  assert(input._escape([]) is :key 27)
+  assert(input._escape([], :ordinary) is :key 27)
   assert(input.next(0, []) is :ok :key 112)
   assert(_f4(79, "S") and _f4(91, "14~"))
   assert(not _f4(79, "R"))

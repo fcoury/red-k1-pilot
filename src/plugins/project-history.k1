@@ -1,0 +1,83 @@
+let PICKER_HISTORY_KEY: string = "picker_history_by_cwd"
+let PROJECT_HISTORY_LIMIT: size = 100
+
+// A tab can occur in a pasted regex. Keep it verbatim, but reject other
+// terminal controls, line separators and directional formatting controls.
+fn _valid-project-query(text: string): bool {
+  if text.len() > MAX_SEARCH_BYTES or not utf8/is-valid(text.span-bytes()) { return false }
+  let points = utf8/code-points(text)
+  while points.next() is :some cp {
+    if (cp < 32 and cp != 9) or (cp >= 127 and cp < 160) or
+        (cp >= 0x2028 and cp <= 0x202e) or (cp >= 0x2066 and cp <= 0x2069) or
+        cp == 0x061c or cp == 0x200e or cp == 0x200f { return false }
+  }
+  true
+}
+
+// The strings borrow the decoded owner until the next commit or frame
+// reset. Validate the whole active list, even outside the retained range.
+fn _as-project-history(entries: rpc-value, key: string, root: string): result[span[string], string] {
+  require entries.get(key) is :some dirs else { return :ok [] }
+  // The legacy Lua setting treats explicit null the same as absence.
+  if key == "history_by_cwd" and dirs is :null { return :ok [] }
+  require dirs is :object else { return :err STORAGE_FAILURE }
+  require dirs.get(root) is :some value else { return :ok [] }
+  if key == "history_by_cwd" and value is :null { return :ok [] }
+  require value is :array items else { return :err STORAGE_FAILURE }
+  let queries = mem/current-arena().alloc-buffer[string](items.len())
+  for entry in items {
+    require entry is :str text and _valid-project-query(text) else { return :err STORAGE_FAILURE }
+    queries.[it-index] = text
+  }
+  :ok queries.as-span()
+}
+
+ns for plugin-dialog {
+  // Persisted entries run oldest first. The dialog owns newest-first
+  // copies for the same traversal and draft recovery as a composer.
+  fn load-project-history(*self, data: plugin-data, owner: string, root: string): status {
+    let owners = data.owners().try
+    require owners.get(owner) is :some entries else { return :ok }
+    let history = _as-project-history(entries, PICKER_HISTORY_KEY, root).try
+    for text in history.drop(_back(history.len(), PROJECT_HISTORY_LIMIT)) {
+      self.recall.append-in(self.storage, text.copied-in(self.storage))
+    }
+    self.recall.as-buffer().reverse()
+    :ok
+  }
+}
+
+ns for plugin-data {
+  // Enter and splits share the plugin's trimmed, most-recent-first
+  // list. Only Enter appends to the host's chronological raw queries.
+  // commit copies both lists before the prompt and old storage expire.
+  fn remember-project(*self, owner: string, root: string, raw: string, direction: split, deadline: u64): status {
+    if not _valid-project-query(raw) { return :err STORAGE_FAILURE }
+    let query = _trim-prompt(raw)
+    if query.is-empty() { return :ok }
+    if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
+    let owners = self.owners().try
+    let entries = owners.get(owner) ? :object .0
+    let previous = _as-project-history(entries, "history_by_cwd", root).try
+    let history: list[rpc-value] = .0
+    history.append(:str query)
+    for text in previous {
+      if text != query { history.append(:str text) }
+      if history.len() == PROJECT_HISTORY_LIMIT { break }
+    }
+    let directories = entries.get("history_by_cwd") ? :object .0
+    let next = _with-field(directories, root, :array history.as-span())
+    let updated = _with-field(entries, "history_by_cwd", next)
+    let old = _as-project-history(entries, PICKER_HISTORY_KEY, root).try
+    if direction == :single {
+      let append = old.is-empty() or old.[old.len() - 1] != raw
+      let keep = if append PROJECT_HISTORY_LIMIT - 1 else PROJECT_HISTORY_LIMIT
+      let recent: list[rpc-value] = .0
+      for text in old.drop(_back(old.len(), keep)) { recent.append(:str text) }
+      if append { recent.append(:str raw) }
+      let dirs = entries.get(PICKER_HISTORY_KEY) ? :object .0
+      updated = _with-field(updated, PICKER_HISTORY_KEY, _with-field(dirs, root, :array recent.as-span()))
+    }
+    self.commit(_with-field(owners, owner, updated), deadline)
+  }
+}

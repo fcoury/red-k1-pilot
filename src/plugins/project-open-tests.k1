@@ -197,14 +197,18 @@ fn(test-runtime) commits-project-history-per-directory-and-preserves-other-owner
   let data: plugin-data = .0
   defer data.release()
   let until = u64/max-value
-  data.remember-project("one", "/root", "", until).!
+  data.remember-project("one", "/root", "", :single, until).!
   assert(data.bytes.is-empty())
-  data.remember-project("two", "/root", "other", until).!
-  data.remember-project("one", "/sub", "nested", until).!
-  for i in 0.until(101) { data.remember-project("one", "/root", "q$i", until).! }
-  data.remember-project("one", "/root", "q4", until).!
+  data.remember-project("two", "/root", "other", :single, until).!
+  data.remember-project("one", "/sub", "nested", :single, until).!
+  for i in 0.until(101) { data.remember-project("one", "/root", "q$i", :single, until).! }
+  data.remember-project("one", "/root", "q4", :single, until).!
   let owners = data.owners().!
-  let dirs = owners.get("one").!.get("history_by_cwd").!
+  let entries = owners.get("one").!
+  let raw = _as-project-history(entries, PICKER_HISTORY_KEY, "/root").!
+  assert-equals(raw.len(), 100)
+  assert(raw.[0] == "q2" and raw.[2] == "q4" and raw.[98] == "q100" and raw.[99] == "q4")
+  let dirs = entries.get("history_by_cwd").!
   let current = _array(dirs, "/root")
   assert-equals(current.len(), 100)
   assert(current.[0] is :str "q4" and current.[1] is :str "q100" and current.[99] is :str "q1")

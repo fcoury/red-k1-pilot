@@ -1,0 +1,177 @@
+fn(test) limits-project-history-to-safe-query-bytes() {
+  let long = string/wrap-byte-buffer(buffer/filled[u8](MAX_SEARCH_BYTES + 1, 97))
+  assert(_valid-project-query(long.take(MAX_SEARCH_BYTES)))
+  assert(not _valid-project-query(long))
+  assert(_valid-project-query(" 月\té "))
+  assert(not _valid-project-query(string/wrap-bytes([0xff])))
+  for cp in [0, 8, 10, 13, 27, 127, 0x9b, 0x2028, 0x202e, 0x2066]: span[u32] {
+    assert(not _valid-project-query(string/wrap-bytes(_input(cp))))
+  }
+}
+
+fn(test) recognizes-only-project-history-presses-in-csi-u() {
+  assert(_history-key(91, "104;5u", :project) is :some :recall true)
+  assert(_history-key(91, "108;5u", :project) is :some :recall false)
+  for sequence in ["104;5:3u", "104;3u", "108u", "108;5~", "108;51u"] {
+    assert(_history-key(91, sequence, :project) is :none)
+  }
+  assert(_history-key(79, "104;5u", :project) is :none)
+  assert(_history-key(91, "104;5u", :symbols) is :none)
+  assert(_history-key(91, "108;5u", :ordinary) is :none)
+}
+
+fn _history-session(owners: string, splits: bool): workspace {
+  let session = _project-session()
+  session.root = "/root"
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-open = plugins.project-command
+  if splits { plugins.project-split = plugins.project-command }
+  plugins.data.commit(_json(owners), u64/max-value).!
+  let frame = mem/current-arena()
+  let mark = frame.mark()
+  defer frame.pop-to-mark(mark)
+  _pending-picker(session.&, :picker, if splits _project-actions() else _json(PROJECT_OPEN)).!
+  session
+}
+
+fn(test-runtime) scopes-history-keys-to-the-open-grant-and-never-imports-plugin-queries() {
+  let session = _project-session()
+  defer session.release()
+  let preview = session.plugins.dialog.!
+  let ordinary = plugin-dialog/new(:picker, _json(PICKER_PARAMS)).!
+  defer ordinary.storage.release()
+  let input: decoder = .0
+  for mode in [preview.input-mode(), ordinary.input-mode(), :ordinary] {
+    assert(mode != :project)
+    input.held = :some 8
+    assert(input.next-for-picker(0, [], mode) is :ok :key 8)
+    input.held = :some 12
+    assert(input.next-for-picker(0, [], mode) is :ok :ignored)
+  }
+  let empty = _history-session(`{"one":{"history_by_cwd":{"/root":["legacy"]}}}`, false)
+  defer empty.release()
+  let prompt = empty.plugins.dialog.!
+  assert(prompt.input-mode() == :project and prompt.recall.is-empty())
+  prompt.insert("draft".span-bytes()).!
+  for code in [8, 12]: span[i32] {
+    input.held = :some code
+    let event = input.next-for-picker(0, [], prompt.input-mode()).!
+    assert(event is :recall older and older == (code == 8))
+    _dispatch-input(empty.&, event)
+    assert-equals(prompt.as-text(), "draft")
+    assert-equals(prompt.live.seq, 1)
+  }
+  input.held = :some 127
+  _dispatch-input(empty.&, input.next-for-picker(0, [], prompt.input-mode()).!)
+  assert-equals(prompt.as-text(), "draf")
+}
+
+fn(test-runtime) preserves-drafts-and-detaches-on-grapheme-deletion-and-paste() {
+  let owners = `{"one":{"picker_history_by_cwd":{"/root":["月"," a\\té"],"/else":["else"]}},
+                 "two":{"picker_history_by_cwd":{"/root":["other"]}}}`
+  let session = _history-session(owners, false)
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  session.plugins.data.release()
+  mem/current-arena().alloc-buffer[u8](4096).fill(0)
+  assert-equals(prompt.recall.as-span(), [" a\té", "月"])
+  _dispatch-input(session.&, :recall true)
+  _dispatch-input(session.&, :recall false)
+  assert(prompt.bytes.is-empty() and prompt.status-text == PROJECT_IDLE)
+  _dispatch-input(session.&, :paste "draft".span-bytes())
+  let keys: span[bool] = [false, true, true, true, false, false]
+  let expected: span[string] = ["draft", " a\té", "月", "月", " a\té", "draft"]
+  for older in keys {
+    _dispatch-input(session.&, :recall older)
+    assert-equals(prompt.as-text(), expected.[it-index])
+    assert-equals(prompt.caret-byte, prompt.bytes.len())
+  }
+  _dispatch-input(session.&, :recall true)
+  _dispatch-input(session.&, :key BACKSPACE)
+  assert(prompt.depth == 0 and prompt.as-text() == " a\t")
+  _dispatch-input(session.&, :recall true)
+  _dispatch-input(session.&, :recall false)
+  assert-equals(prompt.as-text(), " a\t")
+  _dispatch-input(session.&, :recall true)
+  _dispatch-input(session.&, :paste "雪\nignored".span-bytes())
+  _dispatch-input(session.&, :recall true)
+  _dispatch-input(session.&, :recall false)
+  assert-equals(prompt.as-text(), " a\té雪")
+  _dispatch-input(session.&, :recall true)
+  _dispatch-input(session.&, :paste "\n".span-bytes())
+  assert-equals(prompt.depth, 0)
+  assert(session.plugins.data.bytes.is-empty())
+}
+
+fn(test-runtime) retires-selected-results-on-recall-and-rejects-the-old-acknowledgment() {
+  let session = _history-session(`{"one":{"picker_history_by_cwd":{"/root":["orchid"]}}}`, true)
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let project = prompt.project.!
+  _select-second-project-row(prompt)
+  assert(prompt.marked() is :some 1 and prompt.live.displayed == 1)
+  project.phase = :result
+  prompt.batch.waiting = true
+  _dispatch-input(session.&, :recall true)
+  assert(prompt.live.displayed == 0 and prompt.live.seq == 2)
+  assert(prompt.status-text == PROJECT_WAIT and prompt.row == 0 and prompt.marked() is :none)
+  assert(project.query is :none and session.as-picker-preview(prompt) is :none)
+  let late = _workspace-frame("ProjectUpdate", 1, `"request_id":1,"count":2,"status":"2 matches"`)
+  project.take-reply(prompt, late).!
+  assert(prompt.items.is-empty() and prompt.live.displayed == 0)
+  assert(prompt.key(ENTER, 80) is :ok :none)
+  assert(prompt.action-answer(:ctrl-s) is :none)
+  prompt.submitted = true
+  _dispatch-input(session.&, :recall false)
+  assert(prompt.as-text() == "orchid" and prompt.queued.events.is-empty())
+}
+
+fn(test-runtime) commits-raw-enter-queries-apart-from-trimmed-split-history() {
+  let session = _history-session(`{"one":{"history_by_cwd":null,"filters":42,
+    "picker_history_by_cwd":{"/other":["private"]}},"two":{"key":true}}`, true)
+  defer session.release()
+  let data = session.plugins.data.&
+  let until = u64/max-value
+  for raw in [" a ", " a ", "b", " a ", "a", " \t "] {
+    data.remember-project("one", "/root", raw, :single, until).!
+  }
+  data.remember-project("one", "/root", " right ", :vertical, until).!
+  data.remember-project("one", "/root", " b ", :horizontal, until).!
+  let before = data.bytes.as-span().copied-in(mem/current-arena())
+  let item = session.plugins.active.[0]
+  let request = _json(`{"key":"picker_history_by_cwd"}`)
+  assert(session._storage-request(item, "GetStorage", request) is :err)
+  assert(session._storage-request(item, "SetStorage", _with-field(request, "value", :null)) is :err)
+  assert(data.remember-project("one", "/root", "late", :single, 0) is :err)
+  assert-equals(data.bytes.as-span(), before)
+  let owners = data.owners().!
+  let entries = owners.get("one").!
+  assert-equals(_as-project-history(entries, PICKER_HISTORY_KEY, "/root").!, [" a ", "b", " a ", "a"])
+  assert-equals(_as-project-history(entries, "history_by_cwd", "/root").!, ["b", "right", "a"])
+  assert-equals(_as-project-history(entries, PICKER_HISTORY_KEY, "/other").!, ["private"])
+  assert(_unsigned(entries.get("filters")) == :some 42)
+  assert(owners.get("two").!.get("key") is :some :bool true)
+}
+
+fn(test-runtime) rejects-malformed-picker-history-before-loading-or-committing() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-open = plugins.project-command
+  session.root = "/root"
+  let data = plugins.data.&
+  for invalid in ["null", "[]", `{"/root":null}`, `{"/root":{}}`, `{"/root":[1,"ok"]}`,
+                  `{"/root":["bad\\n"]}`, `{"/root":["\\u001b[H"]}`] {
+    let owners = _json(`{"one":{"picker_history_by_cwd":$invalid}}`)
+    data.commit(owners, u64/max-value).!
+    let before = data.bytes.as-span().copied-in(mem/current-arena())
+    assert(_pending-picker(session.&, :picker, _json(PROJECT_OPEN)) is :err)
+    assert(plugins.dialog is :none)
+    assert(data.remember-project("one", "/root", "new", :single, u64/max-value) is :err)
+    assert-equals(data.bytes.as-span(), before)
+  }
+  data.commit(_json(`{"one":{"history_by_cwd":{"/root":null}}}`), u64/max-value).!
+  data.remember-project("one", "/root", "ok", :single, u64/max-value).!
+}

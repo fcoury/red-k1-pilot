@@ -63,6 +63,10 @@ fn(test-runtime) checks-both-split-descriptors-against-the-owner-and-command() {
     for cell in screen.row(box.y + box.height - 2) { hints.write(cell.text) }
     let text = hints.build()
     assert(text.contains-string("Ctrl-s") and text.contains-string("Ctrl-v"))
+    let footer = string-builder/new()
+    for cell in screen.row(box.y + box.height - 1) { footer.write(cell.text) }
+    let hint = footer.build()
+    for key in ["Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C"] { assert(hint.contains-string(key)) }
     let selected = string-builder/new()
     for cell in screen.row(box.y + box.height - 4) { selected.write(cell.text) }
     assert(selected.build().contains-string("› α.txt sub/:2:4"))

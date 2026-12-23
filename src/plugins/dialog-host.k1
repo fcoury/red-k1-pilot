@@ -48,6 +48,7 @@ ns for workspace {
       if prompt.actions.non-empty() != self.plugins.splits-project(batch.documents.&) {
         return :err INVALID_DIALOG
       }
+      if project.navigable { prompt.load-project-history(self.plugins.data, item.owner, self.root).try }
       prompt.resize-symbols(self.dimensions)
     } else if prompt.live.handle != 0 { self._start-symbol-search(prompt, item, batch.documents.&).try }
     self.plugins._release-dialog(prompt.continuation.is-some() and not overflow)
