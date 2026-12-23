@@ -17,7 +17,7 @@ type event-state = {
 
 fn _supported-event(name: string): bool {
   if name is {
-    "viewport:changed" or "editor:state_restored" or "theme:changed" or
+    "lsp:progress" or "viewport:changed" or "editor:state_restored" or "theme:changed" or
     "editor:ready" or "editor:resize" or "buffer:changed" or "file:opened" or
     "file:reloaded" or "file:saved" or "cursor:moved" or "mode:changed" or
     "window:buffer_changed" or "window:focused" or "window:layout_changed" or

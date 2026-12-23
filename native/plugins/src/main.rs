@@ -55,6 +55,7 @@ fn supported_event(name: &str) -> bool {
             | "viewport:changed"
             | "theme:changed"
             | "editor:resize"
+            | "lsp:progress"
             | "file:saved"
             | "file:opened"
             | "file:reloaded"
@@ -99,6 +100,15 @@ impl Guest {
                 if let Some(view) = msg.get("view") {
                     ensure!(msg["discovered"] != true, "unexpected viewport");
                     vm.grant_view(view)?;
+                }
+                if let Some(surface) = msg.get("progress") {
+                    ensure!(
+                        msg["discovered"] != true
+                            && manifest.is_none()
+                            && msg.get("view").is_none(),
+                        "unexpected progress grant"
+                    );
+                    vm.grant_progress(surface)?;
                 }
                 let catalog = vm.catalog();
                 (Self::Lua(Box::new(vm)), catalog)

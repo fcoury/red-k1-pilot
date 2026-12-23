@@ -3,14 +3,14 @@ let GUIDE_EXAMPLE: string = `{"buffer_index":0,"line":0,"column":0,"text":"│  
 
 fn(test) rejects-ambiguous-viewport-owners-and-discovery() {
   let source: plugin-source = .0 | .{ path = "/test/owner.lua" }
-  let grant: viewport-grant = .{ source = source.path, path = source.path }
-  assert(grant.permits(source, true, []))
-  assert(not grant.permits(source, false, []))
-  assert(not grant.permits(source | .{ discovered = true }, true, []))
-  assert(not grant.permits(source | .{ path = "/other/owner.lua" }, true, []))
-  assert(not grant.permits(source | .{ reload = true }, false, []))
-  assert(viewport-grant/resolve("owner", [source, source]) is :err)
-  assert(viewport-grant/resolve("owner", [source | .{ discovered = true }]) is :err)
+  let grant: script-grant = .{ source = source.path, path = source.path }
+  assert(grant.permits(source, true, [], false))
+  assert(not grant.permits(source, false, [], false))
+  assert(not grant.permits(source | .{ discovered = true }, true, [], false))
+  assert(not grant.permits(source | .{ path = "/other/owner.lua" }, true, [], false))
+  assert(not grant.permits(source | .{ reload = true }, false, [], false))
+  assert(script-grant/resolve("viewport", "owner", [source, source]) is :err)
+  assert(script-grant/resolve("viewport", "owner", [source | .{ discovered = true }]) is :err)
 }
 
 fn(test) rejects-invalid-guide-fields-before-replacing-any-entries() {
@@ -95,9 +95,9 @@ fn(test-runtime) retires-owned-guides-and-drops-delayed-responses-after-a-round-
   scratch.reset()
   scratch.alloc-buffer[u8](16 * arena/kb).fill(0)
   assert-equals(session.as-guides().[0].text, "│   ")
-  plugins.repaint-guides = false
+  plugins.repaint = false
   let _ = session._guide-reply(1, batch.&, _json(text)).!
-  assert(not plugins.repaint-guides)
+  assert(not plugins.repaint)
   session.select(1)
   session.select(0)
   let _ = session._guide-reply(1, batch.&, _json(text)).!

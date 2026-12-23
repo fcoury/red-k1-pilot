@@ -1,6 +1,8 @@
 //! Lua scripts and packages. The agent path prepares a fresh instance from
 //! the active generation's in-memory source and cannot emit editor effects.
 use super::*;
+#[path = "progress.rs"]
+mod progress;
 #[path = "viewport.rs"]
 mod viewport;
 use mlua::{
@@ -180,6 +182,8 @@ impl Command {
 
 #[derive(Default)]
 struct Turn {
+    initial_info: Option<Value>,
+    overlay: Option<progress::Overlay>,
     layers: Option<viewport::Layers>,
     effects: Effects,
     snapshot: Option<Value>,
@@ -234,6 +238,14 @@ type State = Arc<Mutex<Turn>>;
 // deadline belong to K1. Never hold a Turn lock across I/O or Lua calls.
 fn host_request(lua: &Lua, state: State, readonly: bool) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
+        // Activation callbacks only see the display metadata supplied by
+        // the host. Command reads still take the normal workspace path.
+        if method == "GetEditorInfo" && !readonly {
+            let initial = state.lock().unwrap().initial_info.clone();
+            if let Some(info) = initial {
+                return lua.to_value(&json!({"ok":true,"value":info}));
+            }
+        }
         if state.lock().unwrap().capture.is_some() {
             let value = decode_bounded(lua, params, 512 * 1024).map_err(mlua::Error::runtime)?;
             state
@@ -394,6 +406,8 @@ fn emit(lua: &Lua, state: State, op: &'static str, readonly: bool) -> mlua::Resu
 }
 
 pub(super) struct Plugin {
+    initial_info: Option<Value>,
+    overlay: Option<progress::Overlay>,
     initial_view: Option<Value>,
     layers: Option<viewport::Layers>,
     lua: Lua,
@@ -527,6 +541,7 @@ impl Plugin {
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;
+        progress::install(&lua, &ctx, state.clone(), readonly)?;
         let loader = modules::install(&lua, &env, &ctx, source.len(), fetch, frozen)?;
         lua.load(source)
             .set_mode(ChunkMode::Text)
@@ -571,6 +586,8 @@ impl Plugin {
         );
         Ok(Self {
             initial_view: None,
+            initial_info: None,
+            overlay: None,
             layers: None,
             lua,
             ctx,
@@ -601,6 +618,13 @@ impl Plugin {
             result["before_exit"] = json!(true);
         }
         result
+    }
+
+    pub(super) fn grant_progress(&mut self, surface: &Value) -> Result<()> {
+        self.initial_info = Some(progress::info(surface)?);
+        self.overlay = Some(progress::Overlay::default());
+        self.events.entry("editor:ready".into()).or_default();
+        Ok(())
     }
 
     pub(super) fn grant_view(&mut self, view: &Value) -> Result<()> {
@@ -650,6 +674,11 @@ impl Plugin {
 
     fn activate(&mut self, state: Option<&Value>) -> Result<Vec<(String, String)>> {
         self.begin(&Value::Null);
+        {
+            let mut turn = self.state.lock().unwrap();
+            turn.initial_info = self.initial_info.take();
+            turn.overlay = self.overlay.take();
+        }
         if let Some(view) = self.initial_view.take() {
             self.attach_view(&view);
         }
@@ -663,6 +692,7 @@ impl Plugin {
         self.triggers = None;
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         self.layers = turn.layers;
+        self.overlay = turn.overlay;
         Ok(turn.effects.messages)
     }
 
@@ -814,6 +844,7 @@ impl Plugin {
             {
                 let mut turn = self.state.lock().unwrap();
                 turn.event_id = msg["id"].as_u64();
+                turn.overlay = self.overlay.clone();
                 turn.ready = name == "editor:ready";
                 turn.theme = theme;
             }
@@ -842,6 +873,12 @@ impl Plugin {
             }
             let turn = std::mem::take(&mut *self.state.lock().unwrap());
             let mut reply = json!({"effects":turn.effects.messages});
+            if !failed {
+                self.overlay = turn.overlay;
+            }
+            if let Some(drawing) = &mut self.overlay {
+                drawing.publish(&mut reply);
+            }
             if let Some(layers) = turn.layers {
                 let viewport = turn.viewport.as_ref().ok_or(INVALID)?;
                 let buffer = viewport["buffer_index"].as_u64().ok_or(INVALID)?;
@@ -913,6 +950,7 @@ impl Drop for Plugin {
         if self.active {
             self.begin(&Value::Null);
             self.state.lock().unwrap().layers = self.layers.take();
+            self.state.lock().unwrap().overlay = self.overlay.take();
             let _ = self.hook("deactivate", None);
         }
     }

@@ -40,6 +40,7 @@ type plugin = {
   discovered: bool,
   explicit-startup: bool,
   reads-viewport: bool,
+  reads-progress: bool,
   exports: bool,
   before-exit: bool,
   commands: span[plugin-command],
@@ -56,7 +57,7 @@ ns for plugin {
       path = path.copied-in(storage),
       owner = owner.copied-in(storage),
       lua = path.ends-with(".lua"), packaged = false, discovered = false, explicit-startup = false,
-      exports = false, before-exit = false, reads-viewport = false,
+      exports = false, before-exit = false, reads-viewport = false, reads-progress = false,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
@@ -104,6 +105,7 @@ ns for plugin {
     for event in events {
       require event is :str name and _supported-event(name) and
           not subscriptions.position(name).is-some() else { return :err LOAD_FAILED }
+      if name == "lsp:progress" and not (self.lua and self.reads-progress) { return :err LOAD_FAILED }
       if (not self.lua) and (name == "search:highlighted" or name == "search:cleared") {
         return :err LOAD_FAILED
       }
@@ -117,10 +119,13 @@ ns for plugin {
 
 type plugin-host = {
   executable: string,
-  viewport: viewport-grant,
+  viewport: script-grant,
+  progress: script-grant,
+  overlay: progress-overlay,
+  pending-progress: list[progress-event],
   guides: guide-set,
   view-epoch: u64,
-  repaint-guides: bool,
+  repaint: bool,
   grants: span[string],
   document-grants: span[string],
   workspace-grants: span[string],
@@ -165,6 +170,8 @@ ns for plugin-host {
     }
     let generation = self.active.[index].generation
     if self.query is :some query and query.owner == generation { self.close-query() }
+    if self.active.[index].reads-progress { self.release-progress() }
+    if self.overlay.owner == generation { self.clear-overlay() }
     if self.guides.owner == generation { self.clear-guides() }
     self.services.retire(generation)
     self.active.[index].release()
@@ -204,6 +211,7 @@ ns for plugin-host {
     self.generation = self.generation + 1
     let current = next
     current.generation = self.generation
+    self.bind-progress(current)
     self.save.bind(current)
     self.active.append-in(heap, current)
     :ok

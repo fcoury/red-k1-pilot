@@ -1,0 +1,150 @@
+let OVERLAY_EXAMPLE: string = `{"text":"仕事","fg":123,"bold":true,"italic":false}`
+
+fn(test) derives-progress-fields-from-details-and-the-initial-language() {
+  let details = `{"kind":"begin","title":"Indexing","message":"読","percentage":"0","cancellable":false}`
+  let params = _json(`{"token":7,"value":$details,"kind":"end","lsp_client":{"name":"forged"}}`)
+  let event = _progress-event(params, :rust, 4).!
+  let payload = _json(`{${event.fields}}`).get("payload").!
+  assert(_unsigned(payload.get("token")) is :some 7)
+  assert(payload.get("kind") is :some :str "begin")
+  assert(payload.get("title") is :some :str "Indexing")
+  assert(payload.get("message") is :some :str "読")
+  assert(payload.get("value").!.get("percentage") is :some :str "0")
+  assert(_unsigned(payload.get("percentage")) is :some 0)
+  assert(payload.get("cancellable") is :some :bool false)
+  assert(payload.get("lsp_client").!.get("name") is :some :str "rust")
+  assert(not event.fields.contains-string("forged"))
+  assert(not event.fields.contains-string("workspace"))
+  for invalid in ["null", "true", "1.5", "-1", "9007199254740992", "{}", "[]"] {
+    let bad = _json(`{"token":$invalid,"value":$details}`)
+    assert(_progress-event(bad, :rust, 4) is :none)
+  }
+  for invalid in [
+    `{"kind":"not-work"}`, `{"kind":"end","kind":"begin"}`, `{"kind":"report","message":42}`,
+    `{"kind":"report","cancellable":"true"}`, `{"kind":"begin","percentage":-1}`,
+  ] {
+    let bad = _json(`{"token":"one","value":$invalid}`)
+    assert(_progress-event(bad, :json, 4) is :none)
+  }
+}
+
+fn(test) requires-exact-overlay-lines-and-rejects-controls() {
+  let good = _json(OVERLAY_EXAMPLE)
+  let bad: span[rpc-value] = [
+    _with-field(good, "fg", :int 16777216), _with-field(good, "italic", :int 1),
+    _with-field(good, "text", :str "line\nbreak"), _with-field(good, "bold", :null),
+    _with-field(good, "text", :str CSI), _with-field(good, "extra", :bool true),
+    _json(`{"text":"a","text":"b","fg":1,"bold":true,"italic":true}`),
+  ]
+  for item in bad { assert(_overlay-lines(:array [good, item]) is :err) }
+  let style = _overlay-lines(:array [good]).!.[0].style
+  assert-equals(style.bits, LITERAL_FG + 1)
+  assert-equals(style.fg, 123)
+}
+
+fn(test-runtime) enforces-overlay-line-count-single-line-and-total-byte-limits() {
+  let good = _json(OVERLAY_EXAMPLE)
+  let lines = mem/current-arena().alloc-buffer[rpc-value](65)
+  lines.fill(good)
+  assert(_overlay-lines(:array lines.take(64).as-span()) is :ok)
+  assert(_overlay-lines(:array lines.as-span()) is :err)
+  let text = string/wrap-byte-buffer(buffer/filled[u8](4097, 97))
+  let too-long = _with-field(good, "text", :str text)
+  assert(_overlay-lines(:array [too-long]) is :err)
+  lines.fill(_with-field(good, "text", :str text.take(4096)))
+  assert(_overlay-lines(:array lines.take(8).as-span()) is :ok)
+  assert(_overlay-lines(:array lines.take(9).as-span()) is :err)
+}
+
+fn(test-runtime) binds-early-progress-after-ready-and-coalesces-only-pending-reports-of-the-same-token() {
+  let source: plugin-source = .0 | .{ path = "/one.lua" }
+  let host: plugin-host = .0 | .{ startup = [source], progress = .{ source = source.path, path = source.path } }
+  defer host.release()
+  for row in [
+    `{"token":7,"value":{"kind":"begin"}}`,
+    `{"token":7,"value":{"kind":"report","message":"old"}}`,
+    `{"token":"7","value":{"kind":"report","message":"string"}}`,
+    `{"token":7,"value":{"kind":"report","message":"latest"}}`,
+    `{"token":7,"value":{"kind":"end"}}`,
+    `{"token":7,"value":{"kind":"report","message":"new"}}`,
+  ] { host.receive-progress(_json(row), :rust) }
+  host.pump-progress()
+  assert-equals(host.queue.len(), 0)
+  assert-equals(host.pending-progress.len(), 5)
+  host.startup = []
+  let item = plugin/new("one", source.path, ptr/null)
+  let catalog = _json(`{"id":1,"commands":[],"events":["editor:ready","lsp:progress"]}`)
+  assert(item.register(catalog) is :err)
+  item.explicit-startup = true
+  item.reads-progress = true
+  item.register(catalog).!
+  host.activate(item).!
+  host.pump-progress()
+  _expect-events(host.&, ["editor:ready", "lsp:progress"])
+  host.remove-first()
+  for expected in ["begin", "latest", "string", "end", "new"] {
+    host.pump-progress()
+    assert-equals(host.queue.len(), 1)
+    assert-equals(host.queue.[0].generations, [1])
+    assert(host.queue.[0].fields.contains-string(expected))
+    host.remove-first()
+  }
+  let row = _json(`{"token":7,"value":{"kind":"begin"}}`)
+  for 0.until(MAX_PROGRESS_EVENTS + 1) { host.receive-progress(row, :rust) }
+  assert-equals(host.pending-progress.len(), MAX_PROGRESS_EVENTS)
+  host.activate(_example-plugin("two", "Mark")).!
+  host.unload("one").!
+  assert-equals(host.pending-progress.len(), 0)
+  host.receive-progress(row, :rust)
+  assert-equals(host.pending-progress.len(), 0)
+}
+
+fn(test-runtime) accepts-only-the-live-granted-event-reply-and-owns-the-drawing-until-retirement() {
+  let session = _state-session(.0)
+  defer session.release()
+  let host = session.plugins.&
+  host.active.[0].last-id = 2
+  let batch: plugin-batch = .0 | .{ operation = :ready, sent = true, generations = [1] }
+  let inline = `{"id":2,"effects":[],"overlay":[$OVERLAY_EXAMPLE]}`
+  assert(host.overlay-reply(1, batch.&, _json(inline)) is :err)
+  host.active.[0].reads-progress = true
+  let scratch = arena/init(32 * arena/kb)
+  defer scratch.release()
+  mem/push-arena(scratch)
+  let _ = host.overlay-reply(1, batch.&, _json(inline.copied-in(scratch))).!
+  mem/pop-arena()
+  scratch.reset()
+  scratch.alloc-buffer[u8](16 * arena/kb).fill(0)
+  let clear = _json(`{"id":2,"effects":[],"overlay":[]}`)
+  assert(host.overlay-reply(1, batch.&, _with-field(clear, "id", :int 1)) is :err)
+  assert(host.overlay-reply(1, batch.&, _with-field(clear, "extra", :null)) is :err)
+  batch.operation = :command
+  assert(host.overlay-reply(1, batch.&, clear) is :err)
+  assert-equals(host.overlay.lines.[0].text, "仕事")
+  batch.operation = :event
+  let _ = host.overlay-reply(1, batch.&, clear).!
+  assert(host.overlay.storage is :none)
+  let _ = host.overlay-reply(1, batch.&, _json(inline)).!
+  host.activate(_example-plugin("one", "Mark")).!
+  assert(host.overlay.storage is :none)
+  assert(host.overlay-reply(1, batch.&, clear) is :err)
+}
+
+fn(test-runtime) clips-a-bottom-overlay-by-whole-graphemes-and-preserves-the-status-row() {
+  let image: grid = .{ cells = mem/current-arena().alloc-buffer[cell](30), width = 6, caret = .0 }
+  image.cells.fill(.{ text = " ", style = TEXT })
+  image.put(0, 3, "s", BLOCK)
+  let lines: span[overlay-line] = [
+    .{ text = "too wide 雪é", style = TEXT },
+    .{ text = "a", style = BLOCK },
+  ]
+  image.put(3, 2, "雪", TEXT)
+  image.paint-overlay(lines, 5)
+  assert-equals(image.row(1).[0].text, "…")
+  assert-equals(image.row(1).[2].text, "雪")
+  assert-equals(image.row(1).[4].text, "é")
+  assert-equals(image.row(2).[3].text, " ")
+  assert-equals(image.row(2).[4].text, "a")
+  assert-equals(image.row(2).[4].style, BLOCK)
+  assert-equals(image.row(3).[0].text, "s")
+}

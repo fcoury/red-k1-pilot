@@ -59,7 +59,7 @@ ns for plugin-host {
   }
 
   fn clear-guides(*self) {
-    if self.guides.storage is :some owner { owner.release(); self.repaint-guides = true }
+    if self.guides.storage is :some owner { owner.release(); self.repaint = true }
     self.guides = .0
   }
 
@@ -71,7 +71,7 @@ ns for plugin-host {
     let rows = storage.alloc-buffer[guide](entries.len())
     for item in entries { rows.[it-index] = item | .{ text = item.text.copied-in(storage) } }
     self.guides = .{ owner = binding.generation, binding, storage = :some storage, entries = rows.as-span() }
-    self.repaint-guides = true
+    self.repaint = true
   }
 }
 

@@ -1,29 +1,31 @@
 // Pin the sole direct Lua startup argument and its resolved parent in the
 // startup arena. The ordinary loader still opens the leaf without following links.
-type viewport-grant = { source: string, path: string }
+type script-grant = { source: string, path: string }
 
-ns for viewport-grant {
-  fn resolve(owner: string, sources: span[plugin-source]): result[viewport-grant, string] {
+ns for script-grant {
+  fn resolve(kind: string, owner: string, sources: span[plugin-source]): result[script-grant, string] {
     if owner.is-empty() { return :ok .0 }
     let source = ""
     let leaf = "$owner.lua"
     for origin in sources {
       if origin.discovered or origin.reload { continue }
       if origin.path == leaf or origin.path.ends-with("/$leaf") {
-        if source.non-empty() { return :err "Ambiguous viewport grant" }
+        if source.non-empty() { return :err "Ambiguous $kind grant" }
         source = origin.path
       }
     }
-    if source.is-empty() { return :err "--grant-viewport requires an explicit --plugin OWNER.lua" }
+    if source.is-empty() { return :err "--grant-$kind requires an explicit --plugin OWNER.lua" }
     :ok .{ source, path = _resolve(source).try }
   }
 
-  fn permits(self, origin: plugin-source, startup: bool, active: span[plugin]): bool {
+  fn permits(self, origin: plugin-source, startup: bool, active: span[plugin], progress: bool): bool {
     if self.path.is-empty() or origin.discovered { return false }
     if startup { return (not origin.reload) and origin.path == self.source }
     if (not origin.reload) or origin.path != self.path { return false }
     for item in active {
-      if item.path == origin.path and item.reads-viewport { return true }
+      if item.path == origin.path {
+        return if progress item.reads-progress else item.reads-viewport
+      }
     }
     false
   }
@@ -85,8 +87,11 @@ type view-binding = {
 ns for workspace {
   fn _stage-plugin(*self, origin: plugin-source, startup: bool): status {
     let host = self.plugins.&
-    let fields = if host.viewport.permits(origin, startup, host.active.as-span()) {
+    let fields = if host.viewport.permits(origin, startup, host.active.as-span(), false) {
       self._view-fields(self.config.light).fields
+    } else if host.progress.permits(origin, startup, host.active.as-span(), true) {
+      let size = self.dimensions
+      `,"progress":{"width":${size.width},"height":${size.height},"light":${self.config.light}}`
     } else ""
     host.stage(origin, self.root, self.config, startup, fields)
   }

@@ -48,7 +48,7 @@ struct Style {
     italic: bool,
 }
 
-fn channels(value: &Value) -> Option<[u8; 3]> {
+pub(super) fn channels(value: &Value) -> Option<[u8; 3]> {
     if let Some(text) = value.as_str() {
         let hex = text.strip_prefix('#')?.get(..6)?;
         if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {

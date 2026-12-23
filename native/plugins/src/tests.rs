@@ -1,5 +1,88 @@
 use super::*;
 
+const PROGRESS_SCRIPT: &str = r##"local red=require('red')
+local function update(text)
+    red.ui.update_overlay("build", {{text, {fg="#AABBCC",bold=true}}})
+end
+red.lifecycle("activate",function()
+    red.editor.info(function(info)
+        assert(info.size.width==80 and info.size.height==24)
+        assert(info.theme.ui_style.muted.fg.Rgb.r==94 and not info.buffers)
+        red.ui.create_overlay("build",{align="bottom",relative="editor",x_padding=1,
+           y_padding=0,max_width=60,overflow="truncate_left",truncate_marker="…"})
+        update("initial")
+    end)
+end)
+red.on("lsp:progress",function(ctx,e)
+    if e.remove then red.ui.remove_overlay("build");return end
+    update(e.text)
+    if e.fail then error("rollback") end
+end)
+red.command{name="Draw",agent=true,result="integer",run=function() update("no");return 1 end}
+"##;
+
+fn progress_load() -> Value {
+    json!({"language":"lua","source":PROGRESS_SCRIPT,"id":1,
+        "progress":{"width":80,"height":24,"light":false}})
+}
+
+#[test]
+fn progress_metadata_and_overlay_are_scoped_to_one_explicit_owner() {
+    let mut msg = progress_load();
+    msg["discovered"] = true.into();
+    assert!(Guest::load(&msg, None).is_err());
+    assert!(Guest::load(&json!({"language":"lua","source":PROGRESS_SCRIPT}), None).is_err());
+    let (mut vm, catalog) = Guest::load(&progress_load(), None).unwrap();
+    assert_eq!(catalog["events"], json!(["editor:ready", "lsp:progress"]));
+    assert!(catalog.get("overlay").is_none());
+    let ready = vm
+        .dispatch(&json!({"op":"event","name":"editor:ready","id":2}))
+        .unwrap();
+    assert_eq!(
+        ready["overlay"],
+        json!([{"text":"initial","fg":0xaabbcc,"bold":true,"italic":false}])
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"op":"agent","name":"Draw","id":3})),
+        Err(READONLY)
+    );
+    assert_eq!(
+        vm.dispatch(&json!({"op":"command","name":"Draw","id":4}))
+            .unwrap()["error"],
+        FAILED
+    );
+}
+
+#[test]
+fn overlay_validation_rolls_back_failed_listeners_and_removal_clears() {
+    let (mut vm, _) = Guest::load(&progress_load(), None).unwrap();
+    vm.dispatch(&json!({"op":"event","name":"editor:ready","id":2}))
+        .unwrap();
+    let mut event = |id: u32, payload: Value| {
+        vm.dispatch(&json!({
+            "op":"event","name":"lsp:progress","id":id,"payload":payload
+        }))
+        .unwrap()
+    };
+    for (id, data) in [
+        json!({"text":"partial","fail":true}),
+        json!({"text":"\u{1b}[2J"}),
+        json!({"text":"x".repeat(4097)}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let response = event(id as u32 + 3, data);
+        assert!(response.get("overlay").is_none());
+        assert_ne!(response["effects"], json!([]));
+    }
+    assert_eq!(
+        event(6, json!({"text":"next"}))["overlay"][0]["text"],
+        "next"
+    );
+    assert_eq!(event(7, json!({"remove":true}))["overlay"], json!([]));
+}
+
 #[test]
 fn viewport_effects_require_owner_and_a_scoped_turn() {
     let script = r#"local red=require('red')

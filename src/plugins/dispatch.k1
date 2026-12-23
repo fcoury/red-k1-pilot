@@ -7,6 +7,7 @@ type plugin-batch = {
   generations: span[u64],
   fields: string,
   search-fields: string,
+  progress: bool,
   search-epoch: u64,
   insert-deadline: u64,
   index: size,
@@ -105,7 +106,7 @@ ns for plugin-host {
   }
 
   fn pending(self: *plugin-host): bool {
-    self.startup.non-empty() or self.staging.is-some() or self.queue.non-empty()
+    self.startup.non-empty() or self.staging.is-some() or self.queue.non-empty() or self.pending-progress.non-empty()
   }
 
   fn exporting(self: *plugin-host): ?u64 {
@@ -118,6 +119,8 @@ ns for plugin-host {
     self.close-query()
     self.services.release()
     self.clear-guides()
+    self.clear-overlay()
+    self.release-progress()
     for item in self.active {
       // Legacy workers expect EOF immediately after the last callback.
       if not item.before-exit { continue }
@@ -190,7 +193,9 @@ ns for workspace {
       return :ok :none
     }
     if batch.operation is :agent { return :ok :some _agent-result(reply).try }
-    let message = if batch.listener() and reply.get("decorations").is-some() {
+    let message = if reply.get("overlay").is-some() {
+      self.plugins.overlay-reply(item.generation, batch, reply).try
+    } else if batch.listener() and reply.get("decorations").is-some() {
       self._guide-reply(item.generation, batch, reply).try
     } else { _callback-messages(reply, item.owner, batch.listener()).try }
     if message.is-empty() and batch.documents.updated { return :ok :some "Document updated" }

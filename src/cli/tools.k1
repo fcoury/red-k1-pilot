@@ -129,14 +129,18 @@ ns for workspace {
 
   fn _handle-reply(*self, message: rpc-value): result[bool, string] {
     if message.get("method") is :some :str method {
-      if method == "textDocument/publishDiagnostics" and message.get("params") is :some params {
-        self.server.publish(params)
-      }
       // A server request is never a response to a client request, even
       // when both peers chose the same numeric id.
       if message.get("id") is :some id {
-        let error = `{"code":-32601,"message":"Method not supported"}`
-        self.server._send(`{"jsonrpc":"2.0","id":${json/to-string(id)},"error":$error}`).try
+        let result = if method == "window/workDoneProgress/create" {
+          `"result":null`
+        } else `"error":{"code":-32601,"message":"Method not supported"}`
+        self.server._send(`{"jsonrpc":"2.0","id":${json/to-string(id)},$result}`).try
+      } else if message.get("params") is :some params {
+        if method == "textDocument/publishDiagnostics" { self.server.publish(params) }
+        else if method == PROGRESS_METHOD and _only-fields(message, ["jsonrpc", "method", "params"]) {
+          self.plugins.receive-progress(params, self.server.language)
+        }
       }
       return :ok false
     }
@@ -176,7 +180,20 @@ ns for workspace {
       next.id = :some client.format(self.config).try
       self.job = :some next
     }
-    if client.read().try is :some message { return self._handle-reply(message) }
+    // Drain progress bursts without letting a busy server monopolize input.
+    let frame = mem/current-arena()
+    for 0.until(32) {
+      // Pause at the transport boundary instead of consuming an end
+      // that we cannot retain. Keyboard and worker polls keep running.
+      if self.plugins.pending-progress.len() >= MAX_PROGRESS_EVENTS { break }
+      let mark = frame.mark()
+      require client.read().try is :some message else { break }
+      if not (message.get("method") is :some :str name and name == PROGRESS_METHOD) {
+        return self._handle-reply(message)
+      }
+      let _ = self._handle-reply(message).try
+      frame.pop-to-mark(mark)
+    }
     :ok false
   }
 
@@ -287,6 +304,7 @@ ns for workspace {
     if self.plugins.query.is-some() { return 0 }
     if self.plugins.dialog is :some prompt { return if prompt.submitted 1 else 8 }
     if self.plugins.pending() or self.agent.active() { return 1 }
+    if self.server.running() and self.plugins.progress.path.non-empty() { return self.plugins.services.wait(4) }
     if self.job.is-some() or self.server.running() { return self.plugins.services.wait(15) }
     if (not self.agent.child.is-null()) or self.plugins.active.non-empty() { return self.plugins.services.wait(100) }
     -1

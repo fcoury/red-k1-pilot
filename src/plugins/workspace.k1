@@ -120,8 +120,8 @@ ns for workspace {
 
   fn poll-plugins(*self): bool {
     let changed = self._poll-plugins()
-    let repaint = self.plugins.repaint-guides
-    self.plugins.repaint-guides = false
+    let repaint = self.plugins.repaint
+    self.plugins.repaint = false
     changed or repaint
   }
 
@@ -129,6 +129,7 @@ ns for workspace {
     let plugins = self.plugins.&
     plugins.reap-idle()
     plugins.pump-services()
+    plugins.pump-progress()
     if not plugins.pending() { return false }
     let revision = if self.files.non-empty() self.current().file.revision() else 0
     let epoch = self.document-epoch

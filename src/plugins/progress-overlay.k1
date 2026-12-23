@@ -1,0 +1,104 @@
+type overlay-line = { text: string, style }
+
+// The owner is a registered Lua generation. Lines and their text live in
+// this arena until the next drawing, retirement or shutdown.
+type progress-overlay = { owner: u64, storage: ?*arena, lines: span[overlay-line] }
+
+fn _overlay-lines(value: rpc-value): result[span[overlay-line], string] {
+  require value is :array values and values.len() <= 64 else { return :err COMMAND_FAILED }
+  let lines = mem/current-arena().alloc-buffer[overlay-line](values.len())
+  let remaining = 32 * arena/kb
+  for line in values {
+    require _only-fields(line, ["text", "fg", "bold", "italic"]) and
+        line.get("text") is :some :str text and text.len() <= 4096 and text.len() <= remaining and
+        utf8/is-valid(text.span-bytes()) and _safe(text) == text and
+        _unsigned(line.get("fg")) is :some fg and fg <= 0xffffff and
+        line.get("bold") is :some :bool bold and line.get("italic") is :some :bool italic else {
+      return :err COMMAND_FAILED
+    }
+    let bits = LITERAL_FG
+    if bold { bits = bits + 1 }
+    if italic { bits = bits + 2 }
+    lines.[it-index] = .{ text, style = .{ fg = fg.low[u32], bg = TEXT.bg, bits } }
+    remaining = remaining - text.len()
+  }
+  :ok lines.as-span()
+}
+
+ns for plugin-host {
+  fn clear-overlay(*self) {
+    if self.overlay.storage is :some storage { storage.release(); self.repaint = true }
+    self.overlay = .0
+  }
+
+  fn overlay-reply(*self, generation: u64, batch: *plugin-batch, reply: rpc-value): result[string, string] {
+    require batch.listener() and batch.sent and batch.index < batch.generations.len() and
+        batch.generations.[batch.index] == generation and self.locate(generation) is :some index else {
+      return :err COMMAND_FAILED
+    }
+    let item = self.active.[index]
+    require item.lua and item.reads-progress and _only-fields(reply, ["id", "effects", "overlay"]) and
+        _unsigned(reply.get("id")) is :some id and id == item.last-id and
+        reply.get("effects") is :some effects and reply.get("overlay") is :some value else {
+      return :err COMMAND_FAILED
+    }
+    let message = _effect-messages(effects, item.owner, false).try
+    let lines = _overlay-lines(value).try
+    if self.overlay.lines == lines { return :ok message }
+    self.clear-overlay()
+    if lines.len() == 0 { return :ok message }
+    let storage = arena/init(16 * arena/kb)
+    let owned = storage.alloc-buffer[overlay-line](lines.len())
+    for line in lines { owned.[it-index] = line | .{ text = line.text.copied-in(storage) } }
+    self.overlay = .{ owner = generation, storage = :some storage, lines = owned.as-span() }
+    self.repaint = true
+    :ok message
+  }
+}
+
+ns for grid {
+  // Draw before dialogs. Walk backwards by whole clusters so the marker
+  // costs one cell even though its UTF-8 encoding occupies three bytes.
+  fn paint-overlay(self, lines: span[overlay-line], height: size) {
+    if lines.len() == 0 or self.width <= 1 or height <= 2 { return }
+    let right = self.width - 1
+    let width = right.min(60)
+    let bottom = height - 2
+    let top = _back(bottom, lines.len())
+    for line in lines.take(lines.len().min(bottom)) {
+      let y = top + it-index
+      require grapheme/as-clusters-in(mem/current-arena(), line.text) is :some clusters else { continue }
+      let start = clusters.len()
+      let used: size = 0
+      while start > 0 and used + clusters.[start - 1].cells <= width {
+        start = start - 1
+        used = used + clusters.[start].cells
+      }
+      let clipped = start > 0
+      if clipped {
+        while used >= width {
+          used = used - clusters.[start].cells
+          start = start + 1
+        }
+        used = used + 1
+      }
+      let x = right - used
+      // A wide document glyph just to the left would otherwise paint
+      // its second cell over the first character of an ASCII overlay.
+      if x > 0 and used > 0 {
+        let left = self.row(y).[x - 1]
+        if left.text.len() > 1 and grapheme/as-clusters-in(mem/current-arena(), left.text) is :some parts and
+            parts.len() > 0 and parts.[0].cells > 1 {
+          self.put(x - 1, y, " ", left.style)
+        }
+      }
+      if clipped { self.put(x, y, "…", line.style); x = x + 1 }
+      for cluster in clusters.drop(start) {
+        if cluster.cells == 0 { continue }
+        self.fill(x, y, cluster.cells, line.style)
+        self.put(x, y, cluster.text, line.style)
+        x = x + cluster.cells
+      }
+    }
+  }
+}

@@ -1,0 +1,138 @@
+// One bounded inbox also covers the gap between process startup and Lua
+// registration. The heap owns the serialized fields and typed token until
+// delivery or retirement. Generation zero denotes only that startup gap.
+let PROGRESS_METHOD: string = "${(36: u8).as-char()}/progress"
+let MAX_PROGRESS_EVENTS: size = 64
+type progress-event = { generation: u64, token: string, report: bool, fields: string }
+
+ns for progress-event {
+  fn release(self) {
+    self.fields.span-bytes().inner-buffer().free-in(heap)
+    self.token.span-bytes().inner-buffer().free-in(heap)
+  }
+
+  fn copied(self): progress-event {
+    self | .{ fields = self.fields.copied-in(heap), token = self.token.copied-in(heap) }
+  }
+}
+
+fn _progress-token(value: rpc-value): bool {
+  if value is :str text { return text.non-empty() and text.len() <= 4096 and _safe(text) == text }
+  if value is :uint n { return n <= 9007199254740991 }
+  if value is :int n { return n >= 0 and n <= 9007199254740991 }
+  false
+}
+
+fn _percentage(value: rpc-value): ?string {
+  let number = value
+  if value is :str text {
+    require text.len() <= 32 and json/parse[rpc-value](text) is :ok parsed else { return :none }
+    number = parsed
+  }
+  if _unsigned(:some number) is :some n and n <= 100 { return :some "$n" }
+  if number is :float n and n >= 0.0 and n <= 100.0 { return :some json/to-string(number) }
+  :none
+}
+
+// Borrow the receive frame only through encoding. Derive all work-done
+// fields from value and the client name from the first document.
+fn _progress-event(params: rpc-value, client: language, generation: u64): ?progress-event {
+  require params.get("token") is :some key and _progress-token(key) and
+      params.get("value") is :some value and value.get("kind") is :some :str kind and
+      _valid-data(params, 0) else {
+    return :none
+  }
+  if kind != "begin" and kind != "report" and kind != "end" { return :none }
+  let token = json/to-string(key)
+  let body = json/to-string(value)
+  if body.len() > 16 * arena/kb { return :none }
+  let out = string-builder/new()
+  out.write(`"op":"event","name":"lsp:progress","payload":{"token":$token,"value":$body`)
+  out.write(`,"kind":"$kind","lsp_client":{"name":"${client.id()}"}`)
+  for field in ["title", "message"] {
+    if value.get(field) is :some entry and not (entry is :null) {
+      require entry is :str text and text.len() <= 4096 and _safe(text) == text else { return :none }
+      out.write(`,"$field":${json/to-string(text)}`)
+    }
+  }
+  if value.get("percentage") is :some raw and not (raw is :null) {
+    require _percentage(raw) is :some number else { return :none }
+    out.write(`,"percentage":$number`)
+  }
+  if value.get("cancellable") is :some raw and not (raw is :null) {
+    require raw is :bool enabled else { return :none }
+    out.write(`,"cancellable":$enabled`)
+  }
+  out.write("}")
+  :some .{ generation, token, report = kind == "report", fields = out.build() }
+}
+
+ns for plugin-host {
+  fn progress-owner(self: *plugin-host): ?u64 {
+    if self.progress.path.is-empty() { return :none }
+    for item in self.active {
+      if item.reads-progress and item.events.position("lsp:progress").is-some() {
+        return :some item.generation
+      }
+    }
+    if self.staging is :some stage and stage.candidate.explicit-startup and stage.candidate.reads-progress {
+      return :some 0
+    }
+    for source in self.startup {
+      if self.progress.permits(source, true, [], true) { return :some 0 }
+    }
+    :none
+  }
+
+  fn bind-progress(*self, item: plugin) {
+    if not item.reads-progress { return }
+    if not (item.explicit-startup and item.events.position("lsp:progress").is-some()) {
+      self.release-progress()
+      return
+    }
+    for event in self.pending-progress {
+      if event.generation == 0 { self.pending-progress.[it-index].generation = item.generation }
+    }
+  }
+
+  fn release-progress(*self) {
+    for event in self.pending-progress { event.release() }
+    self.pending-progress.inner-buffer().free-in(heap)
+    self.pending-progress = .0
+  }
+
+  fn receive-progress(*self, params: rpc-value, client: language) {
+    require self.progress-owner() is :some generation and
+        _progress-event(params, client, generation) is :some event else { return }
+    let pending = self.pending-progress.&
+    // The first preceding begin/end for this token is a hard barrier.
+    if event.report {
+      let i = pending.len()
+      while i > 0 {
+        i = i - 1
+        let previous = pending.[i]
+        if previous.generation != generation or previous.token != event.token { continue }
+        if not previous.report { break }
+        previous.release()
+        pending.[i] = event.copied()
+        return
+      }
+    }
+    if pending.len() < MAX_PROGRESS_EVENTS { pending.append-in(heap, event.copied()) }
+  }
+
+  fn pump-progress(*self) {
+    if self.pending-progress.len() == 0 { return }
+    require self.progress-owner() is :some generation else { self.release-progress(); return }
+    if generation == 0 { return }
+    // Reserve at most one regular callback slot, even during bursts.
+    for batch in self.queue { if batch.progress { return } }
+    let event = self.pending-progress.[0]
+    if event.generation == generation {
+      if self.enqueue(:event, [generation], event.fields) is :err { return }
+      self.queue.[self.queue.len() - 1].progress = true
+    }
+    event.release()
+    self.pending-progress.remove(0)
+  }
+}
