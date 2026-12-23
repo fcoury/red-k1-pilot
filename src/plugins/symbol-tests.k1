@@ -117,3 +117,89 @@ fn(test-runtime) rejects-unsafe-symbol-text-and-oversized-picker-ids() {
   let long = _json(`{"result":[{"name":"${label.build()}",$basic}]}`)
   assert(flow.normalize(long, "abcd") is :err "Plugin request too large")
 }
+
+fn(test) ranks-symbols-by-skim-gaps-boundaries-and-smart-case() {
+  let ab = picker-query/new("ab")
+  assert-equals(ab._skim("a_x_b").!, 32768 + 48)
+  assert-equals(ab._skim("a_b").!, 32768 + 50)
+  assert(ab._symbol-rank("a_b").! < ab._symbol-rank("a_x_b").!)
+  let fb = picker-query/new("fb")
+  assert(fb._symbol-rank("FooBar").! < fb._symbol-rank("foobar").!)
+  assert(fb._symbol-rank("FB").! < fb._symbol-rank("FooBar").!)
+  assert(fb._symbol-rank("foo/FooBar").! < fb._symbol-rank("FooBar").!)
+  assert(picker-query/new("FB")._symbol-rank("foobar") is :none)
+  assert(picker-query/new("é")._symbol-rank("É") is :none)
+  assert(picker-query/new("猫x")._symbol-rank("猫X") is :some)
+  assert(picker-query/new("猫x")._symbol-rank("猫") is :none)
+  // Ordinary picker rows retain their previous coarse ordering.
+  assert-equals(_dialog-rank("a_b", "ab"), _dialog-rank("a_x_b", "ab"))
+}
+
+fn(test) accepts-quoted-icon-keys-comments-and-exactly-one-value() {
+  let options: settings = .0 | .{ read-symbols = true }
+  options.parse(`[plugin_config.lsp_symbols.icons.overrides]
+"function" = "F" # "comment"
+Function = "ignored"
+'field' = '#'
+class = ""`).!
+  let overrides = _json(options.symbol-icons.to-json()).get("overrides").!
+  assert(_only-fields(overrides, ["function", "field", "class"]))
+  assert(overrides.get("function") is :some :str "F")
+  assert(overrides.get("field") is :some :str "#")
+  assert(overrides.get("class") is :some :str "")
+  let bad: span[string] = [
+    `[plugin_config.lsp_symbols.icons.overrides]
+function = "F" junk`,
+    `[plugin_config.lsp_symbols.icons.overrides]
+function = 'F' "tail"`,
+    `[plugin_config.lsp_symbols.icons]
+enabled = true
+enabled = false`,
+  ]
+  for text in bad {
+    let config: settings = .0 | .{ read-symbols = true }
+    assert(config.parse(text) is :err)
+  }
+}
+
+fn(test-runtime) preserves-location-and-clips-icons-at-grapheme-boundaries() {
+  assert-equals(_symbol-results(80, 24), 7)
+  assert-equals(_symbol-results(50, 10), 1)
+  assert-equals(_symbol-results(80, 54), 19)
+  assert-equals(_symbol-results(118, 24), 14)
+  assert-equals(_symbol-results(160, 30), 19)
+  let long = string/wrap-byte-buffer(buffer/filled[u8](100, 120))
+  let row: dialog-item = .0 | .{ annotation = long, detail = "6:4", symbol = :some .0 }
+  assert(not _show-annotation(row, 60))
+  assert(_show-annotation(row | .{ annotation = "fn()" }, 60))
+  assert-equals(_as-symbol-icon(long), "xx")
+  assert-equals(_as-symbol-icon("éxZ"), "éx")
+  assert-equals(_as-symbol-icon("猫Q"), "猫")
+  assert-equals(_as-symbol-icon("x猫"), "x")
+}
+
+fn(test-runtime) flattens-multiline-symbol-annotations-and-clamps-trailing-line() {
+  let session = _state-session(.0)
+  defer session.release()
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let point = `{"line":2,"character":0}`
+  let span = `{"start":$point,"end":$point}`
+  let location = `{"uri":"file:///a","range":$span}`
+  let detail = json/to-string("fn(\n\tx: i32,\r\n)")
+  let first = `{"name":"end","kind":12,"range":$span,"detail":$detail}`
+  let second = `{"name":"flat","kind":12,"location":$location,"containerName":$detail}`
+  let data = _json(`{"result":[$first,$second]}`)
+  let map = session.current().file.map
+  let payload = _json(flow.normalize(data, string/wrap-bytes(map.bytes)).!).get("value").!
+  for item in _array(payload, "symbols") {
+    assert(item.get("detail") is :some :str "fn(  x: i32,  )")
+  }
+  assert-equals(flow.targets.[0].at(map).!, map.lines.[1].start)
+  let binding: document-binding = .0 | .{ symbols = true }
+  assert(not session.server.running())
+  assert(session._current-symbols(flow.&, binding.&))
+  session.leave-view()
+  assert(not session._current-symbols(flow.&, binding.&))
+}

@@ -489,7 +489,7 @@ impl Plugin {
                         && kind.bytes().all(|c| c.is_ascii_lowercase())
                         && icon
                             .as_str()
-                            .is_some_and(|s| s.len() <= 64 && !s.chars().any(char::is_control))),
+                            .is_some_and(|s| s.len() <= 4096 && !s.chars().any(char::is_control))),
                 "invalid symbol icon override"
             );
             options["plugin_config"] =

@@ -56,7 +56,13 @@ ns for symbol-flow {
 
 ns for symbol-target {
   fn at(self, map: positions): ?size {
-    if self.line > map.last-vim-line() or self.start-byte < map._line-byte(self.line) { return :none }
+    if self.line >= map.lines.len() or self.start-byte < map._line-byte(self.line) { return :none }
+    // LSP includes the final empty line after a newline. Vim places a
+    // jump there at the start of the last visible line instead.
+    if self.line > map.last-vim-line() {
+      if self.column-utf16 != 0 or self.start-byte != map.bytes.len() { return :none }
+      return :some map.lines.[map.last-vim-line()].start
+    }
     let location: picker-location = .{
       path = "", line = self.line, column-byte = self.start-byte - map._line-byte(self.line),
     }
@@ -104,7 +110,8 @@ ns for workspace {
     }
     let map = self.current().file.map
     require target.at(map) is :some at else { return :err SYMBOL_STALE }
-    self._place-plugin-cursor(at - map.lines.[line].start, line, true)
+    let row = line.min(map.last-vim-line())
+    self._place-plugin-cursor(at - map.lines.[row].start, row, true)
     :ok `{"ok":true,"value":null}`
   }
 }

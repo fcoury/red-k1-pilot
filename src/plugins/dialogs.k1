@@ -187,7 +187,10 @@ ns for plugin-dialog {
         select = select or present
       }
       let rows = self.storage.alloc-buffer[dialog-item](values.len())
-      for value in values { rows.[it-index] = self._item(value).try }
+      for value in values {
+        if values.len() > SYMBOL_LIMIT and value.get("symbol").is-some() { return :err INVALID_DIALOG }
+        rows.[it-index] = self._item(value).try
+      }
       self.items = rows.as-span()
       self.matches = self.storage.alloc-list[dialog-match](values.len())
       self._filter()
@@ -270,6 +273,7 @@ ns for picker-query {
   // never outrank a filename match, including for Windows paths.
   fn rank(self, item: dialog-item): ?size {
     if self.text.is-empty() or item.label == self.text { return :some 0 }
+    if item.symbol.is-some() { return self._symbol-rank(item.label) }
     let name = item.label
     let path = ""
     if item.search-path is :some source { path = source }

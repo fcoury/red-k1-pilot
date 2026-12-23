@@ -35,6 +35,19 @@ type symbol-decoder = {
   records: list[string], picker-bytes: size,
 }
 
+// Signatures and container names may wrap or use tabs. Keep them on one
+// terminal line, rejecting any remaining control bytes before delivery.
+fn _symbol-annotation(text: string): result[string, string] {
+  let out = string-builder/new()
+  for c in text {
+    if c == '\r' or c == '\n' or c == '\t' { out.write-char(' ') }
+    else { out.write-char(c) }
+  }
+  let label = out.build()
+  if _safe(label) != label { return :err INVALID_SYMBOL_TEXT }
+  :ok label
+}
+
 ns for symbol-decoder {
   fn append(*self, values: span[rpc-value], parent: ?size, depth: size): status {
     let flow = self.flow
@@ -69,8 +82,7 @@ ns for symbol-decoder {
       let detail = "null"
       if value.get(if flat "containerName" else "detail") is :some :str text {
         if text.len() > MAX_DIALOG_LABEL { return :err PLUGIN_TOO_LARGE }
-        if _safe(text) != text { return :err INVALID_SYMBOL_TEXT }
-        detail = json/to-string(text)
+        detail = json/to-string(_symbol-annotation(text).try)
       }
       let id-json = json/to-string(id)
       let name-json = json/to-string(name)

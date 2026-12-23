@@ -63,8 +63,17 @@ ns for workspace {
   fn _current-symbols(self: *workspace, flow: *symbol-flow, binding: *document-binding): bool {
     binding.symbols and (not binding.cancelled) and binding.file == flow.file and
       binding.epoch == flow.epoch and binding.revision == flow.revision and
-      self._current-binding(binding) and self.server.running() and
-      self.server.as-uri() == flow.uri and self.server.revision == flow.revision
+      self._current-binding(binding) and self._symbol-source-current(flow)
+  }
+
+  // The server supplies the result. Once delivered, the checked picker
+  // belongs to this file and revision even if the server disconnects.
+  fn _symbol-source-current(self: *workspace, flow: *symbol-flow): bool {
+    if flow.pending {
+      return self.server.running() and self.server.as-uri() == flow.uri and
+        self.server.revision == flow.revision
+    }
+    file-uri(self.files.[self.active].path()) == flow.uri
   }
 
   // Reserve a small part of the command budget for the error callback.

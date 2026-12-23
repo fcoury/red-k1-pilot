@@ -32,6 +32,31 @@ fn _action-hint(label: string, width: size): string {
   compact
 }
 
+// Red lays the picker over the editor surface above the two status rows.
+// A side-by-side preview requires two panes of at least 40 cells each.
+fn _symbol-results(width: size, height: size): size {
+  let content = _back(_back(height, 2) * 80 / 100, 3)
+  if width * 80 / 100 >= 80 content else content / 2
+}
+
+// The returned prefix borrows the dialog's icon through dismissal.
+fn _as-symbol-icon(icon: string): string {
+  let cells: size = 0
+  let end: size = 0
+  for cluster in grapheme/as-clusters-in(mem/current-arena(), icon).! {
+    cells = cells + cluster.cells.max(1)
+    if cells > 2 { break }
+    end = end + cluster.text.len()
+  }
+  icon.take(end)
+}
+
+fn _show-annotation(item: dialog-item, available: size): bool {
+  if item.annotation.is-empty() or not item.symbol.is-some() { return true }
+  let cells = plugin-unicode/text-width(item.annotation.data-ptr(), item.annotation.len())
+  cells >= 0 and cells + item.detail.len() + 4 <= available
+}
+
 fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
   let rows = if prompt.kind is {
     :picker or :themes -> {
@@ -40,7 +65,8 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
         let item = prompt.items.[index]
         if item.preview.is-some() or item.symbol.is-some() { extra = extra + 1 }
       }
-      4 + prompt.items.len().min(9).max(3) + extra
+      let limit = if prompt.prefixes.non-empty() _symbol-results(width, height) else 9
+      4 + prompt.items.len().max(3).min(limit) + extra
     },
     :confirm -> if prompt.message.len() > 40 or prompt.message.contains-string("\n") 8 else 6,
     :input -> 3,
@@ -172,11 +198,12 @@ ns for grid {
       let text = item.label
       if item.symbol is :some symbol and prompt.prefixes.non-empty() {
         let prefix = prompt.prefixes.[prompt.matches.[i].index]
-        text = "$prefix ${symbol.icon} $text"
+        text = "$prefix ${_as-symbol-icon(symbol.icon)} $text"
       }
       let label = _fit-tail(text, width - 2, "...")
       let end = self.*._dialog-label(x + 2, y, width - 2, label, ink)
-      let secondary: span[string] = [item.annotation, item.detail]
+      let annotation = if _show-annotation(item, x + width - end) item.annotation else ""
+      let secondary: span[string] = [annotation, item.detail]
       let muted: style = .{ fg = DIALOG_EDGE.fg, bg = ink.bg, bits = DIALOG_EDGE.bits }
       for field in secondary {
         if field.non-empty() and end + 2 < x + width {
