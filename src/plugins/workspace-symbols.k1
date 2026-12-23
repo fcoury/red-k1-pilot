@@ -17,6 +17,7 @@ type symbol-search = {
 // returning a prior callback its visible items and query remain usable.
 type live-picker = {
   handle: size, seq: size, edited-at: u64, displayed: size, busy: bool, frame: size, chunk: bool,
+  columns: workspace-columns,
 }
 
 ns for live-picker {

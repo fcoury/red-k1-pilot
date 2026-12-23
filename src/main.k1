@@ -206,9 +206,11 @@ fn _terminal-loop(session: *workspace): status {
       continue
     }
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.actions else []
+    let symbols = (not small) and (not session.agent.modal()) and
+      session.plugins.dialog is :some picker and picker.symbol-height != 0
     let action = if (not small) and session.plugins.dialog is :some prompt and
         prompt.next-queued() is :some event event
-    else input.next(session.timeout(), actions).try
+    else input.next-for-picker(session.timeout(), actions, symbols).try
     redraw = not (action is :idle)
     if action is :closed { break }
     if action is :resize { resize = true; continue }

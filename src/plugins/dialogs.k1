@@ -85,6 +85,8 @@ ns for plugin-dialog {
     if not _only-fields(value, ["id", "label", "detail", "annotation", "search_path", "preview", "symbol"]) {
       return :err INVALID_DIALOG
     }
+    let label = self._label(value, "label").try
+    let detail = self._label(value, "detail").try
     let annotation = ""
     if value.get("annotation").is-some() { annotation = self._label(value, "annotation").try }
     let search-path: ?string = :none
@@ -92,7 +94,9 @@ ns for plugin-dialog {
     let preview: ?picker-location = :none
     let symbol: ?symbol-row = :none
     if value.get("symbol") is :some node {
-      symbol = :some self._symbol(value, node).try
+      let row = self._symbol(value, node).try
+      if self.live.handle != 0 { row.columns = workspace-columns/measure(label, annotation, detail) }
+      symbol = :some row
     } else if value.get("preview") is :some target {
       if not _only-fields(target, ["path", "line", "column"]) { return :err INVALID_DIALOG }
       let location = picker-location/parse(target).try
@@ -101,9 +105,7 @@ ns for plugin-dialog {
     }
     :ok .{
       id = self._label(value, "id").try,
-      label = self._label(value, "label").try,
-      detail = self._label(value, "detail").try,
-      annotation, search-path, preview, symbol,
+      label, detail, annotation, search-path, preview, symbol,
     }
   }
 
@@ -272,6 +274,7 @@ ns for plugin-dialog {
   fn _filter(*self) {
     self.row = 0
     self.matches.clear()
+    self.live.columns = .0
     self._filter-from(0)
   }
 
@@ -283,6 +286,9 @@ ns for plugin-dialog {
     let previous = self.matches.len()
     for item in self.items.drop(offset) {
       if query.rank(item) is :some rank {
+        if self.live.handle != 0 and item.symbol is :some symbol {
+          self.live.columns.include(symbol.columns)
+        }
         self.matches.append-in(self.storage, .{ index = offset + it-index, rank })
       }
     }

@@ -2,7 +2,7 @@
 // worker read. UTF-16 previews never enter the byte-based split path.
 type symbol-row = {
   id: string, parent: string, kind: string, icon: string,
-  path: string, line: size, column-utf16: size,
+  path: string, line: size, column-utf16: size, columns: workspace-columns,
 }
 
 ns for plugin-dialog {
@@ -44,7 +44,7 @@ ns for plugin-dialog {
     if _safe(icon) != icon { return :err INVALID_DIALOG }
     :ok .{
       id = self._label(symbol, "id").try, parent, kind, icon,
-      path = self._label(preview, "path").try, line, column-utf16,
+      path = self._label(preview, "path").try, line, column-utf16, columns = .0,
     }
   }
 }

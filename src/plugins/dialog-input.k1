@@ -205,7 +205,8 @@ ns for plugin-dialog {
     else if key == BACKSPACE or (key == CTRL_W and self.selected) {
       if self.selected { self._replace(0, []).try }
       else if self.caret-byte > 0 { self._replace(self._neighbor(false), []).try }
-      else if self.kind is :picker { self._filter() }
+      // Red notifies query listeners even on Backspace at an empty prompt.
+      else if self.kind is :picker { self._replace(0, []).try }
     } else if key >= 32 { self.insert(_input(key)).try }
     :ok :none
   }

@@ -114,6 +114,11 @@ ns for decoder {
   }
 
   fn next(*self, timeout: i32, actions: span[picker-action]): result[terminal-input, string] {
+    self.next-for-picker(timeout, actions, false)
+  }
+
+  fn next-for-picker(*self, timeout: i32, actions: span[picker-action],
+                     symbols: bool): result[terminal-input, string] {
     if self.resized { self.resized = false; return :ok :resize }
     let code = if self.held.is-some() self._read(-1) else host/next(timeout)
     if code == -1 { return :ok :idle }
@@ -125,6 +130,12 @@ ns for decoder {
     if code == 19 { return :ok _picker-shortcut(actions, :ctrl-s) }
     if code == 22 { return :ok _picker-shortcut(actions, :ctrl-v) }
     if code == 127 or code == 8 { return :ok :key BACKSPACE }
+    // Raw terminals deliver Ctrl-J as LF and Enter as CR. Other owners
+    // continue to accept either line ending as Enter.
+    if symbols {
+      if code == 10 or code == 11 { return :ok :arrow (if code == 10 106 else 107) }
+      if code == 4 or code == 21 { return :ok :page (code == 4) }
+    }
     if code == 10 or code == 13 { return :ok :key ENTER }
     if code < 32 and code != 3 and code != 9 and code != 14 and code != 16 and
         code != 17 and code != 18 and code != 23 { return :ok :ignored }

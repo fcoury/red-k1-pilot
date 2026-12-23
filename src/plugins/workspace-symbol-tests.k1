@@ -267,3 +267,111 @@ fn(test-runtime) keeps-the-selected-workspace-id-when-the-server-reorders-result
   session.document-epoch = 1
   assert(not session.as-picker-preview(prompt).is-some())
 }
+
+fn(test-runtime) scopes-control-navigation-to-symbol-pickers-and-keeps-enter() {
+  let session = _live-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let search = session.plugins.symbol-search.!
+  let records: list[string] = .0
+  let rows: list[string] = .0
+  for i in 0.until(9) {
+    records.append(_information("file:///a", 12, "match$i"))
+    rows.append(_workspace-row(i, "a", "match$i"))
+  }
+  _workspace-reply(session.&, "[${string/join(records, ",")}]")
+  session._take-search-reply(prompt, search, _update-frame(1, 0, string/join(rows, ","), 9)).!
+  let input: decoder = .0
+  let keys: span[i32] = [10, 4, 21, 11]
+  let expected: span[size] = [1, 8, 1, 0]
+  for byte in keys {
+    input.held = :some byte
+    _dispatch-input(session.&, input.next-for-picker(0, [], prompt.symbol-height != 0).!)
+    assert-equals(prompt.row, expected.[it-index])
+    assert-equals(prompt.live.seq, 0)
+    input.held = :some byte
+    let ordinary = input.next(0, []).!
+    if byte == 10 { assert(ordinary is :key 13) }
+    else { assert(ordinary is :ignored) }
+  }
+  input.held = :some 13
+  assert(input.next-for-picker(0, [], true) is :ok :key 13)
+  prompt.arrow(106, 80)
+  assert(prompt.key(BACKSPACE, 80) is :ok :none)
+  assert-equals(prompt.live.seq, 1)
+  assert-equals(prompt.row, 0)
+  assert-equals(prompt.as-text(), "")
+  prompt.insert("pri".span-bytes()).!
+  assert-equals(prompt.live.seq, 2)
+  assert-equals(prompt.as-text(), "pri")
+}
+
+fn(test-runtime) measures-workspace-columns-across-pages-and-clips-file-hints-last() {
+  let session = _live-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let name = "register_workspace_symbol_provider"
+  let info = _json(_workspace-row(0, "sample.rs", name))
+  info = _with-field(info, "annotation", :str "registration")
+  info = _with-field(info, "detail", :str "sample.rs:6:4")
+  let row = prompt._item(info).!
+  let short = prompt._item(_json(_workspace-row(1, "other.rs", "foo"))).!
+  prompt.items = [row, short]
+  prompt._filter()
+  assert-equals(_workspace-results-width(80), 64)
+  assert-equals(_workspace-results-width(100), 39)
+  assert-equals(_workspace-results-width(118), 46)
+  let widths = prompt.live.columns.fit(60)
+  assert-equals(widths.label, 34)
+  assert-equals(widths.annotation, 12)
+  assert-equals(widths.detail, 10)
+  assert-equals(prompt.live.columns.fit(57).detail, 0)
+  assert-equals(prompt.live.columns.fit(47).annotation, 0)
+  assert-equals(prompt.live.columns.fit(47).detail, 11)
+  let image = session.current().as-display().render(mem/current-arena())
+  assert(image.dialog(prompt))
+  let box = _dialog-area(prompt, 80, 24)
+  let visible = string-builder/new()
+  for cell in image.row(box.y + 3) { visible.write(cell.text) }
+  assert(visible.build().contains-string("$name  registration  sample.rs:"))
+  assert(not visible.build().contains-string("sample.rs:6"))
+  let rows = prompt.storage.alloc-buffer[dialog-item](10)
+  rows.fill(short)
+  rows.[9] = row
+  prompt.items = rows.as-span()
+  prompt._filter()
+  assert-equals(prompt.live.columns.label, 34)
+  prompt.insert("foo".span-bytes()).!
+  assert-equals(prompt.live.columns.label, 3)
+  assert-equals(prompt.live.columns.annotation, 0)
+  assert-equals(prompt.live.columns.detail, short.detail.len())
+  let wide = workspace-columns/measure("薄", "é", "🌊")
+  assert-equals(wide.label, 2)
+  assert-equals(wide.annotation, 1)
+  assert-equals(wide.detail, 2)
+}
+
+fn(test-runtime) constrains-workspace-results-to-the-pane-at-preview-breakpoints() {
+  let session = _live-session()
+  defer session.release()
+  let prompt = session.plugins.dialog.!
+  let long = string/wrap-byte-buffer(buffer/filled[u8](160, 120))
+  prompt.items = [prompt._item(_json(_workspace-row(0, "a", long))).!]
+  prompt._filter()
+  let viewports: span[size] = [48, 80, 99, 100, 118, 240]
+  let widths: span[size] = [38, 64, 79, 39, 46, 95]
+  for width in viewports {
+    session.resize(.{ width, height = 24 })
+    let image = session.current().as-display().render(mem/current-arena())
+    let box = _dialog-area(prompt, width, 24)
+    assert(image.dialog(prompt))
+    let row = image.row(box.y + 3)
+    let result-width = _workspace-results-width(width)
+    assert-equals(result-width, widths.[it-index])
+    let end = box.x + 2 + result-width
+    assert(end < box.x + box.width - 1)
+    assert-equals(row.[end - 1].text, "x")
+    assert(row.[end].text != "x")
+    assert-equals(row.[box.x + box.width - 1].text, "│")
+  }
+}

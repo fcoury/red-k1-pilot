@@ -69,3 +69,42 @@ ns for prompt-layout {
     .{ lines = lines.as-span(), cursor }
   }
 }
+
+// A horizontal preview divides the picker before the midpoint. Each
+// result reserves four cells for the selection marker and the icon.
+fn _workspace-results-width(viewport: size): size {
+  let width = viewport * 80 / 100
+  if width >= 80 width / 2 - 1 else width
+}
+
+// Measure each accepted workspace row once. Filtering computes maxima
+// over all matches, and later chunks extend them without scanning old rows.
+type workspace-columns = { label: size, annotation: size, detail: size }
+
+ns for workspace-columns {
+  fn _cells(text: string): size {
+    if text.is-empty() { return 0 }
+    plugin-unicode/text-width(text.data-ptr(), text.len()).max(0)
+  }
+
+  fn measure(label: string, annotation: string, detail: string): workspace-columns {
+    .{ label = _cells(label), annotation = _cells(annotation), detail = _cells(detail) }
+  }
+
+  fn include(*self, row: workspace-columns) {
+    self.label = self.label.max(row.label)
+    self.annotation = self.annotation.max(row.annotation)
+    self.detail = self.detail.max(row.detail)
+  }
+
+  fn fit(self, width: size): workspace-columns {
+    let label = self.label.min(width)
+    let remaining = width - label
+    let annotation = self.annotation
+    if annotation > 0 and annotation + 2 <= remaining { remaining = remaining - annotation - 2 }
+    else { annotation = 0 }
+    let available = _back(remaining, 2)
+    let detail = if available < self.detail.min(8) 0 else self.detail.min(available)
+    .{ label, annotation, detail }
+  }
+}

@@ -74,6 +74,7 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
   }
   let w = if (prompt.kind is :composer) _composer-width(width) + 4
   else (width - 4).min(if prompt.picker() 68 else 52)
+  if prompt.live.handle != 0 { w = w.max(_workspace-results-width(width) + 4).min(width - 4) }
   let h = rows.min(height - 2)
   .{ x = (width - w) / 2, y = (height - 2 - h) / 2, width = w, height = h }
 }
@@ -163,6 +164,21 @@ ns for grid {
     }
   }
 
+  fn _workspace-row(self, item: dialog-item, columns: workspace-columns, x: size, y: size, ink: style) {
+    require item.symbol is :some symbol else { return }
+    let _ = self._dialog-label(x + 2, y, 2, _as-symbol-icon(symbol.icon), ink)
+    let _ = self._dialog-label(x + 4, y, columns.label, item.label, ink)
+    let col = x + 4 + columns.label
+    let muted: style = .{ fg = DIALOG_EDGE.fg, bg = ink.bg, bits = DIALOG_EDGE.bits }
+    if columns.annotation > 0 {
+      let _ = self._dialog-label(col + 2, y, columns.annotation, item.annotation, muted)
+      col = col + 2 + columns.annotation
+    }
+    if columns.detail > 0 {
+      let _ = self._dialog-label(col + 2, y, columns.detail, item.detail, muted)
+    }
+  }
+
   fn _picker(*self, prompt: *plugin-dialog, box: bounds, preview: ?span[grapheme]) {
     let x = box.x + 2
     let width = box.width - 4
@@ -185,6 +201,7 @@ ns for grid {
       let _ = self.*._dialog-line(x, divider + rows, width, clusters, CURRENT, true)
       rows = rows - 1
     }
+    let columns = prompt.live.columns.fit(_back(_workspace-results-width(self.width).min(width), 4))
     let start = if prompt.guides.non-empty() or prompt.live.handle != 0 prompt.symbol-top else _back(prompt.row + 1, rows)
     if prompt.matches.len() == 0 { self.*.ascii(x + 2, divider + 1, "No matches", DIALOG_EDGE) }
     for i in start.until((start + rows).min(prompt.matches.len())) {
@@ -196,10 +213,12 @@ ns for grid {
         self.*.fill(x - 1, y, width + 2, ink)
         self.*.put(x, y, "›", .{ fg = DIALOG_TITLE.fg, bg = ink.bg, bits = 1 })
       }
+      if prompt.live.handle != 0 {
+        self.*._workspace-row(item, columns, x, y, ink)
+        continue
+      }
       let text = item.label
-      if item.symbol is :some flat and prompt.live.handle != 0 {
-        text = "${_as-symbol-icon(flat.icon)} $text"
-      } else if item.symbol is :some symbol and prompt.guides.non-empty() {
+      if item.symbol is :some symbol and prompt.guides.non-empty() {
         let prefix = _symbol-prefix(prompt.guides.take(prompt.items.len()), prompt.matches.[i].index)
         text = "$prefix ${_as-symbol-icon(symbol.icon)} $text"
       }
