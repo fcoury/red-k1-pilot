@@ -39,6 +39,7 @@ type plugin-dialog = {
   guides: span[symbol-guide],
   symbol-top: size,
   symbol-height: size,
+  preview-hidden: bool,
   batch: symbol-batch,
   live: live-picker,
   actions: span[picker-action],
@@ -260,7 +261,8 @@ ns for plugin-dialog {
     storage.push[plugin-dialog](.{
       storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
-      items = .0, guides = .0, symbol-top = 0, symbol-height = 0, batch = .0, live = .0,
+      items = .0, guides = .0, symbol-top = 0, symbol-height = 0, preview-hidden = false,
+      batch = .0, live = .0,
       actions = .0, matches = .0, row = 0, placeholder = "", status-text = "",
       continuation = :none, submitted = false, queued = .0,
       bytes = .0, caret-byte = 0, goal = :none, selected = false, normal = false,
@@ -346,8 +348,7 @@ ns for picker-query {
     if self.text.is-empty() or item.label == self.text { return :some 0 }
     if item.symbol is :some row {
       if row.kind == "Reference" and item.search-path is :some path {
-        if item.label.equals-ignore-ascii-case(self.text) { return :some 1 }
-        return self._symbol-rank(path)
+        return self._rank-path(item.label, path, item.label, :some item.annotation)
       }
       return self._symbol-rank(item.label)
     }

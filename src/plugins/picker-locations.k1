@@ -58,7 +58,7 @@ ns for workspace {
   // Resolve the live line again at paint time. Its clusters belong to
   // this revision only and must expire before the next editor dispatch.
   fn as-picker-preview(self: *workspace, prompt: *plugin-dialog): ?span[grapheme] {
-    require prompt.marked() is :some index and self.plugins.queue.non-empty() and
+    require (not prompt.preview-hidden) and prompt.marked() is :some index and self.plugins.queue.non-empty() and
         self.plugins.locate(prompt.generation) is :some owner and
         self._owns-dialog(prompt, self.plugins.active.[owner], self.plugins.queue.[0].&) else { return :none }
     let binding = self.plugins.queue.[0].documents.&

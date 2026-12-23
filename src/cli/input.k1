@@ -76,11 +76,12 @@ ns for decoder {
   }
 
   fn _escape(*self, actions: span[picker-action]): terminal-input {
+    self._escape-with-preview(_picker-shortcut(actions, :alt-p-f4))
+  }
+
+  fn _escape-with-preview(*self, preview: terminal-input): terminal-input {
     let kind = self._read(20)
-    if kind == 112 {
-      let action = _picker-shortcut(actions, :alt-p-f4)
-      if action is :picker-action { return action }
-    }
+    if kind == 112 and preview is :picker-action { return preview }
     if kind != 91 and kind != 79 {
       if kind != -1 { self.held = :some kind }
       return :key ESCAPE
@@ -101,7 +102,7 @@ ns for decoder {
       if next >= 64 { break }
     }
     let text = string/wrap-bytes(sequence.as-span())
-    if _f4(kind, text) { return _picker-shortcut(actions, :alt-p-f4) }
+    if _f4(kind, text) { return preview }
     if text is {
       "A" -> :arrow 107,
       "B" -> :arrow 106,
@@ -126,7 +127,10 @@ ns for decoder {
     if code == -3 { return :ok :closed }
     if code < 0 { return :err "Terminal input error" }
     if code >= 128 { return :ok self._utf8(code) }
-    if code == 27 { return :ok self._escape(actions) }
+    if code == 27 {
+      if symbols { return :ok self._escape-with-preview(:picker-action :alt-p-f4) }
+      return :ok self._escape(actions)
+    }
     if code == 19 { return :ok _picker-shortcut(actions, :ctrl-s) }
     if code == 22 { return :ok _picker-shortcut(actions, :ctrl-v) }
     if code == 127 or code == 8 { return :ok :key BACKSPACE }

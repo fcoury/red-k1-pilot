@@ -288,3 +288,203 @@ fn(test-runtime) preserves-the-reference-truncation-total-on-the-divider() {
     assert(text.contains-string("4096/4096") == (width == 200))
   }
 }
+
+fn(test) matches-reference-filenames-before-paths-and-honors-smart-case() {
+  let symbol: symbol-row = .0 | .{ kind = "Reference" }
+  let top: dialog-item = .0 | .{
+    label = "sample.rs:6:4", search-path = :some "sample.rs:6:4", symbol = :some symbol,
+  }
+  let nested: dialog-item = .0 | .{
+    label = "other.rs:2:4", annotation = "sub", search-path = :some "sub/other.rs:2:4", symbol = :some symbol,
+  }
+  let dot = picker-query/new(".")
+  assert-equals(dot.rank(top).!, dot.rank(nested).!)
+  assert(picker-query/new("sub").rank(nested) is :some)
+  assert(picker-query/new("sub/o").rank(nested) is :some)
+  assert(picker-query/new("OTHER.RS:2:4").rank(nested) is :none)
+  assert(picker-query/new("OTHER.RS:2:4").rank(top) is :none)
+  assert(picker-query/new("other.rs:2:4").rank(nested) is :some 0)
+}
+
+fn(test) separates-the-reference-worker-from-the-progress-listener() {
+  let grant = "--grant-references"
+  assert(_run(["--plugin-host", "/vm", grant, "one/Mark", "--grant-progress", "one"]) is
+    :err "Progress and references require different owners")
+  assert(_run(["--plugin-host", "/vm", grant, "one/Mark", "--grant-progress", "two"]) is
+    :err "--grant-references requires an explicit --plugin OWNER.lua")
+}
+
+fn(test-runtime) retries-only-an-error-only-timeout-while-reference-work-is-active() {
+  let session = _reference-session()
+  defer session.release()
+  let search = session.plugins.symbol-search.!
+  _reference-work(session.&, `{"token":7,"value":{"kind":"begin"}}`)
+  search.phase = :server
+  search.server-id = :some 8
+  let timeout = `{"code":-32001,"message":"timed out reading /private/secret"}`
+  let _ = session._handle-reply(_json(`{"id":8,"error":$timeout}`)).!
+  assert(search.phase is :waiting)
+  assert(search.incoming is :none)
+  assert-equals(session.plugins.dialog.!.status-text, WAITING_FOR_SERVER)
+  for invalid in ["null", "true", `"42"`, "1.5", "[]", "{}"] {
+    search.phase = :server
+    search.server-id = :some 9
+    let error = `{"code":$invalid,"message":"timed out"}`
+    let _ = session._handle-reply(_json(`{"id":9,"error":$error}`)).!
+    assert(search.phase is :ready)
+    assert-equals(search.incoming.!.flow.failure, "reference request failed")
+    session.plugins._cancel-search-request(search)
+  }
+  search.phase = :server
+  search.server-id = :some 9
+  let _ = session._handle-reply(_json(`{"id":9,"result":null,"error":$timeout}`)).!
+  assert(search.phase is :ready)
+  assert-equals(search.incoming.!.flow.failure, "reference request failed")
+  session.plugins._cancel-search-request(search)
+  _reference-work(session.&, `{"token":"7","value":{"kind":"end"}}`)
+  assert(session.server.active-work.is-empty())
+  search.phase = :server
+  search.server-id = :some 10
+  let _ = session._handle-reply(_json(`{"id":10,"error":$timeout}`)).!
+  assert(search.phase is :ready)
+  assert(not search.incoming.!.flow.answer.contains-string("secret"))
+  _reference-work(session.&, `{"token":"","value":{"kind":"report"}}`)
+  assert-equals(session.server.active-work.as-span(), ["-1"])
+  _reference-work(session.&, `{"token":-1,"value":{"kind":"end"}}`)
+  assert-equals(session.server.active-work.len(), 1)
+  _reference-work(session.&, `{"token":"-1","value":{"kind":"end"}}`)
+  assert(session.server.active-work.is-empty())
+}
+
+fn _add-progress-listener(session: *workspace) {
+  let listener = _example-plugin("listener", "Watch")
+  listener.reads-progress = true
+  listener.events = ["lsp:progress"]
+  session.plugins.progress = .{ path = listener.path, source = listener.path }
+  session.plugins.activate(listener).!
+}
+
+fn _progress-pair-event(i: size): rpc-value {
+  let token = if i % 2 == 0 "${i / 2}" else `"${i / 2}"`
+  let kind = if i % 2 == 0 "begin" else "end"
+  _json(`{"token":$token,"value":{"kind":"$kind"}}`)
+}
+
+fn(test-runtime) preserves-progress-event-order-while-references-wait-for-the-last-end() {
+  let session = _reference-session()
+  defer session.release()
+  _add-progress-listener(session.&)
+  let host = session.plugins.&
+  let search = host.symbol-search.!
+  search.phase = :waiting
+  let reports: list[progress-event] = .0
+  for i in 0.until(140) {
+    host.pump-progress()
+    assert(host.pending-progress.len() < MAX_PROGRESS_EVENTS)
+    session._receive-progress(_progress-pair-event(i), reports.&)
+    assert-equals(session.server.active-work.len(), if i % 2 == 0 1 else 0)
+  }
+  assert-equals(host.pending-progress.len(), MAX_PROGRESS_EVENTS)
+  assert-equals(host.queue.len(), 77)
+  host.dismiss-dialog()
+  host.remove-first()
+  for i in 0.until(140) {
+    host.pump-progress()
+    let batch = host.queue.[0]
+    assert(batch.progress)
+    assert-equals(batch.generations, [2])
+    let payload = _fields(batch).get("payload").!
+    let token = payload.get("token").!
+    if i % 2 == 0 {
+      assert(_unsigned(:some token) == :some (i / 2))
+      assert(payload.get("kind") is :some :str "begin")
+    } else {
+      assert(token is :str key and key == "${i / 2}")
+      assert(payload.get("kind") is :some :str "end")
+    }
+    host.remove-first()
+  }
+  assert(host.pending-progress.is-empty() and host.queue.is-empty())
+}
+
+fn(test-runtime) cancels-a-blocked-reference-before-dropping-any-progress() {
+  for byte-limit in [false, true] {
+    let session = _reference-session()
+    defer session.release()
+    _add-progress-listener(session.&)
+    let host = session.plugins.&
+    let search = host.symbol-search.!
+    search.phase = :server
+    search.server-id = :some 8
+    let reports: list[progress-event] = .0
+    for i in 0.until(MAX_PROGRESS_EVENTS) {
+      session._receive-progress(_progress-pair-event(i), reports.&)
+    }
+    if byte-limit {
+      let free = 8 * arena/mb - host.queued-bytes - types/size[plugin-batch] - types/size[u64]
+      host.enqueue(:event, [2], string/wrap-byte-buffer(buffer/filled[u8](free, 120))).!
+    } else {
+      while host.queue.len() < MAX_PLUGIN_BATCHES { host.enqueue(:event, [2], "").! }
+    }
+    host.pump-progress()
+    assert(search.phase is :ready)
+    assert(search.server-id is :none)
+    assert(host.cancel-symbol is :some 8)
+    assert-equals(search.incoming.!.flow.failure, PLUGIN_QUEUE_FULL)
+    assert-equals(host.pending-progress.len(), MAX_PROGRESS_EVENTS)
+    assert-equals(host.pending-progress.[0].token, "0")
+  }
+}
+
+fn _check-symbol-preview-toggle(session: *workspace) {
+  let prompt = session.plugins.dialog.!
+  prompt.arrow(106, 80)
+  let chosen = prompt.marked().!
+  let answer = prompt.key(ENTER, 80).!.!
+  assert(session.as-picker-preview(prompt).is-some())
+  assert-equals(prompt.symbol-height, 7)
+  let input: decoder = .0 | .{ held = :some 112 }
+  let toggle = input._escape-with-preview(:picker-action :alt-p-f4)
+  assert(toggle is :picker-action :alt-p-f4 and not input.held.is-some())
+  _dispatch-input(session, toggle)
+  assert(session.as-picker-preview(prompt) is :none)
+  assert-equals(prompt.symbol-height, 14)
+  assert-equals(prompt.symbol-width(118), 94)
+  assert-equals(prompt.marked().!, chosen)
+  assert-equals(prompt.key(ENTER, 80).!.!, answer)
+  assert(_f4(79, "S") and _f4(91, "14~"))
+  _dispatch-input(session, :picker-action :alt-p-f4)
+  assert(session.as-picker-preview(prompt).is-some())
+  assert-equals(prompt.symbol-height, 7)
+  assert-equals(prompt.symbol-width(118), 46)
+  assert-equals(prompt.marked().!, chosen)
+  assert-equals(prompt.key(ENTER, 80).!.!, answer)
+}
+
+fn(test-runtime) toggles-preview-without-submitting-or-changing-the-symbol-selection() {
+  let session = _reference-session()
+  defer session.release()
+  let b = _reference("b")
+  _workspace-reply(session.&, "[$b,$b]")
+  let row = _reference-row("b")
+  let update = _workspace-frame("UpdatePickerItems", 0,
+    `"request_id":1,"items":[$row,$row],"offset":0,"busy":false,"status":"2 references"`)
+  session._take-search-reply(session.plugins.dialog.!, session.plugins.symbol-search.!, update).!
+  _check-symbol-preview-toggle(session.&)
+
+  let workspace-symbols = _live-session()
+  defer workspace-symbols.release()
+  let info = _information("file:///b", 12, "item")
+  _workspace-reply(workspace-symbols.&, "[$info,$info]")
+  let items = "${_workspace-row(0, "b", "item")},${_workspace-row(1, "b", "item")}"
+  let plugins = workspace-symbols.plugins.&
+  workspace-symbols._take-search-reply(plugins.dialog.!, plugins.symbol-search.!, _update-frame(1, 0, items, 2)).!
+  _check-symbol-preview-toggle(workspace-symbols.&)
+
+  let document = _batch-session()
+  defer document.release()
+  let prompt = document.plugins.dialog.!
+  prompt.batch.waiting = true
+  prompt._take-chunk(document.plugins.outline.!, document.current().file.map, _batch-update(false)).!
+  _check-symbol-preview-toggle(document.&)
+}

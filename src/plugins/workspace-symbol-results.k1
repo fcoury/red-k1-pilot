@@ -127,6 +127,18 @@ ns for workspace {
         self._current-search(search, self.plugins.queue.[0].documents.&) else { return }
     if host/millis() >= search.deadline { self._time-out-search(prompt, search); return }
     let references = search.origin.is-some()
+    // Only recognize the guest's retry condition. Never expose an error
+    // message, file name or associated server data across this grant.
+    if references and self.server.active-work.non-empty() and
+        _only-fields(message, ["jsonrpc", "id", "error"]) and message.get("error") is :some error and
+        _only-fields(error, ["code", "message", "data"]) and error.get("message") is :some :str reason and
+        reason.contains-string("timed out") {
+      let code = error.get("code")
+      if code is :none or code is :some :int or code is :some :uint {
+        self._wait-for-work(prompt, search)
+        return
+      }
+    }
     require _only-fields(message, ["jsonrpc", "id", "result", "error"]) and
         (not message.get("error").is-some()) and message.get("result") is :some data else {
       // Server error text may disclose names outside the grant.

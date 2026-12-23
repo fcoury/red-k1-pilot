@@ -68,15 +68,29 @@ ns for picker-query {
   fn _symbol-rank(self, label: string): ?size {
     let start: size = 0
     for c in label { if c == '/' or c == '\\' { start = it-index + 1 } }
-    let filename = label.drop(start)
+    let parent: ?string = if start > 1 :some label.take(start - 1) else :none
+    self._rank-path(label, label, label.drop(start), parent)
+  }
+
+  // References supply a parent even for a file at the root. Apply smart
+  // case before exact-match tiers, and compare filenames on equal terms.
+  fn _rank-path(self, label: string, path: string, filename: string, parent: ?string): ?size {
     let tier: size = 3
     let score: size = 0
     if self._skim(filename) is :some found {
-      if start > 1 { tier = 2 }
-      score = found + 1
+      let filename-score = found + 1
+      score = filename-score
+      if parent is :some name and self._subsequence(name).is-some() {
+        require self._skim(path) is :some full else { return :none }
+        score = full.max(filename-score)
+      }
+      if parent.is-some() and not label.equals-ignore-ascii-case(self.text) {
+        tier = 2
+        score = filename-score
+      }
     } else {
-      if start == 0 { return :none }
-      require self._skim(label) is :some found else { return :none }
+      if filename == path { return :none }
+      require self._skim(path) is :some found else { return :none }
       score = found
     }
     if label.equals-ignore-ascii-case(self.text) { tier = 1 }

@@ -29,7 +29,8 @@ Use --grant-viewport OWNER to let one explicit --plugin OWNER.lua read
 visible logical lines, including unsaved text beyond the right edge,
 at activation and in event listeners, and draw whitespace guides.
 Use --grant-progress OWNER to let one other explicit --plugin OWNER.lua
-receive language server progress and draw a bottom overlay.
+receive language server progress and draw a bottom overlay. Choose a
+different owner for --grant-references so progress can reach its listener.
 Use --grant-symbols OWNER/COMMAND with --plugin OWNER.lua and --lsp to
 browse the first 4096 symbols in the active file. Type to filter as they load.
 Press Escape to cancel.
@@ -40,7 +41,8 @@ Use --grant-references OWNER/COMMAND with --plugin OWNER.lua and --lsp
 to find references in existing startup files under --root. For example,
 grant lsp_symbols/LspReferences and run :plugin LspReferences.
 A sole match opens automatically. Type to filter, press Enter to jump
-or Escape to cancel while waiting for the language server.
+or Escape to cancel while waiting for the language server. Toggle the
+preview in symbol and reference pickers with Alt-p or F4.
 Use --grant-search OWNER to include search terms in that Lua plugin’s events.
 
 Search with :grep text, then :cn and :cp to navigate matching lines.
@@ -110,9 +112,13 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     },
     :picker-action key -> {
       if session.agent.modal() { return }
-      if session.plugins.dialog is :some prompt and prompt.action-answer(key) is :some answer {
+      require session.plugins.dialog is :some prompt else { return }
+      if prompt.action-answer(key) is :some answer {
         prompt.submitted = true
         if session._submit-dialog(prompt, answer) is :err message { session.notice = message }
+      } else if key is :alt-p-f4 and prompt.symbol-height != 0 {
+        prompt.preview-hidden = not prompt.preview-hidden
+        prompt.resize-symbols(session.dimensions)
       }
     },
     :page down -> {
@@ -395,7 +401,11 @@ fn _run(args: span[string]): status {
   if reference-command.non-empty() and plugin-host.is-empty() {
     return :err "--grant-references requires --plugin-host"
   }
-  let references = script-grant/resolve("references", reference-command.split-once("/").before, sources.as-span()).try
+  let reference-owner = reference-command.split-once("/").before
+  if progress-owner.non-empty() and progress-owner == reference-owner {
+    return :err "Progress and references require different owners"
+  }
+  let references = script-grant/resolve("references", reference-owner, sources.as-span()).try
   if option == "--grant-workspace-symbols" { return :err "--grant-workspace-symbols requires OWNER/COMMAND" }
   if workspace-command.non-empty() and plugin-host.is-empty() {
     return :err "--grant-workspace-symbols requires --plugin-host"

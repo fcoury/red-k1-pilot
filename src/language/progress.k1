@@ -116,7 +116,12 @@ ns for workspace {
     }
     let owner = self.plugins.progress-owner()
     require _progress-event(params, client.language, owner ? 0) is :some event else { return }
-    client.track-work(event)
+    // lsp_symbols.lua uses text keys, with an integer fallback for
+    // empty text. Preserve the typed wire token for the progress owner.
+    let token = if params.get("token") is :some :str text {
+      if text.is-empty() "-1" else text
+    } else event.token
+    client.track-work(token, event.finished)
     if owner.is-some() { self.plugins._queue-progress(event, reports) }
   }
 }
@@ -124,15 +129,15 @@ ns for workspace {
 ns for server {
   // Each stdio session owns at most 32 validated token spellings. No
   // message bytes escape the frame. Repeated reports reuse the same slot.
-  fn track-work(*self, event: progress-event) {
+  fn track-work(*self, token: string, finished: bool) {
     let work = self.active-work.&
-    if work.position(event.token) is :some i {
-      if event.finished {
+    if work.position(token) is :some i {
+      if finished {
         work.[i].span-bytes().inner-buffer().free-in(heap)
         work.remove(i)
       }
-    } else if (not event.finished) and work.len() < 32 {
-      work.append-in(heap, event.token.copied-in(heap))
+    } else if (not finished) and work.len() < 32 {
+      work.append-in(heap, token.copied-in(heap))
     }
   }
 }
@@ -210,11 +215,29 @@ ns for plugin-host {
     if self.pending-progress.len() == 0 { return }
     require self.progress-owner() is :some generation else { self.release-progress(); return }
     if generation == 0 { return }
-    // Reserve at most one regular callback slot, even during bursts.
-    for batch in self.queue { if batch.progress { return } }
+    // A references command holds the queue head while the server is
+    // working. A full inbox would block the very end or reply it needs.
+    // Transfer at most one event per poll without delivering out of turn.
+    let blocked: ?*symbol-search = :none
+    if self.pending-progress.len() == MAX_PROGRESS_EVENTS and self.symbol-search is :some search and
+        search.origin.is-some() {
+      if search.phase is :start or search.phase is :waiting or search.phase is :server {
+        blocked = :some search
+      }
+    }
+    if not blocked.is-some() {
+      for batch in self.queue { if batch.progress { return } }
+    }
     let event = self.pending-progress.[0]
     if event.generation == generation {
-      if self.enqueue(:event, [generation], event.fields) is :err { return }
+      if self.enqueue(:event, [generation], event.fields) is :err reason {
+        if blocked is :some search {
+          self._cancel-search-request(search)
+          search.fail(reason)
+        }
+        // Keep this event in the inbox until the queue has space.
+        return
+      }
       self.queue.[self.queue.len() - 1].progress = true
     }
     event.release()
