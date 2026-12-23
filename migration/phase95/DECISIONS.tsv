@@ -63,3 +63,9 @@ compatibility	SetDecorations	reference/src/editor/rendering.rs	Apply one validat
 compatibility	ClearDecorations	reference/src/plugin/runtime.rs	Discard named layers on clear and retire all effects with the generation	partial
 compatibility	GoToLine	reference/src/editor.rs	Center numbered jumps and backfill wrapped rows at the end of the file	review-1
 compatibility	theme:changed	reference/src/editor/theme_browser.rs	Preview the two guide colors during modal input and publish ordered session-only changes	review-1
+compatibility	fidget	reference/plugins/fidget.lua	Let one selected listener own a bottom progress overlay and its timers	partial
+compatibility	workDoneProgress	reference/src/lsp/client.rs	Advertise progress and acknowledge token creation with a correlated null result	partial
+compatibility	ProgressParams	reference/src/lsp/types.rs	Derive normalized fields from the value object and retain the original token type	partial
+compatibility	dispatch_lsp_progress	reference/src/editor.rs	Drain reports after unrelated begin and end notifications within one read batch	review-1
+compatibility	ProgressToken	reference/src/lsp/types.rs	Accept empty strings and nonnegative integers within the exact numeric range	review-1
+compatibility	UpdateOverlay	reference/src/plugin/overlay.rs	Preserve whole clusters in the bounded wire suffix and clip to terminal cells in K1	review-1

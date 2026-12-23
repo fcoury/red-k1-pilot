@@ -1,0 +1,26 @@
+{
+  "rust-debug": {
+    "reuse_ms": 3052,
+    "clear_ms": 2973
+  },
+  "rust-release": {
+    "reuse_ms": 3072,
+    "clear_ms": 2970
+  },
+  "debug": {
+    "reuse_ms": 3073,
+    "clear_ms": 2994
+  },
+  "release": {
+    "reuse_ms": 3101,
+    "clear_ms": 2958
+  },
+  "sanitize": {
+    "reuse_ms": 3040,
+    "clear_ms": 2965
+  },
+  "asan": {
+    "reuse_ms": 3094,
+    "clear_ms": 2963
+  }
+}

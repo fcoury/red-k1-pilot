@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.6
+
+Both readers reproduced empty-token and mixed-burst differences on `33cde31`. The behavior reader also found decimal strings that Rust accepts. The lifetime reader found that an oversized composed title could suppress all later drawings. Both tested the other's findings and the coordinator reproduced all four. One repair round produced `aa149c5`.
+
+- **Order and input.** A pending report for one token must wait behind another token's begin in the same read batch. Preserve separate deliveries, accept empty string tokens and normalize bounded decimal input before parsing. See [the review](../../phase95g6/review.md).
+- **Display lifetime.** The guest script retains its items before submitting a drawing. Rejecting an oversized composition left the same invalid title in every future redraw. The worker now shortens rows on grapheme boundaries before enforcing the wire limits. K1 still rejects invalid or oversized frames.
+- **Inherited disconnect behavior.** If a language server vanishes without ending a task, both editors can leave a spinner active. Unloading the plugin or exiting releases its timers. A dead plugin worker clears the drawing automatically.
+
 ## Batch G.5
 
 Both readers confirmed the [draft findings](../../phase95g5/review.md) on debug and release. The coordinator reproduced them in real terminals. One repair round produced `1de84b3`.

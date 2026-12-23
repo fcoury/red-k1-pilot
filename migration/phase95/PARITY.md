@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.6 progress overlay
+
+Run [the original plugin](../../reference/plugins/fidget.lua) in the Rust and K1 terminals. The [local server](../../phase95g6/server.py) waits for the opened document and requests creation of a progress token. Require the advertised capability and matching null reply before sending progress. Compare row order, text, padding, spinner versus completion, RGB foreground and bold style, terminal position, mode, errors and disk bytes. Normalize the active spinner's phase only. Require actual frame changes and elapsed removal time separately.
+
+The [additional comparisons](../../phase95g6/regressions_p.py) cover deadline behavior, same-token reuse, order within a single drain versus separate deliveries, decimal strings and oversized composed titles. The [host probes](../../phase95g6/live_p.py) exercise queue pressure, explicit grants, worker retirement and malformed or forged effects. No live language provider participates.
+
 ## Batch G.5 indentation guides
 
 Run the same [unchanged Lua plugin](../../reference/plugins/indent_guides.lua) against the pinned Red terminal and the K1 host. The [comparison](../../phase95g5/reference_v.py) captures real 80 × 24 terminal rows with ANSI styling, including guide coordinates, foreground, emphasis, active file, mode, dirty state and cursor. Check the saved bytes independently. Public and reserved receipts cover the frozen journeys. Extra reviewer cases are reported separately.

@@ -1,5 +1,11 @@
 # Porting
 
+**Batch G.6.** Keep token types intact when combining pending reports. Within a bounded drain, flush the report for the same token before begin or end. Deliver unrelated reports at the end of the drain. Apply backpressure before reading a frame that cannot fit. Reserve space for unrelated callbacks and keep user input responsive.
+
+Use the shared startup path check for progress and viewport grants. A grant belongs to one path and active generation. Keep the server's message contents private to the selected listener. Derive the client label from the first document's language. Never accept client identity from a progress message.
+
+Validate the text after the script combines title and message. If the composition exceeds the byte limit, keep a whole-grapheme suffix before sending it. The terminal still measures and clips in cells. Release old rows and timers with the generation. See [the protocol](../../phase95g6/abi.md).
+
 **Batch G.5.** Tie the viewport grant to one explicit startup file. Resolve the recipient at delivery before copying the focused pane's logical lines and indentation in display cells. A handler may cache what it sees. Keep the grant distinct from document edits, ordinary command snapshots and agent invocations.
 
 The guest stages named layers and returns a bounded set with a correlated event reply. Validate the entire set before changing the drawing. Bind it to the worker generation and view, including a counter for departures followed by a return to identical coordinates. Copy accepted text into the drawing arena, then release it on replacement or invalidation. Paint through the existing grid. See the [viewport protocol](../../phase95g5/abi.md).

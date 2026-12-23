@@ -1,0 +1,34 @@
+{
+  "debug": [
+    "grant",
+    "discovery",
+    "mixed",
+    "size",
+    "activation",
+    "timer-order",
+    "colors",
+    "title",
+    "expiry",
+    "token-reuse",
+    "groups",
+    "scalar-values",
+    "animation",
+    "bounded-drawing"
+  ],
+  "release": [
+    "grant",
+    "discovery",
+    "mixed",
+    "size",
+    "activation",
+    "timer-order",
+    "colors",
+    "title",
+    "expiry",
+    "token-reuse",
+    "groups",
+    "scalar-values",
+    "animation",
+    "bounded-drawing"
+  ]
+}

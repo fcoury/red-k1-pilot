@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L443). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L461). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a progress notification
+
+1. The [language client](language/server.k1) advertises work-done progress. The [workspace](cli/tools.k1) acknowledges token creation and drains up to 32 messages per poll.
+2. [Progress delivery](language/progress.k1) derives the client name from the first document's language. It combines reports for the same token within a batch and sends pending reports before that token begins or ends.
+3. The [worker](../native/plugins/src/progress.rs) supplies activation metadata and stages drawing changes. The original Lua plugin tracks tasks, schedules timeouts and selects the lines to show.
+4. [Overlay rendering](plugins/progress-overlay.k1) validates the response, copies the complete set and clips by display cells. The [registry](plugins/registry.k1) drops the drawing, outstanding progress and timers when that generation retires.
 
 ## Follow a guide from motion to paint
 

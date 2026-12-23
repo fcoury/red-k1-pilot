@@ -1,0 +1,62 @@
+{
+  "rust-debug": {
+    "together": [
+      "Before",
+      "In progress... After"
+    ],
+    "separate": [
+      "In progress... After",
+      "Before"
+    ]
+  },
+  "rust-release": {
+    "together": [
+      "Before",
+      "In progress... After"
+    ],
+    "separate": [
+      "In progress... After",
+      "Before"
+    ]
+  },
+  "debug": {
+    "together": [
+      "Before",
+      "In progress... After"
+    ],
+    "separate": [
+      "In progress... After",
+      "Before"
+    ]
+  },
+  "release": {
+    "together": [
+      "Before",
+      "In progress... After"
+    ],
+    "separate": [
+      "In progress... After",
+      "Before"
+    ]
+  },
+  "sanitize": {
+    "together": [
+      "Before",
+      "In progress... After"
+    ],
+    "separate": [
+      "In progress... After",
+      "Before"
+    ]
+  },
+  "asan": {
+    "together": [
+      "Before",
+      "In progress... After"
+    ],
+    "separate": [
+      "In progress... After",
+      "Before"
+    ]
+  }
+}

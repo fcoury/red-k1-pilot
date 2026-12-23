@@ -102,6 +102,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--plugin-host /absolute/path` | Choose a trusted worker executable. Without it the editor starts no plugins. |
 | `--grant-search OWNER` | Include the search term in that Lua owner's search events. The term can include private buffer text, especially after `*`. |
 | `--grant-viewport OWNER` | Let one explicit Lua startup script read and decorate visible lines in the focused pane. |
+| `--grant-progress OWNER` | Let one explicit Lua startup script receive language server progress and draw a bottom overlay. |
 | `--plugin path.lua`, `--plugin path.hk` | Load a single-file script at startup. Repeat for multiple scripts. |
 | `--plugin DIR`, `--plugin DIR/red-plugin.toml` | Load an explicit package at startup. The manifest ID owns its commands. |
 | `--plugin-dir DIR` | Discover nonhidden direct child packages in bytewise name order. Repeat for additional roots. |
@@ -124,6 +125,21 @@ Choose trusted scripts and a trusted worker. The editor starts a separate proces
 The pilot supports `Print`, `PrintWarning` and [editor events](../plugins/events.k1) for startup, resize, file operations, edits, cursor movement, mode transitions and panes. Save handlers receive the path, zero-based buffer index and document ID. Ordinary callbacks share state until unload or successful reload. An event reaches listeners in order. A slow listener may delay later callbacks. The editor continues processing keys and retires an unresponsive worker after three seconds per active request.
 
 Use regular UTF-8 script files up to 512 KiB. Paths resolve from the startup directory. Loose script owners can use ASCII letters, digits, underscores and hyphens. The pilot supports 16 active plugins, 128 commands per owner and 64 grants per grant type. Agent write tools and persistent UI resources remain open.
+
+### Progress permission
+
+Use [the local demo](../../README.md#watch-language-server-progress) to try the original `fidget.lua` plugin. For a configured language server, set `server` to the absolute path of the trusted executable. From the pilot root in fish, run
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --lsp "$server" --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin reference/plugins/fidget.lua --grant-progress fidget native/unicode.rs
+```
+
+The server must send work-done progress. The grant exposes progress tokens and values, including any filenames or messages the server supplies. It also provides terminal size and two theme styles during activation. The host omits the workspace root from the progress metadata. The grant provides no document editing, viewport or agent permissions.
+
+Select exactly one `--plugin OWNER.lua` at startup. A separate plugin can hold the viewport grant. A successful `:plugin-reload fidget` replaces the overlay and cancels the old timers. A failed reload keeps the current owner. Use `:plugin-unload fidget` to clear an unfinished task if a server disconnects without sending an end. A later `:plugin-load` does not recover the grant.
+
+The overlay sits above the status line. It shows at most 60 cells per line and truncates from the left. This batch uses one server and the language of its first document as the client label. `:cancel` still targets search and formatting. It does not request cancellation of background progress.
 
 ### Viewport permission
 
