@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.22.** The [project picker](../../src/plugins/project-picker.k1) tracks requested, sent and acknowledged modes separately. The existing suspended picker call carries the toggle. Its [worker](../../native/plugins/src/project_search.lua) invokes the Lua action and validates the proposed filter write, badge and search. Only K1 can persist the independently checked mode or give a scanner work. Consume request IDs even when newer input has displaced a pending result.
+
+Keep [private writes](../../src/platform/host.c) bound to the loaded file identity as well as its bytes. Transfer the new identity on successful commit only. On a local persistence error, cancel the suspended picker before allowing the next command. Keep rejecting protocol failures and lost workers.
+
 **Batch G.21.** The [Rust picker](../../reference/src/ui/picker.rs#L3835) handles Ctrl-H and Ctrl-L before consulting guest actions. Route them through the [K1 dialog](../../src/plugins/dialog-input.k1) with the existing open permission. Keep the composer’s input rules intact. A restored project draft is still part of a traversal until the next edit. Reuse the normal query replacement path to retire stale rows, scanners and callbacks.
 
 [Picker storage](../../src/plugins/project-history.k1) retains exact chronological queries for Enter. The separate plugin list retains trimmed queries for Enter and splits. Keep one transaction for both, scoped to the startup owner and physical project root. The prompt arena owns copies of the recalled strings and draft. The display may skip clusters with no cells. Preserve bytes and advance scalar offsets for matching.

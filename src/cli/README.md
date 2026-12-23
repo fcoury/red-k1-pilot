@@ -111,6 +111,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant-breadcrumb-symbols OWNER` | Let the same bar owner read the active file’s symbol outline from the configured language server. |
 | `--grant-breadcrumb-jumps OWNER` | Enable mouse clicks on symbols in the active file. Requires `--grant-breadcrumbs` and `--grant-breadcrumb-symbols`. |
 | `--grant-project-search OWNER/COMMAND` | Let one startup Lua command search saved project files and preview matching lines. |
+| `--grant-project-toggle OWNER/COMMAND` | Allow Alt-R to change and save the matching mode for the same project search command. |
 | `--grant-project-open OWNER/COMMAND` | Open a verified final result and browse this project’s prior searches. Requires the same project search command. |
 | `--grant-project-split OWNER/COMMAND` | Open a verified match below or on the right. Requires both project grants for that command. |
 | `--grant-symbols OWNER/COMMAND` | Let one command request the active file's symbols and navigate to the selected row. |
@@ -153,7 +154,24 @@ Enter `:ProjectSearch` and type a regular expression. Lowercase literals match e
 
 **What you share.** A trusted startup Lua script receives the search text, matching file paths, line contents and match locations. Set `--root` explicitly. The grant covers the named command under that root. It does not grant ordinary listing, navigation, editing or saving. Unrelated plugin grants still apply independently.
 
-**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Filter controls and panel export remain unsupported. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. Visibility filters and panel export remain unsupported. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+
+### Switch between regex and literal search
+
+Try the [disposable project](../../README.md#switch-between-regex-and-literal-search). This example enables toggling and preview under `src/` without opening files from the picker.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-toggle project_search/ProjectSearch src/editor.k1
+```
+
+Press Alt-R in Find in Files. The `literal` badge means punctuation is matched as typed. For example, type `[` in regex mode, then use Alt-R to search for the bracket. Smart case still applies. The picker refreshes immediately, and normal typing and history recall retain their 100 ms delay. The same shortcut switches back to regex. The decoder accepts Escape followed by lowercase `r` and the CSI-u encoding for Alt-r.
+
+The mode belongs to the plugin owner. It stays in memory unless you supply `--plugin-state PATH`, which saves confirmed changes even if you later dismiss the picker. A shared state file shares this mode across project roots for that owner. Query history remains scoped by root. Omitting the toggle permission keeps regex mode without erasing the saved preference. Hidden files, ignored paths and symlinks stay excluded.
+
+If saving fails, the picker closes and reports the error. Restore write access and run `:ProjectSearch` again. If another process replaced the private state, restart the editor to load the new file. See [limitations](../../reports/phase-9.5-g-22/README.md#limits-and-rollback).
 
 ### Open a project search result
 

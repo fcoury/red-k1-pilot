@@ -1,0 +1,34 @@
+{
+  "debug": [
+    "horizontal",
+    "vertical",
+    "invalid",
+    "restore",
+    "signal-idle",
+    "signal-busy"
+  ],
+  "release": [
+    "horizontal",
+    "vertical",
+    "invalid",
+    "restore",
+    "signal-idle",
+    "signal-busy"
+  ],
+  "sanitize": [
+    "horizontal",
+    "vertical",
+    "invalid",
+    "restore",
+    "signal-idle",
+    "signal-busy"
+  ],
+  "asan": [
+    "horizontal",
+    "vertical",
+    "invalid",
+    "restore",
+    "signal-idle",
+    "signal-busy"
+  ]
+}

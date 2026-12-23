@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L731). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L753). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Alt-R in Find in Files
+
+1. [Startup](main.k1) binds the toggle to an explicit project search command. The [input decoder](cli/input.k1) recognizes Alt-R only in its active picker.
+2. The [picker](plugins/project-picker.k1) clears the current selection, cancels the old scan and sends the requested mode on the suspended dialog call.
+3. The [worker](../native/plugins/src/project_search.lua) invokes the original Lua action. It validates the proposed filter flags, badge and immediate request. [K1](plugins/project-toggle.k1) verifies the response before committing the preference.
+4. The [matcher](plugins/project-regex.k1) asks the [native bridge](../native/search.rs) for literal or regex byte ranges. Both modes use the same K1 scanner, preview, file checks and cursor placement.
 
 ## Follow Ctrl-H or Ctrl-L in Find in Files
 

@@ -1,5 +1,11 @@
 # Findings
 
+## Batch G.22
+
+Both readers reproduced a private-state exposure in `897516d`. Moving the loaded file and replacing it with identical bytes could cause a successful preference write to drop the original scanner exclusion. The private storage path now checks the loaded identity before replacement. The [review tests](../../phase95g22/review_literal.py) cover that guard through toggling and through ordinary project history saves.
+
+The draft also retired a healthy worker on a failed preference save and miscounted visible rows without a split grant. The repair cancels a rejected toggle cleanly and reserves space for actions when paging. The inherited Rust BOM failure is recorded separately in the [report](../../reports/phase-9.5-g-22/README.md#review-and-repairs).
+
 ## Batch G.21
 
 Both reviewers confirmed that a second Ctrl-L after draft recovery could leave the wrong row selected. They also reproduced clipped full-width queries, unwanted replacement characters for tabs and zero-width marks, and inconsistent validation of malformed history for whitespace-only queries. The [review cases](../../phase95g21/review_recall.py) distinguish navigation from a new draft and cover both visible and stored text. Rust accepts the malformed state in that last case. K1 refuses it under the [history contract](../../phase95g21/abi.md).

@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.22 toggling regex and literal searches
+
+The [reference driver](../../phase95g22/reference_literal.py) captures the displayed query, mode badge, results and columns, saved settings and both histories. Compare actual Alt-R actions through the unchanged plugin in preview, Enter and split cases. Use a single searchable result file. Test forbidden flags, malformed responses, cancellation, delayed callbacks, storage conflicts and independent owners separately.
+
+See the [contract](../../phase95g22/contract.md), [protocol](../../phase95g22/abi.md), [live checks](../../phase95g22/live_literal.py) and [reproduction commands](../README.md#phase-95g22-checks).
+
 ## Batch G.21 recalling queries
 
 The [terminal observer](../../phase95g21/reference_recall.py) reads the query field independently of the selected row. Compare matching lines, cursor and final pane alongside both lists before and after dismissal. The Rust picker keys on the title. K1 partitions the same order by owner and root. Record this privacy difference explicitly.
