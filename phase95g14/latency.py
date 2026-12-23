@@ -99,11 +99,10 @@ def chain():
     )
 
 
-def clicks():
+def clicks(program=ROOT / ".work/phase9/release/red-k1"):
     from pty_checks import terminal, END
 
     demo = runpy.run_path(str(ROOT / "examples/breadcrumb-jumps/preview.py"))
-    program = ROOT / ".work/phase9/release/red-k1"
     prefix = "src   scene.rs   canvas  󰆼 "
     press = f"\x1b[<0;{len(prefix)+1};1M".encode()
     elapsed = []
@@ -112,18 +111,26 @@ def clicks():
         demo["prepare"](root)
         args = demo["command"](root, program, program.with_name("red-k1-plugins"))
         with terminal(program, root, args[1:]) as (client, initial):
-            client.through(b" canvas")
-            client.through(END)
+
+            def trail(word):
+                # Body text also contains every symbol name. Wait for a
+                # completed bar frame before starting the next iteration.
+                while True:
+                    frame = client.through(END)
+                    if b"scene.rs" in frame and b" canvas" in frame and word in frame:
+                        return
+
+            trail(b" canvas")
             for _ in range(120):
                 client.finish("7G")
-                client.through(b" stroke")
-                client.through(END)
+                trail(b" stroke")
                 start = time.perf_counter_ns()
                 frame = client.key(press)
-                if b" 4:10 " not in frame:
-                    client.through(b" 4:10 ")
-                    client.through(END)
+                while b" 4:10 " not in frame:
+                    frame = client.through(END)
                 elapsed.append(time.perf_counter_ns() - start)
+                if b" canvas" not in frame or b" Brush" not in frame:
+                    trail(b" Brush")
                 client.key(press[:-1] + b"m")
             client.finish(":q\r")
     return dict(warmups=20, click_ns=elapsed[20:], p95_ns=sorted(elapsed[20:])[94])

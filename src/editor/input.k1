@@ -5,6 +5,20 @@ ns for editor {
     self.mode == :normal and (not self.file.editing()) and not self.pending()
   }
 
+  fn accepts-bar-press(self: *editor): bool {
+    if self.mode != :normal and self.mode != :insert { return false }
+    if self.config.helix { return not self.pending() }
+    self.vim.prefix == :none or (self.vim.prefix == :operator and self.vim.operator == 'd')
+  }
+
+  // MousePress ends Vimlet's Insert tracking even on the file label.
+  // A standalone count is consumed, but a pending delete keeps its motion.
+  fn begin-bar-press(*self) {
+    if self.config.helix { return }
+    if self.vim.prefix == :none { self.count = 0 }
+    self.interrupt-vim-insert()
+  }
+
   // An entire paste is one edit in the current Insert transaction. Never
   // send its control bytes through key handling, including during dot-repeat.
   fn _dispatch-edit(*self, event) {

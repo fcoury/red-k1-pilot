@@ -24,6 +24,7 @@ ns for plugin-host {
   }
 
   fn invalidate-breadcrumb(*self) {
+    self.invalidate-presses()
     self.breadcrumb-epoch = self.breadcrumb-epoch + 1
     self.retire-breadcrumb()
   }

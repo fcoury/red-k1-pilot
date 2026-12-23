@@ -61,12 +61,16 @@ let JUMP_TRAIL: string = `{"window_id":0,"document_id":1,"marker":"…","segment
 ]}`
 
 fn _publish-jump-bar(session: *workspace) {
+  _publish-jump-trail(session, _json(JUMP_TRAIL))
+}
+
+fn _publish-jump-trail(session: *workspace, trail: rpc-value) {
   let owner = session.plugins.active.[0]
   let batch: plugin-batch = .0 | .{
     operation = :event, sent = true, generations = [1], breadcrumb-epoch = session.plugins.breadcrumb-epoch,
   }
   let _ = session._delivery-fields(owner, batch.&).!
-  let response = _json(`{"id":3,"effects":[],"breadcrumb_bar":$JUMP_TRAIL}`)
+  let response = _json(`{"id":3,"effects":[],"breadcrumb_bar":${json/to-string(trail)}}`)
   let _ = session._breadcrumb-reply(1, batch.&, response).!
   session._sync-breadcrumbs()
 }
@@ -170,6 +174,175 @@ fn(test-runtime) expires-clicks-on-motion-visit-split-and-outline-replacement() 
   assert(plugins.breadcrumb-outlines.is-empty())
   _publish-jump-bar(session.&)
   assert(session._bar-target(item, 4) is :none)
+}
+
+fn(test-runtime) expires-a-held-press-when-the-resize-prompt-hides-the-bar() {
+  let session = _jump-session()
+  defer session.release()
+  session.press-breadcrumb(4)
+  let item = session.plugins.active.[0]
+  let batch = session.plugins.queue.[0]
+  batch.sent = true
+  let original = session.dimensions
+  assert(session._press-target(item, batch.&).is-some())
+  assert(not _fit-terminal(session.&, :none))
+  assert(session._press-target(item, batch.&) is :none)
+  assert(_fit-terminal(session.&, :some original))
+  assert(session._press-target(item, batch.&) is :none)
+  assert(session._bar-target(item, 4).is-some())
+}
+
+fn(test-runtime) rejects-substituted-ids-and-labels-even-when-the-target-is-in-the-outline() {
+  let session = _jump-session()
+  defer session.release()
+  let storage = arena/init(8192)
+  let flow = _sample-symbols(storage)
+  let here = `{"start":{"line":0,"character":0},"end":{"line":0,"character":4}}`
+  let elsewhere = `{"start":{"line":1,"character":0},"end":{"line":1,"character":1}}`
+  let visible = `{"name":"x::y","kind":12,"range":$here,"selectionRange":$SYMBOL_SPAN}`
+  let other = `{"name":"free","kind":12,"range":$elsewhere}`
+  let duplicate = `{"name":"x::y","kind":12,"range":$elsewhere}`
+  let response = _json(`{"result":[$visible,$other,$duplicate]}`)
+  let _ = flow.normalize-value(response, "a👋b\nsecond\n", true).!
+  session.plugins.remember-outline(session._breadcrumb-source(1), flow.targets.as-span())
+  storage.release()
+  let trail = _json(JUMP_TRAIL)
+  let parts = _array(trail, "segments")
+  let bad: span[rpc-value] = [
+    _with-field(parts.[2], "id", :str "symbol:root:1:free"),
+    _with-field(parts.[2], "id", :str "symbol:root:2:x::y"),
+    _with-field(parts.[2], "text", :str "F free"),
+    _with-field(parts.[2], "text", :str "Fx::y"),
+  ]
+  for changed in bad {
+    _publish-jump-trail(session.&, _with-field(trail, "segments", :array [parts.[0], parts.[1], changed]))
+    session.press-breadcrumb(4)
+    assert(session.plugins.queue.is-empty())
+  }
+  _publish-jump-bar(session.&)
+  session.press-breadcrumb(4)
+  assert-equals(session.plugins.queue.len(), 1)
+}
+
+fn(test-runtime) requires-the-whole-ranked-symbol-ancestry-in-order() {
+  let session = _jump-session()
+  defer session.release()
+  let storage = arena/init(8192)
+  defer storage.release()
+  let flow = _sample-symbols(storage)
+  let here = `{"start":{"line":0,"character":0},"end":{"line":0,"character":4}}`
+  let child = `{"name":"x::y","kind":12,"range":$here,"selectionRange":$SYMBOL_SPAN}`
+  let parent = `{"name":"mod","kind":2,"range":$here,"children":[$child]}`
+  let _ = flow.normalize-value(_json(`{"result":[$parent,$child]}`), "a👋b\nsecond\n", true).!
+  session.plugins.remember-outline(session._breadcrumb-source(1), flow.targets.as-span())
+  let trail = _json(JUMP_TRAIL)
+  let parts = _array(trail, "segments")
+  let module = _json(`{"id":"symbol:root:0:mod","text":"M mod","current":false}`)
+  let leaf = _with-field(parts.[2], "id", :str "symbol:root:0:mod:0:x::y")
+  let wrong = _with-field(parts.[2], "id", :str "symbol:root:1:x::y")
+  _publish-jump-trail(session.&, _with-field(trail, "segments", :array [module, parts.[1], wrong]))
+  session.press-breadcrumb(9)
+  assert(session.plugins.queue.is-empty())
+  _publish-jump-trail(session.&, _with-field(trail, "segments", :array [leaf]))
+  session.press-breadcrumb(0)
+  assert(session.plugins.queue.is-empty())
+  _publish-jump-trail(session.&, _with-field(trail, "segments", :array [module, parts.[1], leaf]))
+  session.press-breadcrumb(9)
+  assert-equals(session.plugins.queue.len(), 1)
+  let item = session.plugins.active.[0]
+  let target = session._press-target(item, session.plugins.queue.[0].&).!
+  assert-equals(target.id, "root:0:mod:0:x::y")
+  assert-equals(target.column-utf16, 3)
+}
+
+fn(test-runtime) drains-interrupted-sgr-reports-and-keeps-the-next-key() {
+  let session = _jump-session()
+  defer session.release()
+  let input = session.input.&
+  let partial: sgr-report = .0
+  for byte in "0;5;1".span-bytes() { assert(partial.feed(byte) is :none) }
+  for step in 0.until(5) {
+    input.bind-mouse(if step == 0 :none else session._mouse-epoch())
+    input.mouse = :some partial
+    if step == 1 { session.plugins.invalidate-presses() }
+    if step == 2 { input.bind-mouse(:none) }
+    if step == 3 { input.resized = true }
+    input.bind-mouse(session._mouse-epoch())
+    input.held = :some 77
+    if step == 3 {
+      assert(input.next(0, []).! is :resize)
+      input.bind-mouse(:none)
+    }
+    let action = input.next(0, []).!
+    if step == 4 { assert(action is :bar-press 4) }
+    else { assert(action is :ignored) }
+    assert(input.mouse is :none)
+    input.held = :some 106
+    assert(input.next(0, []).! is :key 106)
+  }
+}
+
+fn(test-runtime) consumes-a-vim-count-and-preserves-a-pending-delete-only() {
+  let session = _jump-session()
+  defer session.release()
+  session.key(50).!
+  assert-equals(session.current().count, 2)
+  session.press-breadcrumb(4)
+  assert(not session.current().pending())
+  assert-equals(session.plugins.queue.len(), 1)
+  session.key(100).!
+  session.press-breadcrumb(4)
+  assert-equals(session.plugins.queue.len(), 2)
+  assert(session.current().vim.prefix == :operator)
+  assert-equals(session.current().vim.operator, 'd')
+  let item = session.plugins.active.[0]
+  let batch = session.plugins.queue.[1]
+  assert(session._press-target(item, batch.&).is-some())
+  session.key(ESCAPE).!
+  assert(session._press-target(item, batch.&) is :none)
+  session.key(121).!
+  session.press-breadcrumb(4)
+  assert-equals(session.plugins.queue.len(), 2)
+  assert-equals(session.current().vim.operator, 'y')
+  assert(not session.current().file.dirty())
+}
+
+fn(test-runtime) interrupts-insert-only-for-a-granted-visible-press() {
+  let session = _jump-session()
+  defer session.release()
+  session.key(108).!
+  _publish-jump-bar(session.&)
+  session.key(105).!
+  session.plugins.breadcrumb-options.jumps = false
+  session.press-breadcrumb(0)
+  assert(session.current().vim.native-entry is :none)
+  session.plugins.breadcrumb-options.jumps = true
+  session.press-breadcrumb(0)
+  assert(session.current().vim.native-entry == :some session.current().cursor())
+  assert(session.plugins.queue.is-empty())
+  session.key(ESCAPE).!
+  assert-equals(session.current().at(), 1)
+  for type-after in [false, true] {
+    let insert = _jump-session()
+    defer insert.release()
+    insert.key(106).!
+    _publish-jump-bar(insert.&)
+    let origin = insert.current().cursor()
+    insert.key(105).!
+    insert.press-breadcrumb(4)
+    assert-equals(insert.plugins.queue.len(), 1)
+    // Isolate the editor's motion and Insert history from worker I/O.
+    insert._place-plugin-cursor(2, 0, true)
+    assert(insert.current().mode == :insert)
+    if type-after { insert.key(90).! }
+    insert.key(ESCAPE).!
+    assert-equals(insert.current().at(), if type-after 3 else 2)
+    if type-after {
+      insert.key(117).!
+      assert-equals(insert.current().cursor(), origin)
+    }
+    assert(not insert.current().file.dirty())
+  }
 }
 
 fn(test-runtime) blocks-modal-clicks-and-forgets-targets-on-edit-and-owner-loss() {

@@ -4,7 +4,7 @@ type terminal-input = either {
   key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]), bar-press(size),
   resize, closed, ignored, idle, warning(string),
 }
-type decoder = { held: ?i32, resized: bool, mouse: ?sgr-report }
+type decoder = { held: ?i32, resized: bool, mouse: ?sgr-report, mouse-epoch: ?u64 }
 
 // CSI < button ; column ; row M/m. Keep partial reports across polls.
 // Drain even malformed parameters through the CSI final without allocating.
@@ -46,11 +46,21 @@ fn _f4(prefix: i32, sequence: string): bool {
 }
 
 ns for decoder {
+  // A partial report belongs to the bar visible at its first byte. Keep
+  // consuming the report through its final byte even if that bar expired.
+  fn bind-mouse(*self, epoch: ?u64) {
+    if self.mouse is :some partial {
+      if epoch is :none or epoch != self.mouse-epoch { self.mouse = :some (partial | .{ invalid = true }) }
+    }
+    self.mouse-epoch = epoch
+  }
+
   fn _mouse(*self, timeout: i32): terminal-input {
     let report = self.mouse ? .0
     self.mouse = :none
     loop {
-      let byte = self._read(timeout)
+      let byte = self._read(if timeout < 0 60 else timeout)
+      if self.resized or self.mouse-epoch is :none { report.invalid = true }
       if byte == -1 { self.mouse = :some report; return :idle }
       if byte < 32 or byte > 126 { self.held = :some byte; return :ignored }
       if report.feed(byte.low[u8]) is :some event { return event }

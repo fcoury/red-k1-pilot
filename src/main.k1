@@ -107,6 +107,19 @@ fn _viewport(): ?dimensions {
   :some .{ width = width.min(240), height = height.min(100) }
 }
 
+fn _fit-terminal(session: *workspace, viewport: ?dimensions): bool {
+  if viewport is :some next {
+    session.resize(next)
+    return true
+  }
+  // The resize prompt hides the bar while keeping the last usable
+  // dimensions. Expire pending presses before polling any replies.
+  session.plugins.invalidate-presses()
+  session.cancel-command()
+  session.notice = ""
+  false
+}
+
 fn _dispatch-input(session: *workspace, action: terminal-input) {
   let previous = session._preview-theme()
   defer {
@@ -195,14 +208,7 @@ fn _terminal-loop(session: *workspace): status {
     frame.reset()
     if resize {
       resize = false
-      if _viewport() is :some next {
-        session.resize(next)
-        small = false
-      } else {
-        session.cancel-command()
-        session.notice = ""
-        small = true
-      }
+      small = not _fit-terminal(session, _viewport())
     }
     let waiting = session.agent.approval.is-some()
     if session.poll() or redraw or session.plugins.discard-picker-input {
@@ -215,6 +221,7 @@ fn _terminal-loop(session: *workspace): status {
       // read. Drain only input already queued for that retired picker,
       // preserving resize and EOF before the next owner becomes visible.
       if session.plugins.discard-picker-input {
+        input.bind-mouse(:none)
         let stale = input.next(0, []).try
         if stale is :closed { break }
         if stale is :resize { resize = true }
@@ -240,6 +247,7 @@ fn _terminal-loop(session: *workspace): status {
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.actions else []
     let symbols = (not small) and (not session.agent.modal()) and
       session.plugins.dialog is :some picker and picker.symbol-height != 0
+    input.bind-mouse(if small :none else session._mouse-epoch())
     let action = if (not small) and session.plugins.dialog is :some prompt and
         prompt.next-queued() is :some event event
     else input.next-for-picker(session.timeout(), actions, symbols).try

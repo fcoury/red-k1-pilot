@@ -72,7 +72,7 @@ ns for symbol-decoder {
     flow.targets.append-in(flow.storage, .{
       path = flow.path, file = flow.file, excluded,
       id = id.copied-in(flow.storage), name = label.copied-in(flow.storage), kind = 0,
-      annotation = parent.copied-in(flow.storage), guide = .0,
+      annotation = parent.copied-in(flow.storage), guide = .0, scope = .0,
       line = range.line, column-utf16 = range.column-utf16, start-byte = range.start-byte,
     })
     :ok
