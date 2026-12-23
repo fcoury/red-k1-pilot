@@ -133,7 +133,7 @@ ns for painter {
     let height = session.dimensions.height
     image.paint-overlay(session.plugins.overlay.lines, height)
     if session.plugins.results-panel is :some panel {
-      let visible = panel.focused or state.windows.pane-width() < image.width
+      let visible = panel.visible(state.windows)
       image.paint-results(panel.rows, panel.selected, panel.scroll, height, visible)
     }
     let typed = session.command-line.as-span()

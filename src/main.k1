@@ -81,7 +81,8 @@ to remember the mode between sessions.
 Add --grant-project-panel OWNER/COMMAND for the same command to export
 completed results with Ctrl-Q. Escape closes the picker and leaves a
 read-only panel. Move with j/k, arrows, g/G, PageUp/PageDown or Ctrl-B/F.
-Escape returns to editing, Ctrl-W w refocuses the panel and q closes it.
+Click a visible row to select it. Escape returns to editing. Click the panel
+or press Ctrl-W w to refocus it. Press q to close it.
 Add --grant-project-open OWNER/COMMAND for the same command to press Enter
 on a completed match, open it in the current pane and remember the query
 for that workspace. Only unchanged saved results can open. Press Ctrl-H
@@ -89,8 +90,8 @@ for an older query and Ctrl-L for a newer one or your original draft.
 The picker remembers the last 100 Enter queries per plugin and root.
 Use --plugin-state PATH to keep them between sessions.
 With both panel and open grants, add --grant-project-panel-open OWNER/COMMAND
-for that same command to open the selected panel row with Enter. The panel
-keeps focus and the query history stays unchanged.
+for that same command to open a panel row with Enter or a double-click
+within 400 ms. The panel keeps focus and the query history stays unchanged.
 Add --grant-project-split OWNER/COMMAND for the same command to open a
 match below with Ctrl-S or to the right with Ctrl-V. Splits require Vim
 mode and a single pane. Use Ctrl-W w to switch panes or :close to return.
@@ -165,6 +166,11 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
       session._theme-transition(previous)
     }
   }
+  // A press belongs to the current frame. Never defer it with picker keys.
+  if action is :pane-press cell {
+    if session.press-cell(cell, host/millis()) is :err message { session.notice = message }
+    return
+  }
   if session.plugins.dialog is :some prompt and prompt.project is :some project and project.phase is :panel {
     prompt.queue-input(action)
     if prompt.queued.overflow { session.notice = "Picker input too large" }
@@ -174,7 +180,9 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
       session.plugins.results-panel is :some panel and panel.focused {
     if panel.pending.is-some() and not (action is :key) { return }
     if action is :page down {
+      let previous-scroll = panel.scroll
       panel.page(down, _back(session.dimensions.height, 3).max(1), session.config.scrolloff ? 0)
+      if panel.scroll != previous-scroll { session.plugins.invalidate-presses() }
       return
     }
     if action is :arrow key {
@@ -196,7 +204,6 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
   }
   if action is {
     :bar-press column -> session.press-breadcrumb(column),
-    :pane-press cell -> session.press-bar-at(cell),
     :warning message -> {
       if session.command-line.non-empty() { session.invalid-command = true }
       session.notice = message
@@ -256,14 +263,14 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     :paste bytes -> {
       if session.paste(bytes) is :err message { session.notice = message }
     },
-    :closed or :resize or :ignored or :idle -> {},
+    :closed or :resize or :ignored or :idle or :pane-press -> {},
   }
 }
 
 fn _interact(session: *workspace): status {
   if host/enter() != 0 { return :err "Open Red K1 in a terminal" }
   let run = _terminal-loop(session)
-  let closed = _send(if session.plugins.breadcrumb-options.jumps "$STOP_MOUSE$CLOSE_SCREEN" else CLOSE_SCREEN)
+  let closed = _send(if session.input.tracking "$STOP_MOUSE$CLOSE_SCREEN" else CLOSE_SCREEN)
   let left = host/leave-terminal()
   run.try
   if session.quit and session.plugins.save.owner.non-empty() {
@@ -288,7 +295,8 @@ fn _terminal-keys(session: *workspace, small: bool): picker-keys {
 }
 
 fn _terminal-loop(session: *workspace): status {
-  _send(if session.plugins.breadcrumb-options.jumps "$OPEN_SCREEN$START_MOUSE" else OPEN_SCREEN).try
+  session.input.tracking = session.plugins.breadcrumb-options.jumps
+  _send(if session.input.tracking "$OPEN_SCREEN$START_MOUSE" else OPEN_SCREEN).try
   let frame = arena/init(2 * arena/mb)
   defer frame.release()
   mem/push-arena(frame)
@@ -297,7 +305,6 @@ fn _terminal-loop(session: *workspace): status {
   defer retained.release()
   let screen: painter = .{ retained, previous = .0, width = 0 }
   let input = session.input.&
-  input.split-bars = session.plugins.breadcrumb-options.split-symbols()
   let resize = true
   let small = false
   let redraw = true
@@ -332,6 +339,13 @@ fn _terminal-loop(session: *workspace): status {
         if not (stale is :idle) { continue }
         session.plugins.discard-picker-input = false
       }
+      let track = session.track-mouse(small)
+      if track != input.tracking {
+        // Also request cleanup if enabling the modes only partially succeeds.
+        if track { input.tracking = true }
+        _send(if track START_MOUSE else STOP_MOUSE).try
+        input.tracking = track
+      }
       screen.draw(session, small).try
     }
     // Leave pending bytes with the decoder while the callback runs.
@@ -343,13 +357,14 @@ fn _terminal-loop(session: *workspace): status {
     }
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.action-hints() else []
     let keys = _terminal-keys(session, small)
+    input.split-bars = session.plugins.breadcrumb-options.split-symbols() or session.plugins.results-panel.is-some()
     input.bind-mouse(if small :none else session._mouse-epoch())
     let action = if (not small) and session.plugins.dialog is :some prompt and
         prompt.next-queued() is :some event event
     else input.next-for-picker(session.timeout(), actions, keys).try
     redraw = not (action is :idle)
     if action is :closed { break }
-    if action is :resize { resize = true; continue }
+    if action is :resize { input.bind-mouse(:none); resize = true; continue }
     if redraw { session.plugins.restore.cancelled = true }
     if small {
       if action is :key key and key == CTRL_Q {
@@ -556,7 +571,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.25)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.26)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or

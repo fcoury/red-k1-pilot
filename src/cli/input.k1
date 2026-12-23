@@ -39,7 +39,10 @@ ns for plugin-dialog {
   }
 }
 
-type decoder = { held: ?i32, resized: bool, mouse: ?sgr-report, mouse-epoch: ?u64, split-bars: bool }
+type decoder = {
+  held: ?i32, resized: bool, mouse: ?sgr-report, mouse-epoch: ?u64,
+  split-bars: bool, tracking: bool, csi: bool, stale-csi: bool,
+}
 
 // CSI < button ; column ; row M/m. Keep partial reports across polls.
 // Drain even malformed parameters through the CSI final without allocating.
@@ -113,25 +116,30 @@ fn _f4(prefix: i32, sequence: string): bool {
 }
 
 ns for decoder {
-  // A partial report belongs to the bar visible at its first byte. Keep
-  // consuming the report through its final byte even if that bar expired.
+  // Even a bare CSI prefix may begin a mouse report. Drain a stale
+  // report through its final byte without targeting a replacement view.
   fn bind-mouse(*self, epoch: ?u64) {
-    if self.mouse is :some partial {
-      if epoch is :none or epoch != self.mouse-epoch { self.mouse = :some (partial | .{ invalid = true }) }
+    if epoch is :none or epoch != self.mouse-epoch {
+      if self.csi { self.stale-csi = true }
+      if self.mouse is :some partial { self.mouse = :some (partial | .{ invalid = true }) }
     }
     self.mouse-epoch = epoch
   }
 
   fn _mouse(*self, timeout: i32): terminal-input {
-    let report: sgr-report = self.mouse ? (.0 | .{ split-bars = self.split-bars })
+    let report: sgr-report = self.mouse ? (.0 | .{ split-bars = self.split-bars, invalid = self.stale-csi })
     self.mouse = :none
-    loop {
-      let byte = self._read(if timeout < 0 60 else timeout)
+    // Apply the timeout once, then yield to callbacks and their deadlines
+    // even if a sender keeps supplying malformed parameters.
+    for i in 0.until(64) {
+      let byte = self._read(if i > 0 0 else if timeout < 0 60 else timeout)
       if self.resized or self.mouse-epoch is :none { report.invalid = true }
       if byte == -1 { self.mouse = :some report; return :idle }
       if byte < 32 or byte > 126 { self.held = :some byte; return :ignored }
       if report.feed(byte.low[u8]) is :some event { return event }
     }
+    self.mouse = :some report
+    :idle
   }
 
   fn queued(*self): bool {
@@ -194,12 +202,16 @@ ns for decoder {
     :paste content
   }
 
-  fn _escape(*self, actions: span[picker-action], keys: picker-keys): terminal-input {
-    let preview: terminal-input = if keys is {
+  fn _preview-key(actions: span[picker-action], keys: picker-keys): terminal-input {
+    if keys is {
       :ordinary -> _picker-shortcut(actions, :alt-p-f4),
       :panel -> :ignored,
       _ -> :picker-action :alt-p-f4,
     }
+  }
+
+  fn _escape(*self, actions: span[picker-action], keys: picker-keys): terminal-input {
+    let preview = _preview-key(actions, keys)
     let kind = self._read(20)
     if kind == 114 and keys.can-toggle() { return :toggle-regex }
     // The panel has no Alt-P binding. Treat the ambiguous legacy chord
@@ -210,13 +222,24 @@ ns for decoder {
       if kind != -1 { self.held = :some kind }
       return :key ESCAPE
     }
+    self.stale-csi = self.mouse-epoch is :none or self.resized
+    self._sequence(kind, actions, keys, 0)
+  }
+
+  fn _sequence(*self, kind: i32, actions: span[picker-action], keys: picker-keys, timeout: i32): terminal-input {
+    self.csi = false
     let sequence: list[u8] = .0
     loop {
       // Escape alone has a deadline. Once CSI begins, an incomplete
       // bracketed-paste marker can span arbitrarily many terminal reads.
       let prefix = string/wrap-bytes(sequence.as-span())
       let paste-prefix = kind == 91 and "200~".starts-with(prefix)
-      let next = self._read(if paste-prefix -1 else 60)
+      let initial = kind == 91 and sequence.is-empty()
+      let next = self._read(if initial timeout else if paste-prefix -1 else 60)
+      if initial and next == -1 {
+        self.csi = true
+        return :idle
+      }
       if next < 0 {
         if next != -1 { self.held = :some next }
         return :ignored
@@ -227,7 +250,7 @@ ns for decoder {
       if next >= 64 { break }
     }
     let text = string/wrap-bytes(sequence.as-span())
-    if _f4(kind, text) { return preview }
+    if _f4(kind, text) { return _preview-key(actions, keys) }
     if kind == 91 and text == "113;5u" and _picker-shortcut(actions, :ctrl-q) is :picker-action {
       return :key CTRL_Q
     }
@@ -251,6 +274,7 @@ ns for decoder {
                      keys: picker-keys): result[terminal-input, string] {
     if self.resized { self.resized = false; return :ok :resize }
     if self.mouse.is-some() { return :ok self._mouse(timeout) }
+    if self.csi { return :ok self._sequence(91, actions, keys, timeout) }
     let code = if self.held.is-some() self._read(-1) else host/next(timeout)
     if code == -1 { return :ok :idle }
     if code == -2 { return :ok :resize }

@@ -1,0 +1,62 @@
+// A row index identifies one immutable result only inside its own export.
+// The panel owns the first press, so re-exporting always starts a new pair.
+type panel-press = { row: size, at: u64 }
+let PANEL_DOUBLE_CLICK_MS: u64 = 400
+
+ns for results-panel {
+  fn visible(self: *results-panel, windows: window-manager): bool {
+    self.focused or windows.pane-width() < windows.dimensions.width
+  }
+
+  fn contains(area: dimensions, cell: point): bool {
+    cell.x >= _back(area.width, RESULTS_WIDTH) and cell.x < area.width and cell.y < _back(area.height, 2)
+  }
+
+  // Caller has hit the panel. A title or blank cell focuses it without
+  // moving the selection. Return true exactly once per completed pair.
+  fn press(*self, y: size, now: u64): bool {
+    self.focused = true
+    let previous = self.last-press
+    self.last-press = :none
+    if y == 0 or y > _back(self.rows.len(), self.scroll) { return false }
+    self.selected = self.scroll + (y - 1)
+    if previous is :some first and first.row == self.selected and
+        now >= first.at and now - first.at <= PANEL_DOUBLE_CLICK_MS { return true }
+    self.last-press = :some .{ row = self.selected, at = now }
+    false
+  }
+}
+
+ns for workspace {
+  fn track-mouse(self: *workspace, small: bool): bool {
+    self.plugins.breadcrumb-options.jumps or
+      ((not small) and self.plugins.results-panel is :some panel and panel.visible(self.current().windows))
+  }
+
+  fn _accepts-panel-press(self: *workspace, panel: *results-panel): bool {
+    let host = self.plugins.&
+    if self.quit or self.files.is-empty() or panel.pending.is-some() or host.dialog.is-some() or
+        self.agent.modal() or self.find.active() or self.command-line.non-empty() or self.chord or
+        self.search.pending() or self.job.is-some() or host.query.is-some() or host.symbol-search.is-some() or
+        host.overlay.lines.non-empty() { return false }
+    let state = self.current()
+    require panel.visible(state.windows) and state.accepts-external-edit() and
+        (not state.vim.recording) and (not state.vim.playing) and
+        host.locate(panel.owner) is :some index and host.permits-project(host.active.[index], host.project-panel)
+      else { return false }
+    for batch in host.queue {
+      if batch.operation is :command or batch.operation is :agent { return false }
+    }
+    true
+  }
+
+  fn press-cell(*self, cell: point, now: u64): status {
+    if self.plugins.results-panel is :some panel and panel.visible(self.current().windows) and
+        results-panel/contains(self.dimensions, cell) {
+      if self._accepts-panel-press(panel) and panel.press(cell.y, now) { return self.activate-panel() }
+      return :ok
+    }
+    if cell.y == 0 or self.plugins.breadcrumb-options.split-symbols() { self.press-bar-at(cell) }
+    :ok
+  }
+}

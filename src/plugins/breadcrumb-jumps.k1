@@ -61,7 +61,9 @@ ns for breadcrumb-content {
 
 ns for plugin-host {
   fn invalidate-presses(*self) {
-    if self.breadcrumb-options.jumps { self.press-epoch = self.press-epoch + 1 }
+    if self.breadcrumb-options.jumps or self.results-panel.is-some() {
+      self.press-epoch = self.press-epoch + 1
+    }
   }
 
   fn clear-outlines(*self) {
@@ -102,6 +104,9 @@ ns for plugin-host {
 ns for workspace {
   fn _mouse-epoch(self: *workspace): ?u64 {
     let plugins = self.plugins.&
+    if plugins.results-panel is :some panel and self._accepts-panel-press(panel) {
+      return :some plugins.press-epoch
+    }
     require plugins.breadcrumb-options.jumps and plugins.bar.owner != 0 and
         plugins.locate(plugins.bar.owner) is :some index and
         self._visible-bar(plugins.active.[index]) else { return :none }

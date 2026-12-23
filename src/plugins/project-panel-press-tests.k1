@@ -1,0 +1,150 @@
+fn(test) hits-only-the-painted-panel-and-maps-scrolled-rows() {
+  let area: dimensions = .{ width = 100, height = 10 }
+  assert(not results-panel/contains(area, .{ x = 35, y = 1 }))
+  assert(results-panel/contains(area, .{ x = 36, y = 0 }))
+  assert(results-panel/contains(area, .{ x = 99, y = 7 }))
+  assert(not results-panel/contains(area, .{ x = 100, y = 7 }))
+  assert(not results-panel/contains(area, .{ x = 99, y = 8 }))
+  assert(not results-panel/contains(area, .{ x = 36, y = 9 }))
+  assert(results-panel/contains(area | .{ width = 48 }, .{ x = 0, y = 2 }))
+  let panel: results-panel = .{
+    storage = mem/current-arena(), owner = 1, handle = 7, turn = 1, rows = ["a", "a", "b", "c"],
+    targets = [], pending = :none, last-press = :none, selected = 0, scroll = 0, focused = true,
+  }
+  assert(not panel.press(1, 0))
+  panel.scroll = 1
+  assert(not panel.press(1, 1))
+  assert(panel.selected == 1)
+  panel.scroll = 0
+  panel.move(true, 4)
+  assert(panel.press(2, 401))
+  assert(panel.selected == 1 and panel.last-press is :none)
+  assert(not panel.press(2, 402))
+  assert(not panel.press(2, 803))
+  assert(not panel.press(2, 802))
+  assert(panel.press(2, 803))
+  for y in [0, 5]: span[size] {
+    assert(not panel.press(2, 804))
+    panel.focused = false
+    assert(not panel.press(y, 805))
+    assert(panel.focused and panel.last-press is :none and panel.selected == 1)
+  }
+}
+
+fn(test) limits-panel-reports-to-complete-left-presses() {
+  for button in [0, 4, 8, 12, 16, 20, 24, 28] {
+    let report: sgr-report = .0 | .{ split-bars = true }
+    for byte in "$button;80;3".span-bytes() { assert(report.feed(byte) is :none) }
+    require report.feed(77) is :some :pane-press cell else { crash("expected press") }
+    assert(cell.x == 79 and cell.y == 2)
+  }
+  for text in ["0;80;3m", "2;80;3M", "32;80;3M", "64;80;3M", "0;0;1M", "0;2;0M", "0;3;65536M", ";5;1M"] {
+    let report: sgr-report = .0 | .{ split-bars = true }
+    for byte in text.span-bytes().take(text.len() - 1) { assert(report.feed(byte) is :none) }
+    assert(report.feed(text.[text.len() - 1].as-u8()) is :some :ignored)
+  }
+}
+
+fn(test-runtime) refocuses-the-same-export-and-uses-the-panel-activation-owner() {
+  let session = _activation-session()
+  defer session.release()
+  session._sync-panel-width()
+  let host = session.plugins.&
+  let panel = host.results-panel.!
+  let before = session._event-state()
+  session.press-cell(.{ x = 16, y = 2 }, 100).!
+  assert(panel.focused and panel.selected == 1 and host.queue.is-empty())
+  assert(before == session._event-state())
+  session.key(107).!
+  session.key(ESCAPE).!
+  session.resize(.{ width = 120, height = 20 })
+  session.press-cell(.{ x = 119, y = 2 }, 500).!
+  assert(panel.focused and panel.selected == 1 and panel.pending.is-some())
+  assert(panel.last-press is :none and session._mouse-epoch() is :none)
+  for i in 0.until(3) { _dispatch-input(session.&, :pane-press .{ x = 80, y = 1 }) }
+  assert(panel.selected == 1 and host.queue.len() == 1 and host.queue.[0].operation is :panel-activate)
+  _dispatch-input(session.&, :key CTRL_C)
+  assert(panel.pending.!.cancelled)
+  let _ = session.poll-callback()
+  assert(panel.pending is :none and host.queue.is-empty())
+}
+
+fn(test-runtime) leaves-incomplete-editor-input-and-hidden-panels-alone() {
+  let click: terminal-input = :pane-press .{ x = 40, y = 2 }
+  for key in [105, 100, 50, 58, 47, CTRL_W]: span[u32] {
+    let editor = _activation-session()
+    defer editor.release()
+    editor._sync-panel-width()
+    editor.key(ESCAPE).!
+    editor.key(key).!
+    assert(editor._mouse-epoch() is :none)
+    _dispatch-input(editor.&, click)
+    assert(not editor.plugins.focused-panel())
+  }
+  let session = _activation-session()
+  defer session.release()
+  session._sync-panel-width()
+  let host = session.plugins.&
+  let panel = host.results-panel.!
+  session.key(ESCAPE).!
+  assert(session.track-mouse(false) and not session.track-mouse(true))
+  session.current().vim.recording = true
+  _dispatch-input(session.&, click)
+  session.current().vim.recording = false
+  assert(not panel.focused)
+  session.resize(.{ width = 48, height = 10 })
+  assert(not session.track-mouse(false))
+  _dispatch-input(session.&, click)
+  assert(not panel.focused)
+  session.resize(.{ width = 80, height = 24 })
+  host.project-panel-open = ""
+  for i in 0.until(2) { _dispatch-input(session.&, click) }
+  assert(panel.focused and panel.selected == 1 and host.queue.is-empty())
+  host.remove(0)
+  assert(not session.track-mouse(false))
+  host.breadcrumb-options.jumps = true
+  assert(session.track-mouse(true) and session.track-mouse(false))
+}
+
+fn(test-runtime) expires-fragments-on-resize-or-owner-loss-and-drains-the-final-byte() {
+  for step in 0.until(3) {
+    let session = _activation-session()
+    defer session.release()
+    let input = session.input.&
+    input.bind-mouse(session._mouse-epoch())
+    assert(input.mouse-epoch.is-some())
+    let report: sgr-report = .0 | .{ split-bars = true }
+    for byte in "0;79;3".span-bytes() { assert(report.feed(byte) is :none) }
+    input.mouse = :some report
+    if step == 0 { session.resize(.{ width = 90, height = 24 }) }
+    if step == 1 { session.plugins.remove(0) }
+    input.bind-mouse(session._mouse-epoch())
+    input.held = :some 77
+    let action = input.next(0, []).!
+    if step == 2 { assert(action is :pane-press) }
+    else { assert(action is :ignored) }
+    assert(input.mouse is :none)
+    input.held = :some 106
+    assert(input.next(0, []).! is :key 106)
+  }
+}
+
+fn(test-runtime) never-transfers-a-click-through-a-picker-or-into-a-fresh-export() {
+  let session = _panel-session()
+  defer session.release()
+  let host = session.plugins.&
+  let prompt = host.dialog.!
+  prompt.project.!.navigable = true
+  _select-second-project-row(prompt)
+  let original = results-panel/from-picker(prompt, 1).!
+  host.results-panel = :some original
+  assert(not original.press(2, 0))
+  let click: terminal-input = :pane-press .{ x = 40, y = 1 }
+  _dispatch-input(session.&, click)
+  assert(original.selected == 1 and prompt.queued.events.is-empty())
+  let fresh = results-panel/from-picker(prompt, 2).!
+  host.clear-results-panel()
+  host.results-panel = :some fresh
+  assert(not fresh.press(2, 1))
+  assert(fresh.last-press.is-some() and fresh.selected == 1)
+}
