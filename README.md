@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Switch both project search filters
+
+In Find in Files, **Ctrl-E** switches hidden and ignored files together. It appears only when the command has both permissions. Try it in the [disposable project](examples/search-combined/preview.py).
+
+```fish
+env -u NO_COLOR python3 -B examples/search-combined/preview.py
+```
+
+1. **Search.** Run `:ProjectSearch` and type `sky.stroke`. The matching file is both hidden and ignored.
+2. **Include both.** Ctrl-E shows three matches in `.cache/brush.rs`. Alt-R makes the dot literal, leaving two calls.
+3. **Hide both.** Ctrl-E clears both visibility filters and keeps literal matching. F6 restores regex.
+4. **Try a mixed state.** Press Alt-I, then Ctrl-E. Since hidden files were off, Ctrl-E enables both filters.
+
+Escape dismisses the picker. Use `:qa!` to quit. Read [permissions and saved settings](src/cli/README.md#switch-both-project-search-filters) before granting access to a plugin.
+
 ## Search ignored project files
 
 Try Alt-I in a disposable Rust project. The [example](examples/search-ignored/preview.py) uses the binaries in `bin/`.
@@ -548,7 +563,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L864) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L865) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -619,6 +634,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-27` | [Scroll project search results with the wheel](reports/phase-9.5-g-27/README.md) |
 | `phase-9.5-g-28` | [Search hidden files and reset filters](reports/phase-9.5-g-28/README.md) |
 | `phase-9.5-g-29` | [Search ignored project files](reports/phase-9.5-g-29/README.md) |
+| `phase-9.5-g-30` | [Toggle both visibility filters with Ctrl-E](reports/phase-9.5-g-30/README.md) |
 
 ## Earlier in-memory preview
 

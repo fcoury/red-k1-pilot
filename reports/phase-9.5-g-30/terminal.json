@@ -1,0 +1,62 @@
+{
+  "debug": [
+    "empty",
+    "layered",
+    "reveal",
+    "literal",
+    "both",
+    "reverse",
+    "reset",
+    "extended",
+    "repeat",
+    "hide",
+    "signal-idle",
+    "signal-combined",
+    "signal-busy"
+  ],
+  "release": [
+    "empty",
+    "layered",
+    "reveal",
+    "literal",
+    "both",
+    "reverse",
+    "reset",
+    "extended",
+    "repeat",
+    "hide",
+    "signal-idle",
+    "signal-combined",
+    "signal-busy"
+  ],
+  "sanitize": [
+    "empty",
+    "layered",
+    "reveal",
+    "literal",
+    "both",
+    "reverse",
+    "reset",
+    "extended",
+    "repeat",
+    "hide",
+    "signal-idle",
+    "signal-combined",
+    "signal-busy"
+  ],
+  "asan": [
+    "empty",
+    "layered",
+    "reveal",
+    "literal",
+    "both",
+    "reverse",
+    "reset",
+    "extended",
+    "repeat",
+    "hide",
+    "signal-idle",
+    "signal-combined",
+    "signal-busy"
+  ]
+}

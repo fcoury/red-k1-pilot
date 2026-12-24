@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L864). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L865). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Ctrl-E in Find in Files
+
+1. [Input](cli/input.k1) recognizes Ctrl-E only when the active picker can toggle both hidden and ignored files.
+2. [The filter plan](plugins/project-hidden.k1) derives both new values from the previous hidden flag. It preserves input order when Alt-H and Ctrl-E arrive while the worker is busy.
+3. [The worker](../native/plugins/src/project_search.lua) validates the original guest binding and its single filter proposal. [The host](plugins/project-toggle.k1) confirms the result and saves the two changes together.
 
 ## Follow Alt-I in Find in Files
 

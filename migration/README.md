@@ -2,6 +2,27 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.30 checks
+
+Read the [contract](../phase95g30/contract.md), [protocol](../phase95g30/abi.md) and [review results](../reports/phase-9.5-g-30/README.md#review-and-repairs). Use the pinned Rust binaries and disposable homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g30/inventory_combined.py --diagnose
+env -u NO_COLOR python3 -B phase95g30/verify_combined.py
+env -u NO_COLOR python3 -B phase95g30/channel_combined.py
+env -u NO_COLOR python3 -B phase95g30/live_combined.py
+env -u NO_COLOR python3 -B phase95g30/inventory_combined.py
+env -u NO_COLOR python3 -B phase95g30/review_combined.py
+env -u NO_COLOR python3 -B phase95g30/regressions_combined.py
+```
+
+Use `verify_combined.py --score` only after freezing the candidate. Add `--scored` to the five checks that follow it. The [terminal](../reports/phase-9.5-g-30/terminal_combined.py) and [leak](../reports/phase-9.5-g-30/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-30/quiet_check.py) after all other terminal checks exit.
+
+After the G.29 public run, use [the G.30 adapter](../phase95g30/previous_combined.py) for the earlier review suite. It checks the original Ctrl-E denial with either or both grants missing. The G.30 journeys cover its new behavior with both grants. Keep the earlier G.19 configuration and G.20 isolated split replays.
+
 ## Phase 9.5G.29 checks
 
 Read the [contract](../phase95g29/contract.md), [protocol](../phase95g29/abi.md) and [review results](../reports/phase-9.5-g-29/README.md#review-and-repairs). Use the version 2 observations and the pinned Rust binaries and temporary homes. Run from the pilot root in fish.

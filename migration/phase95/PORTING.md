@@ -1,5 +1,7 @@
 # Porting
 
+**Batch G.30.** A shortcut that sets two flags must retain input order when it follows or precedes independent toggles. Test each mixed starting state, including a delayed reply. Normalize every reserved shortcut as Rust does before projecting guest actions. Reject competing aliases for the granted actions only. An unrelated id must not disable an otherwise valid picker.
+
 In terminal fixtures, keep generated history and preferences outside the searchable set. With normal ignore handling, exclude the fixture's private `red/` directory as in the [G.20 split control](../../reports/phase-9.5-g-29/isolated_split.py). With Alt-I active use a pattern that cannot match its own stored form, or explicitly check for the reference's extra private hit.
 
 **Batch G.29.** An ignored file may also be hidden. Treat both grants independently, preserve masked settings and carry each flag through selection and panel export. Bind both to the native stamp. Filtering out matches after scanning can expose private text to the guest, so exclude private files before reading. In compact pickers, reserve the full status first, fit only whole badges and keep filter hints clear of panel actions.

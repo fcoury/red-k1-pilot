@@ -1,0 +1,14 @@
+{
+  "debug": {
+    "invalid": 84,
+    "settings": 8,
+    "empty": true,
+    "cancelled": true
+  },
+  "release": {
+    "invalid": 84,
+    "settings": 8,
+    "empty": true,
+    "cancelled": true
+  }
+}

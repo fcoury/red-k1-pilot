@@ -190,3 +190,7 @@ compatibility	ignored_storage	src/plugins/project-toggle.k1	Merge only confirmed
 compatibility	project_stamp	src/platform/walk.c	Bind privileged stamps to both flags and validate the identical policy on reopen	review-1
 compatibility	filter_hints	src/ui/dialog.k1	Fit the compact footer before placing visible keys on the panel action row	review-1
 compatibility	limit_badges	reference/src/ui/picker.rs	Reserve the full limit status before admitting an ordered prefix of whole badges	review-1
+compatibility	toggle_all	reference/plugins/project_search.lua	Require both existing visibility grants, set both values from the inverse of hidden in one continuation	partial
+compatibility	combined_plan	src/plugins/project-hidden.k1	Retain ordering for rapid Alt-H and Ctrl-E sequences without an unbounded queue	partial
+compatibility	shortcut_alias	reference/src/ui/picker.rs	Trim Unicode whitespace and normalize Control key names before checking competing guest shortcuts	review-1
+compatibility	binding_id	reference/src/plugin_contract/dialogs.rs	Reject id aliases competing with projected actions while preserving unrelated guest bindings	review-2

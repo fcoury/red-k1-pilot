@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.30
+
+The first worker accepted a duplicate Ctrl-E alias with a nonbreaking space. It also ignored a competing F9 entry using Red's id alias. The initial repair denied ungranted unrelated aliases too. Both reviewers verified the final repair with malformed and legitimate guests. See [reproduction and results](../../reports/phase-9.5-g-30/README.md#review-and-repairs).
+
 ## Batch G.29
 
 Rust included its temporary preferences in an ignored-file search. K1 intentionally excluded the private file. Retain a separate disclosure check. Two layout regressions hid the filter shortcuts or truncated the result limit at small sizes. The first draft stored visibility next to the native stamp. The repair also includes both flags in the stamp. See [review evidence](../../reports/phase-9.5-g-29/README.md#review-and-repairs).
