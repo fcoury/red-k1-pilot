@@ -39,6 +39,7 @@ ns for settings {
   // TOML decimal integers fit a signed 64-bit value. Check the next
   // digit before multiplication, even for an arbitrarily long setting.
   fn _mouse-lines(value: string): result[size, string] {
+    if value == "-0" { return :ok 0 }
     let text = if value.starts-with("+") value.drop(1) else value
     let invalid = "invalid mouse_scroll_lines"
     if text.len() > 1 and text.starts-with("0") { return :err invalid }
@@ -154,6 +155,8 @@ ns for settings {
       let assignment = text.split-once("=")
       let key = assignment.before.trim-ascii-space()
       require assignment.after is :some raw else { return :err "Expected a config assignment" }
+      if (key.starts-with("\"") or key.starts-with("'")) and
+          symbol-icons/_quoted(key) is :ok "mouse_scroll_lines" { key = "mouse_scroll_lines" }
       if seen.as-span().position(key).is-some() { return :err "Duplicate config setting $key" }
       seen.append(key)
       if self._option(key, raw.trim-ascii-space()) is :err reason {

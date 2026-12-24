@@ -12,6 +12,20 @@ fn(test) reads-nonnegative-wheel-steps-only-from-the-root() {
   }
 }
 
+fn(test) treats-quoted-and-bare-wheel-keys-as-one-setting() {
+  let keys: span[string] = [
+    "mouse_scroll_lines", "'mouse_scroll_lines'", "\"mouse_scroll_lines\"", "\"mouse\\u005fscroll_lines\"",
+  ]
+  for key in keys {
+    let parsed: settings = .0
+    parsed.parse("$key = -0").!
+    assert(parsed.finish().mouse-scroll-lines is :some 0)
+    for other in keys {
+      assert(parsed.parse("$key = 1\n$other = 2") is :err "Duplicate config setting mouse_scroll_lines")
+    }
+  }
+}
+
 fn _wheel-report(text: string): terminal-input {
   let report: sgr-report = .0 | .{ panel-wheel = true, split-bars = true }
   for byte in text.span-bytes().take(text.len() - 1) { assert(report.feed(byte) is :none) }
@@ -54,7 +68,9 @@ fn(test) scrolls-with-saturation-and-keeps-edge-selections() {
   assert(panel.scroll == 0 and panel.selected == 0)
 }
 
-fn _wheel-session(): workspace {
+fn _wheel-session(): workspace { _wheel-session-with-rows(42) }
+
+fn _wheel-session-with-rows(count: size): workspace {
   let session = _panel-session()
   let plugins = session.plugins.&
   plugins.project-open = plugins.project-command
@@ -62,7 +78,7 @@ fn _wheel-session(): workspace {
   let prompt = plugins.dialog.!
   prompt.project.!.navigable = true
   let body = string-builder/new()
-  for i in 0.until(42) { body.write("x$i\n") }
+  for i in 0.until(count) { body.write("x$i\n") }
   prompt.insert("x".span-bytes()).!
   _settle-history-query(prompt, body.build())
   plugins.results-panel = :some results-panel/_copy-panel(prompt, 3, true).!
@@ -96,6 +112,34 @@ fn(test-runtime) uses-wheel-steps-and-page-steps-with-the-same-margin() {
   session.config.mouse-scroll-lines = :some 5
   _dispatch-input(session.&, _wheel-report("64;80;22M"))
   assert(panel.scroll == 21 and session.plugins.queue.len() == 1)
+}
+
+fn(test-runtime) refits-zero-step-wheel-after-growing-the-viewport() {
+  let session = _wheel-session-with-rows(44)
+  defer session.release()
+  session.config.mouse-scroll-lines = :some 0
+  let panel = session.plugins.results-panel.!
+  session.resize(.{ width = 120, height = 10 })
+  _dispatch-input(session.&, :key 71)
+  assert(panel.scroll == 37 and panel.selected == 43)
+  session.resize(.{ width = 120, height = 26 })
+  _dispatch-input(session.&, _wheel-report("65;80;3M"))
+  assert(panel.scroll == 21 and panel.selected == 40)
+  _dispatch-input(session.&, :key ENTER)
+  assert(panel.pending.!.selected == 40)
+}
+
+fn(test-runtime) caps-the-first-selectable-row-when-the-margin-exceeds-the-results() {
+  let session = _wheel-session-with-rows(8)
+  defer session.release()
+  session.config.scrolloff = :some 100
+  let panel = session.plugins.results-panel.!
+  session.resize(.{ width = 120, height = 10 })
+  _dispatch-input(session.&, :key 71)
+  assert(panel.scroll == 1 and panel.selected == 7)
+  session.resize(.{ width = 120, height = 26 })
+  _dispatch-input(session.&, _wheel-report("65;80;3M"))
+  assert(panel.scroll == 0 and panel.selected == 7)
 }
 
 fn(test-runtime) keeps-first-press-bound-to-its-result-across-wheel-motion() {
@@ -132,6 +176,27 @@ fn(test-runtime) keeps-editor-focus-and-partial-input-while-scrolling() {
     session.resize(.{ width = 48, height = 10 })
     session.bind-terminal-mouse(false)
     assert(not session.input.panel-wheel)
+  }
+}
+
+fn(test-runtime) reserves-pending-go-for-the-next-vim-key() {
+  for keys in ["g", "d", "di", "2", "@", "q"] {
+    let session = _wheel-session()
+    defer session.release()
+    let panel = session.plugins.results-panel.!
+    session.key(ESCAPE).!
+    session.key(106).!
+    for byte in keys.span-bytes() { session.key(byte.as[u32]).! }
+    let prefix = session.current().vim.prefix
+    session.bind-terminal-mouse(false)
+    assert(session.input.panel-wheel == (keys != "g"))
+    _dispatch-input(session.&, _wheel-report("65;80;22M"))
+    assert(session.current().vim.prefix == prefix and session.current().cursor().line == 1)
+    if keys == "g" {
+      assert(panel.scroll == 0 and panel.selected == 0 and prefix == :go)
+      session.key(103).!
+      assert(session.current().vim.prefix == :none and session.current().cursor().line == 0)
+    } else { assert(panel.scroll == 3 and panel.selected == 6) }
   }
 }
 

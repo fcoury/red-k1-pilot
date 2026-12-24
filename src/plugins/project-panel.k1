@@ -125,8 +125,9 @@ ns for results-panel {
     if scroll == self.scroll { return }
     self.scroll = scroll
     let margin = ((visible - 1) / 2).min(scrolloff)
-    let first = scroll + margin
     let last = (scroll + (visible - 1 - margin)).min(self.rows.len() - 1)
+    // After growth even the top margin may exceed the entire list.
+    let first = (scroll + margin).min(last)
     self.selected = self.selected.max(first).min(last)
   }
 }

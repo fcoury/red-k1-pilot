@@ -40,7 +40,8 @@ ns for workspace {
         self.search.pending() or self.job.is-some() or host.query.is-some() or host.symbol-search.is-some() or
         host.overlay.lines.non-empty() { return false }
     let state = self.current()
-    require panel.visible(state.windows) and state.mode != :search and
+    // Vim keeps the first g pending across a wheel report.
+    require panel.visible(state.windows) and state.mode != :search and state.vim.prefix != :go and
         host.locate(panel.owner) is :some index and host.permits-project(host.active.[index], host.project-panel)
       else { return false }
     for batch in host.queue {
@@ -69,7 +70,7 @@ ns for workspace {
     require self.plugins.results-panel is :some panel and results-panel/contains(self.dimensions, cell) and
         self._accepts-panel-wheel(panel) else { return }
     let lines = self.config.mouse-scroll-lines ? 3
-    if lines == 0 { return }
+    // Even a zero step refits an old offset after the viewport grows.
     let previous = panel.scroll
     panel.scroll-view(down, lines, _back(self.dimensions.height, 3).max(1), self.config.scrolloff ? 0)
     if panel.scroll != previous { self.plugins.invalidate-presses() }
