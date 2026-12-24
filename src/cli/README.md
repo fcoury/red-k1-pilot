@@ -573,7 +573,26 @@ env -u NO_COLOR /path/to/red-k1 --plugin-host /path/to/red-k1-plugins \
 - The state file must be private to your account. The editor looks up the owner's `latest:<physical-directory>` entry first. It falls back to the original `latest` key only if no scoped entry exists. A single state file can hold several directories. The editor never imports the original Red preferences file directly.
 - Startup file arguments take priority. Typing or pasting before the restore finishes preserves the scratch buffer and cancels the pending restore. A reload, runtime load, discovered plugin, ordinary command or agent call cannot claim startup authority.
 - The working directory, workspace root and snapshot directory must agree. A snapshot can list up to 16 files. The editor considers only clean, existing UTF-8 text files directly inside the directory, up to 512 KiB each. It skips links, special files, ignored, hidden and sensitive names under the pilot rules, binary data, settings and plugin storage. Check `:plugin-log` for warnings.
-- Versions 1 and 2 with one editor pane are supported. Changing the window's saved wrap flag does not rewrite settings. Split restoration, panel layouts and crash recovery remain open.
+- Versions 1 and 2 with one editor pane are supported. Changing the window's saved wrap flag does not rewrite settings. General panel layouts, split restoration and crash recovery remain open.
+
+### Restore one search result
+
+The [temporary demo](../../README.md#try-a-restored-search-panel) supplies a version 2 session with one window and a visible Project Search intent. The session owner and the project owner must be separate, explicitly loaded startup Lua plugins. Use the following flags only with trusted scripts. The project plugin receives a matching line of current file text.
+
+```fish
+set pilot /path/to/red-k1-pilot
+env -u NO_COLOR $pilot/bin/red-k1 --plugin-host $pilot/bin/red-k1-plugins \
+    --plugin $pilot/reference/plugins/session_restore.lua \
+    --plugin $pilot/reference/plugins/project_search.lua \
+    --plugin-state .red-session.json --grant-restore session_restore \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-panel project_search/ProjectSearch \
+    --grant-project-panel-restore project_search/ProjectSearch
+```
+
+- Run in the saved directory without file arguments. The [seed format](../../phase95g31/contract.md#seed-and-authorization) places the intent in the session snapshot and the row under the project owner's `exported_panel:<physical directory>` key. That key is private to the host.
+- Only the active restored file is eligible. The full saved line must match current disk and editor bytes. A stale or invalid row leaves the document open without a panel. Keyboard input during startup cancels pending restoration.
+- The panel starts unfocused. Enter and double-click cannot open the restored row, even with ordinary navigation grants. No automatic capture is included. Omitting the new grant restores the earlier requirement for an empty panel list.
 
 ## Save a session on exit
 

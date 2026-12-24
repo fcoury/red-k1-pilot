@@ -31,6 +31,18 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Try a restored search panel
+
+Run the [disposable demo](phase95g31/controls.py) with the two binaries in `bin/`.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g31" python3 -B phase95g31/controls.py --demo
+```
+
+The editor opens `ink.txt` with one saved match on the right. Press `l` to check that the cursor moves in the editor. Press Ctrl-W then `w` to focus the panel. Enter leaves the file alone. Press `q` to close the panel and `:qa!` to exit.
+
+This example seeds a private session. Regular searches do not save panels on exit. See [permissions and limits](src/cli/README.md#restore-one-search-result).
+
 ## Switch both project search filters
 
 In Find in Files, **Ctrl-E** switches hidden and ignored files together. It appears only when the command has both permissions. Try it in the [disposable project](examples/search-combined/preview.py).
@@ -563,7 +575,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L865) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L888) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -635,6 +647,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-28` | [Search hidden files and reset filters](reports/phase-9.5-g-28/README.md) |
 | `phase-9.5-g-29` | [Search ignored project files](reports/phase-9.5-g-29/README.md) |
 | `phase-9.5-g-30` | [Toggle both visibility filters with Ctrl-E](reports/phase-9.5-g-30/README.md) |
+| `phase-9.5-g-31` | [Restore one read-only search result](reports/phase-9.5-g-31/README.md) |
 
 ## Earlier in-memory preview
 

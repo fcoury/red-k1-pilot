@@ -2,6 +2,17 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.31 checks
+
+Use the [G.30 build and inventory commands](#phase-95g30-checks) and run the [G.31 adapter](../phase95g31/restore_panel.py) from the pilot root. It reuses the G.3 session and G.24 terminal helpers. Keep the [baseline](../phase95g31/baseline.json) fixed.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g31" python3 -B phase95g31/check.py
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g31" python3 -B phase95g31/controls.py
+```
+
+Use `check.py --score` only for the reviewed frozen candidate with its own reserved cohort. See [verification and rollback](../reports/phase-9.5-g-31/README.md).
+
 ## Phase 9.5G.30 checks
 
 Read the [contract](../phase95g30/contract.md), [protocol](../phase95g30/abi.md) and [review results](../reports/phase-9.5-g-30/README.md#review-and-repairs). Use the pinned Rust binaries and disposable homes. Run from the pilot root in fish.

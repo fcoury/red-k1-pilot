@@ -194,3 +194,6 @@ compatibility	toggle_all	reference/plugins/project_search.lua	Require both exist
 compatibility	combined_plan	src/plugins/project-hidden.k1	Retain ordering for rapid Alt-H and Ctrl-E sequences without an unbounded queue	partial
 compatibility	shortcut_alias	reference/src/ui/picker.rs	Trim Unicode whitespace and normalize Control key names before checking competing guest shortcuts	review-1
 compatibility	binding_id	reference/src/plugin_contract/dialogs.rs	Reject id aliases competing with projected actions while preserving unrelated guest bindings	review-2
+compatibility	editor:panes_restore	reference/src/editor.rs	Target the single visible project panel after a successful session restore, without restoring focus	partial
+compatibility	exported_panel	reference/plugins/project_search.lua	Serve a checked current row only within the granted startup listener, never expose saved locations for navigation	partial
+compatibility	invalid_panel	src/plugins/storage.k1	Withhold unsupported panel data from an opted-in v2 session read to preserve document restoration	review-1

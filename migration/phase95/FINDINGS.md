@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.31
+
+A rejected panel field containing an integer above Lua's signed range prevented an otherwise valid session from reopening. The [repair](../../reports/phase-9.5-g-31/README.md#review) removes invalid panel metadata from the opted-in session response. The host still validates its original snapshot.
+
 ## Batch G.30
 
 The first worker accepted a duplicate Ctrl-E alias with a nonbreaking space. It also ignored a competing F9 entry using Red's id alias. The initial repair denied ungranted unrelated aliases too. Both reviewers verified the final repair with malformed and legitimate guests. See [reproduction and results](../../reports/phase-9.5-g-30/README.md#review-and-repairs).
