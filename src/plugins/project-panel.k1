@@ -112,14 +112,21 @@ ns for results-panel {
   }
 
   fn page(*self, down: bool, visible: size, scrolloff: size) {
-    let step = _back(visible, 2).max(1)
-    let next = if down self.scroll + step else _back(self.scroll, step)
-    let scroll = next.min(_back(self.rows.len(), visible))
+    self.scroll-view(down, _back(visible, 2).max(1), visible, scrolloff)
+  }
+
+  fn scroll-view(*self, down: bool, step: size, visible: size, scrolloff: size) {
+    if self.rows.is-empty() { self.selected = 0; self.scroll = 0; return }
+    let limit = _back(self.rows.len(), visible)
+    // Clamp before adding a potentially maximal step. A taller viewport
+    // can leave the previous scroll beyond the new limit.
+    let scroll = if down self.scroll.min(limit) + step.min(_back(limit, self.scroll))
+      else _back(self.scroll, step).min(limit)
     if scroll == self.scroll { return }
     self.scroll = scroll
     let margin = ((visible - 1) / 2).min(scrolloff)
     let first = scroll + margin
-    let last = (scroll + visible - margin - 1).min(self.rows.len() - 1)
+    let last = (scroll + (visible - 1 - margin)).min(self.rows.len() - 1)
     self.selected = self.selected.max(first).min(last)
   }
 }

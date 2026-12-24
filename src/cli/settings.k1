@@ -36,6 +36,25 @@ ns for settings {
     :ok n.i()
   }
 
+  // TOML decimal integers fit a signed 64-bit value. Check the next
+  // digit before multiplication, even for an arbitrarily long setting.
+  fn _mouse-lines(value: string): result[size, string] {
+    let text = if value.starts-with("+") value.drop(1) else value
+    let invalid = "invalid mouse_scroll_lines"
+    if text.len() > 1 and text.starts-with("0") { return :err invalid }
+    let n: size = 0
+    let digit = false
+    for byte in text.span-bytes() {
+      if byte == 95 and digit { digit = false; continue }
+      if not byte.as-char().is-ascii-digit() { return :err invalid }
+      let next = byte.as-size() - 48
+      if n > (0x7fffffffffffffff - next) / 10 { return :err invalid }
+      n = n * 10 + next
+      digit = true
+    }
+    if digit :ok n else :err invalid
+  }
+
   fn _option(*self, key: string, value: string): status {
     let options = self.config.&
     if key is {
@@ -61,6 +80,7 @@ ns for settings {
         if n > 9999 { return :err "invalid width" }
         options.softtabstop = :some n
       },
+      "mouse_scroll_lines" -> { options.mouse-scroll-lines = :some _mouse-lines(value).try },
       "scrolloff" -> {
         let n = u64/from-string(value).try
         if n > 0x7fffffff { return :err "invalid scrolloff" }

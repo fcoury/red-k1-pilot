@@ -3,7 +3,7 @@
 type terminal-input = either {
   key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]),
   recall(bool), toggle-regex, bar-press(size), pane-press(point),
-  resize, closed, ignored, idle, warning(string),
+  wheel({ cell: point, down: bool }), resize, closed, ignored, idle, warning(string),
 }
 // Derive this for each read. In particular, byte 8 must revert to
 // Backspace as soon as the authorized project dialog closes.
@@ -41,14 +41,14 @@ ns for plugin-dialog {
 
 type decoder = {
   held: ?i32, resized: bool, mouse: ?sgr-report, mouse-epoch: ?u64,
-  split-bars: bool, tracking: bool, csi: bool, stale-csi: bool,
+  split-bars: bool, panel-wheel: bool, tracking: bool, csi: bool, stale-csi: bool,
 }
 
 // CSI < button ; column ; row M/m. Keep partial reports across polls.
 // Drain even malformed parameters through the CSI final without allocating.
 type sgr-report = {
   button: ?size, column: ?size, value: size, digits: bool, invalid: bool, split-bars: bool,
-  nested: ?string, paste-end: ?size, cancelled: bool,
+  panel-wheel: bool, nested: ?string, paste-end: ?size, cancelled: bool,
 }
 type sgr-recovery = either { drain, paste, cancel(u32) }
 
@@ -89,12 +89,18 @@ ns for sgr-report {
   fn feed(*self, byte: u8): ?terminal-input {
     if byte < 32 or byte > 126 { self.invalid = true; return :none }
     if byte >= 64 {
-      if byte.as-char() == 'M' and (not self.invalid) and self.value > 0 and
-          self.button is :some button and button <= 28 and button % 4 == 0 and
-          self.column is :some column and column > 0 {
-        // A left press permits only the Shift, Alt and Control bits.
-        if self.split-bars { return :some :pane-press .{ x = column - 1, y = self.value - 1 } }
-        if self.value == 1 { return :some :bar-press (column - 1) }
+      require (not self.invalid) and self.value > 0 and self.button is :some button and
+          self.column is :some column and column > 0 else { return :some :ignored }
+      let cell: point = .{ x = column - 1, y = self.value - 1 }
+      // Bits 4, 8 and 16 are modifiers. Both SGR finals mean a notch
+      // for vertical wheel codes. Ordinary releases remain inert.
+      if self.panel-wheel and button >= 64 and button < 96 and button % 4 < 2 and
+          (byte.as-char() == 'M' or byte.as-char() == 'm') {
+        return :some :wheel .{ cell, down = button % 4 == 1 }
+      }
+      if byte.as-char() == 'M' and button <= 28 and button % 4 == 0 {
+        if self.split-bars { return :some :pane-press cell }
+        if self.value == 1 { return :some :bar-press cell.x }
       }
       return :some :ignored
     }
@@ -181,7 +187,9 @@ ns for decoder {
   }
 
   fn _mouse(*self, timeout: i32): terminal-input {
-    let report: sgr-report = self.mouse ? (.0 | .{ split-bars = self.split-bars, invalid = self.stale-csi })
+    let report: sgr-report = self.mouse ? (.0 | .{
+      split-bars = self.split-bars, panel-wheel = self.panel-wheel, invalid = self.stale-csi,
+    })
     self.mouse = :none
     // Apply the timeout once, then yield to callbacks and their deadlines
     // even if a sender keeps supplying malformed parameters.

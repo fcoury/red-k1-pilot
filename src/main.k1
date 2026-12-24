@@ -81,6 +81,8 @@ to remember the mode between sessions.
 Add --grant-project-panel OWNER/COMMAND for the same command to export
 completed results with Ctrl-Q. Escape closes the picker and leaves a
 read-only panel. Move with j/k, arrows, g/G, PageUp/PageDown or Ctrl-B/F.
+Use the wheel over the panel to scroll without changing focus. Set
+mouse_scroll_lines in the root config (default 3, zero disables scrolling).
 Click a visible row to select it. Escape returns to editing. Click the panel
 or press Ctrl-W w to refocus it. Press q to close it.
 Add --grant-project-open OWNER/COMMAND for the same command to press Enter
@@ -166,7 +168,8 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
       session._theme-transition(previous)
     }
   }
-  // A press belongs to the current frame. Never defer it with picker keys.
+  // Mouse events belong to the current frame. Never defer them with picker keys.
+  if action is :wheel event { return session.wheel-cell(event.cell, event.down) }
   if action is :pane-press cell {
     if session.press-cell(cell, host/millis()) is :err message { session.notice = message }
     return
@@ -263,7 +266,7 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     :paste bytes -> {
       if session.paste(bytes) is :err message { session.notice = message }
     },
-    :closed or :resize or :ignored or :idle or :pane-press -> {},
+    :closed or :resize or :ignored or :idle or :pane-press or :wheel -> {},
   }
 }
 
@@ -358,7 +361,7 @@ fn _terminal-loop(session: *workspace): status {
     let actions: span[picker-action] = if session.plugins.dialog is :some prompt prompt.action-hints() else []
     let keys = _terminal-keys(session, small)
     input.split-bars = session.plugins.breadcrumb-options.split-symbols() or session.plugins.results-panel.is-some()
-    input.bind-mouse(if small :none else session._mouse-epoch())
+    session.bind-terminal-mouse(small)
     let action = if (not small) and session.plugins.dialog is :some prompt and
         prompt.next-queued() is :some event event
     else input.next-for-picker(session.timeout(), actions, keys).try
@@ -571,7 +574,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.26)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.27)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or

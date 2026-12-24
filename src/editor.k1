@@ -30,6 +30,7 @@ type config = {
   helix: bool,
   wrap: bool,
   scrolloff: ?size,
+  mouse-scroll-lines: ?size,
   relative: bool,
   light: bool,
   tabstop: size,

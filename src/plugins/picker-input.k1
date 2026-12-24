@@ -27,7 +27,7 @@ ns for plugin-dialog {
     if queue.overflow { return }
     let storage = self.storage
     if self.project is :some project and project.phase is :panel {
-      if event is :idle or event is :ignored or event is :bar-press or event is :pane-press { return }
+      if event is :idle or event is :ignored or event is :bar-press or event is :pane-press or event is :wheel { return }
       if project.panel-input is :none { project.panel-input = :some arena/init(16 * arena/kb) }
       storage = project.panel-input.!
     } else if not (event is :key or event is :arrow or event is :picker-action or event is :paste) { return }

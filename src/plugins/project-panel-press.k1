@@ -33,21 +33,46 @@ ns for workspace {
       ((not small) and self.plugins.results-panel is :some panel and panel.visible(self.current().windows))
   }
 
-  fn _accepts-panel-press(self: *workspace, panel: *results-panel): bool {
+  fn _accepts-panel-wheel(self: *workspace, panel: *results-panel): bool {
     let host = self.plugins.&
     if self.quit or self.files.is-empty() or panel.pending.is-some() or host.dialog.is-some() or
         self.agent.modal() or self.find.active() or self.command-line.non-empty() or self.chord or
         self.search.pending() or self.job.is-some() or host.query.is-some() or host.symbol-search.is-some() or
         host.overlay.lines.non-empty() { return false }
     let state = self.current()
-    require panel.visible(state.windows) and state.accepts-external-edit() and
-        (not state.vim.recording) and (not state.vim.playing) and
+    require panel.visible(state.windows) and state.mode != :search and
         host.locate(panel.owner) is :some index and host.permits-project(host.active.[index], host.project-panel)
       else { return false }
     for batch in host.queue {
       if batch.operation is :command or batch.operation is :agent { return false }
     }
     true
+  }
+
+  fn _accepts-panel-press(self: *workspace, panel: *results-panel): bool {
+    require self._accepts-panel-wheel(panel) else { return false }
+    let state = self.current()
+    state.accepts-external-edit() and (not state.vim.recording) and not state.vim.playing
+  }
+
+  // A visible export may scroll while the editor owns an unfinished
+  // command. Keep the stricter click checks at the point of dispatch.
+  fn bind-terminal-mouse(*self, small: bool) {
+    let input = self.input.&
+    let wheel = (not small) and self.plugins.results-panel is :some panel and self._accepts-panel-wheel(panel)
+    if input.panel-wheel != wheel { input.bind-mouse(:none) }
+    input.panel-wheel = wheel
+    input.bind-mouse(if small :none else if wheel :some self.plugins.press-epoch else self._mouse-epoch())
+  }
+
+  fn wheel-cell(*self, cell: point, down: bool) {
+    require self.plugins.results-panel is :some panel and results-panel/contains(self.dimensions, cell) and
+        self._accepts-panel-wheel(panel) else { return }
+    let lines = self.config.mouse-scroll-lines ? 3
+    if lines == 0 { return }
+    let previous = panel.scroll
+    panel.scroll-view(down, lines, _back(self.dimensions.height, 3).max(1), self.config.scrolloff ? 0)
+    if panel.scroll != previous { self.plugins.invalidate-presses() }
   }
 
   fn press-cell(*self, cell: point, now: u64): status {
