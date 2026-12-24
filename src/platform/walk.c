@@ -68,7 +68,7 @@ static int read_rules(struct walk *walk, int dir, const char *name) {
     unsigned char priority = !strcmp(name, ".rgignore") ? 3 : !strcmp(name, ".ignore") ? 2 :
                              !strcmp(name, ".gitignore") ? 1 : 0;
     while (fgets(line, sizeof line, file)) {
-        if (first && !strncmp(line, "\xef\xbb\xbf", 3))
+        if (walk->project && first && !strncmp(line, "\xef\xbb\xbf", 3))
             memmove(line, line + 3, strlen(line + 3) + 1);
         first = 0;
         size_t n = strcspn(line, "\r\n");
@@ -389,7 +389,8 @@ static int push_level(struct plugin_scan *s, int fd, size_t n) {
     return 0;
 }
 
-struct plugin_scan *red_scan_open(const char *root, const char *relative, int recursive) {
+static struct plugin_scan *scan_open(const char *root, const char *relative,
+                                     int recursive, int project) {
     if (!root || *root != '/' || !relative || !*relative ||
         strlen(relative) >= PATH_MAX - 1) return NULL;
     struct plugin_scan *s = calloc(1, sizeof *s);
@@ -404,6 +405,7 @@ struct plugin_scan *red_scan_open(const char *root, const char *relative, int re
     int fd = open(root, scan_flags);
 #endif
     if (fd < 0 || !s->rules) goto fail;
+    s->rules->project = project;
     if (scan_rules(s->rules, fd, 0)) goto fail;
     if (strcmp(relative, ".")) {
         char copy[PATH_MAX];
@@ -445,6 +447,10 @@ fail:
     return NULL;
 }
 
+struct plugin_scan *red_scan_open(const char *root, const char *relative, int recursive) {
+    return scan_open(root, relative, recursive, 0);
+}
+
 void red_scan_exclude(struct plugin_scan *s, uint64_t device, uint64_t inode) {
     s->private_device = device;
     s->private_inode = inode;
@@ -458,9 +464,8 @@ struct plugin_scan *red_project_scan(const char *root, int hidden,
     if (!root || !state_path || !state_id || !config_path || !config_id ||
         (hidden != 0 && hidden != 1) || strlen(root) >= PATH_MAX ||
         strlen(state_path) >= PATH_MAX || strlen(config_path) >= PATH_MAX) return NULL;
-    struct plugin_scan *s = red_scan_open(root, ".", 1);
+    struct plugin_scan *s = scan_open(root, ".", 1, 1);
     if (!s) return NULL;
-    s->rules->project = 1;
     s->rules->include_hidden = hidden;
     strcpy(s->rules->root, root);
     strcpy(s->state_path, state_path);
