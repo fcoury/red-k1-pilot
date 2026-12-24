@@ -18,7 +18,7 @@ type project-picker = {
   plan: filter-plan,
   filter-action: ?filter-action,
   sent-hidden: bool,
-  save-filters: bool,
+  save-mode: bool,
   save-hidden: bool,
   display-mode: project-mode,
   display-hidden: bool,
@@ -325,7 +325,7 @@ ns for workspace {
       // Give already queued cancellation and replacement keys priority
       // over a fast reply, without extending the callback deadline.
       let toggling = project.phase is :toggle
-      if (toggling or project.save-filters) and (not prompt.submitted) and host/millis() < item.deadline and
+      if (toggling or project.save-mode or project.save-hidden) and (not prompt.submitted) and host/millis() < item.deadline and
           (self.input.queued() or prompt.queued.next < prompt.queued.events.len()) {
         return :ok
       }
@@ -352,16 +352,14 @@ ns for workspace {
       }
       // An edit supersedes rows but keeps the requested mode. Another
       // flip supersedes the preference too. Drain it before sending again.
-      let save = if project.visibility project.save-filters and project.seq == prompt.live.seq
+      let save = if project.visibility (project.save-mode or project.save-hidden) and project.seq == prompt.live.seq
         else toggling and project.mode == project.desired
       if save {
         let data = self.plugins.data.&
         if not self._current-project-reply(item.*, batch, prompt) { return :err COMMAND_FAILED }
         let saved: status = if data.path.non-empty() and self.find(data.path).is-some() {
           :err PLUGIN_STATE_CONFLICT
-        } else if project.save-hidden {
-          data.remember-filters(item.owner, project.mode, batch.documents.project-command, project.hidden, item.deadline)
-        } else { data.remember-mode(item.owner, project.mode, item.deadline) }
+        } else { project.persist-filters(data, item.owner, batch.documents.project-command, item.deadline) }
         if saved is :err reason {
           // Cancel the suspended callback before another command can
           // reload the last committed mode. A lost worker still fails closed.
@@ -371,10 +369,6 @@ ns for workspace {
           self.plugins._append-message(reason)
           return :ok
         }
-        project.display-hidden = project.hidden
-        project.display-mode = project.mode
-        project.save-hidden = false
-        project.save-filters = false
       }
       // Paint the first match before starting the next scan block.
       if project.phase is :scanning { return :ok }

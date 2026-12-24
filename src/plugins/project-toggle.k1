@@ -68,17 +68,18 @@ ns for plugin-data {
   }
 
   fn remember-mode(*self, owner: string, mode: project-mode, deadline: u64): status {
-    self.remember-filters(owner, mode, "", false, deadline)
+    self.remember-filters(owner, :some mode, "", false, deadline)
   }
 
-  // A regex-only change keeps the stored visibility, including when
-  // this command cannot see a preference saved by a different command.
-  fn remember-filters(*self, owner: string, mode: project-mode, command: string, hidden: bool, deadline: u64): status {
+  // Merge only the confirmed changes into the owner's original values.
+  // Both regex and visibility can be masked for this invocation.
+  fn remember-filters(*self, owner: string, mode: ?project-mode, command: string,
+                      hidden: bool, deadline: u64): status {
     let owners = self.owners().try
     let entries = owners.get(owner) ? :object .0
     let saved = saved-filters/decode(entries).try
     if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
-    saved.mode = mode
+    if mode is :some changed { saved.mode = changed }
     if command.non-empty() {
       if not command.starts-with("$owner/") { return :err STORAGE_FAILURE }
       saved.hidden = hidden
@@ -108,6 +109,18 @@ ns for project-picker {
       self.panel == host.exports-project(binding) and splits == host.splits-project(binding)
   }
 
+  fn persist-filters(*self, data: *plugin-data, owner: string, command: string, deadline: u64): status {
+    if self.save-hidden {
+      let mode: ?project-mode = if self.save-mode :some self.mode else :none
+      data.remember-filters(owner, mode, command, self.hidden, deadline).try
+    } else { data.remember-mode(owner, self.mode, deadline).try }
+    self.display-hidden = self.hidden
+    self.display-mode = self.mode
+    self.save-hidden = false
+    self.save-mode = false
+    :ok
+  }
+
   fn _take-toggle(*self, params: rpc-value, query: string, current: bool): status {
     let keys: span[string] = ["handle", "seq", "query", "regex", "preview", "request_id", "status", "hidden", "action"]
     if self.visibility {
@@ -132,7 +145,9 @@ ns for project-picker {
     if self.visibility {
       self.hidden = self.sent-hidden
       self.desired = self.sent
-      self.save-filters = true
+      // Keep both changes across a burst. F6 resets mode even when
+      // Alt-R is unavailable and a later Alt-H supersedes its scan.
+      if self.filter-action != :some :visibility { self.save-mode = true }
       if self.filter-action != :some :regex { self.save-hidden = true }
       self.filter-action = :none
     }

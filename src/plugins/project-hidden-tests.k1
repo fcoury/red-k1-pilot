@@ -85,7 +85,7 @@ fn(test-runtime) masks-tagged-preferences-without-changing-unrelated-stored-valu
   let command = plugins.project-command
   let item = plugins.active.[0]
   data.commit(_json(`{"one":{"note":42}}`), u64/max-value).!
-  data.remember-filters(item.owner, :literal, command, true, u64/max-value).!
+  data.remember-filters(item.owner, :some :literal, command, true, u64/max-value).!
   let saved = data.bytes.as-span().copied-in(mem/current-arena())
   let key = _json(`{"key":"filters"}`)
   for grant in ["", "one/Other", command] {
@@ -96,7 +96,7 @@ fn(test-runtime) masks-tagged-preferences-without-changing-unrelated-stored-valu
     assert(filters.get("hidden") is :some :bool enabled and enabled == (grant == command))
     assert-equals(data.bytes.as-span(), saved)
   }
-  assert(data.remember-filters(item.owner, :regex, command, false, 0) is :err)
+  assert(data.remember-filters(item.owner, :some :regex, command, false, 0) is :err)
   assert-equals(data.bytes.as-span(), saved)
   data.remember-mode(item.owner, :regex, u64/max-value).!
   let entries = data.owners().!.get(item.owner).!
@@ -158,7 +158,7 @@ fn(test-runtime) keeps-all-shortcuts-and-ordered-badges-on-the-smallest-screen()
   plugins.dismiss-dialog()
   plugins.project-hidden = plugins.project-command
   plugins.project-panel = plugins.project-command
-  plugins.data.remember-filters("one", :literal, plugins.project-command, true, u64/max-value).!
+  plugins.data.remember-filters("one", :some :literal, plugins.project-command, true, u64/max-value).!
   let params = _visibility-picker(_with-preview(_toggle-picker(false, true), _json(PREVIEW_ACTION)), true)
   _pending-picker(session.&, :picker, _panel-picker(params)).!
   let prompt = plugins.dialog.!
@@ -184,4 +184,39 @@ fn(test-runtime) retires-navigation-and-hidden-labels-on-filter-changes() {
   assert(not plugins.grants-panel-open())
   plugins.retire-filtered-panel()
   assert(plugins.results-panel is :none)
+}
+
+fn(test-runtime) preserves-masked-literal-mode-unless-a-confirmed-reset-changes-it() {
+  for actions in ["h", "r", "rh", "hrh"] {
+    let session = _project-session()
+    defer session.release()
+    let plugins = session.plugins.&
+    plugins.dismiss-dialog()
+    plugins.project-hidden = plugins.project-command
+    let data = plugins.data.&
+    data.remember-mode("one", :literal, u64/max-value).!
+    _pending-picker(session.&, :picker, _visibility-picker(_json(PROJECT_OPEN), false)).!
+    let prompt = plugins.dialog.!
+    let project = prompt.project.!
+    assert((not project.toggle) and project.mode is :regex)
+    for key in actions {
+      _dispatch-input(session.&, if key == 'h' :toggle-hidden else :reset-filters)
+    }
+    let empty = `"query":"","status":"$PROJECT_IDLE","preview":true,"request_id":0`
+    while project.plan.take() is :some action {
+      let fields = project.begin-filter(action, prompt.live.seq)
+      project.phase = :toggle
+      prompt.batch.waiting = true
+      project.take-reply(prompt, _workspace-frame("ProjectToggle", project.seq, `$fields,$empty`)).!
+      assert(data.project-mode("one") is :ok :literal)
+    }
+    assert(project.seq == prompt.live.seq and project.save-hidden)
+    assert(project.save-mode == actions.contains-string("r"))
+    project.persist-filters(data, "one", plugins.project-command, u64/max-value).!
+    let saved = data.filters("one").!
+    assert(saved.command == plugins.project-command and saved.hidden == actions.ends-with("h"))
+    assert((saved.mode is :regex) == actions.contains-string("r"))
+    assert(not (project.save-mode or project.save-hidden))
+    assert(project.mode is :regex and not project.badges().contains-string("literal"))
+  }
 }

@@ -22,7 +22,9 @@ struct walk {
     FTS *tree;
     char root[PATH_MAX];
     int include_hidden;
+    int project;
     char *rules[MAX_RULES];
+    unsigned char priority[MAX_RULES];
     size_t base[MAX_RULES];
     size_t count;
 };
@@ -62,8 +64,13 @@ static int read_rules(struct walk *walk, int dir, const char *name) {
     FILE *file = fdopen(fd, "r");
     if (!file) { close(fd); return -1; }
     char line[MAX_PATTERN + 2];
-    int result = 0;
+    int result = 0, first = 1;
+    unsigned char priority = !strcmp(name, ".rgignore") ? 3 : !strcmp(name, ".ignore") ? 2 :
+                             !strcmp(name, ".gitignore") ? 1 : 0;
     while (fgets(line, sizeof line, file)) {
+        if (first && !strncmp(line, "\xef\xbb\xbf", 3))
+            memmove(line, line + 3, strlen(line + 3) + 1);
+        first = 0;
         size_t n = strcspn(line, "\r\n");
         if (n > MAX_PATTERN) { result = -1; break; }
         // Unescaped trailing spaces are padding. Leave an escaped space
@@ -79,6 +86,7 @@ static int read_rules(struct walk *walk, int dir, const char *name) {
         if (walk->count == MAX_RULES) { result = -1; break; }
         char *copy = strdup(line);
         if (!copy) { result = -1; break; }
+        walk->priority[walk->count] = priority;
         walk->rules[walk->count++] = copy;
     }
     if (ferror(file)) result = -1;
@@ -147,8 +155,11 @@ static int excluded_name(const struct walk *walk, const char *name) {
 
 static int ignored(struct walk *walk, const char *path, const char *name, int directory) {
     if (excluded_name(walk, name)) return 1;
-    int ignore = 0;
+    // Project searches follow the Rust walker's source precedence.
+    // Only rules from the same source use the last (deepest) match.
+    int ignore = 0, priority = 0;
     for (size_t i = 0; i < walk->count; i++) {
+        if (walk->project && walk->priority[i] < priority) continue;
         const char *rule = walk->rules[i];
         int negate = *rule == '!';
         rule += negate;
@@ -164,7 +175,10 @@ static int ignored(struct walk *walk, const char *path, const char *name, int di
             rule = pattern;
         }
         const char *target = rooted || strchr(rule, '/') ? path + walk->base[i] : name;
-        if (matches_rule(rule, target)) ignore = !negate;
+        if (matches_rule(rule, target)) {
+            ignore = !negate;
+            priority = walk->priority[i];
+        }
     }
     return ignore;
 }
@@ -342,10 +356,24 @@ void red_scan_close(struct plugin_scan *s) {
     free(s);
 }
 
+static const int scan_flags = O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC;
+
+static int git_excludes(struct walk *rules, int fd) {
+    int git = openat(fd, ".git", scan_flags);
+    if (git < 0) return 0;
+    int info = openat(git, "info", scan_flags);
+    close(git);
+    if (info < 0) return 0;
+    int failed = read_rules(rules, info, "exclude");
+    close(info);
+    return failed;
+}
+
 // Rules are relative to their directory and expire on ascent. Read them
 // through the directory descriptor that will supply the actual entries.
 static int scan_rules(struct walk *rules, int fd, size_t base) {
     size_t start = rules->count;
+    if ((!base || rules->project) && git_excludes(rules, fd)) return -1;
     if (read_rules(rules, fd, ".gitignore") || read_rules(rules, fd, ".ignore") ||
         read_rules(rules, fd, ".rgignore")) return -1;
     for (size_t i = start; i < rules->count; i++) rules->base[i] = base;
@@ -360,8 +388,6 @@ static int push_level(struct plugin_scan *s, int fd, size_t n) {
     s->levels[s->depth++] = (struct scan_level){dir, n, start};
     return 0;
 }
-
-static const int scan_flags = O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC;
 
 struct plugin_scan *red_scan_open(const char *root, const char *relative, int recursive) {
     if (!root || *root != '/' || !relative || !*relative ||
@@ -378,16 +404,6 @@ struct plugin_scan *red_scan_open(const char *root, const char *relative, int re
     int fd = open(root, scan_flags);
 #endif
     if (fd < 0 || !s->rules) goto fail;
-    int git = openat(fd, ".git", scan_flags);
-    if (git >= 0) {
-        int info = openat(git, "info", scan_flags);
-        close(git);
-        if (info >= 0) {
-            int failed = read_rules(s->rules, info, "exclude");
-            close(info);
-            if (failed) goto fail;
-        }
-    }
     if (scan_rules(s->rules, fd, 0)) goto fail;
     if (strcmp(relative, ".")) {
         char copy[PATH_MAX];
@@ -444,6 +460,7 @@ struct plugin_scan *red_project_scan(const char *root, int hidden,
         strlen(state_path) >= PATH_MAX || strlen(config_path) >= PATH_MAX) return NULL;
     struct plugin_scan *s = red_scan_open(root, ".", 1);
     if (!s) return NULL;
+    s->rules->project = 1;
     s->rules->include_hidden = hidden;
     strcpy(s->rules->root, root);
     strcpy(s->state_path, state_path);
