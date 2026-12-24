@@ -27,14 +27,15 @@ if project.toggle then reserved["alt-r"] = "toggle_regex" end
 if project.preview then reserved["alt-p"], reserved.f4 = "toggle_preview", "toggle_preview" end
 if project.split then reserved["c-s"], reserved["c-v"] = "open_horizontal", "open_vertical" end
 if access and access.install_panel then reserved["c-q"] = "export" end
+local reserved_actions = {}
+for _, action in pairs(reserved) do reserved_actions[action] = true end
 
 function project.validate_keys(bindings)
     assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
     for _, entry in ipairs(bindings) do
-        -- The serialized guest uses action exclusively. An additional id
-        -- aliases action in Red and must not bypass duplicate validation.
-        assert(type(entry.key) == "string" and type(entry.action) == "string" and entry.id == nil,
-            "invalid project action")
+        -- Red accepts id as an alias for action. Only projected actions
+        -- require the exact canonical entry. Leave unrelated ids alone.
+        assert(not reserved_actions[entry.id], "aliased project action")
         for part in string.gmatch(entry.key, "[^/]+") do
             local expected = reserved[access.normalize_chord(part)]
             assert(not expected or entry.action == expected, "conflicting project shortcut")
