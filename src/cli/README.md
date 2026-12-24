@@ -59,6 +59,7 @@ editing_model = "vim"
 theme = "red.json"
 wrap = true
 scrolloff = 3
+mouse_scroll_lines = 3
 relative_line_numbers = false
 breakindent = true
 tabstop = 4
@@ -173,6 +174,7 @@ Run `:ProjectSearch` and type a query. Wait for the final count. Press Ctrl-Q to
 | --- | --- |
 | Escape or Ctrl-C in the picker | Dismiss the picker and reveal the focused panel. |
 | j, k, Down, Up | Move one row. |
+| Wheel up or down over the panel | Scroll the list without changing focus. |
 | g, G | Move to the first or last row. |
 | PageDown, PageUp, Ctrl-F, Ctrl-B | Scroll by a page with two rows of overlap. |
 | Escape in the panel | Return to editing. A narrow window can hide the panel until you refocus it. |
@@ -181,13 +183,23 @@ Run `:ProjectSearch` and type a query. Wait for the final count. Press Ctrl-Q to
 
 Rows show an absolute path, one-based line and UTF-8 byte column, then matching text. Each row fits in 64 display cells. Edits leave the snapshot unchanged. Opening files needs the [additional panel opening grant](#open-an-exported-match). The panel disappears on plugin reload or restart. The grant adds no file access, search visibility or storage writes. Try the [disposable demo](../../README.md#keep-find-in-files-results-beside-the-editor).
 
+### Scroll an exported list
+
+Move the pointer over **Project Search Results** and scroll vertically. The title and result rows respond. The separator and the two status rows do not. The wheel keeps focus wherever it was, so you can scroll a visible list while typing in the file. If Escape hides the panel in a narrow window, use Ctrl-W w to bring it back.
+
+- **Distance.** Set `mouse_scroll_lines` in the root of the [settings file](#settings). The default is three rows per wheel event. Zero disables the wheel step. PageUp, PageDown, Ctrl-B and Ctrl-F still page with two rows of overlap.
+- **Selection.** The same result stays highlighted until it crosses the `scrolloff` margin. The margin shrinks in short windows. Scrolling against an unchanged edge leaves the selection alone.
+- **Opening.** Use Enter with the panel focused or double-click a result. [Panel opening permission](#open-an-exported-match) still applies. Scrolling never opens a file or records a search.
+
+Try the [240-match example](../../README.md#scroll-project-search-results). This setting currently applies only to exported project results.
+
 ### Click an exported match
 
 With `--grant-project-panel`, a left click on a visible result selects it and focuses the panel. A click on the title or blank panel space keeps the current selection and ends any pending double-click. On narrow screens Escape may hide the list. Use Ctrl-W w to bring it back.
 
 To open a result, [enable panel opening](#open-an-exported-match) and double-click the same row within 400 ms. You can click anywhere across that row. Opening uses the current pane and keeps the panel focused. A read-only panel never opens a file.
 
-The editor asks the terminal for mouse reports while the panel is visible. This can affect native text selection. Close the panel with q to release mouse tracking unless breadcrumb clicks also need it. Use the keyboard to scroll. See the [mouse demo](../../README.md#click-a-project-search-result) and [limits](../../reports/phase-9.5-g-26/README.md#limits-and-rollback).
+The editor asks the terminal for mouse reports while the panel is visible. This can affect native text selection. Close the panel with q to release mouse tracking unless breadcrumb clicks also need it. Use the wheel over the panel or page with the keyboard. See the [mouse demo](../../README.md#click-a-project-search-result) and [limits](../../reports/phase-9.5-g-26/README.md#limits-and-rollback).
 
 ### Open an exported match
 

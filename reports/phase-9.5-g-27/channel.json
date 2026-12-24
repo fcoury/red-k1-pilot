@@ -1,0 +1,34 @@
+{
+  "debug": [
+    "authorized",
+    "keyboard",
+    "search-only",
+    "picker-only",
+    "replace",
+    "dense"
+  ],
+  "release": [
+    "authorized",
+    "keyboard",
+    "search-only",
+    "picker-only",
+    "replace",
+    "dense"
+  ],
+  "sanitize": [
+    "authorized",
+    "keyboard",
+    "search-only",
+    "picker-only",
+    "replace",
+    "dense"
+  ],
+  "asan": [
+    "authorized",
+    "keyboard",
+    "search-only",
+    "picker-only",
+    "replace",
+    "dense"
+  ]
+}

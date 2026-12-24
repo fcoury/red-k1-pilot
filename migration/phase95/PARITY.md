@@ -2,6 +2,10 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.27 scrolling with the wheel
+
+Compare [the wheel journeys](../../phase95g27/contract.md) by visible row text, ANSI selection, file, cursor, dirty state, split, both histories and disk bytes. Use the next key to check focus. Confirm that the worker receives no navigation request until a separate authorized Enter or double-click. Exercise zero, large distances, resize, stale reports and partial input. Preserve the existing mode when K1 and Rust start in different modes.
+
 ## Batch G.26 selecting and opening with the mouse
 
 Compare [SGR button reports](../../phase95g26/contract.md) in real terminals. Check the selected row using ANSI backgrounds, the active file, cursor, split, dirty flag, histories and saved bytes. Keep fast click pairs in one input burst and verify the exact 400 ms cutoff independently with a supplied monotonic timestamp. Check the transition between visible, hidden and closed panels, including the case where a breadcrumb grant independently owns terminal mouse tracking.

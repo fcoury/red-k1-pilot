@@ -1,5 +1,13 @@
 # Findings
 
+## Batch G.27
+
+The first draft skipped the bounds check for zero. Growing a 10-row terminal to 26 rows at the bottom of 44 matches then opened line 44 instead of 41. Wheel steps now pass through the same bounds check as keyboard pages. Both Rust profiles panicked when an oversized margin left inverted bounds after growing a short list. K1 keeps the last available result selected in that case.
+
+The settings reader missed quoted names and rejected signed zero. Normalize the supported wheel key before duplicate detection. A pending Vim g also needs to keep the wheel out of the panel until the second key arrives. See the [retained checks](../../phase95g27/review_wheel.py).
+
+The K1 Vim subset already stayed in Normal on v in G.26. Both Rust and K1 keep their prior mode during scrolling. A separate Helix control verifies that K1 preserves actual Select mode. Full Vim Visual mode and additional Rust keymap prefixes remain outside this batch.
+
 ## Batch G.26
 
 An invalid control or high byte inside an unfinished mouse report returned the remaining bytes to the ordinary key decoder. Both reviewers reproduced a carriage return opening a result and a NUL inserting the suffix into an unsaved buffer. K1 now drains the damaged report. The [review cases](../../phase95g26/review_click.py) check both contexts, recovery of the next command, embedded mouse reports, bracketed paste and cancellation.

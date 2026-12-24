@@ -183,7 +183,7 @@ event	file:saved	file:saved	B	partial	reports/phase-9.5-b/README.md
 event	filesystem:changed:<id>	filesystem:changed:<id>	E	open	-
 event	lsp:progress	lsp:progress	E	partial	reports/phase-9.5-g-6/README.md
 event	mode:changed	mode:changed	B	partial	reports/phase-9.5-b/README.md
-event	panel:event:<id>	panel:event:<id>	D	partial	reports/phase-9.5-g-26/README.md
+event	panel:event:<id>	panel:event:<id>	D	partial	reports/phase-9.5-g-27/README.md
 event	process:<id>	process:<id>	E	partial	reports/phase-9.5-e/README.md
 event	search:cleared	search:cleared	B	partial	reports/phase-9.5-g-2/README.md
 event	search:highlighted	search:highlighted	B	partial	reports/phase-9.5-g-2/README.md

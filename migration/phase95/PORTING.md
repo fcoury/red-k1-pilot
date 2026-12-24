@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.27.** Share [the scroll calculation](../../src/plugins/project-panel.k1) between wheel events and keyboard paging. [Rust](../../reference/src/plugin/panel.rs#L3091) first bounds the viewport offset. Only a changed offset can move the selection into the permitted margin. A zero wheel step can still correct an old offset after growth. Saturate before adding and keep the lower selection bound within the list even if a resized viewport leaves fewer matches than the margin.
+
+[Wheel input](../../src/plugins/project-panel-press.k1) and clicks share a rectangle and ownership checks. Only clicks can take focus. A wheel event leaves any completed first press attached to its original result. An unfinished mouse report expires across viewport changes. Preserve the stricter click guards when the editor owns an edit or operator.
+
 **Batch G.26.** [Rust](../../reference/src/plugin/panel.rs#L5825) remembers a panel ID, row ID and monotonic timestamp. The snapshot is immutable in K1. Keep the row index and time inside the exporting [panel](../../src/plugins/project-panel-press.k1) so replacement or removal automatically ends the pair. Resolve each press against the painted panel and scroll position. Do not reuse screen coordinates as row identity.
 
 The [terminal decoder](../../src/cli/input.k1) consumes incomplete mouse reports across polls. A report belongs to the view where it started. Invalidate it across resize, scroll, focus or owner changes. Drain malformed input so its suffix cannot execute as keys, without blocking callbacks or terminal shutdown. Double-click uses the same activation path as Enter.

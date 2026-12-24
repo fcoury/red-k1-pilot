@@ -2,6 +2,25 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.27 checks
+
+Read the [contract](../phase95g27/contract.md), [protocol](../phase95g27/abi.md) and [review results](../reports/phase-9.5-g-27/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g27/inventory_wheel.py --diagnose
+env -u NO_COLOR python3 -B phase95g27/verify_wheel.py
+env -u NO_COLOR python3 -B phase95g27/channel_wheel.py
+env -u NO_COLOR python3 -B phase95g27/live_wheel.py
+env -u NO_COLOR python3 -B phase95g27/inventory_wheel.py
+env -u NO_COLOR python3 -B phase95g27/review_wheel.py
+env -u NO_COLOR python3 -B phase95g27/regressions_wheel.py
+```
+
+Use `verify_wheel.py --score` only after freezing the candidate. Add `--scored` to the five checks that follow it. The [terminal](../reports/phase-9.5-g-27/terminal_wheel.py) and [leak](../reports/phase-9.5-g-27/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-27/quiet_check.py) after all other terminal checks exit.
+
 ## Phase 9.5G.26 checks
 
 Read the [contract](../phase95g26/contract.md), [protocol](../phase95g26/abi.md) and [review results](../reports/phase-9.5-g-26/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.

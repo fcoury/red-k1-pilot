@@ -176,3 +176,7 @@ compatibility	panel_mouse_pair	reference/src/plugin/panel.rs	Match complete pres
 compatibility	panel_mouse_capture	src/main.k1	Enable SGR reporting for visible panels while respecting existing breadcrumb ownership and restoring on exit	partial
 compatibility	panel_mouse_activation	src/plugins/project-panel-press.k1	Select in the host and reuse the G.25 activation owner only for a second valid press on the same row	partial
 compatibility	mouse_input_recovery	src/cli/input.k1	Drain malformed reports without dispatching trailing mouse bytes as editor input and allow genuine cancellation	review-1
+compatibility	panel_wheel	reference/src/editor.rs	Route only complete vertical notches over a visible results panel without changing focus or calling the worker	partial
+compatibility	panel_scroll_view	reference/src/plugin/panel.rs	Share clamping and scroll margins with page keys, refit even a zero step after resize and keep inverted bounds safe	review-1
+compatibility	mouse_scroll_lines	src/cli/settings.k1	Normalize the root wheel setting before checking duplicates and parse nonnegative decimal values including signed zero	review-1
+compatibility	pending_panel_wheel	src/plugins/project-panel-press.k1	Preserve counts and operators without consuming pending Vim g, search or command keys	review-1

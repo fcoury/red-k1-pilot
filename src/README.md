@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L835). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L838). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a wheel event in Project Search Results
+
+1. The [settings reader](cli/settings.k1) parses `mouse_scroll_lines`. The [decoder](cli/input.k1) recognizes vertical wheel reports only while an eligible panel is visible.
+2. The [workspace](plugins/project-panel-press.k1) checks the current panel and pointer cell. It leaves editor focus and pending input intact.
+3. The [panel](plugins/project-panel.k1) shares scroll bounds and selection margins with keyboard paging. Only a later Enter or authorized double-click can request navigation.
 
 ## Follow a mouse press in Project Search Results
 

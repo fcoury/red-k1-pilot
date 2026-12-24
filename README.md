@@ -31,6 +31,22 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Scroll project search results
+
+After building the editor and plugin worker, run the [temporary 240-match demo](examples/panel-wheel/preview.py) in a mouse-capable terminal.
+
+```fish
+env -u NO_COLOR python3 -B examples/panel-wheel/preview.py
+```
+
+1. **Search.** Run `:ProjectSearch`, type `sky.stroke` and wait for **240 matches**.
+2. **Export.** Press Ctrl-Q, then Escape to focus the results panel.
+3. **Scroll.** Roll down one notch over the list. With the default settings, result 4 is at the top and result 7 is highlighted. The editor still shows `start.rs`.
+4. **Open.** Press Enter to jump to `ink.rs` at line 18, column 5. You can also double-click any visible match.
+5. **Keep editing.** Escape returns focus to the file. If the panel remains visible, scrolling over it keeps the cursor in the file. Ctrl-W w refocuses the list. Press q in the panel to close it and `:qa!` to exit.
+
+The [wheel setting](src/cli/README.md#scroll-an-exported-list) controls the number of rows per notch. Scrolling works on read-only panels too.
+
 ## Click a project search result
 
 After building both binaries, run the [disposable two-file demo](examples/panel-mouse/preview.py) in a terminal with mouse support.
@@ -502,7 +518,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L835) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L838) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -570,6 +586,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-24` | [Keep completed searches in a read-only results panel](reports/phase-9.5-g-24/README.md) |
 | `phase-9.5-g-25` | [Open exported results in the current pane](reports/phase-9.5-g-25/README.md) |
 | `phase-9.5-g-26` | [Select and open results with the mouse](reports/phase-9.5-g-26/README.md) |
+| `phase-9.5-g-27` | [Scroll project search results with the wheel](reports/phase-9.5-g-27/README.md) |
 
 ## Earlier in-memory preview
 
