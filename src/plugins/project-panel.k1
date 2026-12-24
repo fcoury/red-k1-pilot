@@ -76,6 +76,12 @@ type results-panel = {
   focused: bool,
 }
 
+ns for picker-location {
+  fn panel-label(self, detail: string): string {
+    "${self.path}:${self.line + 1}:${self.column-byte + 1}: $detail"
+  }
+}
+
 ns for results-panel {
   fn from-picker(prompt: *plugin-dialog, turn: size): result[*results-panel, string] {
     _copy-panel(prompt, turn, false)
@@ -93,7 +99,7 @@ ns for results-panel {
       require item.preview is :some location else { return :err COMMAND_FAILED }
       let mark = frame.mark()
       defer frame.pop-to-mark(mark)
-      let text = "${location.path}:${location.line + 1}:${location.column-byte + 1}: ${item.detail}"
+      let text = location.panel-label(item.detail)
       if text.len() > available { return :err COMMAND_FAILED }
       available = available - text.len()
       rows.[it-index] = text.copied-in(storage)

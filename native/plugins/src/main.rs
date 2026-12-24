@@ -88,6 +88,12 @@ impl Guest {
     fn load(msg: &Value, manifest: Option<&package::Manifest>) -> Result<(Self, Value)> {
         let source = msg["source"].as_str().unwrap_or_default();
         ensure!(source.len() <= 512 * 1024, "source too large");
+        if let Some(restore) = msg.get("project_panel_restore") {
+            ensure!(
+                restore == true && msg["project_panel"] == true,
+                "invalid project panel restore grant"
+            );
+        }
         if let Some(open) = msg.get("project_panel_open") {
             ensure!(
                 open == true && msg["project_panel"] == true && msg["project_open"] == true,
@@ -169,6 +175,7 @@ impl Guest {
                     fields.remove("project_preview");
                     fields.remove("project_panel");
                     fields.remove("project_panel_open");
+                    fields.remove("project_panel_restore");
                 }
                 if msg["project_search"] == true {
                     config["project_search"] = true.into();
@@ -178,6 +185,7 @@ impl Guest {
                     config["project_preview"] = (msg["project_preview"] == true).into();
                     config["project_panel"] = (msg["project_panel"] == true).into();
                     config["project_panel_open"] = (msg["project_panel_open"] == true).into();
+                    config["project_panel_restore"] = (msg["project_panel_restore"] == true).into();
                     if msg["project_open"] == true {
                         config["project_root"] = msg["project_root"].clone();
                         config["project_split"] = (msg["project_split"] == true).into();
@@ -295,7 +303,10 @@ impl Guest {
                 Self::Husk(_) => Err(LOAD),
             };
         }
-        if matches!(op, "project_panel_close" | "project_panel_activate") {
+        if matches!(
+            op,
+            "project_panel_close" | "project_panel_activate" | "project_panel_restore"
+        ) {
             return match self {
                 Self::Lua(vm) => vm.project_panel_event(msg),
                 Self::Husk(_) => Err(FAILED),

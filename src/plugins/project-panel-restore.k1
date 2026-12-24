@@ -1,0 +1,126 @@
+// Startup retains identities and coordinates only. The callback queue
+// pins the project generation and runs after editor:state_restored.
+type panel-restore = { session: u64, file: size, epoch: u64, deadline: u64 }
+
+fn _results-visibility(value: rpc-value): ?bool {
+  require _only-fields(value, ["panels", "focused"]) and value.get("focused") is :some :null and
+      value.get("panels") is :some :array panels and panels.len() == 1 else { return :none }
+  let intent = panels.[0]
+  require _only-fields(intent, ["id", "kind", "side", "vertical_size", "visible"]) and
+      intent.get("id") is :some :str "project-search-results" and intent.get("kind") is :some :str "row" and
+      intent.get("visible") is :some :bool visible and intent.get("side") is :some :str "right" and
+      _unsigned(intent.get("vertical_size")) == :some RESULTS_WIDTH else { return :none }
+  :some visible
+}
+
+ns for plugin-host {
+  fn grants-panel-restore(self: *plugin-host): bool {
+    let command = self.restore.panel-command
+    command.non-empty() and command == self.project-command and command == self.project-panel and
+      self.restore.owner.non-empty() and self.restore.owner != command.split-once("/").before and
+      self.restore.session-path.non-empty() and self.restore.cwd.non-empty() and self.data.path.non-empty()
+  }
+
+  fn queue-panel-restore(*self) {
+    require self.restore.pending-panel is :some pending else { return }
+    let generation = self.restore.project-generation
+    if generation == 0 and (self.staging.is-some() or self.startup.non-empty()) { return }
+    self.restore.pending-panel = :none
+    if generation != 0 and not self.restore.cancelled {
+      let _ = self.enqueue(:panel-restore pending, [generation], `"op":"project_panel_restore"`)
+    }
+  }
+}
+
+// Both views borrow the active file until its revision changes. Match
+// Project Search's LF-delimited lines and UTF-8 byte columns.
+type restored-row = { location: picker-location, detail: string }
+
+fn _as-restored-row(seed: rpc-value, command: string, cwd: string, path: string, text: string): ?restored-row {
+  require _only-fields(seed, ["command", "path", "line", "column", "detail"]) and
+      seed.get("command") is :some :str grant and grant == command and
+      picker-location/parse(seed) is :ok saved and _restore-leaf(cwd, saved.path) == :some saved.path and
+      workspace-path(cwd, saved.path) == path and _valid-project-query(path) and _safe(path) == path and
+      seed.get("detail") is :some :str expected and expected.len() <= MATCH_DETAIL_BYTES and
+      _valid-project-query(expected) and not expected.contains-string("\t") else { return :none }
+  for line in text.split("\n") {
+    if it-index != saved.line { continue }
+    let detail = if line.ends-with("\r") line.take(line.len() - 1) else line
+    if detail != expected or saved.column-byte >= detail.len() or
+        not _project-boundary(detail.span-bytes(), saved.column-byte) { return :none }
+    return :some .{ location = saved | .{ path }, detail }
+  }
+  :none
+}
+
+fn _panel-restored(reply: rpc-value, request: size): bool {
+  _only-fields(reply, ["id", "effects", "restored_panel"]) and
+    _unsigned(reply.get("id")) == :some request and reply.get("restored_panel") is :some :bool true and
+    reply.get("effects") is :some :array effects and effects.is-empty()
+}
+
+ns for workspace {
+  // Reopen both files before sending and publishing. The tracked state
+  // identity rejects replacements even when the new bytes are identical.
+  fn _checked-panel-row(*self, item: plugin, pending: panel-restore): ?restored-row {
+    let plugins = self.plugins.&
+    let startup = plugins.restore
+    let data = plugins.data
+    require plugins.grants-panel-restore() and (not startup.cancelled) and
+        item.generation == startup.project-generation and item.explicit-startup and
+        plugins.permits-project(item, startup.panel-command) and
+        plugins.locate(pending.session) is :some index and
+        plugins.results-panel is :none and plugins.dialog is :none and (not self.agent.modal()) and
+        self.document-epoch == pending.epoch and self._active-document(pending.file, 0) and
+        self.current().windows.split is :single and (not self.current().file.dirty()) and
+        self.root == startup.cwd and resolve-root(".") is :ok cwd and cwd == self.root and
+        data.identity == startup.state-id and data.bytes.non-empty() else { return :none }
+    let session = plugins.active.[index]
+    require startup.permits(session) and (not session.packaged) and session.path == startup.session-path
+      else { return :none }
+    let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
+    let identity: file-identity = .0
+    let n = host/load-private(data.path.to-c(), bytes.data-ptr(), bytes.len(), identity.&)
+    require n >= 0 and n.as-size() == data.bytes.len() and identity == data.identity and
+        bytes.take(n.as-size()).as-span() == data.bytes.as-span() and data.owners() is :ok owners and
+        owners.get(item.owner) is :some entries and entries.get("exported_panel:$cwd") is :some seed
+      else { return :none }
+    let path = self.files.[self.active].path()
+    let current = self.current().file.map.bytes
+    require _as-restored-row(seed, startup.panel-command, cwd, path, string/wrap-bytes(current)) is :some row and
+        _restore-leaf(cwd, path) is :some leaf and self._session-text(leaf, bytes) is :ok disk and disk == current and
+        host/child-current(session.child) == 1 and host/child-current(item.child) == 1 and
+        host/millis() < pending.deadline and not self.input.queued() else { return :none }
+    :some row
+  }
+
+  fn _deliver-panel-restore(*self, item: *plugin, batch: *plugin-batch, pending: panel-restore):
+      result[?string, string] {
+    if not batch.sent {
+      if host/child-read(item.child, self.plugins.receive.data-ptr(), self.plugins.receive.len()) != 0 {
+        return :err COMMAND_FAILED
+      }
+      require self._checked-panel-row(item.*, pending) is :some row else { return :ok :some "" }
+      let location = row.location
+      let data = json/to-string(.{ path = location.path, line = location.line, column = location.column-byte,
+                                   detail = row.detail })
+      let fields = self._delivery-fields(item.*, batch).try
+      item.send(`$fields,"row":$data`).try
+      batch.sent = true
+    }
+    require item.*.read(self.plugins.receive).try is :some reply else { return :ok :none }
+    if not _panel-restored(reply, item.last-id) { return :err COMMAND_FAILED }
+    require self._checked-panel-row(item.*, pending) is :some row and host/millis() < item.deadline
+      else { return :ok :some "" }
+    let storage = arena/init(32 * arena/kb)
+    let rows = storage.alloc-buffer[string](1)
+    rows.[0] = row.location.panel-label(row.detail).copied-in(storage)
+    self.plugins.results-panel = :some storage.push[results-panel](.{
+      storage, owner = item.generation, handle = 0, turn = 1, rows = rows.as-span(),
+      targets = [], pending = :none, last-press = :none, selected = 0, scroll = 0, focused = false,
+    })
+    self.plugins.invalidate-presses()
+    self.plugins.repaint = true
+    :ok :some ""
+  }
+}

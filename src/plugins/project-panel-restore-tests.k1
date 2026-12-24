@@ -1,0 +1,110 @@
+fn(test) requires-independent-restore-and-matching-panel-grants() {
+  let flag = "--grant-project-panel-restore"
+  let search = "--grant-project-search"
+  let panel = "--grant-project-panel"
+  let command = "one/Mark"
+  assert(_run([flag]) is :err "--grant-project-panel-restore requires OWNER/COMMAND")
+  assert(_run([flag, "one"]) is :err "--grant-project-panel-restore requires OWNER/COMMAND")
+  assert(_run([flag, command, flag, command]) is :err "Duplicate project panel restore grant")
+  let mismatch = "--grant-project-panel-restore requires --grant-project-panel for the same OWNER/COMMAND"
+  assert(_run([flag, command, search, command]) == :err mismatch)
+  for grant in ["two/Mark", "one/Other"] {
+    assert(_run([flag, grant, search, command, panel, command]) == :err mismatch)
+  }
+  assert(_run([flag, command, search, command, panel, command]) is
+    :err "--grant-project-panel-restore requires --grant-restore for a different owner")
+}
+
+fn(test) ignores-invalid-panel-intent-only-in-granted-v2-restores() {
+  let intent = `{"id":"project-search-results","kind":"row","visible":true,"side":"right","vertical_size":64}`
+  let panels = _json(`{"panels":[$intent],"focused":null}`)
+  let saved = _with-field(_saved-session(_saved-entry(7)), "panels", panels)
+  assert(_restore-snapshot(saved, "/project") is :err)
+  assert(_read-session(saved, "/project", true).!.show-panel)
+  assert(_read-session(_with-field(saved, "version", :uint 1), "/project", true) is :err)
+  for key in ["id", "kind", "visible", "side", "vertical_size", "text"] {
+    let invalid = _with-field(_json(intent), key, :bool false)
+    let changed = _with-field(panels, "panels", :array [invalid])
+    if key == "visible" { assert(_results-visibility(changed) is :some false) }
+    else { assert(_results-visibility(changed) is :none) }
+    let accepted = _read-session(_with-field(saved, "panels", changed), "/project", true).!
+    assert(not accepted.show-panel)
+    assert-equals(accepted.target, 7)
+  }
+  assert(_results-visibility(_with-field(panels, "focused", :str "project-search-results")) is :none)
+  assert(_results-visibility(_json(`{"panels":[$intent,$intent],"focused":null}`)) is :none)
+}
+
+fn(test) matches-only-a-complete-printable-line-at-a-real-byte-boundary() {
+  let seed = _json(`{"path":"doc","command":"one/Mark","line":1,"column":3,"detail":"é amber"}`)
+  let text = "other\né amber\n"
+  let path = "/project/doc"
+  let command = "one/Mark"
+  let row = _as-restored-row(seed, command, "/project", path, text).!
+  assert-equals(row.location.panel-label(row.detail), "/project/doc:2:4: é amber")
+  for column in [1u64, 8u64, 9u64] {
+    let invalid = _with-field(seed, "column", :uint column)
+    assert(_as-restored-row(invalid, command, "/project", path, text) is :none)
+  }
+  for name in ["/project/doc", ".doc", "other", "../doc", "./doc"] {
+    let invalid = _with-field(seed, "path", :str name)
+    assert(_as-restored-row(invalid, command, "/project", path, text) is :none)
+  }
+  for detail in ["é\tamber", "é\ramber", "é\namber"] {
+    let invalid = _with-field(seed, "detail", :str detail)
+    assert(_as-restored-row(invalid, command, "/project", path, "other\n$detail\n") is :none)
+  }
+  assert(_as-restored-row(seed, "one/Other", "/project", path, text) is :none)
+  assert(_as-restored-row(seed, command, "/project", path, "other\né amber!") is :none)
+}
+
+fn(test) accepts-only-the-correlated-panel-restore-acknowledgement() {
+  let reply = _json(`{"id":7,"effects":[],"restored_panel":true}`)
+  assert(_panel-restored(reply, 7))
+  assert(not _panel-restored(reply, 8))
+  for key in ["call", "row", "error", "effects", "restored_panel", "project_open"] {
+    assert(not _panel-restored(_with-field(reply, key, :null), 7))
+  }
+  assert(not _panel-restored(_json(`{"id":7,"effects":[],"id":7,"restored_panel":true}`), 7))
+}
+
+fn(test-runtime) keeps-scoped-panel-rows-out-of-guest-storage() {
+  let session = _state-session(.0)
+  defer session.release()
+  let item = session.plugins.active.[0]
+  let params = _json(`{"key":"exported_panel:/project"}`)
+  assert(session._storage-request(item, "GetStorage", params) is :err)
+  assert(session._storage-request(item, "SetStorage", _with-field(params, "value", :null)) is :err)
+  assert(session.plugins.data.bytes.is-empty())
+}
+
+fn(test-runtime) queues-one-panel-turn-after-ready-and-never-retargets-a-replacement() {
+  let session: workspace = .0
+  defer session.release()
+  let plugins = session.plugins.&
+  let startup = plugins.restore.&
+  plugins.activate(_subscriber("session")).!
+  startup.pending-panel = :some .{ session = 1, file = 0, epoch = 1, deadline = u64/max-value }
+  plugins.startup = [.0 | .{ path = "/tmp/search.lua" }]
+  plugins.queue-panel-restore()
+  assert(startup.pending-panel.is-some())
+  plugins.startup = []
+  let search = _example-plugin("search", "Mark")
+  search.reads-project = true
+  search.explicit-startup = true
+  plugins.activate(search).!
+  plugins.queue-panel-restore()
+  plugins.queue-panel-restore()
+  assert-equals(plugins.queue.len(), 2)
+  assert(plugins.queue.[0].operation is :ready)
+  let batch = plugins.queue.[1]
+  assert(batch.operation is :panel-restore pending and pending.session == 1)
+  assert-equals(batch.generations, [2u64])
+  assert-equals(batch.fields, `"op":"project_panel_restore"`)
+  plugins.activate(_example-plugin("search", "Mark")).!
+  plugins.remove-first()
+  assert(session.poll-callback() is :none)
+  assert(plugins.queue.is-empty())
+  assert(plugins.results-panel is :none)
+  assert(plugins.locate(3).is-some())
+}

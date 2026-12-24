@@ -2,7 +2,7 @@
 // Capture generation IDs, never references to the movable active list.
 // Its encoded fields and recipient list stay on the heap until dequeue.
 type plugin-operation = either {
-  command, agent, ready, event, saved, panel-close, panel-activate({ handle: size, turn: size }),
+  command, agent, ready, event, saved, panel-close, panel-restore(panel-restore), panel-activate({ handle: size, turn: size }),
 }
 type plugin-batch = {
   operation: plugin-operation,
@@ -217,6 +217,7 @@ ns for workspace {
   // Forbid unsolicited output before sending a request. Any protocol
   // failure, timeout or EOF retires just this generation.
   fn _deliver(*self, item: *plugin, batch: *plugin-batch): result[?string, string] {
+    if batch.operation is :panel-restore pending { return self._deliver-panel-restore(item, batch, pending) }
     if batch.operation is :panel-activate { return self._deliver-activation(item, batch) }
     if self.plugins.outline is :some flow and flow.pending {
       self._advance-symbols(flow, item.*, batch).try

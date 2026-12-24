@@ -150,6 +150,7 @@ ns for workspace {
     let suppressed = self.find.suppressed
     let message = self.poll-callback()
     if self._poll-startup() is :some notice { message = :some notice }
+    plugins.queue-panel-restore()
     // Keep a typed command visible. The callback log remains available.
     if self.command-line.non-empty() { return false }
     if message is :some text { self.set-notice(text); return true }

@@ -163,6 +163,8 @@ local function bind(group, field, method, ...)
         for i = 1, n do
             params[names[i]] = select(i, ...)
         end
+        if method == "GetStorage" and project and project.panel
+                and project.panel.read_seed(params.key, callback) then return end
         return call(method, params, callback, method == "DocumentSnapshot")
     end
 end

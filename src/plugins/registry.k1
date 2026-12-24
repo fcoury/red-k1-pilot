@@ -292,6 +292,9 @@ ns for plugin-host {
     current.generation = self.generation
     self.bind-progress(current)
     self.save.bind(current)
+    if current.explicit-startup and current.reads-project and self.restore.project-generation == 0 {
+      self.restore.project-generation = current.generation
+    }
     self.active.append-in(heap, current)
     :ok
   }

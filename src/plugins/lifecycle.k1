@@ -91,7 +91,10 @@ ns for plugin-load {
     item.reads-workspace-symbols = access-fields.non-empty() and item.path == plugins.workspace-symbols.path
     item.reads-references = access-fields.non-empty() and item.path == plugins.references.path
     item.reads-progress = access-fields.non-empty() and item.path == plugins.progress.path
-    let fields = `"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare$access-fields`
+    let restore = if item.explicit-startup and item.reads-project and plugins.grants-panel-restore() {
+      `,"project_panel_restore":true`
+    } else ""
+    let fields = `"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare$access-fields$restore`
     if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     item.send(fields)
   }

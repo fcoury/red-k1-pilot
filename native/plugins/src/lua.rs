@@ -688,6 +688,7 @@ impl Plugin {
             access.set("preview", config["project_preview"] == true)?;
             if config["project_panel"] == true {
                 access.set("panel_open", config["project_panel_open"] == true)?;
+                access.set("panel_restore", config["project_panel_restore"] == true)?;
                 access.set(
                     "install_panel",
                     lua.load(include_str!("project_panel.lua"))
@@ -1086,21 +1087,35 @@ impl Plugin {
 
     pub(super) fn project_panel_event(&self, msg: &Value) -> Reply {
         let callback = self.panel_event.as_ref().ok_or(FAILED)?;
-        let handle = msg["handle"].as_u64().ok_or(FAILED)?;
-        let turn = msg["turn"].as_u64().ok_or(FAILED)?;
+        let restore = msg["op"] == "project_panel_restore";
         let activate = msg["op"] == "project_panel_activate";
         if !self.active
             || msg["id"].as_u64().is_none()
             || msg.get("theme").is_some_and(|v| !v.is_string())
             || !msg.as_object().is_some_and(|fields| {
                 fields.keys().all(|key| {
-                    matches!(key.as_str(), "id" | "op" | "handle" | "turn" | "theme")
+                    matches!(key.as_str(), "id" | "op" | "theme")
+                        || restore && key == "row"
+                        || !restore && matches!(key.as_str(), "handle" | "turn")
                         || activate && matches!(key.as_str(), "index" | "row_id")
                 })
             })
         {
             return Err(FAILED);
         }
+        let (handle, turn, seed) = if restore {
+            let row = &msg["row"];
+            if !row.is_object() {
+                return Err(FAILED);
+            }
+            (0, 1, Some(self.lua.to_value(row).map_err(|_| FAILED)?))
+        } else {
+            (
+                msg["handle"].as_u64().ok_or(FAILED)?,
+                msg["turn"].as_u64().ok_or(FAILED)?,
+                None,
+            )
+        };
         let row = if activate {
             Some((
                 msg["index"].as_u64().ok_or(FAILED)?,
@@ -1109,15 +1124,18 @@ impl Plugin {
         } else {
             None
         };
-        // Neither operation inherits a command, document or storage grant.
+        // Panel callbacks inherit no command, document or storage grant.
         self.begin(&Value::Null);
         let outcome =
-            callback.call::<mlua::Value>((handle, turn, row.map(|r| r.0), row.map(|r| r.1)));
+            callback.call::<mlua::Value>((handle, turn, row.map(|r| r.0), row.map(|r| r.1), seed));
         let state = std::mem::take(&mut *self.state.lock().unwrap());
-        if !state.effects.messages.is_empty() {
+        if state.violation || !state.effects.messages.is_empty() {
             return Err(FAILED);
         }
         let returned = outcome.map_err(|_| FAILED)?;
+        if restore {
+            return Ok(json!({"effects":[], "restored_panel":true}));
+        }
         if let Some((index, row_id)) = row {
             let location = decode(&self.lua, returned)?;
             return Ok(json!({"effects":[], "project_panel_open":{

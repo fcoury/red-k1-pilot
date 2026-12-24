@@ -11,6 +11,10 @@ type startup-restore = {
   file-count: size,
   cancelled: bool,
   attempted: bool,
+  session-path: string,
+  panel-command: string,
+  project-generation: u64,
+  pending-panel: ?panel-restore,
 }
 
 ns for startup-restore {
@@ -138,7 +142,8 @@ ns for workspace {
     require owners.get(item.owner) is :some entries and startup.latest(entries) is :some latest else {
       return :err INVALID_RESTORE
     }
-    let snapshot = _restore-snapshot(latest, startup.cwd).try
+    let opted-in = startup.panel-command.non-empty() and startup.session-path == item.path and not item.packaged
+    let snapshot = _read-session(latest, startup.cwd, opted-in).try
     let stage: restore-stage = .0
     defer stage.release()
     let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
@@ -177,6 +182,11 @@ ns for workspace {
     if plugins.subscribed("editor:state_restored") {
       let windows = self._window-list-with-paths(false)
       self._publish("editor:state_restored", `{"windows":$windows,"cause":"RestoreEditorState"}`)
+    }
+    if snapshot.show-panel and plugins.results-panel is :none {
+      startup.pending-panel = :some .{
+        session = item.generation, file = active, epoch = self.document-epoch, deadline = host/millis() + PLUGIN_TIMEOUT,
+      }
     }
     self.notice = "Session restored"
     :ok response

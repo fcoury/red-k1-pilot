@@ -4,7 +4,7 @@ let MAX_RESTORE_FILES: size = 16
 let INVALID_RESTORE: string = "Invalid session snapshot"
 type saved-view = { grapheme: size, line: size, top: size, left: size, skip-column: size }
 type saved-buffer = { index: u64, path: string, dirty: bool, view: saved-view }
-type saved-session = { buffers: span[saved-buffer], current: u64, target: u64, window: saved-view, wrap: bool }
+type saved-session = { buffers: span[saved-buffer], current: u64, target: u64, window: saved-view, wrap: bool, show-panel: bool }
 
 // Red accepts usize coordinates. Bound the unsigned input before adding
 // a window-relative row or converting to K1's signed indexes.
@@ -53,6 +53,10 @@ fn _restore-window(layout: rpc-value): result[{ target: u64, window: saved-view,
 }
 
 fn _restore-snapshot(value: rpc-value, cwd: string): result[saved-session, string] {
+  _read-session(value, cwd, false)
+}
+
+fn _read-session(value: rpc-value, cwd: string, opted-in: bool): result[saved-session, string] {
   let fields: span[string] = [
     "version", "cwd", "saved_at", "buffers", "current_buffer_index", "window_layout", "panels",
   ]
@@ -62,7 +66,11 @@ fn _restore-snapshot(value: rpc-value, cwd: string): result[saved-session, strin
       _document-revision(value.get("current_buffer_index")) is :some current and
       value.get("buffers") is :some :array entries and entries.len() <= MAX_RESTORE_FILES and
       value.get("window_layout") is :some layout else { return :err INVALID_RESTORE }
-  if value.get("panels") is :some panels and not _empty-panels(panels) { return :err INVALID_RESTORE }
+  let show-panel = false
+  if value.get("panels") is :some panels and not _empty-panels(panels) {
+    if (not opted-in) or version != 2 { return :err INVALID_RESTORE }
+    show-panel = _results-visibility(panels) ? false
+  }
   let root = _restore-window(layout).try
   let buffers: list[saved-buffer] = .0
   for entry in entries {
@@ -75,7 +83,7 @@ fn _restore-snapshot(value: rpc-value, cwd: string): result[saved-session, strin
     for prior in buffers { if prior.index == index { return :err INVALID_RESTORE } }
     buffers.append(.{ index, path = name, dirty, view = .0 | .{ grapheme, line, top } })
   }
-  :ok .{ buffers = buffers.as-span(), current, target = root.target, window = root.window, wrap = root.wrap }
+  :ok .{ buffers = buffers.as-span(), current, target = root.target, window = root.window, wrap = root.wrap, show-panel }
 }
 
 // Never normalize components from stored names. The result is a view of

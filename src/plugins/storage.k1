@@ -140,7 +140,7 @@ ns for workspace {
     }
     require params.get("key") is :some :str key else { return :err INVALID_DOCUMENT_OPTIONS }
     // Sessions by physical directory and keyboard history belong to the host.
-    if key.starts-with("latest:/") or key == PICKER_HISTORY_KEY or
+    if key.starts-with("latest:/") or key.starts-with("exported_panel:") or key == PICKER_HISTORY_KEY or
         key == HIDDEN_COMMAND_KEY or key == IGNORED_COMMAND_KEY { return :err INVALID_DOCUMENT_OPTIONS }
     let data = self.plugins.data.&
     if data.path.non-empty() and self.find(data.path).is-some() { return :err PLUGIN_STATE_CONFLICT }

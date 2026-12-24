@@ -154,8 +154,7 @@ function project.split_actions(options, actions)
 end
 
 function project.listen(name, callback)
-    -- The shipped plugin also registers restore and export handlers.
-    -- Those topics have no producer in the read-only search grant.
+    -- Keep panel events private to the generation that owns the panel.
     if name ~= first_match and name ~= "editor:panes_restore"
             and name ~= "panel:event:project-search-results" then return false end
     assert(not listeners[name], "duplicate search listener")
@@ -500,6 +499,10 @@ end
 
 function project.panel_listener()
     return listeners["panel:event:project-search-results"]
+end
+
+function project.restore_listener()
+    return access.panel_restore and listeners["editor:panes_restore"]
 end
 
 return project
