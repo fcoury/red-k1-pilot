@@ -7,6 +7,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--plugin PATH]... [--plugin-dir DIR]... [--plugin-state PATH]
               [--grant-restore OWNER] [--grant-session-save OWNER]
               [--grant OWNER/COMMAND]...
+              [--grant-history OWNER/AgentHistory]
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
               [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-inlay-hints OWNER]
@@ -134,6 +135,9 @@ Without these flags, Red skips discovery and keeps plugin data in memory.
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
 Lua commands can open pickers, input, confirmation, composer and theme dialogs.
+Use --grant-history OWNER/AgentHistory with one explicit --plugin OWNER.lua
+to inspect edits in open files. Use j/k or arrows to move, a to filter,
+and q or Escape to close. Keep this owner separate from other grants.
 Use --grant-documents OWNER/COMMAND to let a Lua command read and edit the
 active buffer or undo its plugin’s latest change.
 Use --grant-workspace OWNER/COMMAND to let a Lua command inspect editor state,
@@ -184,6 +188,17 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
     if session._preview-theme().is-some() or (previous is :some light and light != session.config.light) {
       session._theme-transition(previous)
     }
+  }
+  // A workspace owns its keys across refreshes. Never let pasted bytes,
+  // pointer actions or an unsupported shortcut reach the guest or editor.
+  if session.plugins.dialog is :some prompt and prompt.kind is :workspace {
+    let key = if action is {
+      :key code -> code, :arrow code -> code, _ -> return,
+    }
+    if key == CTRL_Q { return }
+    if prompt.submitted { prompt.queue-input(:key key) }
+    else if session.key(key) is :err message { session.notice = message }
+    return
   }
   // Mouse events belong to the current frame. Never defer them with picker keys.
   if action is :wheel event { return session.wheel-cell(event.cell, event.down) }
@@ -429,6 +444,7 @@ fn _run(args: span[string]): status {
   let symbol-command = ""
   let workspace-command = ""
   let reference-command = ""
+  let history-owner = ""
   let project-command = ""
   let project-toggle = ""
   let project-hidden = ""
@@ -478,6 +494,13 @@ fn _run(args: span[string]): status {
         if not _valid-owner(arg) { return :err "--grant-restore requires OWNER" }
         if restore-owner.non-empty() { return :err "Duplicate restore grant" }
         restore-owner = arg
+      } else if option == "--grant-history" {
+        let parts = arg.split-once("/")
+        require _valid-owner(parts.before) and parts.after is :some "AgentHistory" else {
+          return :err "--grant-history requires OWNER/AgentHistory"
+        }
+        if history-owner.non-empty() { return :err "Duplicate history grant" }
+        history-owner = parts.before
       } else if option == "--grant-project-search" {
         if not _valid-grant(arg) { return :err "--grant-project-search requires OWNER/COMMAND" }
         if project-command.non-empty() { return :err "Duplicate project search grant" }
@@ -611,14 +634,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.32)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.33)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-project-search" or "--grant-project-toggle" or "--grant-project-hidden" or
+      "--grant-history" or "--grant-project-search" or "--grant-project-toggle" or "--grant-project-hidden" or
       "--grant-project-ignored" or "--grant-project-panel" or "--grant-project-panel-save" or
       "--grant-project-panel-restore" or
       "--grant-project-panel-open" or "--grant-project-open" or "--grant-project-split" or "--grant-references" or
@@ -786,6 +809,24 @@ fn _run(args: span[string]): status {
       return :err "Project search requires a separate owner from viewport, progress, inlay, breadcrumbs and symbols"
     }
   }
+  if option == "--grant-history" { return :err "--grant-history requires OWNER/AgentHistory" }
+  if history-owner.non-empty() {
+    if plugin-host.is-empty() { return :err "--grant-history requires --plugin-host" }
+    let conflict = "History requires a separate owner"
+    let other: span[string] = [
+      restore-owner, save-owner, viewport-owner, progress-owner, inlay-owner, breadcrumb-owner,
+      reference-owner, symbol-command, workspace-command, project-owner,
+    ]
+    let groups: span[span[string]] = [
+      other, grants.as-span(), document-grants.as-span(), workspace-grants.as-span(),
+      file-grants.as-span(), search-grants.as-span(), agent-grants.as-span(),
+    ]
+    for group in groups {
+      for grant in group { if grant.split-once("/").before == history-owner { return :err conflict } }
+    }
+    for tool in tools { if tool.owner == history-owner { return :err conflict } }
+  }
+  let history-source = script-grant/resolve("history", history-owner, sources.as-span()).try
   let breadcrumbs = script-grant/resolve("breadcrumbs", breadcrumb-owner, sources.as-span()).try
   let inlay = script-grant/resolve("inlay-hints", inlay-owner, sources.as-span()).try
   let viewport = script-grant/resolve("viewport", viewport-owner, sources.as-span()).try
@@ -838,7 +879,7 @@ fn _run(args: span[string]): status {
     split-provider = split-symbol-owner.non-empty() and server.non-empty(),
     formatter, agent,
     plugins = .0 | .{
-      executable = plugin-host, startup = plugins.as-span(), viewport, progress,
+      executable = plugin-host, startup = plugins.as-span(), viewport, progress, history-source,
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,

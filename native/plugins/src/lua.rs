@@ -257,9 +257,15 @@ fn host_request(
     lua: &Lua,
     state: State,
     readonly: bool,
+    history: bool,
     meter: Arc<AtomicUsize>,
 ) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
+        if history && !matches!(method.as_str(), "EditHistory" | "UpdateWorkspace")
+            || !history && method == "UpdateWorkspace"
+        {
+            return Err(mlua::Error::runtime(INVALID));
+        }
         // A selection finishes the command. Capture the one proposal until
         // every guest callback succeeds. No nested host I/O is allowed here.
         if state.lock().unwrap().project_selection {
@@ -370,7 +376,9 @@ fn host_request(
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
             }
-            if !update && turn.calls >= 32 {
+            // A history turn exchanges one read and one view per user action.
+            let limit = if history { 4096 } else { 32 };
+            if !update && turn.calls >= limit {
                 return Err(mlua::Error::runtime("too many requests"));
             }
             turn.picker_tick = false;
@@ -419,6 +427,7 @@ fn host_request(
                     | "DocumentApply"
                     | "DocumentUndo"
                     | "EditHistory"
+                    | "UpdateWorkspace"
                     | "GetEditorInfo"
                     | "GetWindows"
                     | "GetViewportLayout"
@@ -518,7 +527,10 @@ fn host_request(
             }
         }
         let result = lua.to_value(response)?;
-        if method == "OpenPicker" {
+        if method == "UpdateWorkspace" && response["ok"] == true {
+            meter.store(0, Ordering::Relaxed);
+        }
+        if method == "OpenPicker" || method == "UpdateWorkspace" {
             // Correlate a later re-presentation with this checked action
             // reply. Only the private dialog adapter sees the call number.
             result
@@ -765,12 +777,16 @@ impl Plugin {
         } else {
             None
         };
+        let history = !readonly && config["history"] == true;
+        let install_history = history
+            .then(|| lua.load(include_str!("history.lua")).into_function())
+            .transpose()?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
                 emit(&lua, state.clone(), "PrintWarning", readonly)?,
                 captured,
-                host_request(&lua, state.clone(), readonly, meter.clone())?,
+                host_request(&lua, state.clone(), readonly, history, meter.clone())?,
                 lua.create_function(|lua, table: Option<Table>| {
                     let array = match table {
                         Some(t) => t,
@@ -798,7 +814,7 @@ impl Plugin {
                     None
                 },
                 project_search,
-                project_access,
+                (project_access, install_history),
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;

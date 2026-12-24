@@ -146,9 +146,11 @@ impl Guest {
                 "invalid project open grant"
             );
         }
-        if let Some(grant) = msg.get("project_search") {
+        let history = msg.get("history");
+        if let Some(grant) = history.or_else(|| msg.get("project_search")) {
             ensure!(
                 grant == true
+                    && (history.is_none() || msg.get("project_search").is_none())
                     && msg["language"] == "lua"
                     && manifest.is_none()
                     && msg["discovered"] != true
@@ -156,13 +158,19 @@ impl Guest {
                         .iter()
                         .all(|key| msg.get(*key).is_none())
                     && (msg["config"].is_object() || msg["config"].is_null()),
-                "invalid project search grant"
+                "invalid {} grant",
+                if history.is_some() {
+                    "history"
+                } else {
+                    "project search"
+                }
             );
         }
         let (mut guest, catalog) = match msg["language"].as_str() {
             Some("lua") => {
                 let mut config = msg["config"].clone();
                 if let Some(fields) = config.as_object_mut() {
+                    fields.remove("history");
                     fields.remove("symbol_icons");
                     fields.remove("inlay");
                     fields.remove("breadcrumbs");
@@ -176,6 +184,9 @@ impl Guest {
                     fields.remove("project_panel");
                     fields.remove("project_panel_open");
                     fields.remove("project_panel_restore");
+                }
+                if history.is_some() {
+                    config["history"] = true.into();
                 }
                 if msg["project_search"] == true {
                     config["project_search"] = true.into();

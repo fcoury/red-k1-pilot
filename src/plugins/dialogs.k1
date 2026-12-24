@@ -10,7 +10,7 @@ let CTRL_N: u32 = 14
 let CTRL_P: u32 = 16
 let PROMPT_HISTORY_LIMIT: size = 50
 
-type dialog-kind = either { picker, themes, input, confirm, composer }
+type dialog-kind = either { picker, themes, input, confirm, composer, workspace }
 type picker-key = either { ctrl-s, ctrl-v, alt-p-f4, ctrl-q }
 type picker-action = { key: picker-key, name: string, label: string }
 type dialog-item = {
@@ -31,6 +31,7 @@ type plugin-dialog = {
   call: size,
   remaining: u64,
   kind: dialog-kind,
+  view: workspace-view,
   title: string,
   message: string,
   accept: string,
@@ -167,6 +168,7 @@ ns for plugin-dialog {
   fn _decode(*self, params: rpc-value): status {
     if self.kind is :themes { return self._themes(params) }
     self.title = self._label(params, "title").try
+    if self.kind is :workspace { return self._decode-workspace(params) }
     if self.kind is :confirm {
       if not _only-fields(params, ["title", "message", "accept", "cancel"]) { return :err INVALID_DIALOG }
       self.message = _dialog-string(params, "message", MAX_PROMPT_BYTES).try.copied-in(self.storage)
@@ -262,7 +264,7 @@ ns for plugin-dialog {
   fn init(kind: dialog-kind): *plugin-dialog {
     let storage = arena/init(32 * arena/kb)
     storage.push[plugin-dialog](.{
-      storage, kind, generation = 0, request = 0, call = 0, remaining = 0,
+      storage, kind, view = .0, generation = 0, request = 0, call = 0, remaining = 0,
       title = "", message = "", accept = "", cancel = "", accepting = false,
       items = .0, guides = .0, symbol-top = 0, symbol-height = 0, preview-hidden = false,
       batch = .0, live = .0, project = :none,

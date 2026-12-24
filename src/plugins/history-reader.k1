@@ -1,0 +1,43 @@
+// Only this command can alternate a workspace history read and a modal
+// update. The ordinary document protocol keeps its existing call budget.
+ns for workspace {
+  fn _current-history(self: *workspace, item: plugin, batch: *plugin-batch): bool {
+    batch.operation is :command and batch.sent and batch.documents.history and
+      (not batch.documents.cancelled) and self._current-binding(batch.documents.&) and
+      batch.generations.len() == 1 and batch.generations.[0] == item.generation and
+      self.plugins.locate(item.generation) is :some index and
+      self.plugins.active.[index].child == item.child and self.plugins.active.[index].last-id == item.last-id and
+      self.plugins.permits-history(item) and host/child-current(item.child) == 1
+  }
+
+  fn _answer-history(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): status {
+    if not self._current-history(item, batch) { return :err COMMAND_FAILED }
+    let previous = batch.documents.calls
+    let call = _nested-call(reply, item.last-id, previous, 4096).try
+    let params = call.params
+    batch.documents.calls = previous + 1
+    if previous % 2 == 0 {
+      require call.name == "EditHistory" and _only-fields(params, ["scope"]) and
+          params.get("scope") is :some :str "workspace" else { return :err COMMAND_FAILED }
+      if previous > 0 {
+        require self.plugins.dialog is :some prompt and prompt.submitted and
+            prompt.call == previous and prompt.generation == item.generation and
+            prompt.request == item.last-id else { return :err COMMAND_FAILED }
+      }
+      let data = self._history-projection(true, true).try
+      if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      return item.respond(batch.documents.calls, :ok `{"ok":true,"value":$data}`)
+    }
+    require call.name == "UpdateWorkspace" and params.get("id") is :some :str "agent-history" and
+        params.get("title") is :some :str "Edit history" and params.get("filter") is :some :str filter and
+        params.get("rows") is :some :array rows and rows.len() <= MAX_HISTORY_ROWS and
+        params.get("detail") is :some :array detail and detail.len() <= MAX_HISTORY_LINES + 1 else {
+      return :err COMMAND_FAILED
+    }
+    if filter != "agent edits only" and filter != "all edits" { return :err COMMAND_FAILED }
+    if previous == 1 {
+      if params.get("continuation").is-some() { return :err COMMAND_FAILED }
+    } else if _unsigned(params.get("continuation")) != :some (previous - 1) { return :err COMMAND_FAILED }
+    self._open-dialog(item, batch, :workspace, params)
+  }
+}

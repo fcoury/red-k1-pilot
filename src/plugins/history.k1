@@ -23,6 +23,7 @@ ns for workspace {
     for i in first.until(tree.nodes.len()) {
       self.commits = self.commits + 1
       tree.nodes.[i].transaction.order = self.commits
+      if self.plugins.history-source.path.non-empty() { tree.nodes.[i].transaction.committed-ms = host/millis() }
     }
   }
 
@@ -45,6 +46,10 @@ ns for workspace {
   }
 
   fn plugin-history(self: *workspace, all: bool): result[string, string] {
+    self._history-projection(all, false)
+  }
+
+  fn _history-projection(self: *workspace, all: bool, previews: bool): result[string, string] {
     let scope = if all "workspace" else "buffer"
     let rows: list[history-row] = .0
     let total: size = 0
@@ -69,7 +74,11 @@ ns for workspace {
     }
     let out = string-builder/new()
     out.write(`{"scope":"$scope","total":$total,"entries":[`)
+    let now = if previews host/millis() else 0
     for entry in rows {
+      // Finish the current entry before stopping. Leave room for the
+      // selected document and every label in the smaller reply frame.
+      if previews and (it-index >= MAX_HISTORY_ROWS or out.peek().len() >= 128 * arena/kb) { break }
       if it-index > 0 { out.write(",") }
       let file = self.files.[entry.file].&
       let tree = file.editor.file.session.tree.&
@@ -84,7 +93,8 @@ ns for workspace {
       }
       out.write("]")
       if tx.plugin is :some plugin {
-        out.write(`,"transaction_id":${json/to-string(plugin.id)},"label":${json/to-string(plugin.label)}`)
+        let label = if previews _history-text(plugin.label) else plugin.label
+        out.write(`,"transaction_id":${json/to-string(plugin.id)},"label":${json/to-string(label)}`)
         if _agent-origin(plugin) {
           let parts = plugin.id.split-once("/")
           let turn = (parts.after ? "").split-once("/").before
@@ -101,7 +111,11 @@ ns for workspace {
           else if first.after.len() == 0 "delete char" else "replace"
         out.write(`,"transaction_id":"user-${tx.order}","label":"$label","origin":{"kind":"user"}`)
       }
-      if all {
+      if previews {
+        let path = json/to-string(_history-path(self.root, file.path()))
+        out.write(`,"buffer_id":${entry.file + 1},"file":$path,"applied":${entry.applied}`)
+        _write-preview(out.&, tx, now, path)
+      } else if all {
         out.write(`,"buffer_id":${entry.file + 1},"file":${file.json-path()},"applied":${entry.applied}`)
       }
       out.write("}")

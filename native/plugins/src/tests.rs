@@ -1,6 +1,43 @@
 use super::*;
 
 #[test]
+fn history_only_registers_the_explicit_read_only_command() {
+    let mut msg = json!({"id":1,"language":"lua","owner":"agent","config":{"history":true},
+        "source":r#"local r=require('red')
+        r.on('agent:model_rerouted',function() end)
+        r.on('workspace:event:agent-history',function() end)
+        r.on('file:opened',function() end)
+        r.lifecycle('activate',function() error('unexpected activation') end)
+        r.lifecycle('before_exit',function() end)
+        r.command{name='Agent',run=function() end}
+        r.command{name='AgentHistory',run=function() end}"#});
+    assert!(Guest::load(&msg, None).is_err());
+    msg["history"] = true.into();
+    let (_, catalog) = Guest::load(&msg, None).unwrap();
+    assert_eq!(
+        catalog,
+        json!({"commands":[{"name":"AgentHistory","agent":false,"arguments":false}],"events":[]})
+    );
+    for key in [
+        "project_search",
+        "discovered",
+        "symbols",
+        "view",
+        "inlay",
+        "breadcrumbs",
+        "progress",
+    ] {
+        let mut bad = msg.clone();
+        bad[key] = true.into();
+        assert!(Guest::load(&bad, None).is_err());
+    }
+    for value in [json!("true"), json!(1), Value::Null, json!(false)] {
+        msg["history"] = value;
+        assert!(Guest::load(&msg, None).is_err());
+    }
+}
+
+#[test]
 fn split_results_require_the_full_explicit_grant_chain() {
     let msg = json!({"id":1,"op":"load","language":"lua","owner":"lookup",
         "source":"local r=require('red'); r.command{name='Go',run=function() end}",

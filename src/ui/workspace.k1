@@ -1,0 +1,48 @@
+ns for grid {
+  // Fill the full modal surface so shrinking either pane cannot leave old
+  // labels, detail lines or editor cells behind. All dimensions are cells.
+  fn _workspace(self, prompt: *plugin-dialog, area: bounds) {
+    let view = prompt.view
+    let width = area.width
+    let body = area.height - 4
+    for y in 0.until(area.height) { self.fill(0, y, width, CURRENT) }
+    let _ = self.label(1, 0, prompt.title, DIALOG_TITLE)
+    let _ = self.label(1, 1, prompt.message, DIALOG_EDGE)
+    let _ = self.label(1, area.height - 1, _dialog-hint(prompt), DIALOG_EDGE)
+
+    let rows = body
+    let columns = width
+    let x: size = 1
+    let top: size = 2
+    if width >= 88 {
+      columns = (width * 44 / 100).min(48)
+      for y in 2.until(2 + body) { self.put(columns, y, "│", DIALOG_EDGE) }
+      x = columns + 2
+    } else {
+      rows = ((body - 1) * 35 / 100).min(11).max(1)
+      self.row(2 + rows).fill(.{ text = "─", style = DIALOG_EDGE })
+      top = rows + 3
+    }
+    let first = _back(view.selected, rows)
+    for i in first.until((first + rows).min(view.rows.len())) {
+      let row = view.rows.[i]
+      let y = 2 + i - first
+      let active = i + 1 == view.selected
+      let ink = if active DIALOG_ACTIVE else CURRENT
+      if active { self.fill(0, y, columns, ink); self.put(0, y, "›", ink) }
+      let right = workspace-columns/_cells(row.right).min(columns - 8)
+      let _ = self._dialog-label(1, y, columns - right - 3, row.left, ink)
+      let _ = self._dialog-label(columns - right - 1, y, right, row.right, DIALOG_EDGE | .{ bg = ink.bg })
+    }
+    for line in view.detail {
+      let y = top + it-index
+      if y >= area.height - 2 { break }
+      let at = x
+      if line.line > 0 {
+        let sign = if line.kind == "added" { "+" } else "−"
+        at = self.label(x, y, "${line.line} $sign ", DIALOG_EDGE)
+      }
+      let _ = self.label(at, y, line.text, if line.kind == "hunk" DIALOG_TITLE else CURRENT)
+    }
+  }
+}

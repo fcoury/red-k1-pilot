@@ -91,7 +91,7 @@ ns for plugin-dialog {
   }
 
   fn insert(*self, bytes: span[u8]): status {
-    if self.normal or self.kind is :confirm { return :ok }
+    if self.normal or self.kind is :confirm or self.kind is :workspace { return :ok }
     if not utf8/is-valid(bytes) { return :err "Invalid UTF-8 paste" }
     let lines = self._prompt-lines(bytes)
     // Even a paste starting with a newline detaches project recall.
@@ -168,6 +168,7 @@ ns for plugin-dialog {
 
   // None keeps focus. A JSON null is a real answer to the waiting task.
   fn key(*self, key: u32, viewport-width: size): result[?string, string] {
+    if self.kind is :workspace { return :ok self.view.key(key) }
     if key == CTRL_C { return :ok :some "null" }
     if key == ESCAPE {
       if self.kind is :composer and not self.normal {

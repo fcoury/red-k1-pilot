@@ -1,7 +1,7 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
 local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace,
-    breadcrumbs, defer_symbols, install_chain, install_project, project_access = ...
+    breadcrumbs, defer_symbols, install_chain, install_project, project_access, install_history = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -39,6 +39,7 @@ local function tick(id)
     end
 end
 local function current() return queue end
+local history = install_history and install_history(red, request, array, null, current)
 local project = install_project and install_project(red, request, current, tick, null, project_access, freeze)
 if project_access and project_access.install_panel then
     project.panel = project_access.install_panel(red, project, freeze, null, project_access.panel_open)
@@ -239,6 +240,7 @@ function red.config.get(key)
 end
 
 function red.configure(key, fn)
+    if history then return end
     if type(key) == "function" then fn, key = key, nil end
     assert(loading and (key == nil or type(key) == "string") and type(fn) == "function" and #config < 128)
     config[#config + 1] = { key, fn }
@@ -263,6 +265,7 @@ local function configure(begin)
 end
 
 function red.lifecycle(name, fn)
+    if history then return end
     assert(loading and type(name) == "string" and type(fn) == "function" and not hooks[name])
     hooks[name] = breadcrumbs and name == "activate" and wrap(fn) or fn
 end
@@ -337,6 +340,7 @@ end
 
 function red.command(spec)
     assert(loading and #commands < 128 and type(spec) == "table")
+    if history and spec.name ~= "AgentHistory" then return end
     commands[#commands + 1] = spec
 end
 
@@ -344,6 +348,10 @@ local listen, service_handlers = services(red, request, array, call, batch_timer
 
 function red.on(name, callback)
     assert(type(callback) == "function")
+    if history then
+        assert(loading)
+        return history.listen(name, callback)
+    end
     if not loading then return listen(name, callback) end
     if project and project.listen(name, callback) then return end
     assert(#events < 128)
@@ -369,6 +377,9 @@ local env = {
 
 return env, red, function()
     loading = false
+    if history then
+        assert(history.event and #commands == 1 and not commands[1].agent and not commands[1].arguments)
+    end
     for _, command in ipairs(commands) do
         command.run = wrap(command.run)
     end

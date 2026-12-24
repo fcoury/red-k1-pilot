@@ -38,6 +38,7 @@ ns for workspace {
           previous.call == call and call < prompt.call else {
         return :err INVALID_DIALOG
       }
+      if kind is :workspace and not prompt.view.follows(previous.view) { return :err INVALID_DIALOG }
       prompt.resume-input(previous)
     }
     let now = host/millis()
@@ -123,6 +124,11 @@ ns for workspace {
       }
       item.deadline = host/millis() + PLUGIN_TIMEOUT
     } else if prompt.live.handle != 0 { return self._finish-symbol-search(prompt, item, value) }
+    if prompt.kind is :workspace {
+      if not self._current-history(item.*, self.plugins.queue.[0].&) { return :err COMMAND_FAILED }
+      prompt.submitted = value != "null"
+      item.deadline = host/millis() + PLUGIN_TIMEOUT
+    }
     if prompt.guides.non-empty() and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
     item.*.respond(prompt.call, :ok `{"ok":true,"value":$value}`).try
     if value == "true" and prompt.preview-light() is :some light {

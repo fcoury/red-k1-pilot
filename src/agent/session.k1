@@ -97,7 +97,7 @@ fn _agent-display(text: string): string {
   let start: size = 0
   while points.next() is :some cp {
     if cp < 32 or (cp >= 127 and cp < 160) or (cp >= 0x2028 and cp <= 0x202e) or
-      (cp >= 0x2066 and cp <= 0x2069) or cp == 0x200e or cp == 0x200f {
+      (cp >= 0x2066 and cp <= 0x2069) or cp == 0x061c or cp == 0x200e or cp == 0x200f {
       out.write(if cp == 10 or cp == 9 " " else "�")
     } else { out.write(text.slice(start, points.pos)) }
     start = points.pos

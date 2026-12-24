@@ -1,0 +1,89 @@
+fn(test) bounds-history-lines-without-losing-counts() {
+  let view: history-preview = .0 | .{ lines = string-builder/new() }
+  assert-equals(view.image("雪\r\n\n".span-bytes(), 3, false), 2)
+  let lines = _array(_json(`{"lines":[${view.lines.peek()}]}`), "lines")
+  assert(lines.[0].get("text") is :some :str "雪")
+  assert(_unsigned(lines.[1].get("old_line")) is :some 4)
+  assert(lines.[1].get("text") is :some :str "")
+  view.kept = MAX_HISTORY_LINES
+  assert-equals(view.image("x\ny".span-bytes(), 1, true), 2)
+  assert-equals(view.kept, MAX_HISTORY_LINES)
+  assert-equals(_history-path("/root", "/root/sub/file"), "sub/file")
+  assert-equals(_history-path("/root", "/roots/sub/file"), "file")
+  let mark = string/wrap-bytes([0xd8, 0x9c])
+  assert-equals(_history-text("hello${mark}again"), "hello�again")
+  assert-equals(_history-age(60000), "1m ago")
+}
+
+fn(test) selects-workspace-rows-by-id-and-never-dispatches-unsupported-keys() {
+  let rows: span[workspace-row] = [.0 | .{ id = "one" }, .0 | .{ id = "two" }]
+  let view: workspace-view = .0 | .{ rows, selected = 1 }
+  assert(view.key(114) is :none)
+  assert(view.key(107) is :none)
+  assert(view.key(106) is :some `{"action":"select","index":2}`)
+  assert-equals(view.selected, 1)
+  assert(not view.follows(view))
+  let next = view | .{ selected = 2, requested = 0 }
+  assert(next.follows(view))
+  assert(next.key(106) is :none)
+  assert(next.key(97) is :some `{"action":"a"}`)
+  assert(next.key(ESCAPE) is :some "null")
+}
+
+fn(test-runtime) isolates-history-capability-and-preserves-edit-time-lines() {
+  let session = _state-session(.0)
+  defer session.release()
+  let host = session.plugins.&
+  host.executable = "fixture"
+  host.history-source = .{ source = "guest.lua", path = "/guest.lua" }
+  let item = plugin/new("guest", "/guest.lua", ptr/null)
+  item.explicit-startup = true
+  item.reads-history = true
+  let command = `{"name":"AgentHistory","agent":false,"arguments":false}`
+  assert(item.register(_json(`{"id":1,"commands":[$command],"events":["editor:ready"]}`)) is :err)
+  item.register(_json(`{"id":1,"commands":[$command],"events":[]}`)).!
+  host.activate(item).!
+  for key in "jx" { session.key(key.as-u8().as[u32]).! }
+  session.key(107).!
+  session.key(105).!
+  session.key(ENTER).!
+  session.key(ESCAPE).!
+  let data = _json(session._history-projection(true, true).!)
+  let first = _array(data, "entries").[1]
+  let lines = _array(first.get("document").!, "lines")
+  assert(_unsigned(lines.[1].get("old_line")) is :some 2)
+  assert(lines.[1].get("text") is :some :str "s")
+  assert(not session.plugin-history(true).!.contains-string("document"))
+  host.workspace-grants = ["guest/AgentHistory"]
+  session.execute("AgentHistory").!
+  let binding = host.queue.[host.queue.len() - 1].documents
+  assert(binding.history and not (binding.granted or binding.workspace or binding.provider))
+}
+
+fn(test-runtime) draws-workspace-rows-across-resize-and-discards-inert-input() {
+  let data = _json(`{"id":"demo","title":"View","header":"One","selected":1,"filter":"all",
+    "rows":[{"id":"item","left":"雪","right":"now"}],
+    "detail":[{"kind":"removed","line":2,"text":"prior"}]}`)
+  assert(plugin-dialog/new(:workspace, _with-field(data, "header", :str "a\nb")) is :err)
+  assert(plugin-dialog/new(:workspace, _with-field(data, "selected", :int 0)) is :err)
+  let session = _document-session("original")
+  defer session.release()
+  let prompt = plugin-dialog/new(:workspace, data).!
+  session.plugins.dialog = :some prompt
+  _dispatch-input(session.&, :paste "qqrr".span-bytes())
+  _dispatch-input(session.&, :key 114)
+  _dispatch-input(session.&, :arrow 106)
+  assert(session.plugins.dialog.is-some() and prompt.as-text().is-empty())
+  let stacked = session.current().as-display().render(mem/current-arena())
+  assert(not stacked.dialog(prompt))
+  assert-equals(stacked.row(2).[0].text, "›")
+  assert-equals(stacked.row(2).[1].text, "雪")
+  assert-equals(stacked.row(8).[0].text, "─")
+  session.resize(.{ width = 104, height = 24 })
+  let wide = session.current().as-display().render(mem/current-arena())
+  assert(not wide.dialog(prompt))
+  assert-equals(wide.row(2).[45].text, "│")
+  assert-equals(wide.row(2).[49].text, "−")
+  session.plugins.dismiss-dialog()
+  _expect(session.current(), "original")
+}

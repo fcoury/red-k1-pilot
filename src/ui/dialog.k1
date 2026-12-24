@@ -27,6 +27,7 @@ fn _dialog-hint(prompt: *plugin-dialog): string {
     return " y accept   Enter / n / Esc cancel "
   }
   if prompt.kind is {
+    :workspace -> "q/Esc close  a ${prompt.view.filter}  j/k move",
     :picker or :themes -> " Enter choose   Esc cancel ",
     :input -> " Enter submit   Esc cancel ",
     :confirm -> " Y accept   N cancel   Enter select ",
@@ -83,6 +84,7 @@ fn _dialog-area(prompt: *plugin-dialog, width: size, height: size): bounds {
     :confirm -> if prompt.message.len() > 40 or prompt.message.contains-string("\n") 8 else 6,
     :input -> 3,
     :composer -> 8,
+    :workspace -> return .{ x = 0, y = 0, width, height },
   }
   let w = if (prompt.kind is :composer) _composer-width(width) + 4
   else (width - 4).min(if prompt.picker() 68 else 52)
@@ -398,8 +400,9 @@ ns for grid {
 
   fn dialog-with-preview(*self, prompt: *plugin-dialog, preview: ?span[grapheme]): bool {
     let box = _dialog-area(prompt, self.width, self.cells.len() / self.width)
-    self.*._dialog-frame(box, prompt)
+    if not (prompt.kind is :workspace) { self.*._dialog-frame(box, prompt) }
     if prompt.kind is {
+      :workspace -> { self.*._workspace(prompt, box); return false },
       :picker or :themes -> self._picker(prompt, box, preview),
       :confirm -> { self._confirm(prompt, box); return false },
       :input -> self._dialog-field(prompt, box.x + 2, box.y + 1, box.width - 4),

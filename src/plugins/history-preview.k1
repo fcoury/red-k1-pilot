@@ -1,0 +1,87 @@
+// These are the guest's rows. Ordinary EditHistory still publishes the
+// original tree and its full workspace limit without any replacement text.
+let MAX_HISTORY_ROWS: size = 64
+let MAX_HISTORY_LINES: size = 400
+
+fn _history-age(ms: u64): string {
+  let seconds = ms / 1000
+  if seconds < 10 { return "just now" }
+  if seconds < 60 { return "${seconds}s ago" }
+  if seconds < 3600 { return "${seconds / 60}m ago" }
+  if seconds < 86400 { return "${seconds / 3600}h ago" }
+  "${seconds / 86400}d ago"
+}
+
+// Strip the workspace root, or show only the leaf for an external file.
+fn _history-path(root: string, path: string): string {
+  let prefix = if root == "/" root else "$root/"
+  if root.non-empty() and path.starts-with(prefix) { return _history-text(path.drop(prefix.len())) }
+  let leaf = ""
+  for part in path.split("/") { leaf = part }
+  _history-text(leaf)
+}
+
+fn _history-text(text: string): string {
+  let points = utf8/code-points(text)
+  for _ in 0.until(1000) { if points.next() is :none { break } }
+  let clipped = if points.pos < text.len() "${text.take(points.pos)}…" else text
+  _agent-display(clipped)
+}
+
+type history-preview = { lines: string-builder, kept: size, added: size, removed: size }
+
+ns for history-preview {
+  fn room(self: *history-preview): bool { self.kept < MAX_HISTORY_LINES and self.lines.peek().len() < 64 * arena/kb }
+
+  fn push(*self, kind: string, text: string, old: string, new: string) {
+    if self.kept > 0 { self.lines.write(",") }
+    self.lines.write(`{"kind":"$kind","text":${json/to-string(text)},"old_line":$old,"new_line":$new}`)
+    self.kept = self.kept + 1
+  }
+
+  // A trailing LF terminates a line. An empty replacement has no lines.
+  // Continue counting after the preview is full without allocating more text.
+  fn image(*self, bytes: span[u8], start: size, added: bool): size {
+    let offset: size = 0
+    let count: size = 0
+    while offset < bytes.len() {
+      let length = bytes.drop(offset).position(10) ? (bytes.len() - offset)
+      if self.room() {
+        let text = string/wrap-bytes(bytes.slice(offset, offset + length)).drop-right-while(fn c. c == '\r')
+        let line = "${start + count}"
+        if added { self.push("added", _history-text(text), "null", line) }
+        else { self.push("removed", _history-text(text), line, "null") }
+      }
+      count = count + 1
+      offset = offset + length + 1
+    }
+    count
+  }
+}
+
+// Borrow the committed images for this request. Order bottom-up changes
+// by their original location and keep same-position edits in record order.
+fn _write-preview(out: *string-builder, tx: history/transaction, now: u64, path: string) {
+  let ordered = mem/current-arena().alloc-buffer[{ line: size, scalar: size, index: size }](tx.edits.len())
+  for edit in tx.edits {
+    ordered.[it-index] = .{ line = edit.start-line + 1, scalar = edit.start-scalar, index = it-index }
+  }
+  ordered.sort-with(fn(a, b) {
+    if a.line != b.line { return a.line.compare(b.line) }
+    if a.scalar != b.scalar { return a.scalar.compare(b.scalar) }
+    a.index.compare(b.index)
+  })
+  let view: history-preview = .0 | .{ lines = string-builder/new() }
+  for position in ordered {
+    let edit = tx.edits.[position.index]
+    let line = position.line
+    if view.room() { view.push("hunk", "@@ line $line @@", "null", "null") }
+    view.removed = view.removed + view.image(edit.before, line, false)
+    view.added = view.added + view.image(edit.after.as-span(), line, true)
+  }
+  let omitted = ordered.len() + view.added + view.removed - view.kept
+  if omitted > 0 { view.push("hunk", "… $omitted more diff lines not shown", "null", "null") }
+  let age = _history-age(now - tx.committed-ms.min(now))
+  out.write(`,"age":"$age","added":${view.added},"removed":${view.removed}`)
+  out.write(`,"document":{"path":$path,"lines":[${view.lines.build()}]}`)
+}

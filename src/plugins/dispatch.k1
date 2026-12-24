@@ -229,7 +229,9 @@ ns for workspace {
     }
     if self.plugins.dialog is :some prompt and prompt.paused() {
       if not self._owns-dialog(prompt, item.*, batch) { return :err COMMAND_FAILED }
-      if prompt.project is :some project {
+      if prompt.kind is :workspace {
+        if not self._current-history(item.*, batch) { return :err COMMAND_FAILED }
+      } else if prompt.project is :some project {
         self._advance-project(prompt, project, item, batch).try
       } else if prompt.live.handle != 0 {
         self._advance-symbol-search(prompt, item, batch).try
@@ -290,6 +292,13 @@ ns for workspace {
     if reply.get("call").is-some() {
       self._answer-call(item.*, batch, reply).try
       return :ok :none
+    }
+    if item.reads-history or batch.documents.history {
+      require self._current-history(item.*, batch) and batch.documents.calls >= 2 and
+          batch.documents.calls % 2 == 0 and self.plugins.dialog is :none and
+          _only-fields(reply, ["id", "effects"]) and reply.get("effects") is :some :array effects and
+          effects.is-empty() else { return :err COMMAND_FAILED }
+      return :ok :some ""
     }
     if batch.operation is :agent { return :ok :some _agent-result(reply).try }
     if (item.reads-inlay or item.reads-breadcrumbs) and batch.listener() and host/child-current(item.child) != 1 {

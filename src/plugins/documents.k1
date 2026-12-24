@@ -6,6 +6,7 @@ use std/ulid
 type document-binding = {
   granted: bool,
   workspace: bool,
+  history: bool,
   symbols: bool,
   workspace-symbols: bool,
   references: bool,
@@ -31,12 +32,20 @@ type document-method = either {
 type document-call = { method: document-method, params: rpc-value }
 
 // The parsed options borrow the current receive buffer and frame arena.
-fn _document-call(reply: rpc-value, id: size, previous: size): result[document-call, string] {
+fn _nested-call(reply: rpc-value, id: size, previous: size, limit: size):
+    result[{ name: string, params: rpc-value }, string] {
   require reply is :object fields and fields.len() == 4 and
       _unsigned(reply.get("id")) is :some actual and actual == id and
       _unsigned(reply.get("call")) is :some call and call == previous + 1 and
-      call <= MAX_DOCUMENT_CALLS and reply.get("method") is :some :str name and
+      call <= limit and reply.get("method") is :some :str name and
       reply.get("params") is :some params and params is :object else { return :err COMMAND_FAILED }
+  :ok .{ name, params }
+}
+
+fn _document-call(reply: rpc-value, id: size, previous: size): result[document-call, string] {
+  let call = _nested-call(reply, id, previous, MAX_DOCUMENT_CALLS).try
+  let name = call.name
+  let params = call.params
   let method: document-method = if name is {
     "SetTimeout" or "CancelTimeout" or "MonotonicTime" or "SpawnProcess" or "KillProcess" -> :service name,
     "AgentSubmit" or "AgentPrompt" or "AgentStop" or "AgentCancel" or
@@ -213,6 +222,7 @@ ns for workspace {
       return :err COMMAND_FAILED
     }
     let binding = batch.documents.&
+    if item.reads-history or binding.history { return self._answer-history(item, batch, reply) }
     let request = _document-call(reply, item.last-id, binding.calls).try
     if (self.plugins.opens-project(binding) or self.plugins.toggles-project(binding) or
         self.plugins.allows-hidden(binding) or self.plugins.allows-ignored(binding) or

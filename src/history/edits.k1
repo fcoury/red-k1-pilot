@@ -45,6 +45,7 @@ fn _copy-range(text: version, byte-start: size, byte-end: size): span[u8] {
 // can grow, and only while its transaction is active.
 type replacement = {
   start-scalar: size,
+  start-line: size,
   before: span[u8],
   after: list[u8],
   removed-scalars: size,
@@ -61,6 +62,7 @@ ns for replacement {
   fn copied(self): replacement {
     .{
       start-scalar = self.start-scalar,
+      start-line = self.start-line,
       before = self.before.copied-in(heap),
       after = self.after.copied-in(heap),
       removed-scalars = self.removed-scalars,
@@ -87,6 +89,7 @@ ns for replacement {
     if right > 0 { after.append-in(heap, 10) }
     :ok .{
       start-scalar = start - left,
+      start-line = text.byte-to-position(lo - left).!.line,
       before = _copy-range(text, lo - left, hi + right),
       after,
       removed-scalars = end - start + left + right,
@@ -118,6 +121,7 @@ ns for plugin-origin {
 
 type transaction = {
   order: u64,
+  committed-ms: u64,
   label: u32,
   plugin: ?plugin-origin,
   before: cursor,
@@ -140,6 +144,7 @@ ns for transaction {
     for change in self.edits { edits.append-in(heap, change.copied()) }
     .{
       order = self.order,
+      committed-ms = self.committed-ms,
       label = self.label,
       plugin = if self.plugin is :some origin :some origin.copied() else :none,
       before = self.before,
