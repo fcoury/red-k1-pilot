@@ -604,6 +604,15 @@ int red_scan_stamp(struct plugin_scan *s, const unsigned char *bytes, size_t len
 #ifdef __APPLE__
     CC_SHA256_CTX hash;
     if (!CC_SHA256_Init(&hash)) return 0;
+    // Keep the original stamp for ordinary scans. A privileged result
+    // must be reopened with exactly the same visibility, even if that
+    // particular file would also be readable under a different policy.
+    if (s->rules->include_hidden || s->rules->include_ignored) {
+        const unsigned char visibility[] = {
+            (unsigned char)s->rules->include_hidden, (unsigned char)s->rules->include_ignored
+        };
+        if (!CC_SHA256_Update(&hash, visibility, sizeof visibility)) return 0;
+    }
     for (int i = 0; i <= s->depth; i++) {
         struct stat st = s->last;
         if (i < s->depth && fstat(dirfd(s->levels[i].dir), &st)) return 0;

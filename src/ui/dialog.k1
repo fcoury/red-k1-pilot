@@ -151,11 +151,17 @@ ns for grid {
     if mode.filters() is :some keys and hint.len() > box.width - 3 {
       let hidden = if mode.can-toggle-hidden() " Alt-H" else ""
       let ignored = if (mode is :ignore) " Alt-I" else ""
-      let filters = "$hidden$ignored F6 "
-      self.ascii(right - filters.len() - 1, box.y, filters, DIALOG_EDGE)
+      let filters = "$hidden$ignored F6"
       let regex = if keys.toggle " Alt-R" else ""
       let open = if keys.navigable " Ctrl-H Ctrl-L Enter" else ""
-      hint = "$regex$open Esc/Ctrl-C "
+      let shortcuts = "$regex$open Esc/Ctrl-C "
+      // Short, wide pickers need the title row for panel actions. Keep
+      // filter keys in the footer unless the preview stacks vertically.
+      hint = "$filters$shortcuts"
+      if hint.len() > box.width - 3 {
+        self.ascii(right - filters.len() - 2, box.y, "$filters ", DIALOG_EDGE)
+        hint = shortcuts
+      }
     } else if prompt.project.is-some() and hint.len() > box.width - 3 {
       hint = if prompt.input-mode().can-toggle() " Alt-R Ctrl-H Ctrl-L Enter Esc/Ctrl-C "
         else " Ctrl-H Ctrl-L Enter Esc / Ctrl-C cancel "
@@ -271,6 +277,12 @@ ns for grid {
     else { self.*.ascii(x + status-width, divider, count, DIALOG_EDGE) }
     if prompt.project is :some project and prompt.status-text != "Invalid regex" {
       let badges = project.badges()
+      if prompt.status-text.ends-with(" (limit reached)") or needed + badges.len() > width {
+        // Reserve the full status, its padding and both divider cells
+        // within Red's 80% picker before admitting whole badges in order.
+        let divider-width = width.min(self.width * 80 / 100)
+        badges = project.fitted-badges(:some _back(divider-width, needed + 4))
+      }
       if badges.non-empty() and width > badges.len() {
         // The badge string already begins with a space. Drop the extra
         // divider cell when all three badges share the smallest picker.

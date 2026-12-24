@@ -71,13 +71,24 @@ ns for project-picker {
     if self.ignore `$fields,"ignored":${self.sent-ignored}` else fields
   }
 
-  fn badges(self: *project-picker): string {
+  fn badges(self: *project-picker): string { self.fitted-badges(:none) }
+
+  fn fitted-badges(self: *project-picker, available: ?size): string {
     let mode = if self.has-filters() self.display-mode else self.mode
     let literal = if (mode is :literal) " literal" else ""
     let hidden = if self.display-hidden " +hidden" else ""
     let ignored = if self.display-ignored " +ignored" else ""
-    if literal.is-empty() and hidden.is-empty() and ignored.is-empty() { return "" }
-    "$literal$hidden$ignored "
+    let shown = ""
+    // Rust pads each badge on both sides. Keep its fit decision for a
+    // constrained divider, even though the compact display shares spaces.
+    let cells: size = 0
+    for label in [literal, hidden, ignored] {
+      if label.is-empty() { continue }
+      cells = cells + label.len() + 1
+      if available is :some limit and cells > limit { break }
+      shown = "$shown$label"
+    }
+    if shown.is-empty() "" else "$shown "
   }
 
   fn confirms-search(self: *project-picker, params: rpc-value): bool {

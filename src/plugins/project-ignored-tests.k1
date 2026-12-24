@@ -180,3 +180,80 @@ fn(test-runtime) fits-three-ordered-badges-and-both-visibility-shortcuts-in-fort
     assert(text.contains-string(key))
   }
 }
+
+fn(test-runtime) preserves-filter-keys-when-panel-actions-move-to-the-title-row() {
+  let sizes: span[dimensions] = [
+    .{ width = 48, height = 10 }, .{ width = 48, height = 11 }, .{ width = 80, height = 10 },
+    .{ width = 99, height = 10 }, .{ width = 100, height = 10 }, .{ width = 110, height = 12 },
+  ]
+  for grant in ["hidden", "ignored", "both"] {
+    let session = _preview-session()
+    defer session.release()
+    let plugins = session.plugins.&
+    plugins.dismiss-dialog()
+    plugins.project-panel = plugins.project-command
+    let picker = _with-preview(_toggle-picker(true, true), _json(PREVIEW_ACTION))
+    if grant != "ignored" {
+      plugins.project-hidden = plugins.project-command
+      picker = _visibility-picker(picker, false)
+    }
+    if grant != "hidden" {
+      plugins.project-ignored = plugins.project-command
+      picker = _ignored-picker(picker, false)
+    }
+    _pending-picker(session.&, :picker, _panel-picker(picker)).!
+    let prompt = plugins.dialog.!
+    prompt.insert("x".span-bytes()).!
+    _settle-history-query(prompt, "x one\nx two\nx three\nx four\n")
+    for viewport in sizes {
+      session.resize(viewport)
+      let image = session.current().as-display().render(mem/current-arena())
+      let preview = session.as-picker-preview(prompt)
+      assert(preview.is-some() == prompt.shows-preview(viewport.width, viewport.height))
+      assert(image.dialog-with-preview(prompt, preview))
+      let box = _dialog-area(prompt, viewport.width, viewport.height)
+      let hints = string-builder/new()
+      for y in box.y.until(box.y + box.height) {
+        for cell in image.row(y) { hints.write(cell.text) }
+      }
+      let text = hints.build()
+      assert(text.contains-string("Alt-H") == (grant != "ignored"))
+      assert(text.contains-string("Alt-I") == (grant != "hidden"))
+      for label in ["Find in Files", "4 matches", "Alt-p / F4", "Ctrl-s", "Ctrl-v", "Ctrl-Q",
+                    "F6", "Alt-R", "Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C"] {
+        assert(text.contains-string(label))
+      }
+    }
+  }
+}
+
+fn(test-runtime) reserves-the-limit-status-before-placing-whole-filter-badges() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  let command = plugins.project-command
+  plugins.project-hidden = command
+  plugins.project-ignored = command
+  plugins.project-toggle = command
+  let edits: filter-edits = .{ mode = :some :literal, hidden = :some true, ignored = :some true }
+  plugins.data.merge-filters("one", command, edits, u64/max-value).!
+  let params = _ignored-picker(_visibility-picker(_toggle-picker(false, false), true), true)
+  _pending-picker(session.&, :picker, params).!
+  let prompt = plugins.dialog.!
+  let status = "500 matches (limit reached)"
+  prompt.status-text = status
+  for width in [48, 53, 62, 80]: span[size] {
+    session.resize(.{ width, height = 24 })
+    let image = session.current().as-display().render(mem/current-arena())
+    assert(image.dialog(prompt))
+    let box = _dialog-area(prompt, width, 24)
+    let divider = string-builder/new()
+    for cell in image.row(box.y + 2) { divider.write(cell.text) }
+    let text = divider.build()
+    assert(text.contains-string(status))
+    assert(text.contains-string("literal") == (width >= 53))
+    assert(text.contains-string("+hidden") == (width >= 62))
+    assert(text.contains-string("+ignored") == (width >= 80))
+  }
+}
