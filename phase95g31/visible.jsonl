@@ -1,0 +1,9 @@
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"visible","panel":true,"rows":["<root>/ink.txt:2:1: amber"]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"reverse","panel":true,"rows":["<root>/ink.txt:2:1: amber"]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"no-intent","panel":false,"rows":[]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"hidden","panel":false,"rows":[]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"absent","panel":false,"rows":[]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"unicode","panel":true,"rows":["<root>/ink.txt:2:4: é amber"]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"wide","panel":true,"rows":["<root>/ink.txt:2:5: 月 amber"]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"nested-lines","panel":true,"rows":["<root>/ink.txt:4:3:   amber"]}
+{"cursor":"1:2","dirty":false,"file":"ink.txt","mode":"NORMAL","name":"light","panel":true,"rows":["<root>/ink.txt:2:1: amber"]}

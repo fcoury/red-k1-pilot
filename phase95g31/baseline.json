@@ -1,0 +1,100 @@
+{
+  "inputs": {
+    "restore_panel.py": "1eb39b802083979a187a976e808b6ed5c8023ea227d2717daf1f09d50ef04301",
+    "contract.md": "9d2343d60c011f54f01744b7146c315d50d2539449ed0ca66e22ca89560efca4",
+    "check.py": "d51c3ee21c740784f6dc9b26439874a5a0ac5593ec4d35c475320c1c7a54cd01"
+  },
+  "cohort": "g31-ojbryvys",
+  "seed": "6bc6285671789ab14791d91c016123505d6d5cc23b5e27cb48e6974f6f989a4d",
+  "faults": 8,
+  "trace": "860f1c9bd9fa700bcbed097bdcb981b4c4498a40bba54b2662c46199bdc7a150",
+  "public": [
+    {
+      "name": "visible",
+      "input": "3cbc6c148bd563d9683b4f226c54feee37285ad617967cd4df5ff29426e455fc",
+      "output": "ff06e8a4dfdd2f186780b3711e9000cab88cc4be33441b37622d6f9efa85c007"
+    },
+    {
+      "name": "reverse",
+      "input": "5223ebe6c54a7cc014b3690c014fafa163137f566133acdee80b858d70489abc",
+      "output": "625a213b1dce1e6a7bde130a354853fba2718240b5c072d0a6a898f245e4315f"
+    },
+    {
+      "name": "no-intent",
+      "input": "5ee4ce97c7cc8bde0e4190fa7e98ce9b0f76c24efb3a1754339301ff696e447f",
+      "output": "20b4d1c9cb86253f0911405275873018ebd1740a088dd8747958be5e38430b3f"
+    },
+    {
+      "name": "hidden",
+      "input": "5ab5d6c68aa14b26845af5d2c6be4774505d262e45188dc3b6f599193f8f6c23",
+      "output": "f69afcaa434dab2d193529aeeecc9f616994e103ae75f7602ccc1857e3f34b6e"
+    },
+    {
+      "name": "absent",
+      "input": "eff94d7dbdb1da4e2ebaa4f57db2f7548a6aeb852005e67a7f3c88697b46c85b",
+      "output": "0d8c45ca80dd8413c207cd042c418373a5b4b77466c93e2e7ec375c9c2b83cb1"
+    },
+    {
+      "name": "unicode",
+      "input": "c1c7b0a5deb8a1d05c55fbe1bab482a3bcfd702e7ae86a649f285ccaeb75d583",
+      "output": "045777bb224f8d4abc39e63728469f618eba5d038cd5f009c6ac044177fedb12"
+    },
+    {
+      "name": "wide",
+      "input": "f4da719d4ca9cdf395260bbb38ed8645f7a72cf91846a15bbe290842a55e7619",
+      "output": "77dcf92c046128a6173e14f716c5e5a3837fd8a91eb78af6acf52d4853920687"
+    },
+    {
+      "name": "nested-lines",
+      "input": "35384e3eb6f95bb608e5e49d55b4b0dc69fbf11a127fb4b60923e0aa9ce9cfcf",
+      "output": "11cf69be980a640ba21164bd6984735e2ca0d2f3f4b0621493099e7a8568d498"
+    },
+    {
+      "name": "light",
+      "input": "fba14f54a7152c64f1f5bd7162b262eab4a228d7a6d4cf01a7c1d53bc33b6695",
+      "output": "b6661037a82f30b939f4188998876b62440793b53893a23fd6c55e4fe428ed72"
+    }
+  ],
+  "reserved": [
+    {
+      "name": "reserved-0",
+      "input": "ebc9b3f1aea461a53188ad71267e242d602949fed60d996bc037efaf809f270c",
+      "output": "995433b5640a2a33b081528d5df649ec9fe610a5b77498184ed2323f62ef12bd"
+    },
+    {
+      "name": "reserved-1",
+      "input": "f8b4da6f1d73f5f20f7b5c9fda0afaa0e03e893764952a319929376262fd1e62",
+      "output": "bc43fc396082351ed0e4c50cdc3fae65d1c8521a5ec326d3e40c15a37e552097"
+    },
+    {
+      "name": "reserved-2",
+      "input": "d4ca546f202b72e58a0366941abddcbb0cd8b9ddc6fdf1e03f13725444c2d48d",
+      "output": "0355bec71cd3bb84e773d92ee3456cca8cc72adfbcdabc1b56c4d0915940589c"
+    },
+    {
+      "name": "reserved-3",
+      "input": "d3535d3821895a3630a5d9fc2eac2f676cab4606d102c4f2de86f47fc31c3380",
+      "output": "eb11221008a9bc63d46a848d501ecda9ddc60427d6c1cd58a2d56d82982245c2"
+    },
+    {
+      "name": "reserved-4",
+      "input": "6cc34993da14ed561dcc02e781ef1c9c5785418b9fcc8e205133a12f2cbf07e8",
+      "output": "eb08e499c2d3453fa6c90054a520505288c39050c650718fe1ee32a07d6fbb58"
+    },
+    {
+      "name": "reserved-5",
+      "input": "0b37cec7b8cea942e740ba0e168db44015971a02532d2cdd5a7721bcca9b8356",
+      "output": "a343f760982c9f96d486deda312f8fdb9c87435d275bef6007c495c1e1af9fdc"
+    },
+    {
+      "name": "reserved-6",
+      "input": "5b67d65e6af604977762845a10270eaad4cdf4ae614636e9a6a1de596b02e02f",
+      "output": "1feb1f883a80c6b398a9d2a64f1435b48bfab499ede952cc96acf9b9646d5bbb"
+    },
+    {
+      "name": "reserved-7",
+      "input": "ab9fb523e7931af00805965978cea37f116ac985d473b0c33b905679c4398074",
+      "output": "bbe4ed8b3725e5423f4baf35ca6558732143ea2f098f35d0f2e03f6dde338831"
+    }
+  ]
+}
