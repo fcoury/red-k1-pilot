@@ -9,7 +9,8 @@ fn _copy-targets(storage: *arena, prompt: *plugin-dialog): result[span[panel-tar
   let rows = storage.alloc-buffer[panel-target](query.rows.len())
   let remaining = FILE_REPLY_BYTES
   for row in query.rows {
-    require row.target is :some target and prompt.items.[it-index].preview is :some location and
+    require row.target is :some target and target.hidden == project.hidden and target.ignored == project.ignored and
+        prompt.items.[it-index].preview is :some location and
         location == target.location else { return :err COMMAND_FAILED }
     let bytes = row.key.len() + target.id.len() + location.path.len()
     if bytes > remaining { return :err COMMAND_FAILED }
@@ -17,7 +18,8 @@ fn _copy-targets(storage: *arena, prompt: *plugin-dialog): result[span[panel-tar
     rows.[it-index] = .{
       key = row.key.copied-in(storage),
       target = .{
-        stamp = target.stamp, hidden = target.hidden, byte = target.byte, id = target.id.copied-in(storage),
+        stamp = target.stamp, hidden = target.hidden, ignored = target.ignored,
+        byte = target.byte, id = target.id.copied-in(storage),
         location = .{ path = location.path.copied-in(storage), line = location.line, column-byte = location.column-byte },
       },
     }
@@ -34,7 +36,7 @@ type panel-activation = {
 
 ns for plugin-host {
   fn grants-panel-open(self: *plugin-host): bool {
-    ((not self.panel-hidden) or self.project-hidden == self.project-command) and
+    self.allows-filters(self.panel-hidden, self.panel-ignored) and
       self.project-panel-open.non-empty() and self.project-panel-open == self.project-command and
       self.project-panel-open == self.project-panel and self.project-panel-open == self.project-open
   }

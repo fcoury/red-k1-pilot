@@ -140,6 +140,9 @@ ns for workspace {
       if host.project-hidden.non-empty() and host.project-hidden == host.project-command {
         access.fields = `${access.fields},"project_hidden":true`
       }
+      if host.project-ignored.non-empty() and host.project-ignored == host.project-command {
+        access.fields = `${access.fields},"project_ignored":true`
+      }
       if host.project-toggle.non-empty() and host.project-toggle == host.project-command {
         access.fields = `${access.fields},"project_toggle":true`
       }

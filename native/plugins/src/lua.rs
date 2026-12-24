@@ -676,6 +676,7 @@ impl Plugin {
             let access = lua.create_table()?;
             access.set("toggle", config["project_toggle"] == true)?;
             access.set("hidden", config["project_hidden"] == true)?;
+            access.set("ignored", config["project_ignored"] == true)?;
             access.set("preview", config["project_preview"] == true)?;
             if config["project_panel"] == true {
                 access.set("panel_open", config["project_panel_open"] == true)?;

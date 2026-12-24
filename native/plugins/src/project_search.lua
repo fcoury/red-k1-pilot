@@ -8,6 +8,7 @@ local first_match = "workspace_search:first_match"
 project.split = access and access.split
 project.toggle = access and access.toggle
 project.hidden = access and access.hidden
+project.ignored = access and access.ignored
 project.preview = access and access.preview
 
 local directions = {open_horizontal="horizontal", open_vertical="vertical"}
@@ -56,27 +57,35 @@ end
 
 function project.visibility_actions(bindings)
     assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
-    local visibility, reset
+    local visibility, ignore, reset
     for _, entry in ipairs(bindings) do
         for part in string.gmatch(entry.key, "[^/]+") do
             local chord = string.lower(string.match(part, "^%s*(.-)%s*$"))
-            if chord == "alt-h" or chord == "m-h" then assert(entry.action == "toggle_hidden") end
+            if project.hidden and (chord == "alt-h" or chord == "m-h") then
+                assert(entry.action == "toggle_hidden")
+            end
+            if project.ignored and (chord == "alt-i" or chord == "m-i") then
+                assert(entry.action == "toggle_ignored")
+            end
             if chord == "f6" then assert(entry.action == "reset_filters") end
         end
-        if entry.action == "toggle_hidden" then
+        if project.hidden and entry.action == "toggle_hidden" then
             assert(not visibility, "duplicate visibility binding")
             visibility = binding(entry, "Alt-h", "Toggle hidden")
+        elseif project.ignored and entry.action == "toggle_ignored" then
+            assert(not ignore, "duplicate ignored binding")
+            ignore = binding(entry, "Alt-i", "Toggle ignored")
         elseif entry.action == "reset_filters" then
             assert(not reset, "duplicate reset binding")
             reset = binding(entry, "F6", "Reset filters")
         end
     end
-    assert(visibility and reset, "missing project filter binding")
-    return visibility, reset
+    assert(reset and (not project.hidden or visibility) and (not project.ignored or ignore),
+        "missing project filter binding")
+    return visibility, ignore, reset
 end
 
--- The original guest emits literal before +hidden. Do not admit sparse
--- arrays, duplicates, ignored files or link following through this channel.
+-- Require the guest's exact badge order and reject sparse or duplicate entries.
 function project.read_badges(d, badges)
     assert(type(badges) == "table")
     local literal = rawget(badges, 1) == "literal"
@@ -84,19 +93,24 @@ function project.read_badges(d, badges)
     local hidden = rawget(badges, count + 1) == "+hidden"
     assert((not literal or d.toggle) and (not hidden or d.visibility))
     if hidden then count = count + 1 end
+    local ignored = rawget(badges, count + 1) == "+ignored"
+    if ignored then
+        assert(d.ignore, "ignored badge without permission")
+        count = count + 1
+    end
     for key in next, badges do
         assert(math.type(key) == "integer" and key >= 1 and key <= count, "unsupported project filters")
     end
-    return not literal, hidden
+    return not literal, hidden, ignored
 end
 
 -- The action may propose exactly one preference. K1 independently
 -- reconstructs the stored value after checking the continuation.
 function project.store_filter(d, key, value)
-    assert((d.toggle or d.visibility) and d.stage == "toggle" and not d.saved and key == "filters")
+    assert((d.toggle or d.reset) and d.stage == "toggle" and not d.saved and key == "filters")
     local flags = freeze(value)
     assert(type(flags) == "table" and flags.regex == d.regex and flags.hidden == d.hidden
-        and flags.ignored == false and flags.follow == false, "unsupported filter change")
+        and flags.ignored == d.ignored and flags.follow == false, "unsupported filter change")
     for k in pairs(flags) do
         assert(k == "regex" or k == "hidden" or k == "ignored" or k == "follow")
     end
@@ -153,7 +167,8 @@ function project.register(spec, callback)
     assert((d.stage == "timer" or (d.stage == "toggle" and d.saved))
         and not d.callback and type(callback) == "function")
     assert(spec.pattern == d.query and spec.regex == d.regex and spec.preview == d.shown
-        and not spec.ignored and not spec.follow and spec.generation == nil
+        and not spec.follow and spec.generation == nil
+        and (d.ignore and spec.ignored == d.ignored or not d.ignore and not spec.ignored)
         and (d.visibility and spec.hidden == d.hidden or not d.visibility and not spec.hidden),
         "unsupported search options")
     d.request_id = d.request_id + 1
@@ -205,7 +220,7 @@ local function refresh(d, items, callback, ...)
     callback(...)
     if d.panel then project.panel.matches(d.expected) end
     d.expected = nil
-    assert(not (d.toggle or d.preview or d.visibility) or d.confirmed_badges, "missing project badges")
+    assert(not (d.toggle or d.preview or d.reset) or d.confirmed_badges, "missing project badges")
     assert(d.count and type(d.params.status) == "string", "missing search update")
 end
 
@@ -213,7 +228,7 @@ local event_fields = {
     query={query=true}, timer={timer_id=true},
     panel={request_id=true,turn=true,index=true},
     toggle={query=true,regex=true},
-    filter={query=true,action=true,regex=true,hidden=true},
+    filter={query=true,action=true,regex=true,hidden=true,ignored=true},
     preview={request_id=true,turn=true,index=true,visible=true},
     first={request_id=true, item=true}, result={request_id=true, result=true},
 }
@@ -244,21 +259,29 @@ end
 
 local function toggle(d, event, action, out)
     local selected = d.toggle
-    local regex, hidden = d.regex, d.hidden
+    local regex, hidden, ignored = d.regex, d.hidden, d.ignored
     if event.kind == "filter" then
-        assert(d.visibility, "unauthorized project filters")
-        if event.action == d.visibility.action then
+        assert(d.reset, "unauthorized project filters")
+        if d.visibility and event.action == d.visibility.action then
             selected, hidden = d.visibility, not hidden
+        elseif d.ignore and event.action == d.ignore.action then
+            selected, ignored = d.ignore, not ignored
         elseif event.action == d.reset.action then
-            selected, regex, hidden = d.reset, true, false
+            selected, regex, hidden, ignored = d.reset, true, false, false
         else
             assert(d.toggle and event.action == d.toggle.action)
             regex = not regex
         end
         assert(event.hidden == hidden, "unexpected project visibility")
+        if d.ignore then
+            assert(event.ignored == ignored, "unexpected ignored filter")
+            out.ignored = ignored
+        else
+            assert(event.ignored == nil, "unauthorized ignored filter")
+        end
         out.action, out.hidden = selected.action, hidden
     else
-        assert(d.toggle and not d.visibility, "unexpected legacy toggle")
+        assert(d.toggle and not d.reset, "unexpected legacy toggle")
         regex = not regex
     end
     assert(action and event.regex == regex, "unexpected project mode")
@@ -267,6 +290,7 @@ local function toggle(d, event, action, out)
     if d.query ~= event.query then change_query(d, event) end
     local previous = d.request_id
     d.stage, d.seq, d.regex, d.hidden, d.saved = "toggle", event.seq, regex, hidden, false
+    d.ignored = ignored
     refresh(d, {}, action, {action=selected.action, query=d.query})
     assert(d.saved and not d.timer and d.count == 0, "incomplete regex toggle")
     if d.query == "" then
@@ -334,6 +358,7 @@ local function update(d, event, action)
         out.query, out.request_id = d.query, d.request_id
         out.regex, out.preview = d.regex, d.request_preview
         if d.visibility then out.hidden = d.hidden end
+        if d.ignore then out.ignored = d.ignored end
         return "ProjectSearch", out
     end
     assert(d.callback and math.type(event.request_id) == "integer"
@@ -423,10 +448,10 @@ function project.answer(work, d, cancelled, selected, action)
     d.seq, d.request_id, d.query, d.turn = 0, 0, "", 0
     d.params.project_search = {handle=d.handle}
     if d.panel then d.params.project_search.panel = d.panel end
-    if d.visibility then
-        local params = d.params.project_search
-        params.visibility, params.reset, params.hidden = d.visibility, d.reset, d.hidden
-    end
+    local search = d.params.project_search
+    if d.reset then search.reset = d.reset end
+    if d.visibility then search.visibility, search.hidden = d.visibility, d.hidden end
+    if d.ignore then search.ignore, search.ignored = d.ignore, d.ignored end
     if d.preview then d.params.project_search.preview = d.preview end
     if d.toggle then
         d.params.project_search.toggle = d.toggle

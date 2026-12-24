@@ -23,6 +23,7 @@ struct walk {
     char root[PATH_MAX];
     int include_hidden;
     int project;
+    int include_ignored;
     char *rules[MAX_RULES];
     unsigned char priority[MAX_RULES];
     size_t base[MAX_RULES];
@@ -372,6 +373,9 @@ static int git_excludes(struct walk *rules, int fd) {
 // Rules are relative to their directory and expire on ascent. Read them
 // through the directory descriptor that will supply the actual entries.
 static int scan_rules(struct walk *rules, int fd, size_t base) {
+    // Only the ignore files are optional. Entry and descriptor checks still
+    // run for every path, including on a later checked open.
+    if (rules->include_ignored) return 0;
     size_t start = rules->count;
     if ((!base || rules->project) && git_excludes(rules, fd)) return -1;
     if (read_rules(rules, fd, ".gitignore") || read_rules(rules, fd, ".ignore") ||
@@ -390,7 +394,7 @@ static int push_level(struct plugin_scan *s, int fd, size_t n) {
 }
 
 static struct plugin_scan *scan_open(const char *root, const char *relative,
-                                     int recursive, int project) {
+                                     int recursive, int project, int include_ignored) {
     if (!root || *root != '/' || !relative || !*relative ||
         strlen(relative) >= PATH_MAX - 1) return NULL;
     struct plugin_scan *s = calloc(1, sizeof *s);
@@ -406,6 +410,7 @@ static struct plugin_scan *scan_open(const char *root, const char *relative,
 #endif
     if (fd < 0 || !s->rules) goto fail;
     s->rules->project = project;
+    s->rules->include_ignored = include_ignored;
     if (scan_rules(s->rules, fd, 0)) goto fail;
     if (strcmp(relative, ".")) {
         char copy[PATH_MAX];
@@ -448,7 +453,7 @@ fail:
 }
 
 struct plugin_scan *red_scan_open(const char *root, const char *relative, int recursive) {
-    return scan_open(root, relative, recursive, 0);
+    return scan_open(root, relative, recursive, 0, 0);
 }
 
 void red_scan_exclude(struct plugin_scan *s, uint64_t device, uint64_t inode) {
@@ -458,13 +463,14 @@ void red_scan_exclude(struct plugin_scan *s, uint64_t device, uint64_t inode) {
 
 // No grant changes the general scan API. A project scan starts at the
 // resolved root and owns both protected path names until red_scan_close.
-struct plugin_scan *red_project_scan(const char *root, int hidden,
-                                     const char *state_path, const uint64_t *state_id,
-                                     const char *config_path, const uint64_t *config_id) {
+struct plugin_scan *red_project_scan_with_filters(
+        const char *root, int hidden, const char *state_path, const uint64_t *state_id,
+        const char *config_path, const uint64_t *config_id, int include_ignored) {
     if (!root || !state_path || !state_id || !config_path || !config_id ||
+        (include_ignored != 0 && include_ignored != 1) ||
         (hidden != 0 && hidden != 1) || strlen(root) >= PATH_MAX ||
         strlen(state_path) >= PATH_MAX || strlen(config_path) >= PATH_MAX) return NULL;
-    struct plugin_scan *s = scan_open(root, ".", 1, 1);
+    struct plugin_scan *s = scan_open(root, ".", 1, 1, include_ignored);
     if (!s) return NULL;
     s->rules->include_hidden = hidden;
     strcpy(s->rules->root, root);
@@ -473,6 +479,12 @@ struct plugin_scan *red_project_scan(const char *root, int hidden,
     red_scan_exclude(s, state_id[0], state_id[1]);
     memcpy(s->config_id, config_id, sizeof s->config_id);
     return s;
+}
+
+struct plugin_scan *red_project_scan(const char *root, int hidden,
+                                     const char *state_path, const uint64_t *state_id,
+                                     const char *config_path, const uint64_t *config_id) {
+    return red_project_scan_with_filters(root, hidden, state_path, state_id, config_path, config_id, 0);
 }
 
 static int private_entry(const struct plugin_scan *s, const struct stat *st) {
@@ -611,13 +623,14 @@ int red_scan_stamp(struct plugin_scan *s, const unsigned char *bytes, size_t len
 
 // Reapply the scanner's visibility policy to just the host-selected path.
 // Keep ancestor descriptors until the bytes and their provenance agree.
-int red_project_read_filtered(const char *root, const char *relative, const unsigned char *stamp,
-                              const char *state_path, const uint64_t *state_id,
-                              const char *config_path, const uint64_t *config_id,
-                              unsigned char *out, size_t capacity, int hidden) {
+int red_project_read_with_filters(const char *root, const char *relative, const unsigned char *stamp,
+                                  const char *state_path, const uint64_t *state_id,
+                                  const char *config_path, const uint64_t *config_id,
+                                  unsigned char *out, size_t capacity, int hidden, int include_ignored) {
     if (!root || !relative || !stamp || !out || !*relative || *relative == '/' ||
         strlen(relative) >= PATH_MAX - 1 || strpbrk(relative, "\r\n")) return -1;
-    struct plugin_scan *s = red_project_scan(root, hidden, state_path, state_id, config_path, config_id);
+    struct plugin_scan *s = red_project_scan_with_filters(root, hidden, state_path, state_id,
+                                                         config_path, config_id, include_ignored);
     if (!s) return -1;
     int result = -1;
     char copy[PATH_MAX];
@@ -652,6 +665,14 @@ int red_project_read_filtered(const char *root, const char *relative, const unsi
 done:
     red_scan_close(s);
     return result;
+}
+
+int red_project_read_filtered(const char *root, const char *relative, const unsigned char *stamp,
+                              const char *state_path, const uint64_t *state_id,
+                              const char *config_path, const uint64_t *config_id,
+                              unsigned char *out, size_t capacity, int hidden) {
+    return red_project_read_with_filters(root, relative, stamp, state_path, state_id,
+                                         config_path, config_id, out, capacity, hidden, 0);
 }
 
 int red_project_read(const char *root, const char *relative, const unsigned char *stamp,

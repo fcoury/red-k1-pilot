@@ -1,0 +1,182 @@
+fn(test) scopes-ignored-files-to-one-explicit-search-command() {
+  let grant = "--grant-project-ignored"
+  let search = "--grant-project-search"
+  let command = "one/Mark"
+  let missing = "--grant-project-ignored requires OWNER/COMMAND"
+  let mismatch = "--grant-project-ignored requires --grant-project-search for the same OWNER/COMMAND"
+  assert(_run([grant]) == :err missing)
+  for bad in ["", "one", "one/", "/Other", "one/Bad name"] { assert(_run([grant, bad]) == :err missing) }
+  assert(_run([grant, command]) == :err mismatch)
+  assert(_run([grant, command, grant, command]) is :err "Duplicate project ignored grant")
+  for other in ["one/Other", "two/Mark"] { assert(_run([search, other, grant, command]) == :err mismatch) }
+  assert(_run([grant, command, search, command]) is :err "--grant-project-search requires --plugin-host")
+}
+
+fn(test) decodes-alt-i-independently-of-tab-alt-h-and-alt-r() {
+  for hidden in [false, true] {
+    let keys: picker-keys = :ignore .{ hidden, keys = .0 }
+    let input: decoder = .0 | .{ held = :some 105 }
+    assert(input._escape([], keys) is :toggle-ignored and input.held is :none)
+    assert(_project-key(91, "105;3u", keys) is :some :toggle-ignored)
+    assert(_project-key(91, "17~", keys) is :some :reset-filters)
+    assert((_project-key(91, "104;3u", keys) is :some :toggle-hidden) == hidden)
+    for bad in ["105;5u", "9u", "73;3u", "105;3:3u", "114;3u", "102;3u"] {
+      assert(_project-key(91, bad, keys) is :none)
+    }
+    input.held = :some 9
+    assert(input.next-for-picker(0, [], keys) is :ok :key 9)
+  }
+  for keys in [:ordinary, :symbols, :project, :toggle true, :panel, :visibility .0]: span[picker-keys] {
+    let input: decoder = .0 | .{ held = :some 105 }
+    assert(input._escape([], keys) == :key ESCAPE and input.held is :some 105)
+    assert(_project-key(91, "105;3u", keys) is :none)
+  }
+}
+
+fn _ignored-picker(params: rpc-value, ignored: bool): rpc-value {
+  let info = _with-field(params.get("project_search").!, "ignored", :bool ignored)
+  info = _with-field(info, "ignore", _json(`{"key":"Alt-i","action":"toggle_ignored","label":"Toggle ignored"}`))
+  info = _with-field(info, "reset", _json(`{"key":"F6","action":"reset_filters","label":"Reset filters"}`))
+  _with-field(params, "project_search", info)
+}
+
+fn(test-runtime) checks-ignored-bindings-and-each-host-proposal-before-publishing() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  let base = _json(PROJECT_OPEN)
+  let params = _ignored-picker(base, false)
+  let info = params.get("project_search").!
+  assert(_pending-picker(session.&, :picker, params) is :err)
+  plugins.project-ignored = plugins.project-command
+  assert(_pending-picker(session.&, :picker, base) is :err)
+  assert(_pending-picker(session.&, :picker, _ignored-picker(base, true)) is :err)
+  for key in ["ignore", "reset"] {
+    for field in ["key", "action", "label", "extra"] {
+      let bad = _with-field(info.get(key).!, field, :str "other")
+      assert(_pending-picker(session.&, :picker, _with-field(params, "project_search", _with-field(info, key, bad))) is :err)
+    }
+  }
+  _pending-picker(session.&, :picker, params).!
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  assert(prompt.input-mode() is :ignore)
+  assert(_dialog-hint(prompt).contains-string("Alt-I") and not _dialog-hint(prompt).contains-string("Alt-H"))
+  _dispatch-input(session.&, :toggle-hidden)
+  _dispatch-input(session.&, :toggle-regex)
+  assert(prompt.live.seq == 0)
+  _dispatch-input(session.&, :toggle-ignored)
+  let fields = project.begin-filter(project.plan.take().!, prompt.live.seq)
+  assert-equals(fields, `"action":"toggle_ignored","hidden":false,"regex":true,"ignored":true`)
+  project.phase = :toggle
+  prompt.batch.waiting = true
+  let empty = `"query":"","status":"$PROJECT_IDLE","preview":true,"request_id":0`
+  let frame = _workspace-frame("ProjectToggle", 1, `$fields,$empty`)
+  for field in ["action", "ignored", "hidden", "seq", "regex", "preview", "request_id"] {
+    let wrong = _with-field(frame.get("params").!, field, :null)
+    assert(project.take-reply(prompt, _with-field(frame, "params", wrong)) is :err)
+    assert(not project.pending-filters())
+  }
+  project.take-reply(prompt, frame).!
+  assert(project.phase is :idle and project.query is :none and project.request-id == 0)
+  assert(project.save-ignored and (not project.save-hidden) and not project.save-mode)
+  assert(project.badges().is-empty())
+  assert(project.confirms-search(_json(`{"ignored":true}`)))
+  for bad in ["{}", `{"ignored":false}`, `{"ignored":true,"hidden":false}`] {
+    assert(not project.confirms-search(_json(bad)))
+  }
+  plugins.project-ignored = ""
+  assert(not project.permitted(plugins, plugins.queue.[0].documents.&, false))
+}
+
+fn(test-runtime) preserves-masked-preferences-and-orders-reset-before-a-later-alt-i() {
+  for hidden in [false, true] {
+    for reset in [false, true] {
+      let session = _project-session()
+      defer session.release()
+      let plugins = session.plugins.&
+      plugins.dismiss-dialog()
+      let command = plugins.project-command
+      plugins.project-ignored = command
+      let data = plugins.data.&
+      data.remember-filters("one", :some :literal, command, true, u64/max-value).!
+      let params = _ignored-picker(_json(PROJECT_OPEN), false)
+      if hidden {
+        plugins.project-hidden = command
+        params = _visibility-picker(params, true)
+      }
+      _pending-picker(session.&, :picker, params).!
+      let prompt = plugins.dialog.!
+      let project = prompt.project.!
+      if reset { _dispatch-input(session.&, :reset-filters) }
+      _dispatch-input(session.&, :toggle-ignored)
+      let empty = `"query":"","status":"$PROJECT_IDLE","preview":true,"request_id":0`
+      while project.plan.take() is :some action {
+        let fields = project.begin-filter(action, prompt.live.seq)
+        project.phase = :toggle
+        prompt.batch.waiting = true
+        project.take-reply(prompt, _workspace-frame("ProjectToggle", project.seq, `$fields,$empty`)).!
+        assert(not data.filters("one").!.ignored)
+      }
+      assert(project.seq == prompt.live.seq)
+      project.persist-filters(data, "one", command, u64/max-value).!
+      let saved = data.filters("one").!
+      assert(saved.ignored and saved.ignored-command == command)
+      assert(saved.hidden == (not (hidden and reset)))
+      assert((saved.mode is :regex) == reset)
+      assert(project.badges().contains-string("+ignored") and not project.pending-filters())
+      plugins.project-ignored = "one/Other"
+      assert(not saved.for-command(plugins, command).ignored)
+      data.remember-mode("one", :regex, u64/max-value).!
+      assert(data.filters("one").!.ignored)
+      let item = plugins.active.[0]
+      let marker = _json(`{"key":"project_ignored_command"}`)
+      assert(session._storage-request(item, "GetStorage", marker) is :err)
+      assert(session._storage-request(item, "SetStorage", _with-field(marker, "value", :str command)) is :err)
+      assert(session._storage-request(item, "SetStorage", _json(`{"key":"filters","value":null}`)) is :err)
+    }
+  }
+}
+
+fn(test-runtime) rechecks-ignored-panel-permission-and-retires-privileged-labels() {
+  let session = _activation-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.panel-ignored = true
+  assert(not plugins.grants-panel-open())
+  plugins.project-ignored = plugins.project-command
+  assert(plugins.grants-panel-open())
+  plugins.panel-hidden = true
+  assert(not plugins.grants-panel-open())
+  plugins.panel-hidden = false
+  plugins.retire-filtered-panel()
+  assert(plugins.results-panel is :none and not plugins.panel-ignored)
+}
+
+fn(test-runtime) fits-three-ordered-badges-and-both-visibility-shortcuts-in-forty-eight-columns() {
+  let session = _preview-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  let command = plugins.project-command
+  plugins.project-hidden = command
+  plugins.project-ignored = command
+  plugins.project-panel = command
+  let edits: filter-edits = .{ mode = :some :literal, hidden = :some true, ignored = :some true }
+  plugins.data.merge-filters("one", command, edits, u64/max-value).!
+  let base = _with-preview(_toggle-picker(false, true), _json(PREVIEW_ACTION))
+  let params = _ignored-picker(_visibility-picker(base, true), true)
+  _pending-picker(session.&, :picker, _panel-picker(params)).!
+  let prompt = plugins.dialog.!
+  session.resize(.{ width = 48, height = 10 })
+  let image = session.current().as-display().render(mem/current-arena())
+  assert(image.dialog(prompt))
+  let hints = string-builder/new()
+  for y in 0.until(10) { for cell in image.row(y) { hints.write(cell.text) } }
+  let text = hints.build()
+  for key in ["Alt-H", "Alt-I", "F6", "Alt-R", "Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C",
+              "Alt-p / F4", "Ctrl-s", "Ctrl-v", "Ctrl-Q", "literal +hidden +ignored", "Type to search"] {
+    assert(text.contains-string(key))
+  }
+}

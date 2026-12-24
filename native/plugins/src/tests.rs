@@ -127,6 +127,23 @@ fn hidden_results_require_the_explicit_project_search_capability() {
 }
 
 #[test]
+fn ignored_results_require_a_separate_search_grant() {
+    let mut request = json!({"id":1,"op":"load","owner":"lookup","language":"lua",
+        "source":"require('red').command {name='Go',run=function() end}",
+        "project_ignored":true});
+    assert!(Guest::load(&request, None).is_err());
+    request["project_search"] = true.into();
+    assert!(Guest::load(&request, None).is_ok());
+    request["discovered"] = true.into();
+    assert!(Guest::load(&request, None).is_err());
+    request["discovered"] = false.into();
+    for value in [json!(false), json!(1), json!("true"), Value::Null] {
+        request["project_ignored"] = value;
+        assert!(Guest::load(&request, None).is_err());
+    }
+}
+
+#[test]
 fn project_toggle_requires_a_search_grant_but_no_navigation() {
     let mut request = json!({"id":1,"op":"load","owner":"project_search","language":"lua",
         "source":"require('red').command {name='Go',run=function() end}",

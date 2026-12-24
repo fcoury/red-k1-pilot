@@ -6,10 +6,12 @@ let DIALOG_ACTIVE: style = .{ fg = 0xe0e0e4, bg = 0x34313d, bits = 1 }
 
 fn _dialog-hint(prompt: *plugin-dialog): string {
   if prompt.project is :some project {
-    if project.visibility and not prompt.submitted {
+    if project.has-filters() and not prompt.submitted {
+      let hidden = if project.visibility " Alt-H hidden" else ""
+      let ignored = if project.ignore " Alt-I ignored" else ""
       let regex = if project.toggle " Alt-R" else ""
       let open = if project.navigable " Ctrl-H Ctrl-L Enter" else ""
-      return " Alt-H hidden  F6 reset$regex$open Esc/Ctrl-C "
+      return "$hidden$ignored F6 reset$regex$open Esc/Ctrl-C "
     }
     if project.toggle and not prompt.submitted {
       if project.navigable { return " Alt-R toggle regex  Ctrl-H older  Ctrl-L newer Enter Esc/Ctrl-C " }
@@ -145,8 +147,12 @@ ns for grid {
     let end = self._dialog-label(x + 3, box.y, box.width - 6, prompt.title, DIALOG_TITLE)
     self.put(end, box.y, " ", CURRENT)
     let hint = _dialog-hint(prompt)
-    if prompt.input-mode() is :visibility keys and hint.len() > box.width - 3 {
-      self.ascii(right - 11, box.y, " Alt-H F6 ", DIALOG_EDGE)
+    let mode = prompt.input-mode()
+    if mode.filters() is :some keys and hint.len() > box.width - 3 {
+      let hidden = if mode.can-toggle-hidden() " Alt-H" else ""
+      let ignored = if (mode is :ignore) " Alt-I" else ""
+      let filters = "$hidden$ignored F6 "
+      self.ascii(right - filters.len() - 1, box.y, filters, DIALOG_EDGE)
       let regex = if keys.toggle " Alt-R" else ""
       let open = if keys.navigable " Ctrl-H Ctrl-L Enter" else ""
       hint = "$regex$open Esc/Ctrl-C "
@@ -266,7 +272,10 @@ ns for grid {
     if prompt.project is :some project and prompt.status-text != "Invalid regex" {
       let badges = project.badges()
       if badges.non-empty() and width > badges.len() {
-        status-width = width - badges.len() - 1
+        // The badge string already begins with a space. Drop the extra
+        // divider cell when all three badges share the smallest picker.
+        let available = width - badges.len()
+        status-width = if needed < available available - 1 else available
         self.*.ascii(x + width - badges.len(), divider, badges, DIALOG_TITLE)
       }
     }

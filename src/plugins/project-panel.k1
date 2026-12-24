@@ -24,7 +24,8 @@ ns for project-picker {
     if self.count == 0 and self.query is :none { return true }
     require self.query is :some query and query.owner == prompt.generation and
         query.request == prompt.request and query.call == prompt.call and
-        query.hidden == self.hidden and query.scan.is-null() and query.project is :none and query.rows.len() == self.count
+        query.hidden == self.hidden and query.ignored == self.ignored and
+        query.scan.is-null() and query.project is :none and query.rows.len() == self.count
       else { return false }
     self.count == 0 or prompt.live.displayed == self.request-id
   }
@@ -140,13 +141,14 @@ ns for plugin-host {
 
   fn retire-filtered-panel(*self) {
     if self.results-panel is :some panel {
-      if self.panel-hidden { self.clear-results-panel() }
+      if self.panel-hidden or self.panel-ignored { self.clear-results-panel() }
       else { panel.targets = []; self.invalidate-presses() }
     }
   }
 
   fn clear-results-panel(*self) {
     self.panel-hidden = false
+    self.panel-ignored = false
     if self.results-panel is :some panel {
       if panel.pending.is-some() { self.discard-picker-input = true }
       self.invalidate-presses()
@@ -241,6 +243,7 @@ ns for workspace {
     self.plugins.clear-results-panel()
     self.plugins.results-panel = :some panel
     self.plugins.panel-hidden = project.hidden
+    self.plugins.panel-ignored = project.ignored
     self.plugins.invalidate-presses()
     self.plugins.repaint = true
     :ok

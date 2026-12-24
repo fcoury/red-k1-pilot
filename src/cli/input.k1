@@ -2,43 +2,56 @@
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
   key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]),
-  recall(bool), toggle-regex, toggle-hidden, reset-filters, bar-press(size), pane-press(point),
+  recall(bool), toggle-regex, toggle-hidden, toggle-ignored, reset-filters, bar-press(size), pane-press(point),
   wheel({ cell: point, down: bool }), resize, closed, ignored, idle, warning(string),
 }
 // Derive this for each read. In particular, byte 8 must revert to
 // Backspace as soon as the authorized project dialog closes.
+type filter-keys = { navigable: bool, toggle: bool, preview: bool, page-results: bool }
 type picker-keys = either {
   ordinary, symbols, panel, project, toggle(bool),
-  visibility({ navigable: bool, toggle: bool, preview: bool, page-results: bool }),
+  visibility(filter-keys), ignore({ hidden: bool, keys: filter-keys }),
   preview({ navigable: bool, toggle: bool, page-results: bool }),
 }
 
 ns for picker-keys {
+  fn filters(self): ?filter-keys {
+    if self is {
+      :visibility keys -> :some keys,
+      :ignore granted -> :some granted.keys,
+      _ -> :none,
+    }
+  }
+
+  fn can-toggle-hidden(self): bool { self is :visibility or (self is :ignore granted and granted.hidden) }
+
   fn can-recall(self): bool {
     self is :project or self is :toggle true or (self is :preview keys and keys.navigable) or
-      (self is :visibility granted and granted.navigable)
+      (self.filters() is :some granted and granted.navigable)
   }
 
   fn can-toggle(self): bool {
-    self is :toggle or (self is :preview keys and keys.toggle) or (self is :visibility granted and granted.toggle)
+    self is :toggle or (self is :preview keys and keys.toggle) or (self.filters() is :some granted and granted.toggle)
   }
 
   // Ctrl-F and Ctrl-B scroll Red's preview while it is enabled. The
   // compact preview has one line, so only the hidden case pages results.
   fn pages-results(self): bool {
     self is :panel or (self is :preview keys and keys.page-results) or
-      (self is :visibility granted and granted.page-results)
+      (self.filters() is :some granted and granted.page-results)
   }
 }
 
 ns for plugin-dialog {
   fn input-mode(self: *plugin-dialog): picker-keys {
     if self.project is :some project {
-      if project.visibility and not self.submitted {
-        return :visibility .{
+      if project.has-filters() and not self.submitted {
+        let keys: filter-keys = .{
           navigable = project.navigable, toggle = project.toggle, preview = project.preview.registered,
           page-results = self.preview-hidden,
         }
+        if project.ignore { return :ignore .{ hidden = project.visibility, keys } }
+        return :visibility keys
       }
       if project.preview.registered and not self.submitted {
         return :preview .{
@@ -159,8 +172,9 @@ fn _project-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-inp
       _ -> {},
     }
   }
-  if prefix == 91 and keys is :visibility granted {
-    if sequence == "104;3u" { return :some :toggle-hidden }
+  if prefix == 91 and keys.filters() is :some granted {
+    if sequence == "105;3u" and keys is :ignore { return :some :toggle-ignored }
+    if sequence == "104;3u" and keys.can-toggle-hidden() { return :some :toggle-hidden }
     if sequence == "17~" or sequence == "57369u" or sequence == "57369;1u" { return :some :reset-filters }
     if sequence == "112;3u" and granted.preview { return :some :picker-action :alt-p-f4 }
   }
@@ -322,7 +336,8 @@ ns for decoder {
   fn _escape(*self, actions: span[picker-action], keys: picker-keys): terminal-input {
     let preview = _preview-key(actions, keys)
     let kind = self._read(20)
-    if kind == 104 and keys is :visibility { return :toggle-hidden }
+    if kind == 105 and keys is :ignore { return :toggle-ignored }
+    if kind == 104 and keys.can-toggle-hidden() { return :toggle-hidden }
     if kind == 114 and keys.can-toggle() { return :toggle-regex }
     // The panel has no Alt-P binding. Treat the ambiguous legacy chord
     // as Escape and consume its suffix so it cannot paste into the editor.

@@ -112,6 +112,12 @@ impl Guest {
                 "invalid project hidden grant"
             );
         }
+        if let Some(ignored) = msg.get("project_ignored") {
+            ensure!(
+                ignored == true && msg["project_search"] == true,
+                "invalid project ignored grant"
+            );
+        }
         if let Some(toggle) = msg.get("project_toggle") {
             ensure!(
                 toggle == true && msg["project_search"] == true,
@@ -159,6 +165,7 @@ impl Guest {
                     fields.remove("project_split");
                     fields.remove("project_toggle");
                     fields.remove("project_hidden");
+                    fields.remove("project_ignored");
                     fields.remove("project_preview");
                     fields.remove("project_panel");
                     fields.remove("project_panel_open");
@@ -167,6 +174,7 @@ impl Guest {
                     config["project_search"] = true.into();
                     config["project_toggle"] = (msg["project_toggle"] == true).into();
                     config["project_hidden"] = (msg["project_hidden"] == true).into();
+                    config["project_ignored"] = (msg["project_ignored"] == true).into();
                     config["project_preview"] = (msg["project_preview"] == true).into();
                     config["project_panel"] = (msg["project_panel"] == true).into();
                     config["project_panel_open"] = (msg["project_panel_open"] == true).into();

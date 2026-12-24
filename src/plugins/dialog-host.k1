@@ -53,7 +53,7 @@ ns for workspace {
       }
       let saved = self.plugins.data.filters(item.owner).try
       let expected = saved.for-command(self.plugins.&, batch.documents.project-command)
-      if project.mode != expected.mode or project.hidden != expected.hidden {
+      if project.mode != expected.mode or project.hidden != expected.hidden or project.ignored != expected.ignored {
         return :err INVALID_DIALOG
       }
       if project.navigable { prompt.load-project-history(self.plugins.data, item.owner, self.root).try }
