@@ -1,5 +1,7 @@
 # Porting
 
+**Batch G.33.** Bind the history reader to one startup command. Keep selection and rendering independent of the guest. A modal owns queued keys from submission until the close acknowledgement. Pass back only supported actions. Keep recorded replacements with their original line numbers so later edits cannot change their locations.
+
 **Batch G.32.** Freeze the location at successful export. The picker may already hold a different query by shutdown. Keep optional host metadata beside the ordinary session so permission changes and older readers can still restore the file. Save both in the existing commit. Reconstruct text only after checking the stamp and the current file.
 
 **Batch G.31.** A panel intent names a resource. Keep its text separate and owned by the host. Recheck the current grants, owners, root, state and file before the guest receives the row and before display. A restored row has no navigation target. Reuse the frozen session, panel and inventory runners for further work.

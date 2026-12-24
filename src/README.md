@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L910). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L951). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow AgentHistory
+
+1. [Registration](plugins/registry.k1) binds the history command to the granted startup generation. The [worker](../native/plugins/src/history.lua) keeps the guest's row data and dispatches only supported workspace actions.
+2. [History](plugins/history.k1) projects the existing undo tree. [Preview generation](plugins/history-preview.k1) reads recorded replacement images and edit-time line numbers. The [shipped script](../reference/plugins/agent/history.lua) supplies the labels, filter, selection and detail.
+3. [The history reader](plugins/history-reader.k1) checks ownership and call order. [Workspace selection](plugins/workspace-view.k1) and [rendering](ui/workspace.k1) operate on rows and detail lines owned by the [current dialog](plugins/dialog-host.k1). The next update or close releases that view.
 
 ## Follow Ctrl-E in Find in Files
 

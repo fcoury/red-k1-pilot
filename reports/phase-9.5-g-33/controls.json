@@ -1,0 +1,26 @@
+{
+  "debug": [
+    "same-name-65",
+    "allowed",
+    "denied",
+    "forged"
+  ],
+  "release": [
+    "same-name-65",
+    "allowed",
+    "denied",
+    "forged"
+  ],
+  "sanitize": [
+    "same-name-65",
+    "allowed",
+    "denied",
+    "forged"
+  ],
+  "asan": [
+    "same-name-65",
+    "allowed",
+    "denied",
+    "forged"
+  ]
+}

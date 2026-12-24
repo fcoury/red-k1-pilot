@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Inspect edit history
+
+Try the shipped Agent plugin's `:AgentHistory` command with both binaries built. This demo creates a disposable file and grants access only to history. It runs locally without starting an agent.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g33" python3 -B phase95g33/controls.py --demo
+```
+
+1. **Make two edits.** Type `iabc`, press Escape, type `jAxyz`, then press Escape.
+2. **Inspect the changes.** Enter `:AgentHistory`. The newest edit shows `+ xyz`. Press `j` for `+ abc` and `k` to return.
+3. **Filter by author.** Press `a` for agent edits only. This file has none. Press `a` again to restore the list.
+4. **Return to the file.** Press `q` or Escape. Use `:qa!` to discard the demo edits and exit.
+
+See [read-only history permissions and limits](src/cli/README.md#read-only-edit-history) before granting access to your own buffers.
+
 ## Save an exported search result
 
 Try a real export, exit and restart in a disposable directory. These commands use both binaries in `bin/`.
@@ -662,6 +677,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-30` | [Toggle both visibility filters with Ctrl-E](reports/phase-9.5-g-30/README.md) |
 | `phase-9.5-g-31` | [Restore one read-only search result](reports/phase-9.5-g-31/README.md) |
 | `phase-9.5-g-32` | [Save and reopen an exported search result](reports/phase-9.5-g-32/README.md) |
+| `phase-9.5-g-33` | [Inspect edits with AgentHistory](reports/phase-9.5-g-33/README.md) |
 
 ## Earlier in-memory preview
 

@@ -200,3 +200,6 @@ compatibility	invalid_panel	src/plugins/storage.k1	Withhold unsupported panel da
 compatibility	panel_export_owner	reference/plugins/project_search.lua	Freeze the host result at Ctrl-Q so a later picker query cannot change what was exported	partial
 compatibility	panel_session_save	src/plugins/session-save.k1	Keep stamped location metadata alongside latest in a single commit without storing query or line text	partial
 compatibility	panel_downgrade	src/plugins/restore.k1	Reopen a normal empty-panel session even without a project worker or panel grant	partial
+compatibility	AgentHistory	reference/plugins/agent/history.lua	Enable only the read-only command and its workspace listener under one grant	partial
+compatibility	EditHistory	reference/src/editor/edit_history.rs	Project bounded previews from the original replacements only for the granted reader	partial
+compatibility	workspace:event:<id>	reference/src/plugin/workspace.rs	Keep selection and detail together and consume pending keys through close	partial

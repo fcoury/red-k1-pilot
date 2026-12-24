@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.33
+
+In the first draft, `qx` could edit behind the closing view and retire the worker. The 64-entry cap also hid earlier edits, and duplicate filenames collapsed the guest's file count. [The reviewed fixes](../../reports/phase-9.5-g-33/README.md) keep modal ownership through close, reuse the existing history limit and distinguish external files. The second observation format records line numbers and blank changes and distinguishes edit text from unsupported hints.
+
 ## Batch G.32
 
 Rust's exit callback reads the latest picker items. With a query change after export it reopened the newer result. The pilot retains the displayed export. The first reader also missed rows beside wide and combining characters. [Version 2](../../phase95g32/contract.md) anchors to the physical root and checks the row count.

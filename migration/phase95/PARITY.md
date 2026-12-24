@@ -2,6 +2,10 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.33 read-only workspace
+
+Use the [history contract](../../phase95g33/contract.md). Compare real edits, row identities, diff lines, filter behavior and focus after close. Hold opening and closing input inside the modal. Verify the disabled revert action at the keyboard and worker boundary. The ordinary history API keeps its previous response schema.
+
 ## Batch G.32 export, exit and restart
 
 Use the [two-launch contract](../../phase95g32/contract.md). Compare the actual reopened row and document. In the [query-change control](../../phase95g32/controls.py), require the original export until another export replaces it. Preserve ordinary session restoration after a grant downgrade. Inspect stored bytes and decoded values for duplicate text, and worker requests for unauthorized delivery.

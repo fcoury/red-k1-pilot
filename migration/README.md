@@ -2,6 +2,17 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.33 checks
+
+Use the [existing build and inventory checks](#phase-95g30-checks). Run from the pilot root in disposable homes. The [history adapter](../phase95g33/history.py) runs the shipped command with real edits. The [G.31 runner](../phase95g31/check.py) handles profiles, commitments and scoring.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g33" python3 -B phase95g33/verify.py
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g33" python3 -B phase95g33/controls.py
+```
+
+Use `--score` only after review and freeze with a fresh cohort. The [G.33 agreement](../phase95g33/contract.md) distinguishes the original trace from version 2. See [results and rollback](../reports/phase-9.5-g-33/README.md).
+
 ## Phase 9.5G.32 checks
 
 Use the [G.30 build and inventory commands](#phase-95g30-checks). Run from the pilot root with disposable projects. The [two-launch adapter](../phase95g32/roundtrip.py) uses the G.4 session, G.24 export and G.31 restore helpers. The [contract](../phase95g32/contract.md) describes the separate Rust query-change observation.

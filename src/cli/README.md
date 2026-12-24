@@ -132,6 +132,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `:plugin-log` | Show the last nonempty batch of command or event messages. |
 | `--grant buffers/CountBuffers` | Allow one declared local Lua agent command. Repeat for more grants. |
 | `--grant-documents edit/MarkDocument` | Give this ordinary Lua command access to the active document. Repeat for more commands. |
+| `--grant-history agent/AgentHistory` | Let the trusted startup script inspect changes in named open files through the [read-only view](#read-only-edit-history). |
 | `--grant-workspace workspace/PeekBuffer` | Give this ordinary Lua command access to editor state and all open documents, including unsaved text and edits. |
 | `:agent buffers/CountBuffers dirty=true` | Run the example tool in a fresh VM and show its JSON result. |
 
@@ -642,6 +643,21 @@ env -u NO_COLOR "$pilot/bin/red-k1" $session_args
 - **Dirty files** are excluded on `:qa!`. Use `:w` or `:wq` to save document changes you want to keep. A normal quit with dirty buffers stays in the editor.
 - **Storage** uses private permissions and a 512 KiB total size limit. Keys beginning with `latest:/` belong to the host. The supported layout has one pane and up to 16 open buffers. The same file eligibility rules as startup apply. Close other panes before quitting.
 - **Failure** returns a nonzero status after restoring the terminal. A failed hook, stale reply, conflicting file update or interrupted capture leaves the previous session intact. A completed document write survives a later session failure. See [the report](../../reports/phase-9.5-g-4/README.md) for timing and scope.
+
+## Read-only edit history
+
+Try the [disposable demo](../../README.md#inspect-edit-history) first. From the pilot root you can also open a file with the shipped Lua plugin and its adjacent modules.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin reference/plugins/agent.lua --grant-history agent/AgentHistory src/editor.k1
+```
+
+**What you share.** Running `:AgentHistory` gives the script access to the edit history of all named open buffers, including unsaved, deleted and undone text. Paths beneath the root are relative. External files use the buffer number and filename. Choose a trusted worker and plugin. Use a separate owner for any other grants. Reloading this owner requires a restart.
+
+**Controls.** Move with `j`/`k` or the arrow keys. Press `a` to switch between all edits and agent edits. Close with `q` or Escape. The editor keeps focus inside the view from command submission through close. The host consumes `r` without invoking a callback. This grant enables no provider, conversation, revert or automatic write.
+
+**Limits.** The list shows the newest 500 entries at most. The host stops adding entries when the encoded response reaches 256 KiB. Previews use replacement lines recorded at edit time, capped at 400 lines and 1,000 Unicode scalars per line, with a 64 KiB preview budget. The view clips detail to the space available. A terminal at least 88 columns wide shows details beside the list. One invocation allows up to 2,048 views, including the initial display and each selection or filter update.
 
 ## Local agent permissions
 
