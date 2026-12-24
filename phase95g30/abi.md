@@ -1,0 +1,17 @@
+# G.30 · Combined visibility action
+
+Build on the [G.29 protocol](../phase95g29/abi.md). Preserve the existing CLI grants, initial picker and timer payloads, four preference fields, two command markers and native ABI. No new permission or load field.
+
+## Authorization
+
+- Enable Ctrl-E only inside an active project picker for one startup owner and command with both `--grant-project-hidden` and `--grant-project-ignored` and the matching search grant. No toggle, preview, navigation, split or panel grant is required. No other binding, preference or setting can authorize it. Neither grant alone can dispatch the combined action. Preserve ordinary editor and other dialog behavior.
+- Derive availability from the two validated visibility descriptors. In the worker require exactly the original guest binding `{"key":"Ctrl-e","action":"toggle_all","label":"Toggle hidden and ignored"}` with both grants. Reject missing, duplicated, aliased or malformed bindings. No new action field on OpenPicker. A worker without both grants retains existing behavior.
+- Recognize raw byte 5 and CSI 101;5u. Do not treat pasted input, other modifiers or unrelated keys as Ctrl-E. Show the shortcut only with both grants. Keep previous hints, ordered badges and the full result-limit status at compact widths. Respect 48×10, short wide pickers with panel actions, and resize.
+
+## Transitions
+
+- Read the hidden flag immediately before this logical operation. Set both hidden and ignored to its inverse. Neither flag on or ignored only becomes both on. Hidden only or both on becomes both off. Leave regex, preview, follow, history and prompt unchanged. Preserve masked literal state. Alt-H and Alt-I still operate independently. F6 resets all authorized visibility flags and restores regex.
+- A single Ctrl-E sends one existing filter event with action `toggle_all`, resulting hidden and ignored booleans, unchanged regex, latest query, handle and a fresh sequence. Require one matching ProjectToggle confirmation and the exact expected action, booleans, query, status, preview, request ID and identity. The worker invokes the guest once, validates one storage proposal, badges and search options. One immediate search for nonempty text, no scan and ID zero for empty text. No intermediate one-flag result or write.
+- Keep the existing K1 filter owner. Combine pending changes only when the effect of logical input order is preserved, including Alt-H then Ctrl-E versus the reverse, repeated Ctrl-E from a mixed state, and reset followed by changes. Bound pending memory. Retire stale selection, scans and privileged panel snapshots at input. Drain stale responses without publishing intermediate rows, navigation, preferences or history.
+- Merge both changed flags and both exact command markers in a single host commit after the current confirmation. Preserve unrelated owner data. Respect cancellation, conflicts, deadline and worker identity. Session-only unless --plugin-state is set. A missing grant masks only that preference. Revalidate both permissions at opening, including exported rows. Keep exclusions for links, metadata, configuration and state. Link following and session restoration remain outside this batch.
+- Add idiomatic K1 tests for keyboard scope, state transitions, stale replies and rendering. Keep earlier tests and production owners intact. Update the CLI help and version to Phase 9.5G.30.
