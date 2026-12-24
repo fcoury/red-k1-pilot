@@ -1,0 +1,111 @@
+// The panel arena owns the relative leaf until close or replacement.
+// A decoded leaf borrows the storage frame until copied into the panel.
+type panel-export = { location: picker-location, stamp: project-stamp }
+
+ns for plugin-host {
+  fn grants-panel-save(self: *plugin-host): bool {
+    let command = self.save.panel-command
+    command.non-empty() and command == self.project-command and command == self.project-panel and
+      self.save.owner.non-empty() and self.save.owner != command.split-once("/").before and
+      self.save.session-path.non-empty() and self.restore.cwd.non-empty() and self.data.path.non-empty()
+  }
+}
+
+ns for panel-export {
+  fn copied-in(self, storage: *arena): panel-export {
+    .{ location = self.location | .{ path = self.location.path.copied-in(storage) }, stamp = self.stamp }
+  }
+
+  fn encode(self, command: string, saved-at: u64): rpc-value {
+    let words: list[rpc-value] = .0
+    for word in self.stamp { words.append(:uint word) }
+    :object [
+      .{ key = "command", value = :str command },
+      .{ key = "path", value = :str self.location.path },
+      .{ key = "line", value = :uint self.location.line.u() },
+      .{ key = "column", value = :uint self.location.column-byte.u() },
+      .{ key = "stamp", value = :array words.as-span() },
+      .{ key = "saved_at", value = :uint saved-at },
+    ]
+  }
+
+  fn decode(value: rpc-value, command: string, saved-at: u64): ?panel-export {
+    require _only-fields(value, ["command", "path", "line", "column", "stamp", "saved_at"]) and
+        value.get("command") is :some :str grant and grant == command and saved-at != 0 and
+        _document-revision(value.get("saved_at")) == :some saved-at and
+        picker-location/parse(value) is :ok location and
+        value.get("stamp") is :some :array words and words.len() == 4 else { return :none }
+    let stamp: project-stamp = .0
+    for word in words {
+      require _document-revision(:some word) is :some n else { return :none }
+      stamp.[it-index] = n
+    }
+    :some .{ location, stamp }
+  }
+}
+
+// Both capture and reopening require the ordinary scoped snapshot's
+// clean active entry. The legacy text seed never supplies a file stamp.
+fn _panel-saved-at(latest: rpc-value, path: string): ?u64 {
+  require _unsigned(latest.get("version")) is :some 2 and
+      latest.get("panels") is :some panels and _empty-panels(panels) and
+      _document-revision(latest.get("current_buffer_index")) is :some current and
+      latest.get("window_layout") is :some layout and layout.get("root") is :some root and
+      _document-revision(root.get("buffer_index")) == :some current and
+      latest.get("buffers") is :some :array entries else { return :none }
+  for entry in entries {
+    if _document-revision(entry.get("index")) == :some current and
+        entry.get("dirty") is :some :bool false and entry.get("path") is :some :str name and name == path {
+      return _document-revision(latest.get("saved_at"))
+    }
+  }
+  :none
+}
+
+ns for workspace {
+  fn _export-row(self: *workspace, export: panel-export): ?restored-row {
+    let file = self.files.[self.active].&
+    let path = file.path()
+    let leaf = export.location.path
+    let current = file.editor.file.map.bytes
+    require self.root == self.plugins.restore.cwd and file.exists and (not file.conflict) and
+        file.editor.windows.split is :single and (not file.editor.file.dirty()) and
+        _restore-leaf(self.root, path) == :some leaf and workspace-path(self.root, leaf) == path
+      else { return :none }
+    let location = export.location | .{ path }
+    let target: project-target = .0 | .{ location, stamp = export.stamp }
+    require self._read-project(leaf, target.&) is :ok disk and disk == current else { return :none }
+    _as-panel-row(location, string/wrap-bytes(current))
+  }
+
+  fn _freeze-export(self: *workspace, panel: *results-panel, project: *project-picker,
+                    prompt: *plugin-dialog): ?panel-export {
+    require self.plugins.grants-panel-save() and project._settled(prompt) and
+        (not project.hidden) and (not project.ignored) and panel.rows.len() == 1 and
+        project.query is :some query and (not query.truncated) and query.total == 1 and
+        query.panel-stamp is :some stamp and prompt.items.[0].preview is :some location and
+        _restore-leaf(self.root, location.path) is :some leaf else { return :none }
+    let export: panel-export = .{ location = location | .{ path = leaf }, stamp }
+    require self._export-row(export) is :some row and row.location == location and
+        row.detail == prompt.items.[0].detail else { return :none }
+    :some export.copied-in(panel.storage)
+  }
+
+  fn _save-panel(self: *workspace, entries: rpc-value, latest: rpc-value, session: plugin): rpc-value {
+    let plugins = self.plugins.&
+    let grant = plugins.save
+    let key = "exported_panel:${plugins.restore.cwd}"
+    require plugins.grants-panel-save() and grant.permits(session) and
+        (not session.packaged) and session.path == grant.session-path and
+        plugins.results-panel is :some panel and panel.exported is :some export and
+        panel.visible(self.current().windows) and panel.rows.len() == 1 and panel.pending is :none and
+        panel.owner == plugins.restore.project-generation and plugins.locate(panel.owner) is :some i and
+        plugins.active.[i].explicit-startup and plugins.permits-project(plugins.active.[i], grant.panel-command) and
+        _panel-saved-at(latest, self.files.[self.active].path()) is :some saved-at and
+        self._export-row(export) is :some row and row.location.panel-label(row.detail) == panel.rows.[0] and
+        host/child-current(plugins.active.[i].child) == 1 else {
+      return if entries.get(key).is-some() _without-field(entries, key) else entries
+    }
+    _with-field(entries, key, export.encode(grant.panel-command, saved-at))
+  }
+}

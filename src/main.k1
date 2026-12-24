@@ -15,7 +15,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-split-symbols OWNER] [--grant-split-jumps OWNER]
               [--grant-symbols OWNER/COMMAND] [--grant-project-search OWNER/COMMAND]
               [--grant-project-toggle OWNER/COMMAND] [--grant-project-panel OWNER/COMMAND]
-              [--grant-project-panel-restore OWNER/COMMAND]
+              [--grant-project-panel-save OWNER/COMMAND] [--grant-project-panel-restore OWNER/COMMAND]
               [--grant-project-panel-open OWNER/COMMAND] [--grant-project-hidden OWNER/COMMAND]
               [--grant-project-ignored OWNER/COMMAND]
               [--grant-project-open OWNER/COMMAND] [--grant-project-split OWNER/COMMAND]
@@ -125,6 +125,11 @@ A saved visible row appears only if it still matches the restored file.
 It never opens a result or takes focus.
 Use --grant-session-save OWNER separately with --plugin-state and an explicit
 startup Lua before_exit hook to save clean file positions on interactive quit.
+Add --grant-project-panel-save OWNER/COMMAND to matching Project Search
+and panel grants with --grant-session-save for a different startup owner.
+If a visible Ctrl-Q export has one result for the clean active file, Red
+saves its location and file stamp at quit, without query or text. Restoring it
+requires the separate panel restore grant. Neither grant enables opening.
 Without these flags, Red skips discovery and keeps plugin data in memory.
 Use :plugin COMMAND [key=value ...], :plugin-reload OWNER, :plugin-unload OWNER
 and :plugin-log. :agent OWNER/COMMAND [key=value ...] needs an exact --grant.
@@ -431,6 +436,7 @@ fn _run(args: span[string]): status {
   let project-open = ""
   let project-split = ""
   let project-panel = ""
+  let project-panel-save = ""
   let project-panel-restore = ""
   let project-panel-open = ""
   let grants: list[string] = .0
@@ -492,6 +498,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-project-panel requires OWNER/COMMAND" }
         if project-panel.non-empty() { return :err "Duplicate project panel grant" }
         project-panel = arg
+      } else if option == "--grant-project-panel-save" {
+        if not _valid-grant(arg) { return :err "--grant-project-panel-save requires OWNER/COMMAND" }
+        if project-panel-save.non-empty() { return :err "Duplicate project panel save grant" }
+        project-panel-save = arg
       } else if option == "--grant-project-panel-restore" {
         if not _valid-grant(arg) { return :err "--grant-project-panel-restore requires OWNER/COMMAND" }
         if project-panel-restore.non-empty() { return :err "Duplicate project panel restore grant" }
@@ -601,7 +611,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.31)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.32)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
@@ -609,7 +619,8 @@ fn _run(args: span[string]): status {
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
       "--grant-project-search" or "--grant-project-toggle" or "--grant-project-hidden" or
-      "--grant-project-ignored" or "--grant-project-panel" or "--grant-project-panel-restore" or
+      "--grant-project-ignored" or "--grant-project-panel" or "--grant-project-panel-save" or
+      "--grant-project-panel-restore" or
       "--grant-project-panel-open" or "--grant-project-open" or "--grant-project-split" or "--grant-references" or
       "--grant-workspace-symbols" or "--grant-symbols" or
       "--grant-split-jumps" or "--grant-split-symbols" or "--grant-split-breadcrumbs" or
@@ -655,6 +666,17 @@ fn _run(args: span[string]): status {
   if option == "--grant-project-panel" { return :err "--grant-project-panel requires OWNER/COMMAND" }
   if project-panel.non-empty() and project-panel != project-command {
     return :err "--grant-project-panel requires --grant-project-search for the same OWNER/COMMAND"
+  }
+  if option == "--grant-project-panel-save" { return :err "--grant-project-panel-save requires OWNER/COMMAND" }
+  let save-path = ""
+  if project-panel-save.non-empty() {
+    if project-panel-save != project-panel {
+      return :err "--grant-project-panel-save requires --grant-project-panel for the same OWNER/COMMAND"
+    }
+    if save-owner.is-empty() or save-owner == project-panel-save.split-once("/").before {
+      return :err "--grant-project-panel-save requires --grant-session-save for a different owner"
+    }
+    save-path = script-grant/resolve("session-save", save-owner, sources.as-span()).try.path
   }
   if option == "--grant-project-panel-restore" { return :err "--grant-project-panel-restore requires OWNER/COMMAND" }
   let session-path = ""
@@ -823,7 +845,7 @@ fn _run(args: span[string]): status {
       project-search, project-command, project-open, project-split, project-toggle, project-hidden, project-ignored,
       project-panel, project-panel-open,
       symbol-icons = settings.symbol-icons,
-      save = .0 | .{ owner = save-owner },
+      save = .0 | .{ owner = save-owner, session-path = save-path, panel-command = project-panel-save },
       restore = .0 | .{
         owner = restore-owner, file-count = paths.len(), session-path, panel-command = project-panel-restore,
       },

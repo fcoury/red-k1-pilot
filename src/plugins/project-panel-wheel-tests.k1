@@ -50,7 +50,7 @@ fn(test) recognizes-only-vertical-notches-and-the-three-modifier-bits() {
 fn(test) scrolls-with-saturation-and-keeps-edge-selections() {
   let panel: results-panel = .{
     storage = mem/current-arena(), owner = 1, handle = 7, turn = 1, rows = ["a", "b", "c", "d", "e", "f"],
-    targets = [], pending = :none, last-press = :none, selected = 0, scroll = 0, focused = false,
+    targets = [], exported = :none, pending = :none, last-press = :none, selected = 0, scroll = 0, focused = false,
   }
   panel.scroll-view(false, 3, 3, 9)
   assert(panel.scroll == 0 and panel.selected == 0)

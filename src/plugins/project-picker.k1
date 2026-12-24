@@ -29,6 +29,7 @@ type project-picker = {
   display-ignored: bool,
   preview: project-preview,
   panel: bool,
+  save-panel: bool,
   panel-turn: size,
   panel-index: size,
   panel-input: ?*arena,
@@ -261,6 +262,7 @@ ns for project-picker {
       query.configure-project-mode(string/wrap-bytes(self.text.as-span()), self.mode).try
       query.preview = not self.scan-hidden
       if self.navigable { query.stamp = :some .0 }
+      if self.save-panel and not (self.hidden or self.ignored) { query.panel-stamp = :some .0 }
       query.hidden = self.hidden
       query.ignored = self.ignored
       query.scan = host/project-scan-with-filters(root.to-c(), if self.hidden 1 else 0, state.path.to-c(),

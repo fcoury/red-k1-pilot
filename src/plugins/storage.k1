@@ -57,12 +57,20 @@ fn _storage-integers-fit(text: string): bool {
   true
 }
 
+fn _without-field(object: rpc-value, key: string): rpc-value {
+  _replace-field(object, key, :none)
+}
+
 fn _with-field(object: rpc-value, key: string, value: rpc-value): rpc-value {
+  _replace-field(object, key, :some value)
+}
+
+fn _replace-field(object: rpc-value, key: string, next: ?rpc-value): rpc-value {
   let entries: list[{ key: string, value: rpc-value }] = .0
   if object is :object fields {
     for field in fields { if field.key != key { entries.append(field) } }
   }
-  entries.append(.{ key, value })
+  if next is :some value { entries.append(.{ key, value }) }
   :object entries.as-span()
 }
 

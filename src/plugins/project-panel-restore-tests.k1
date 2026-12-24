@@ -84,7 +84,7 @@ fn(test-runtime) queues-one-panel-turn-after-ready-and-never-retargets-a-replace
   let plugins = session.plugins.&
   let startup = plugins.restore.&
   plugins.activate(_subscriber("session")).!
-  startup.pending-panel = :some .{ session = 1, file = 0, epoch = 1, deadline = u64/max-value }
+  startup.pending-panel = :some .{ session = 1, file = 0, epoch = 1, deadline = u64/max-value, saved-at = :none }
   plugins.startup = [.0 | .{ path = "/tmp/search.lua" }]
   plugins.queue-panel-restore()
   assert(startup.pending-panel.is-some())

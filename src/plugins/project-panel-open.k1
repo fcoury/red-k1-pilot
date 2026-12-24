@@ -1,4 +1,4 @@
-// Only exported rows with navigation authority retain scanner identities.
+// Only exported rows with navigation authority retain activation targets.
 // All three strings live until the panel arena is released.
 type panel-target = { key: string, target: project-target }
 

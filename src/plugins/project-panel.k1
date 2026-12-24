@@ -69,6 +69,7 @@ type results-panel = {
   turn: size,
   rows: span[string],
   targets: span[panel-target],
+  exported: ?panel-export,
   pending: ?panel-activation,
   last-press: ?panel-press,
   selected: size,
@@ -108,7 +109,7 @@ ns for results-panel {
     ready = true
     :ok storage.push[results-panel](.{
       storage, owner = prompt.generation, handle = prompt.live.handle, turn,
-      targets, pending = :none, last-press = :none, rows = rows.as-span(), selected = 0, scroll = 0, focused = true,
+      targets, exported = :none, pending = :none, last-press = :none, rows = rows.as-span(), selected = 0, scroll = 0, focused = true,
     })
   }
 
@@ -241,6 +242,7 @@ ns for workspace {
       return :err COMMAND_FAILED
     }
     let panel = results-panel/_copy-panel(prompt, project.panel-turn, opening).try
+    panel.exported = self._freeze-export(panel, project, prompt)
     if (not self.plugins.exports-project(batch.documents.&)) or
         not self._current-project-reply(item, batch, prompt) {
       panel.storage.release()

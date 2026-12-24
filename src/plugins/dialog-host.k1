@@ -48,6 +48,7 @@ ns for workspace {
     if prompt.project is :some project {
       if not self._current-project(item, batch.documents.&) { return :err FILE_DENIED }
       project.navigable = self.plugins.opens-project(batch.documents.&)
+      project.save-panel = self.plugins.grants-panel-save()
       if not project.permitted(self.plugins.&, batch.documents.&, prompt.actions.non-empty()) {
         return :err INVALID_DIALOG
       }

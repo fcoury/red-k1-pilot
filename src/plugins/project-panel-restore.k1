@@ -1,6 +1,6 @@
 // Startup retains identities and coordinates only. The callback queue
 // pins the project generation and runs after editor:state_restored.
-type panel-restore = { session: u64, file: size, epoch: u64, deadline: u64 }
+type panel-restore = { session: u64, file: size, epoch: u64, deadline: u64, saved-at: ?u64 }
 
 fn _results-visibility(value: rpc-value): ?bool {
   require _only-fields(value, ["panels", "focused"]) and value.get("focused") is :some :null and
@@ -34,21 +34,27 @@ ns for plugin-host {
 
 // Both views borrow the active file until its revision changes. Match
 // Project Search's LF-delimited lines and UTF-8 byte columns.
-type restored-row = { location: picker-location, detail: string }
+type restored-row = { location: picker-location, detail: string, exported: ?panel-export }
 
 fn _as-restored-row(seed: rpc-value, command: string, cwd: string, path: string, text: string): ?restored-row {
   require _only-fields(seed, ["command", "path", "line", "column", "detail"]) and
       seed.get("command") is :some :str grant and grant == command and
       picker-location/parse(seed) is :ok saved and _restore-leaf(cwd, saved.path) == :some saved.path and
-      workspace-path(cwd, saved.path) == path and _valid-project-query(path) and _safe(path) == path and
-      seed.get("detail") is :some :str expected and expected.len() <= MATCH_DETAIL_BYTES and
-      _valid-project-query(expected) and not expected.contains-string("\t") else { return :none }
+      workspace-path(cwd, saved.path) == path and seed.get("detail") is :some :str expected and
+      _as-panel-row(saved | .{ path }, text) is :some row and row.detail == expected else { return :none }
+  :some row
+}
+
+fn _as-panel-row(location: picker-location, text: string): ?restored-row {
+  if (not _valid-project-query(location.path)) or _safe(location.path) != location.path { return :none }
   for line in text.split("\n") {
-    if it-index != saved.line { continue }
+    if it-index != location.line { continue }
     let detail = if line.ends-with("\r") line.take(line.len() - 1) else line
-    if detail != expected or saved.column-byte >= detail.len() or
-        not _project-boundary(detail.span-bytes(), saved.column-byte) { return :none }
-    return :some .{ location = saved | .{ path }, detail }
+    if detail.len() > MATCH_DETAIL_BYTES or (not _valid-project-query(detail)) or detail.contains-string("\t") or
+        location.column-byte >= detail.len() or not _project-boundary(detail.span-bytes(), location.column-byte) {
+      return :none
+    }
+    return :some .{ location, detail, exported = :none }
   }
   :none
 }
@@ -82,13 +88,22 @@ ns for workspace {
     let identity: file-identity = .0
     let n = host/load-private(data.path.to-c(), bytes.data-ptr(), bytes.len(), identity.&)
     require n >= 0 and n.as-size() == data.bytes.len() and identity == data.identity and
-        bytes.take(n.as-size()).as-span() == data.bytes.as-span() and data.owners() is :ok owners and
-        owners.get(item.owner) is :some entries and entries.get("exported_panel:$cwd") is :some seed
-      else { return :none }
+        bytes.take(n.as-size()).as-span() == data.bytes.as-span() and data.owners() is :ok owners else { return :none }
     let path = self.files.[self.active].path()
     let current = self.current().file.map.bytes
-    require _as-restored-row(seed, startup.panel-command, cwd, path, string/wrap-bytes(current)) is :some row and
-        _restore-leaf(cwd, path) is :some leaf and self._session-text(leaf, bytes) is :ok disk and disk == current and
+    let row = if pending.saved-at is :some saved-at {
+      require owners.get(session.owner) is :some entries and entries.get("latest:$cwd") is :some latest and
+          _panel-saved-at(latest, path) == :some saved-at and entries.get("exported_panel:$cwd") is :some value and
+          panel-export/decode(value, startup.panel-command, saved-at) is :some export and
+          self._export-row(export) is :some checked else { return :none }
+      checked | .{ exported = :some export }
+    } else {
+      require owners.get(item.owner) is :some entries and entries.get("exported_panel:$cwd") is :some seed and
+          _as-restored-row(seed, startup.panel-command, cwd, path, string/wrap-bytes(current)) is :some checked
+        else { return :none }
+      checked
+    }
+    require _restore-leaf(cwd, path) is :some leaf and self._session-text(leaf, bytes) is :ok disk and disk == current and
         host/child-current(session.child) == 1 and host/child-current(item.child) == 1 and
         host/millis() < pending.deadline and not self.input.queued() else { return :none }
     :some row
@@ -117,6 +132,7 @@ ns for workspace {
     rows.[0] = row.location.panel-label(row.detail).copied-in(storage)
     self.plugins.results-panel = :some storage.push[results-panel](.{
       storage, owner = item.generation, handle = 0, turn = 1, rows = rows.as-span(),
+      exported = if row.exported is :some export :some export.copied-in(storage) else :none,
       targets = [], pending = :none, last-press = :none, selected = 0, scroll = 0, focused = false,
     })
     self.plugins.invalidate-presses()

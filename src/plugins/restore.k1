@@ -186,9 +186,14 @@ ns for workspace {
       let windows = self._window-list-with-paths(false)
       self._publish("editor:state_restored", `{"windows":$windows,"cause":"RestoreEditorState"}`)
     }
-    if snapshot.show-panel and plugins.results-panel is :none {
+    let saved-at: ?u64 = :none
+    if startup.accepts-panel-intent(item) and entries.get("latest:$cwd").is-some() and
+        entries.get("exported_panel:$cwd").is-some() {
+      saved-at = _panel-saved-at(latest, self.files.[active].path())
+    }
+    if (snapshot.show-panel or saved-at.is-some()) and plugins.results-panel is :none {
       startup.pending-panel = :some .{
-        session = item.generation, file = active, epoch = self.document-epoch, deadline = host/millis() + PLUGIN_TIMEOUT,
+        session = item.generation, file = active, saved-at, epoch = self.document-epoch, deadline = host/millis() + PLUGIN_TIMEOUT,
       }
     }
     self.notice = "Session restored"

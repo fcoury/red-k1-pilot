@@ -2,7 +2,9 @@ let SAVE_FAILED: string = "Session save failed"
 
 // The owner borrows argv until shutdown. Never bind a second generation,
 // even when the first one dies or a replacement fails before activation.
-type session-save = { owner: string, generation: u64, revoked: bool }
+type session-save = {
+  owner: string, generation: u64, revoked: bool, session-path: string, panel-command: string,
+}
 
 ns for session-save {
   fn revoke(*self, owner: string) {
@@ -100,8 +102,6 @@ ns for workspace {
       return :err "$SAVE_FAILED. Plugin state contains an out-of-range integer"
     }
     let snapshot = self._capture-snapshot(deadline).try
-    let updated = _with-field(entries, "latest:${plugins.restore.cwd}", snapshot.clean)
-    let next = _with-field(owners, grant.owner, updated)
 
     // Only this generation sees the raw snapshot. Retire it on every
     // outcome so a failed acknowledgement never triggers a second exit.
@@ -121,6 +121,8 @@ ns for workspace {
         },
       }
     }
+    let updated = self._save-panel(entries, snapshot.clean, worker)
+    let next = _with-field(owners, grant.owner, _with-field(updated, "latest:${plugins.restore.cwd}", snapshot.clean))
     if not self._capture-current(worker, deadline) { return :err SAVE_FAILED }
     if plugins.data.commit(next, deadline) is :err reason { return :err "$SAVE_FAILED. $reason" }
     :ok

@@ -1,0 +1,68 @@
+fn(test) requires-an-independent-session-owner-for-panel-save() {
+  let flag = "--grant-project-panel-save"
+  let panel = "--grant-project-panel"
+  let search = "--grant-project-search"
+  let command = "one/Mark"
+  let invalid = "--grant-project-panel-save requires OWNER/COMMAND"
+  assert(_run([flag]) == :err invalid)
+  for value in ["", "one", "one/", "/Mark", "one/Bad name"] {
+    assert(_run([flag, value]) == :err invalid)
+  }
+  assert(_run([flag, command, flag, command]) is :err "Duplicate project panel save grant")
+  let mismatch = "--grant-project-panel-save requires --grant-project-panel for the same OWNER/COMMAND"
+  assert(_run([flag, command, search, command]) == :err mismatch)
+  for other in ["one/Other", "two/Mark"] {
+    assert(_run([flag, other, panel, command, search, command]) == :err mismatch)
+  }
+  let separate = "--grant-project-panel-save requires --grant-session-save for a different owner"
+  assert(_run([flag, command, panel, command, search, command]) == :err separate)
+  assert(_run([flag, command, panel, command, search, command, "--grant-session-save", "one",
+               "--plugin-host", "/worker", "--plugin-state", "/state"]) == :err separate)
+}
+
+fn(test) saves-only-the-export-location-and-four-unsigned-stamp-words() {
+  let original: panel-export = .{
+    location = .{ path = "doc", line = 1, column-byte = 3 },
+    stamp = [0, 1, 9223372036854775808, u64/max-value],
+  }
+  let command = "one/Mark"
+  let text = json/to-string(original.encode(command, 42))
+  let saved = _json(text)
+  let copy = panel-export/decode(saved, command, 42).!
+  assert-equals(copy.location, original.location)
+  for word in copy.stamp { assert-equals(word, original.stamp.[it-index]) }
+  assert(panel-export/decode(saved, "other/Mark", 42) is :none)
+  assert(panel-export/decode(saved, command, 43) is :none)
+  for field in ["command", "stamp", "line", "column", "path", "saved_at", "detail", "query"] {
+    assert(panel-export/decode(_with-field(saved, field, :null), command, 42) is :none)
+  }
+  for invalid in ["[]", "[1,2,3]", "[1,2,3,4,5]", "[1,-2,3,4]", "[1,2,3,4.5]", "[1,2,3,null]"] {
+    let bad = _with-field(saved, "stamp", _json(invalid))
+    assert(panel-export/decode(bad, command, 42) is :none)
+  }
+}
+
+fn(test) binds-the-companion-to-the-clean-active-entry-and-empty-panels() {
+  let saved = _with-field(_saved-session(_saved-entry(7)), "current_buffer_index", :uint 7)
+  assert(_panel-saved-at(saved, "doc") is :some 1710000000000)
+  assert(_panel-saved-at(saved, "other") is :none)
+  assert(_panel-saved-at(_with-field(saved, "version", :uint 1), "doc") is :none)
+  assert(_panel-saved-at(_with-field(saved, "panels", :null), "doc") is :none)
+  assert(_panel-saved-at(_with-field(saved, "current_buffer_index", :uint 3), "doc") is :none)
+  let dirty = _with-field(_json(_saved-entry(7)), "dirty", :bool true)
+  assert(_panel-saved-at(_with-field(saved, "buffers", :array [dirty]), "doc") is :none)
+  let seed = _json(`{"path":"doc","command":"one/Mark","line":1,"column":3,"detail":"é amber"}`)
+  let legacy = _as-restored-row(seed, "one/Mark", "/project", "/project/doc", "other\né amber\n").!
+  assert(legacy.exported is :none)
+}
+
+fn(test-runtime) drops-only-the-current-companion-on-an-ordinary-save() {
+  let session: workspace = .0
+  let item = _example-plugin("one", "Save")
+  defer item.release()
+  session.plugins.restore.cwd = "/here"
+  let entries = _json(`{"x":true,"exported_panel:/here":1,"exported_panel:/other":2}`)
+  let clean = session._save-panel(entries, :null, item)
+  assert-equals(json/to-string(clean), `{"x":true,"exported_panel:/other":2}`)
+  assert-equals(json/to-string(session._save-panel(clean, :null, item)), json/to-string(clean))
+}

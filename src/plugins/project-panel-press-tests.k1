@@ -9,7 +9,7 @@ fn(test) hits-only-the-painted-panel-and-maps-scrolled-rows() {
   assert(results-panel/contains(area | .{ width = 48 }, .{ x = 0, y = 2 }))
   let panel: results-panel = .{
     storage = mem/current-arena(), owner = 1, handle = 7, turn = 1, rows = ["a", "a", "b", "c"],
-    targets = [], pending = :none, last-press = :none, selected = 0, scroll = 0, focused = true,
+    targets = [], exported = :none, pending = :none, last-press = :none, selected = 0, scroll = 0, focused = true,
   }
   assert(not panel.press(1, 0))
   panel.scroll = 1
