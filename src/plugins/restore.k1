@@ -23,6 +23,10 @@ ns for startup-restore {
       self.owner.non-empty() and self.owner == item.owner and self.cwd.non-empty()
   }
 
+  fn accepts-panel-intent(self, item: plugin): bool {
+    self.permits(item) and self.panel-command.non-empty() and self.session-path == item.path and not item.packaged
+  }
+
   // A present but malformed scoped value must never revive older data.
   fn latest(self, entries: rpc-value): ?rpc-value {
     if entries.get("latest:${self.cwd}") is :some value { return :some value }
@@ -142,8 +146,7 @@ ns for workspace {
     require owners.get(item.owner) is :some entries and startup.latest(entries) is :some latest else {
       return :err INVALID_RESTORE
     }
-    let opted-in = startup.panel-command.non-empty() and startup.session-path == item.path and not item.packaged
-    let snapshot = _read-session(latest, startup.cwd, opted-in).try
+    let snapshot = _read-session(latest, startup.cwd, startup.accepts-panel-intent(item)).try
     let stage: restore-stage = .0
     defer stage.release()
     let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)

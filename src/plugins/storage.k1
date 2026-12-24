@@ -150,7 +150,16 @@ ns for workspace {
       if not _only-fields(params, ["key"]) { return :err INVALID_DOCUMENT_OPTIONS }
       let startup = self.plugins.restore
       let value: rpc-value = if key == "latest" and startup.permits(self.plugins.active.[index]) {
-        startup.latest(entries) ? :null
+        let latest: rpc-value = startup.latest(entries) ? :null
+        // A rejected intent may contain text or integers that Lua cannot
+        // round-trip. Restore still validates the original host snapshot.
+        if startup.accepts-panel-intent(item) and _unsigned(latest.get("version")) is :some 2 and
+            latest.get("panels") is :some panels and (not _empty-panels(panels)) and
+            _results-visibility(panels) is :none {
+          _with-field(latest, "panels", :object [
+            .{ key = "panels", value = :array [] }, .{ key = "focused", value = :null },
+          ])
+        } else latest
       } else { entries.get(key) ? :null }
       if project-command.non-empty() and key == "filters" {
         if not self.plugins.permits-project(item, project-command) { return :err STORAGE_FAILURE }

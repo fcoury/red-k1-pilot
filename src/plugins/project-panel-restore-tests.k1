@@ -108,3 +108,23 @@ fn(test-runtime) queues-one-panel-turn-after-ready-and-never-retargets-a-replace
   assert(plugins.results-panel is :none)
   assert(plugins.locate(3).is-some())
 }
+
+fn(test-runtime) keeps-rejected-panel-values-out-of-the-opted-in-session-worker() {
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.active.[0].explicit-startup = true
+  let item = plugins.active.[0]
+  plugins.restore = .0 | .{ owner = item.owner, cwd = "/project", session-path = item.path, panel-command = "two/Mark" }
+  let intent = `"id":"project-search-results","kind":"row","visible":true,"side":"right","vertical_size":64`
+  let panels = _json(`{"focused":null,"panels":[{$intent,"unknown":9223372036854775808,"text":"private"}]}`)
+  let clean = _saved-session(_saved-entry(7))
+  let saved = _with-field(clean, "panels", panels)
+  plugins.data.commit(_json(`{"one":{"latest:/project":${json/to-string(saved)}}}`), u64/max-value).!
+  let params = _json(`{"key":"latest"}`)
+  let reply = session._storage-request(item, "GetStorage", params).!
+  assert-equals(reply, `{"ok":true,"value":{"value":${json/to-string(clean)}}}`)
+  plugins.restore.panel-command = ""
+  let original = session._storage-request(item, "GetStorage", params).!
+  assert-equals(original, `{"ok":true,"value":{"value":${json/to-string(saved)}}}`)
+}
