@@ -1,0 +1,81 @@
+{
+  "rust-debug": [
+    "<root>/ink.txt:3:8: second cyan37 event"
+  ],
+  "rust-release": [
+    "<root>/ink.txt:3:8: second cyan37 event"
+  ],
+  "debug": [
+    "query",
+    "no-save",
+    "multiple",
+    "inactive",
+    "clear",
+    "opt-out",
+    "session",
+    "panel",
+    "search",
+    "changed",
+    "replaced",
+    "stamp",
+    "command",
+    "column",
+    "saved_at"
+  ],
+  "release": [
+    "query",
+    "no-save",
+    "multiple",
+    "inactive",
+    "clear",
+    "opt-out",
+    "session",
+    "panel",
+    "search",
+    "changed",
+    "replaced",
+    "stamp",
+    "command",
+    "column",
+    "saved_at"
+  ],
+  "sanitize": [
+    "query",
+    "no-save",
+    "multiple",
+    "inactive",
+    "clear",
+    "opt-out",
+    "session",
+    "panel",
+    "search",
+    "changed",
+    "replaced",
+    "stamp",
+    "command",
+    "column",
+    "saved_at"
+  ],
+  "asan": [
+    "query",
+    "no-save",
+    "multiple",
+    "inactive",
+    "clear",
+    "opt-out",
+    "session",
+    "panel",
+    "search",
+    "changed",
+    "replaced",
+    "stamp",
+    "command",
+    "column",
+    "saved_at"
+  ],
+  "G.31": [
+    "session",
+    "panel",
+    "search"
+  ]
+}

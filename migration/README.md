@@ -2,6 +2,17 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.32 checks
+
+Use the [G.30 build and inventory commands](#phase-95g30-checks). Run from the pilot root with disposable projects. The [two-launch adapter](../phase95g32/roundtrip.py) uses the G.4 session, G.24 export and G.31 restore helpers. The [contract](../phase95g32/contract.md) describes the separate Rust query-change observation.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g32" python3 -B phase95g32/verify.py
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g32" python3 -B phase95g32/controls.py
+```
+
+The coordinator uses `verify.py --score` only on the reviewed candidate with the version 2 cohort. Add `--previous` to the controls to test an actual downgrade with the G.31 binaries saved under `.work/phase95g32/previous-editor` and `.work/phase95g32/previous-worker`. See [results and rollback](../reports/phase-9.5-g-32/README.md).
+
 ## Phase 9.5G.31 checks
 
 Use the [G.30 build and inventory commands](#phase-95g30-checks) and run the [G.31 adapter](../phase95g31/restore_panel.py) from the pilot root. It reuses the G.3 session and G.24 terminal helpers. Keep the [baseline](../phase95g31/baseline.json) fixed.

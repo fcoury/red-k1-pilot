@@ -31,6 +31,19 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Save an exported search result
+
+Try a real export, exit and restart in a disposable directory. These commands use both binaries in `bin/`.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g32" python3 -B phase95g32/controls.py --demo
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g32" python3 -B phase95g32/controls.py --demo --session-only
+```
+
+The first launch exports the `amber` match with Ctrl-Q, changes the query to `cyan37`, then exits. The demo checks the saved state before reopening the editor. The first command shows the exported `amber` result at 2:7. The second restores only the file. Use `:qa!` to leave each demo.
+
+The panel stays read-only and starts unfocused. [Opt in to saving and restoring separately](src/cli/README.md#save-one-exported-search-result).
+
 ## Try a restored search panel
 
 Run the [disposable demo](phase95g31/controls.py) with the two binaries in `bin/`.
@@ -41,7 +54,7 @@ env -u NO_COLOR PYTHONPATH="$PWD/phase95g31" python3 -B phase95g31/controls.py -
 
 The editor opens `ink.txt` with one saved match on the right. Press `l` to check that the cursor moves in the editor. Press Ctrl-W then `w` to focus the panel. Enter leaves the file alone. Press `q` to close the panel and `:qa!` to exit.
 
-This example seeds a private session. Regular searches do not save panels on exit. See [permissions and limits](src/cli/README.md#restore-one-search-result).
+This older example seeds a private session. The [two-launch demo](#save-an-exported-search-result) creates its state through a real export. See [permissions and limits](src/cli/README.md#restore-one-search-result).
 
 ## Switch both project search filters
 
@@ -575,7 +588,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L888) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L910) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -648,6 +661,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-29` | [Search ignored project files](reports/phase-9.5-g-29/README.md) |
 | `phase-9.5-g-30` | [Toggle both visibility filters with Ctrl-E](reports/phase-9.5-g-30/README.md) |
 | `phase-9.5-g-31` | [Restore one read-only search result](reports/phase-9.5-g-31/README.md) |
+| `phase-9.5-g-32` | [Save and reopen an exported search result](reports/phase-9.5-g-32/README.md) |
 
 ## Earlier in-memory preview
 

@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.32
+
+Rust's exit callback reads the latest picker items. With a query change after export it reopened the newer result. The pilot retains the displayed export. The first reader also missed rows beside wide and combining characters. [Version 2](../../phase95g32/contract.md) anchors to the physical root and checks the row count.
+
 ## Batch G.31
 
 A rejected panel field containing an integer above Lua's signed range prevented an otherwise valid session from reopening. The [repair](../../reports/phase-9.5-g-31/README.md#review) removes invalid panel metadata from the opted-in session response. The host still validates its original snapshot.

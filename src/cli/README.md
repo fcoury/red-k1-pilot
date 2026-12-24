@@ -575,6 +575,35 @@ env -u NO_COLOR /path/to/red-k1 --plugin-host /path/to/red-k1-plugins \
 - The working directory, workspace root and snapshot directory must agree. A snapshot can list up to 16 files. The editor considers only clean, existing UTF-8 text files directly inside the directory, up to 512 KiB each. It skips links, special files, ignored, hidden and sensitive names under the pilot rules, binary data, settings and plugin storage. Check `:plugin-log` for warnings.
 - Versions 1 and 2 with one editor pane are supported. Changing the window's saved wrap flag does not rewrite settings. General panel layouts, split restoration and crash recovery remain open.
 
+### Save one exported search result
+
+Start in the project directory with a private state file and two trusted startup plugins. These fish commands use separate grants for writing and reading. Saving a result never grants navigation.
+
+```fish
+set pilot /path/to/red-k1-pilot
+set search project_search/ProjectSearch
+set common --plugin-host $pilot/bin/red-k1-plugins --plugin-state .red-session.json \
+    --plugin $pilot/reference/plugins/session_restore.lua
+set project --plugin $pilot/reference/plugins/project_search.lua \
+    --grant-project-search $search --grant-project-panel $search
+
+env -u NO_COLOR $pilot/bin/red-k1 $common $project \
+    --grant-session-save session_restore --grant-project-panel-save $search ink.txt
+```
+
+Run `:ProjectSearch` and find one matching line in the clean active file. Press Ctrl-Q to export, Escape to dismiss the picker, then Escape to return focus to the document. Leave the panel visible and quit with `:qa`. Use one of these commands to reopen.
+
+```fish
+env -u NO_COLOR $pilot/bin/red-k1 $common $project \
+    --grant-restore session_restore --grant-project-panel-restore $search
+env -u NO_COLOR $pilot/bin/red-k1 $common --grant-restore session_restore
+```
+
+- **With both restore permissions**, a valid result appears beside the editor. **Session only** reopens the file without sending the result to the plugin.
+- Only one ordinary result from a clean, direct child of the current directory is eligible. Hidden or ignored searches, changed files, long or unsafe lines and multi-row exports do not qualify. A new query alone keeps the exported row. Export again to replace it.
+- The host records a root-scoped command, leaf name, line, UTF-8 byte column, file stamp and snapshot timestamp. It saves no query, label, preview or line text for the panel. The regular v2 snapshot keeps its empty panel list.
+- Close the panel with `q` before a session save, or save the session without the panel-save grant, to clear that directory's companion record. Read-only launches leave state intact. See the [demo](../../README.md#save-an-exported-search-result) and [rollback](../../reports/phase-9.5-g-32/README.md#limits-and-rollback).
+
 ### Restore one search result
 
 The [temporary demo](../../README.md#try-a-restored-search-panel) supplies a version 2 session with one window and a visible Project Search intent. The session owner and the project owner must be separate, explicitly loaded startup Lua plugins. Use the following flags only with trusted scripts. The project plugin receives a matching line of current file text.
@@ -592,7 +621,7 @@ env -u NO_COLOR $pilot/bin/red-k1 --plugin-host $pilot/bin/red-k1-plugins \
 
 - Run in the saved directory without file arguments. The [seed format](../../phase95g31/contract.md#seed-and-authorization) places the intent in the session snapshot and the row under the project owner's `exported_panel:<physical directory>` key. That key is private to the host.
 - Only the active restored file is eligible. The full saved line must match current disk and editor bytes. A stale or invalid row leaves the document open without a panel. Keyboard input during startup cancels pending restoration.
-- The panel starts unfocused. Enter and double-click cannot open the restored row, even with ordinary navigation grants. No automatic capture is included. Omitting the new grant restores the earlier requirement for an empty panel list.
+- The panel starts unfocused. Enter and double-click cannot open the restored row, even with ordinary navigation grants. This older seed requires the panel-restore grant because it puts the intent inside the session snapshot. The [export workflow](#save-one-exported-search-result) keeps that snapshot compatible with session-only restore.
 
 ## Save a session on exit
 

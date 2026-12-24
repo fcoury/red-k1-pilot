@@ -1,0 +1,15 @@
+{
+  "inputs": "edfccb2df31681527bc36daec832b95cef6330915c208a4c06b67f61ddb09288",
+  "public": {
+    "debug": 10,
+    "release": 10,
+    "sanitize": 10,
+    "asan": 10
+  },
+  "reserved": {
+    "debug": 8,
+    "release": 8,
+    "sanitize": 8,
+    "asan": 8
+  }
+}
