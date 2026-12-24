@@ -8,6 +8,7 @@ type workspace-view = {
   filter: string,
   selected: size, // One-based on the wire. Zero means no rows.
   requested: size,
+  closing: bool,
 }
 
 ns for workspace-view {
@@ -72,7 +73,7 @@ ns for plugin-dialog {
           (line == 0) == (kind == "text" or kind == "hunk") else { return :err INVALID_DIALOG }
       detail.[it-index] = .{ kind, line, text = self._workspace-label(item, "text").try }
     }
-    self.view = .{ rows = items.as-span(), detail = detail.as-span(), filter, selected, requested = 0 }
+    self.view = .0 | .{ rows = items.as-span(), detail = detail.as-span(), filter, selected }
     :ok
   }
 }

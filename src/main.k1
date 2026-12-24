@@ -385,7 +385,7 @@ fn _terminal-loop(session: *workspace): status {
     }
     // Leave pending bytes with the decoder while the callback runs.
     // Continue polling, painting and enforcing deadlines on every turn.
-    if (not small) and session.awaiting-insert-listener() {
+    if (not small) and (session.awaiting-insert-listener() or session.awaiting-workspace()) {
       redraw = false
       thread/sleep-ms(1)
       continue

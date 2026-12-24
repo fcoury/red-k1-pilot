@@ -1,0 +1,93 @@
+{
+  "inputs": {
+    "phase95g33/history.py": "e121ed30f97a9cf1bfa953e0cbe1c5b1cd31946839aeedaa9465b2e2d914df06",
+    "phase95g33/verify.py": "d52b58066bb36331da63773630fb6f83a0f6140c3bda3efd5c5fba0069f8dc19",
+    "phase95g33/contract.md": "20d909e4aa9e350e2e642cb6154b98e74159693042c49903a265ff50b34ced38",
+    "phase95g33/history.json": "48626f48f42e33105f9d3a55253b61f3ff8429dd35c04a2d7ff69e6a461000a1",
+    "phase95g31/check.py": "d51c3ee21c740784f6dc9b26439874a5a0ac5593ec4d35c475320c1c7a54cd01",
+    "reference/src/editor/edit_history.rs": "ded024443a9139edfc2492d12b7be2fd5c3bdf4ba659f0792b83282f9aa7367f"
+  },
+  "cohort": "history-g33-zz767vnr",
+  "seed": "3f41022ea378207e4b9e281c0e0ec5a28556f2e345d03ee6b7e94eaf80bb004a",
+  "faults": 8,
+  "trace": "366087fbc61f7f1e4e69f6786b3190a8ce9c965bd26eb187fcc0a06987fe392b",
+  "public": [
+    {
+      "name": "select",
+      "input": "7e01621d527c92607dd5aa2cdf37f669c01462322a647d5fd697086100994883",
+      "output": "51da98931064f95fb3bc04f09a04e616041918ab02ae8714309d815b58538b8e"
+    },
+    {
+      "name": "empty",
+      "input": "948803c4e9ab657b1ccad01ab784bae22fd54bc36fe8b9338a02b881c5ebc465",
+      "output": "08d9457c0ba968c2c2dc460134b1ccf8da658d1e2934dea2ce274742614db344"
+    },
+    {
+      "name": "insert",
+      "input": "1fd94b4b05ff1fe7d37478f719a104cefc64b614d0ef3e65e76775dfbf3dc8d5",
+      "output": "3ebcacd614729e5687d3a0a713e007d1136d8db498e6a43a0336f3d18b8032d8"
+    },
+    {
+      "name": "delete",
+      "input": "2c1e125afc88e3ed3da2215588bd8182c8b1932c09c3a50bef7be0b4fdd80c85",
+      "output": "8eaff97442a88081a5712e9a4bf0297a303a78a1eae4b99faa6c91b8d1f3d7ee"
+    },
+    {
+      "name": "undone",
+      "input": "54a0079ce15f6c5d1d4e0c52d0812439ded6bf3aa50cca283a8af9c791d3d707",
+      "output": "937ebe517392477a4017d829592be6d9866440fd02285a1e551956780cc70282"
+    },
+    {
+      "name": "unicode",
+      "input": "3dd77223439beaf0910a45b4820cfcc12a0a3017b895dc8f40192f38d3361151",
+      "output": "8adb55e13dd86da7e683b1db85d66a6b23d66df01b55905a1d307a9283e08c72"
+    },
+    {
+      "name": "boundary",
+      "input": "889d22c3997770d4a020c8f458144bc11dda3fd9a57044939b8ac82045395dca",
+      "output": "46922ee6e08cc4a12691ed3b3eeb2d8aeeb0d1e66f4b6b97a799e8a64630f11d"
+    },
+    {
+      "name": "blank-line",
+      "input": "2a92f1b5392101376382307ee6e57354ed4c619d8dcf8938c3171cf3ba0e37ec",
+      "output": "7310c7d250408510c0448fdec529c2b784b6def8b373c84ebf514ed2b3f47a13"
+    },
+    {
+      "name": "literal",
+      "input": "fba57fdd65fa33f10002171cb619ae8c0c7f4957b47d25da4a6652bf41673022",
+      "output": "20f75d705357ddd947d4b84e00680fc5b890806694c3a62bdd0fe68aff230af1"
+    }
+  ],
+  "reserved": [
+    {
+      "name": "reserved-0",
+      "input": "5167f641053d358518fcaf3eb3b3fd7368d63a9960e057395ecace8193bf5092",
+      "output": "bf68417e7a48845d84eceedd86ebdd93832e8ee29ef6d2930c2c3704eb62347d"
+    },
+    {
+      "name": "reserved-1",
+      "input": "b98e2e397bab9210107e5f929b762cccb11ffb6ca570729643a7d4001b5d0e6a",
+      "output": "39d58b4d5971bea407d65a8af66890c80847155f6cdd548e4151d586faf66fc3"
+    },
+    {
+      "name": "reserved-2",
+      "input": "48c069fd4c7f50675413685806abc249526baa048d777f6fd167ee4b299c2b2c",
+      "output": "95f02a922fc6d2261db89e977a9663b42f31a2d1d931722f2e3d18ef61f9b4a0"
+    },
+    {
+      "name": "reserved-3",
+      "input": "2cd3b07fb99cb6af193dec93f100a3adb077481a2f2a5a3f48fba7c4916cf97f",
+      "output": "32262270904bf69101e82d93abf29b2b27e177f747910b9dd73c0bc0c2b8b714"
+    },
+    {
+      "name": "reserved-4",
+      "input": "6e9f15ae7bc1068b0e546f7a8ec737185126881a1572c7fd623c4fdac812c2c5",
+      "output": "5f9f55162c52344534cba1ea44e2581efbdd9e1eb6f95fcbd0b6bfeb21faf03a"
+    },
+    {
+      "name": "reserved-5",
+      "input": "0e9b065d42f46ed52595842a5c83b7497a99e1f7ec9fee5e274c132f3b632455",
+      "output": "bd2eee3af04a31561fffdbb72cd83932cf212e7dd1a3e2e9200b3768f7b512cb"
+    }
+  ]
+}

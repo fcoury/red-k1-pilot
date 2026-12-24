@@ -78,7 +78,7 @@ ns for workspace {
     for entry in rows {
       // Finish the current entry before stopping. Leave room for the
       // selected document and every label in the smaller reply frame.
-      if previews and (it-index >= MAX_HISTORY_ROWS or out.peek().len() >= 128 * arena/kb) { break }
+      if previews and out.peek().len() >= 256 * arena/kb { break }
       if it-index > 0 { out.write(",") }
       let file = self.files.[entry.file].&
       let tree = file.editor.file.session.tree.&
@@ -112,7 +112,7 @@ ns for workspace {
         out.write(`,"transaction_id":"user-${tx.order}","label":"$label","origin":{"kind":"user"}`)
       }
       if previews {
-        let path = json/to-string(_history-path(self.root, file.path()))
+        let path = json/to-string(_history-path(self.root, file.path(), entry.file + 1))
         out.write(`,"buffer_id":${entry.file + 1},"file":$path,"applied":${entry.applied}`)
         _write-preview(out.&, tx, now, path)
       } else if all {

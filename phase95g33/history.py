@@ -31,6 +31,8 @@ def public():
         sample("undone", "iabc<Esc>jAxyz<Esc>u", ["Down"], escape=True),
         sample("unicode", "ié月<Esc>", wide=True),
         sample("boundary", "x", ["k", "j"], escape=True),
+        sample("blank-line", enter=True),
+        sample("literal", "irevert @@ line 49 @@<Esc>"),
     ]
 
 
@@ -69,21 +71,23 @@ def frame(run, vm):
 
     s = wait(run, ready)
     if vm:
-        assert "revert" not in "\n".join(s).lower()
+        assert "revert" not in "\n".join(s[-2:]).lower()
+        if any("No edits yet" in r or "No agent edits yet" in r for r in s):
+            assert "r reverts" not in "\n".join(s)
     listing = []
     preview = []
     for line in s:
         left, bar, right = line.partition("│")
-        if "· ink.txt" in left:
+        if left.strip().startswith(("›· ink.txt ", "· ink.txt ")):
             listing.append(" ".join(left.split()))
         detail = (right if bar else line).strip()
-        hunk = re.search(r"@@ line \d+ @@", detail)
-        change = re.search(r"(?:^|\s)([+−] .+)$", detail)
+        hunk = re.fullmatch(r"(?:@ )?(@@ line \d+ @@)", detail)
+        change = re.fullmatch(r"(\d+)\s+([+−](?: .*)?)", detail)
         if hunk:
-            preview.append(hunk[0])
+            preview.append(hunk[1])
         elif change:
-            preview.append(change[1])
-        elif "edits yet" in detail:
+            preview.append(f"{change[1]} {change[2]}")
+        elif detail in ("No edits yet", "No agent edits yet"):
             preview.append(detail)
     assert preview and (not listing or sum(r.startswith("›") for r in listing) == 1)
     return [s[1].strip(), listing, preview]
@@ -99,7 +103,10 @@ def record(exe, c, vm=None, mutant=False):
                 wait(run, lambda s: "Loaded agent" in s[-1])
             if c.get("wide"):
                 run("resize-window", "-t", "pilot", "-x", "104", "-y", "24")
-            send(run, c["edit"])
+            if c.get("enter"):
+                keys(run, ["i", "Enter", "Escape"])
+            else:
+                send(run, c["edit"])
             time.sleep(0.15)
             command(run, "AgentHistory")
             frames = []

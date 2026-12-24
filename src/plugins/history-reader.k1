@@ -1,6 +1,16 @@
 // Only this command can alternate a workspace history read and a modal
 // update. The ordinary document protocol keeps its existing call budget.
 ns for workspace {
+  // The command has taken focus even before the first guest update.
+  // Leave typeahead in the decoder so only the modal can consume it.
+  fn awaiting-workspace(self: *workspace): bool {
+    if self.plugins.dialog.is-some() or self.plugins.history-source.path.is-empty() { return false }
+    for batch in self.plugins.queue {
+      if batch.documents.history { return true }
+    }
+    false
+  }
+
   fn _current-history(self: *workspace, item: plugin, batch: *plugin-batch): bool {
     batch.operation is :command and batch.sent and batch.documents.history and
       (not batch.documents.cancelled) and self._current-binding(batch.documents.&) and
@@ -20,7 +30,7 @@ ns for workspace {
       require call.name == "EditHistory" and _only-fields(params, ["scope"]) and
           params.get("scope") is :some :str "workspace" else { return :err COMMAND_FAILED }
       if previous > 0 {
-        require self.plugins.dialog is :some prompt and prompt.submitted and
+        require self.plugins.dialog is :some prompt and prompt.submitted and (not prompt.view.closing) and
             prompt.call == previous and prompt.generation == item.generation and
             prompt.request == item.last-id else { return :err COMMAND_FAILED }
       }
@@ -30,7 +40,7 @@ ns for workspace {
     }
     require call.name == "UpdateWorkspace" and params.get("id") is :some :str "agent-history" and
         params.get("title") is :some :str "Edit history" and params.get("filter") is :some :str filter and
-        params.get("rows") is :some :array rows and rows.len() <= MAX_HISTORY_ROWS and
+        params.get("rows") is :some :array rows and rows.len() <= MAX_WORKSPACE_HISTORY and
         params.get("detail") is :some :array detail and detail.len() <= MAX_HISTORY_LINES + 1 else {
       return :err COMMAND_FAILED
     }

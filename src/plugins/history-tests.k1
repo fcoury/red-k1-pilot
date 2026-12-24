@@ -8,8 +8,8 @@ fn(test) bounds-history-lines-without-losing-counts() {
   view.kept = MAX_HISTORY_LINES
   assert-equals(view.image("x\ny".span-bytes(), 1, true), 2)
   assert-equals(view.kept, MAX_HISTORY_LINES)
-  assert-equals(_history-path("/root", "/root/sub/file"), "sub/file")
-  assert-equals(_history-path("/root", "/roots/sub/file"), "file")
+  assert-equals(_history-path("/root", "/root/sub/file", 1), "sub/file")
+  assert-equals(_history-path("/root", "/roots/sub/file", 2), "[2] file")
   let mark = string/wrap-bytes([0xd8, 0x9c])
   assert-equals(_history-text("hello${mark}again"), "hello�again")
   assert-equals(_history-age(60000), "1m ago")

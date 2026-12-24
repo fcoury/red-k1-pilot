@@ -37,7 +37,10 @@ def with_document_history(pinned):
     ordered = json.loads((ROOT / "phase95b/history.json").read_bytes())
     if ordered["phase-9.5-a"] != version["phase-9.5-a"]:
         raise RuntimeError("unexpected parent for workspace history ordering")
-    return {**pinned, key: ordered["phase-9.5-b"]}
+    preview = json.loads((ROOT / "phase95g33/history.json").read_bytes())
+    if preview["phase-9.5-b"] != ordered["phase-9.5-b"]:
+        raise RuntimeError("unexpected parent for edit history previews")
+    return {**pinned, key: preview["phase-9.5-g-33"]}
 
 
 def fixed(phase, original):
@@ -116,6 +119,7 @@ def snapshot():
         HERE.parent / "layers.py",
         ROOT / "phase95/history.json",
         ROOT / "phase95b/history.json",
+        ROOT / "phase95g33/history.json",
         ROOT / "native/unicode.rs",
         ROOT / "native/search.rs",
         ROOT / "native/Cargo.toml",

@@ -12,12 +12,12 @@ spec.loader.exec_module(runner)
 runner.fixed()
 bundles()
 runner.HERE, runner.WORK = HERE, WORK
-runner.BASE, runner.TRACE = HERE / "baseline.json", HERE / "visible.jsonl"
+runner.BASE, runner.TRACE = HERE / "baseline-v2.json", HERE / "visible-v2.jsonl"
 runner.public, runner.variants, runner.record = public, variants, record
 
 
 def guard():
-    paths = [HERE / n for n in ("history.py", "verify.py", "contract.md")]
+    paths = [HERE / n for n in ("history.py", "verify.py", "contract.md", "history.json")]
     paths += [ROOT / "phase95g31/check.py", ROOT / "reference/src/editor/edit_history.rs"]
     return {str(p.relative_to(ROOT)): runner.digest(p.read_bytes()) for p in paths}
 
@@ -49,8 +49,8 @@ def freeze():
     assert not runner.BASE.exists() and not runner.TRACE.exists()
     data = dict(
         inputs=guard(),
-        cohort=(WORK / "cohort").read_text(),
-        seed="7b2775aff209ab693cf1985a22dc998375ed167bac2005dcebd617dd0739fda5",
+        cohort=(WORK / "cohort-v2").read_text(),
+        seed="3f41022ea378207e4b9e281c0e0ec5a28556f2e345d03ee6b7e94eaf80bb004a",
     )
     for label, cases in (("public", public()), ("reserved", runner.reserved(data))):
         expected = None
@@ -62,6 +62,8 @@ def freeze():
                 runner.compare(expected, rows)
             print(label, mode, len(cases), "twice", flush=True)
         if label == "public":
+            assert expected[-2]["rows"][0][2] == ["@@ line 1 @@", "1 − first", "1 +", "2 + first"]
+            assert expected[-1]["rows"][0][2][-1] == "1 + revert @@ line 49 @@"
             bad = record(runner.red("release"), cases[0], mutant=True)
             assert "wrong" in str(bad["rows"]) and bad != expected[0]
             data["faults"] = challenge(expected)

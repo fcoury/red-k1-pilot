@@ -82,6 +82,7 @@ ns for plugin-host {
     self.close-symbol-search()
     if self.dialog is :some prompt and prompt.submitted { self.dismiss-dialog() }
     let batch = self.queue.[0]
+    if batch.documents.history { self.discard-picker-input = true }
     self.queued-bytes = self.queued-bytes - batch.bytes()
     batch.release()
     self.queue.remove(0)
@@ -294,8 +295,8 @@ ns for workspace {
       return :ok :none
     }
     if item.reads-history or batch.documents.history {
-      require self._current-history(item.*, batch) and batch.documents.calls >= 2 and
-          batch.documents.calls % 2 == 0 and self.plugins.dialog is :none and
+      require self.plugins.dialog is :some prompt and prompt.submitted and prompt.view.closing and
+          self._owns-dialog(prompt, item.*, batch) and self._current-history(item.*, batch) and
           _only-fields(reply, ["id", "effects"]) and reply.get("effects") is :some :array effects and
           effects.is-empty() else { return :err COMMAND_FAILED }
       return :ok :some ""

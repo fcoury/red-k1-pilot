@@ -1,5 +1,9 @@
 # G.33 · Read-only edit history
 
+**Observation revision 2.** Retain the first trace and baseline from e3051ac. Read line numbers and blank changes, distinguish literal text from hunk headings, and check revert hints independently of content. Repeat both Rust profiles with a fresh cohort. Only score version 2, committed seed 3f41022ea378207e4b9e281c0e0ec5a28556f2e345d03ee6b7e94eaf80bb004a. Phase 5 and 6 check the [versioned transaction source](history.json) with the same original observations.
+
+K1 takes focus on command submission and drains pending keys on close. This avoids editing behind the modal, including input that Red can apply before its first frame. External files use a buffer number and leaf to distinguish names without sending parent paths. Use the existing 500-row workspace limit subject to the bounded preview payload.
+
 Run unchanged agent.lua and its adjacent modules at Rust 705bf1bd203f49d99aeedd9468bad19a1ffa54bd in disposable homes. Use real editor transactions. No live provider, account, network, saved history, prompt or automatic navigation. Only the pinned reference may offer revert. Never invoke it there.
 
 - A single explicit `--grant-history OWNER/AgentHistory` admits only that ordinary command for the named direct startup Lua file. No agent, general workspace, document, storage, service or file authority. Other commands, events and hooks in that guest stay inert. Bind the capability to the current owner, generation, request and document. Never grant access through plugin settings or a later load.

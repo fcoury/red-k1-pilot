@@ -126,7 +126,9 @@ ns for workspace {
     } else if prompt.live.handle != 0 { return self._finish-symbol-search(prompt, item, value) }
     if prompt.kind is :workspace {
       if not self._current-history(item.*, self.plugins.queue.[0].&) { return :err COMMAND_FAILED }
-      prompt.submitted = value != "null"
+      // Keep queued input with this modal through the final empty acknowledgement.
+      prompt.submitted = true
+      prompt.view.closing = value == "null"
       item.deadline = host/millis() + PLUGIN_TIMEOUT
     }
     if prompt.guides.non-empty() and host/child-current(item.child) != 1 { return :err COMMAND_FAILED }

@@ -60,7 +60,7 @@ def exercise(exe, vm, case):
                 )
             else:
                 first = frame(run, vm)
-                assert first[2][-1] == "+ xyz"
+                assert first[2][-1] == "2 + xyz"
                 position = trace.stat().st_size
                 keys(run, ["r"])
                 time.sleep(0.12)
@@ -75,6 +75,12 @@ def exercise(exe, vm, case):
                 keys(run, ["a"])
                 wait(run, lambda s: any("+ abc" in l for l in s))
                 assert frame(run, vm)[1][1].startswith("›")
+                keys(run, ["qx"])
+                wait(run, lambda s: "NORMAL" in s[-2])
+                send(run, ":AgentHistory")
+                wait(run, lambda s: s[-1].strip() == ":AgentHistory")
+                run("send-keys", "-t", "pilot", "Enter", "a")
+                wait(run, lambda s: any("No agent edits yet" in l for l in s))
                 keys(run, ["q"])
             screen = wait(run, lambda s: "NORMAL" in s[-2] and "ink.txt" in s[-2])
             assert screen[:2] == before[:2] and screen[-2] == before[-2]
@@ -86,6 +92,7 @@ def exercise(exe, vm, case):
             assert [a["action"] for a in answers if a and "action" in a] == ["select"] * 19 + [
                 "a",
                 "a",
+                "a",
             ]
             assert answers[-1] is None and answers[0]["entries"][0]["added"] == 1
         else:
@@ -95,14 +102,33 @@ def exercise(exe, vm, case):
 
 def test(exe, vm):
     with tempfile.TemporaryDirectory(dir=WORK) as d:
-        root = Path(d)
-        args, _ = prepare(root, vm)
+        root = Path(d) / "project"
+        root.mkdir()
+        args, cfg = prepare(root, vm)
         for bad in (GRANT, ["--grant-history", "agent/Agent"], ["--grant-workspace", GRANT[1]]):
             p = subprocess.run(
                 [exe, *args, *bad], cwd=root, env=environment(root), capture_output=True, timeout=5
             )
             assert p.returncode == 1 and b"history" in p.stderr.lower()
-    return [exercise(exe, vm, k) for k in ("allowed", "denied", "forged")]
+        outside = Path(d) / "ink.txt"
+        outside.write_text("other\n")
+        original = "x" * 64 + DOC
+        (root / "ink.txt").write_text(original)
+        with launch(exe, root, [*args, "ink.txt", str(outside)], settings=cfg) as run:
+            wait(run, lambda s: "Loaded agent" in s[-1])
+            send(run, "x" * 64)
+            wait(run, lambda s: s[0].strip() == "1 first")
+            command(run, "bn")
+            wait(run, lambda s: s[0].strip() == "1 other")
+            send(run, "ioutside<Esc>")
+            command(run, "AgentHistory")
+            s = wait(run, lambda s: "65 edits across 2 files" in s[1])
+            assert "[2] ink.txt" in s[2] and d not in "\n".join(s)
+            keys(run, ["q"])
+            wait(run, lambda s: "outsideother" in s[0])
+            end(run)
+        assert outside.read_text() == "other\n" and (root / "ink.txt").read_text() == original
+    return ["same-name-65"] + [exercise(exe, vm, k) for k in ("allowed", "denied", "forged")]
 
 
 def demo():

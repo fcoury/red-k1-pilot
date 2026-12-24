@@ -1,6 +1,5 @@
 // These are the guest's rows. Ordinary EditHistory still publishes the
 // original tree and its full workspace limit without any replacement text.
-let MAX_HISTORY_ROWS: size = 64
 let MAX_HISTORY_LINES: size = 400
 
 fn _history-age(ms: u64): string {
@@ -12,13 +11,13 @@ fn _history-age(ms: u64): string {
   "${seconds / 86400}d ago"
 }
 
-// Strip the workspace root, or show only the leaf for an external file.
-fn _history-path(root: string, path: string): string {
+// Use the buffer number to distinguish external files without revealing parents.
+fn _history-path(root: string, path: string, buffer-id: size): string {
   let prefix = if root == "/" root else "$root/"
   if root.non-empty() and path.starts-with(prefix) { return _history-text(path.drop(prefix.len())) }
   let leaf = ""
   for part in path.split("/") { leaf = part }
-  _history-text(leaf)
+  "[$buffer-id] ${_history-text(leaf)}"
 }
 
 fn _history-text(text: string): string {
