@@ -15,7 +15,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--grant-split-symbols OWNER] [--grant-split-jumps OWNER]
               [--grant-symbols OWNER/COMMAND] [--grant-project-search OWNER/COMMAND]
               [--grant-project-toggle OWNER/COMMAND] [--grant-project-panel OWNER/COMMAND]
-              [--grant-project-panel-open OWNER/COMMAND]
+              [--grant-project-panel-open OWNER/COMMAND] [--grant-project-hidden OWNER/COMMAND]
               [--grant-project-open OWNER/COMMAND] [--grant-project-split OWNER/COMMAND]
               [--grant-workspace-symbols OWNER/COMMAND] [--grant-references OWNER/COMMAND]
               [--grant-process OWNER/TOOL=/absolute/path [--process-arg ARG]...]...
@@ -78,6 +78,10 @@ Escape or Ctrl-C closes the picker. This grant does not allow navigation.
 Add --grant-project-toggle OWNER/COMMAND for the same command to switch
 between regex and literal matching with Alt-R. Use --plugin-state PATH
 to remember the mode between sessions.
+Add --grant-project-hidden OWNER/COMMAND for the same search command to
+include hidden files with Alt-H. F6 restores regex and hides hidden files.
+Ignored files and links stay excluded. Use --plugin-state PATH to save
+this preference. It requires a fresh grant in each session.
 Add --grant-project-panel OWNER/COMMAND for the same command to export
 completed results with Ctrl-Q. Escape closes the picker and leaves a
 read-only panel. Move with j/k, arrows, g/G, PageUp/PageDown or Ctrl-B/F.
@@ -220,11 +224,11 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
         prompt._recall(older)
       }
     },
-    :toggle-regex -> {
+    :toggle-regex or :toggle-hidden or :reset-filters -> {
       if (not session.agent.modal()) and session.plugins.dialog is :some prompt and
-          prompt.project is :some project and project.toggle {
-        project.desired = project.desired.flipped()
+          prompt.project is :some project and project.change-filter(action) {
         prompt._query-edited()
+        if project.visibility { session.plugins.retire-filtered-panel() }
       }
     },
     :picker-action key -> {
@@ -414,6 +418,7 @@ fn _run(args: span[string]): status {
   let reference-command = ""
   let project-command = ""
   let project-toggle = ""
+  let project-hidden = ""
   let project-open = ""
   let project-split = ""
   let project-panel = ""
@@ -465,6 +470,10 @@ fn _run(args: span[string]): status {
         if not _valid-grant(arg) { return :err "--grant-project-toggle requires OWNER/COMMAND" }
         if project-toggle.non-empty() { return :err "Duplicate project toggle grant" }
         project-toggle = arg
+      } else if option == "--grant-project-hidden" {
+        if not _valid-grant(arg) { return :err "--grant-project-hidden requires OWNER/COMMAND" }
+        if project-hidden.non-empty() { return :err "Duplicate project hidden grant" }
+        project-hidden = arg
       } else if option == "--grant-project-panel" {
         if not _valid-grant(arg) { return :err "--grant-project-panel requires OWNER/COMMAND" }
         if project-panel.non-empty() { return :err "Duplicate project panel grant" }
@@ -574,14 +583,14 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.27)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.28)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-project-search" or "--grant-project-toggle" or "--grant-project-panel" or
+      "--grant-project-search" or "--grant-project-toggle" or "--grant-project-hidden" or "--grant-project-panel" or
       "--grant-project-panel-open" or "--grant-project-open" or "--grant-project-split" or "--grant-references" or
       "--grant-workspace-symbols" or "--grant-symbols" or
       "--grant-split-jumps" or "--grant-split-symbols" or "--grant-split-breadcrumbs" or
@@ -612,6 +621,10 @@ fn _run(args: span[string]): status {
     if state-path.is-empty() { return :err "--grant-restore requires --plugin-state" }
   }
   if option == "--grant-project-search" { return :err "--grant-project-search requires OWNER/COMMAND" }
+  if option == "--grant-project-hidden" { return :err "--grant-project-hidden requires OWNER/COMMAND" }
+  if project-hidden.non-empty() and project-hidden != project-command {
+    return :err "--grant-project-hidden requires --grant-project-search for the same OWNER/COMMAND"
+  }
   if option == "--grant-project-toggle" { return :err "--grant-project-toggle requires OWNER/COMMAND" }
   if project-toggle.non-empty() and project-toggle != project-command {
     return :err "--grant-project-toggle requires --grant-project-search for the same OWNER/COMMAND"
@@ -773,7 +786,8 @@ fn _run(args: span[string]): status {
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,
-      project-search, project-command, project-open, project-split, project-toggle, project-panel, project-panel-open,
+      project-search, project-command, project-open, project-split, project-toggle, project-hidden,
+      project-panel, project-panel-open,
       symbol-icons = settings.symbol-icons,
       save = .0 | .{ owner = save-owner },
       restore = .0 | .{ owner = restore-owner, file-count = paths.len() },
@@ -809,7 +823,7 @@ fn _launch(session: *workspace, settings, config-path: ?string, state-path: stri
       startup.state-id = session.plugins.data.identity
     }
   }
-  if session.plugins.project-open.non-empty() or session.plugins.restore.owner.non-empty() or
+  if session.plugins.project-command.non-empty() or session.plugins.restore.owner.non-empty() or
       session.plugins.save.owner.non-empty() {
     let startup = session.plugins.restore.&
     startup.config-path = if _resolve(config-name) is :ok path path else config-name

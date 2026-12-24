@@ -1,0 +1,187 @@
+fn(test) scopes-visibility-to-one-startup-search-grant() {
+  let grant = "--grant-project-hidden"
+  let search = "--grant-project-search"
+  let command = "one/Mark"
+  let missing = "--grant-project-hidden requires OWNER/COMMAND"
+  let mismatch = "--grant-project-hidden requires --grant-project-search for the same OWNER/COMMAND"
+  assert(_run([grant]) == :err missing)
+  for bad in ["one", "one/", "one/Bad name", ""] { assert(_run([grant, bad]) == :err missing) }
+  for other in ["one/Other", "two/Mark"] { assert(_run([grant, command, search, other]) == :err mismatch) }
+  assert(_run([grant, command, grant, command]) is :err "Duplicate project hidden grant")
+  assert(_run([grant, command, search, command]) is :err "--grant-project-search requires --plugin-host")
+}
+
+fn(test) decodes-both-alt-h-forms-and-plain-f6-only-for-authorized-pickers() {
+  let granted: picker-keys = :visibility .{ navigable = true, toggle = false, preview = true, page-results = false }
+  for keys in [:ordinary, :symbols, :project, :toggle true, :panel, granted]: span[picker-keys] {
+    let input: decoder = .0 | .{ held = :some 104 }
+    let key = input._escape([], keys)
+    let allowed = keys == granted
+    assert((key is :toggle-hidden) == allowed)
+    assert((input.held is :none) == allowed)
+    assert((_project-key(91, "104;3u", keys) is :some :toggle-hidden) == allowed)
+    for text in ["17~", "57369u", "57369;1u"] {
+      assert((_project-key(91, text, keys) is :some :reset-filters) == allowed)
+      assert(_project-key(79, text, keys) is :none)
+    }
+  }
+  assert(granted.can-recall())
+  for text in ["104;2u", "104;3:3u", "17;3~", "57369;2u", "114;3u", "105;3u", "102;3u"] {
+    assert(_project-key(91, text, granted) is :none)
+  }
+}
+
+fn _visibility-picker(params: rpc-value, hidden: bool): rpc-value {
+  let info = _with-field(params.get("project_search").!, "hidden", :bool hidden)
+  info = _with-field(info, "visibility", _json(`{"key":"Alt-h","action":"toggle_hidden","label":"Toggle hidden"}`))
+  info = _with-field(info, "reset", _json(`{"key":"F6","action":"reset_filters","label":"Reset filters"}`))
+  _with-field(params, "project_search", info)
+}
+
+fn(test-runtime) verifies-hidden-bindings-and-rejects-unauthorized-starting-values() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  let base = _json(PROJECT_OPEN)
+  let params = _visibility-picker(base, false)
+  let info = params.get("project_search").!
+  assert(_pending-picker(session.&, :picker, params) is :err)
+  plugins.project-hidden = plugins.project-command
+  assert(_pending-picker(session.&, :picker, base) is :err)
+  assert(_pending-picker(session.&, :picker, _visibility-picker(base, true)) is :err)
+  assert(_pending-picker(session.&, :picker, _visibility-picker(_toggle-picker(true, false), false)) is :err)
+  for key in ["visibility", "reset"] {
+    for field in ["key", "action", "label", "other"] {
+      let altered = _with-field(info.get(key).!, field, :str "ignored")
+      let bad = _with-field(params, "project_search", _with-field(info, key, altered))
+      assert(_pending-picker(session.&, :picker, bad) is :err)
+    }
+  }
+  _pending-picker(session.&, :picker, params).!
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  assert(not (project.navigable or project.toggle or project.panel or project.hidden))
+  _dispatch-input(session.&, :toggle-regex)
+  assert(prompt.live.seq == 0)
+  _dispatch-input(session.&, :reset-filters)
+  assert(project.plan.take() is :some :reset)
+  let fields = project.begin-filter(:reset, prompt.live.seq)
+  assert-equals(fields, `"action":"reset_filters","hidden":false,"regex":true`)
+  project.phase = :toggle
+  prompt.batch.waiting = true
+  let empty = `"query":"","status":"$PROJECT_IDLE","preview":true,"request_id":0`
+  project.take-reply(prompt, _workspace-frame("ProjectToggle", 1, `$fields,$empty`)).!
+  assert(project.phase is :idle and project.save-hidden and project.request-id == 0)
+  plugins.project-hidden = ""
+  assert(not project.permitted(plugins, plugins.queue.[0].documents.&, false))
+}
+
+fn(test-runtime) masks-tagged-preferences-without-changing-unrelated-stored-values() {
+  let session = _project-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  let data = plugins.data.&
+  let command = plugins.project-command
+  let item = plugins.active.[0]
+  data.commit(_json(`{"one":{"note":42}}`), u64/max-value).!
+  data.remember-filters(item.owner, :literal, command, true, u64/max-value).!
+  let saved = data.bytes.as-span().copied-in(mem/current-arena())
+  let key = _json(`{"key":"filters"}`)
+  for grant in ["", "one/Other", command] {
+    plugins.project-hidden = grant
+    let reply = session._storage-request-for(item, "GetStorage", key, command).!
+    let filters = _json(reply).get("value").!.get("value").!
+    assert(filters.get("regex") is :some :bool true)
+    assert(filters.get("hidden") is :some :bool enabled and enabled == (grant == command))
+    assert-equals(data.bytes.as-span(), saved)
+  }
+  assert(data.remember-filters(item.owner, :regex, command, false, 0) is :err)
+  assert-equals(data.bytes.as-span(), saved)
+  data.remember-mode(item.owner, :regex, u64/max-value).!
+  let entries = data.owners().!.get(item.owner).!
+  assert(entries.get(HIDDEN_COMMAND_KEY) is :some :str "one/Mark")
+  assert(_unsigned(entries.get("note")) is :some 42)
+  assert(data.filters(item.owner).!.hidden)
+  for bad in ["ignored", "follow", "extra"] {
+    let filters = _with-field(entries.get("filters").!, bad, :bool true)
+    assert(saved-filters/decode(_with-field(entries, "filters", filters)) is :err)
+  }
+  for bad in ["false", "123", `"bad"`, "null"] {
+    assert(saved-filters/decode(_with-field(entries, HIDDEN_COMMAND_KEY, _json(bad))) is :err)
+  }
+  let write = _json(`{"key":"project_hidden_command","value":"one/Mark"}`)
+  assert(session._storage-request(item, "SetStorage", write) is :err)
+}
+
+fn(test-runtime) checks-the-filter-action-and-timer-against-the-host-proposal() {
+  let session = _preview-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-hidden = plugins.project-command
+  let params = _visibility-picker(_with-preview(_toggle-picker(true, true), _json(PREVIEW_ACTION)), false)
+  _pending-picker(session.&, :picker, params).!
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  _select-second-project-row(prompt)
+  _dispatch-input(session.&, :toggle-hidden)
+  assert(prompt.items.is-empty() and project.query is :none and prompt.marked() is :none)
+  assert(prompt.key(ENTER, 80) is :ok :none and prompt.action-answer(:ctrl-s) is :none)
+  let fields = project.begin-filter(project.plan.take().!, prompt.live.seq)
+  assert-equals(fields, `"action":"toggle_hidden","hidden":true,"regex":true`)
+  project.phase = :toggle
+  prompt.batch.waiting = true
+  let request = `"query":${json/to-string(prompt.as-text())},"request_id":${project.request-id + 1},"preview":true`
+  let frame = _workspace-frame("ProjectToggle", project.seq, `$fields,$request,"status":"$PROJECT_WAIT"`)
+  for field in ["action", "hidden", "ignored", "regex", "preview", "request_id", "seq", "status"] {
+    let wrong = _with-field(frame.get("params").!, field, :bool false)
+    assert(project.take-reply(prompt, _with-field(frame, "params", wrong)) is :err)
+  }
+  _dispatch-input(session.&, :toggle-regex)
+  _dispatch-input(session.&, :reset-filters)
+  _dispatch-input(session.&, :toggle-hidden)
+  project.take-reply(prompt, frame).!
+  assert(project.phase is :idle and project.badges().is-empty())
+  assert(project.plan.take() is :some :reset and project.plan.remaining() == 1)
+  assert(project.plan.take() is :some :visibility and project.plan.remaining() == 0)
+  let timer = _json(`{$request,"regex":true}`)
+  assert(not project.confirms-search(timer))
+  assert(not project.confirms-search(_with-field(timer, "hidden", :bool false)))
+  assert(project.confirms-search(_with-field(timer, "hidden", :bool true)))
+}
+
+fn(test-runtime) keeps-all-shortcuts-and-ordered-badges-on-the-smallest-screen() {
+  let session = _preview-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  plugins.project-hidden = plugins.project-command
+  plugins.project-panel = plugins.project-command
+  plugins.data.remember-filters("one", :literal, plugins.project-command, true, u64/max-value).!
+  let params = _visibility-picker(_with-preview(_toggle-picker(false, true), _json(PREVIEW_ACTION)), true)
+  _pending-picker(session.&, :picker, _panel-picker(params)).!
+  let prompt = plugins.dialog.!
+  session.resize(.{ width = 48, height = 10 })
+  let image = session.current().as-display().render(mem/current-arena())
+  assert(image.dialog(prompt))
+  let hints = string-builder/new()
+  for y in 0.until(10) { for cell in image.row(y) { hints.write(cell.text) } }
+  let text = hints.build()
+  for key in ["Alt-p / F4", "Ctrl-s", "Ctrl-v", "Ctrl-Q", "Alt-H", "F6", "Alt-R",
+              "Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C", "literal +hidden", "Type to search"] {
+    assert(text.contains-string(key))
+  }
+}
+
+fn(test-runtime) retires-navigation-and-hidden-labels-on-filter-changes() {
+  let session = _activation-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.retire-filtered-panel()
+  assert(plugins.results-panel.!.targets.is-empty())
+  plugins.panel-hidden = true
+  assert(not plugins.grants-panel-open())
+  plugins.retire-filtered-panel()
+  assert(plugins.results-panel is :none)
+}

@@ -137,6 +137,9 @@ ns for workspace {
       if host.project-panel.non-empty() and host.project-panel == host.project-command {
         access.fields = `${access.fields},"project_panel":true`
       }
+      if host.project-hidden.non-empty() and host.project-hidden == host.project-command {
+        access.fields = `${access.fields},"project_hidden":true`
+      }
       if host.project-toggle.non-empty() and host.project-toggle == host.project-command {
         access.fields = `${access.fields},"project_toggle":true`
       }

@@ -206,6 +206,7 @@ struct Turn {
     live_picker: bool,
     project_picker: bool,
     exporting_panel: bool,
+    filtering_project: bool,
     project_selection: bool,
     project_open: Option<Value>,
     has_symbols: bool,
@@ -360,6 +361,12 @@ fn host_request(
                 return Err(mlua::Error::runtime("unexpected panel continuation"));
             }
             turn.exporting_panel = false;
+            if turn.filtering_project {
+                if method != "ProjectToggle" || !turn.effects.messages.is_empty() {
+                    return Err(mlua::Error::runtime("unexpected project filter effect"));
+                }
+                turn.filtering_project = false;
+            }
             if update != turn.picker_tick {
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
             }
@@ -496,6 +503,7 @@ fn host_request(
                 turn.picker_ticks += 1;
                 turn.picker_tick = true;
                 turn.exporting_panel = turn.project_picker && value["kind"] == "panel";
+                turn.filtering_project = turn.project_picker && value["kind"] == "filter";
                 if turn.live_picker && value["kind"] == "result" {
                     turn.has_symbols = value["result"]["symbols"].is_array()
                         || value["result"]["references"].is_array();
@@ -667,6 +675,7 @@ impl Plugin {
         let project_access = if config["project_search"] == true && !readonly {
             let access = lua.create_table()?;
             access.set("toggle", config["project_toggle"] == true)?;
+            access.set("hidden", config["project_hidden"] == true)?;
             access.set("preview", config["project_preview"] == true)?;
             if config["project_panel"] == true {
                 access.set("panel_open", config["project_panel_open"] == true)?;
@@ -1351,7 +1360,7 @@ impl Plugin {
         let turn = std::mem::take(&mut *self.state.lock().unwrap());
         // A failed guest may have emitted messages before its export
         // was validated. Never attach those effects to an error reply.
-        if turn.exporting_panel {
+        if turn.exporting_panel || turn.filtering_project {
             return Err(FAILED);
         }
         let mut result = json!({"effects":turn.effects.messages});

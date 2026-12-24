@@ -51,8 +51,9 @@ ns for workspace {
       if not project.permitted(self.plugins.&, batch.documents.&, prompt.actions.non-empty()) {
         return :err INVALID_DIALOG
       }
-      let saved = self.plugins.data.project-mode(item.owner).try
-      if project.toggle and project.mode != saved {
+      let saved = self.plugins.data.filters(item.owner).try
+      let expected = saved.for-command(self.plugins.&, batch.documents.project-command)
+      if project.mode != expected.mode or project.hidden != expected.hidden {
         return :err INVALID_DIALOG
       }
       if project.navigable { prompt.load-project-history(self.plugins.data, item.owner, self.root).try }

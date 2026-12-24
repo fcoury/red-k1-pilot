@@ -17,7 +17,7 @@ fn _copy-targets(storage: *arena, prompt: *plugin-dialog): result[span[panel-tar
     rows.[it-index] = .{
       key = row.key.copied-in(storage),
       target = .{
-        stamp = target.stamp, byte = target.byte, id = target.id.copied-in(storage),
+        stamp = target.stamp, hidden = target.hidden, byte = target.byte, id = target.id.copied-in(storage),
         location = .{ path = location.path.copied-in(storage), line = location.line, column-byte = location.column-byte },
       },
     }
@@ -34,7 +34,8 @@ type panel-activation = {
 
 ns for plugin-host {
   fn grants-panel-open(self: *plugin-host): bool {
-    self.project-panel-open.non-empty() and self.project-panel-open == self.project-command and
+    ((not self.panel-hidden) or self.project-hidden == self.project-command) and
+      self.project-panel-open.non-empty() and self.project-panel-open == self.project-command and
       self.project-panel-open == self.project-panel and self.project-panel-open == self.project-open
   }
 }

@@ -140,7 +140,7 @@ ns for workspace {
     }
     require params.get("key") is :some :str key else { return :err INVALID_DOCUMENT_OPTIONS }
     // Sessions by physical directory and keyboard history belong to the host.
-    if key.starts-with("latest:/") or key == PICKER_HISTORY_KEY { return :err INVALID_DOCUMENT_OPTIONS }
+    if key.starts-with("latest:/") or key == PICKER_HISTORY_KEY or key == HIDDEN_COMMAND_KEY { return :err INVALID_DOCUMENT_OPTIONS }
     let data = self.plugins.data.&
     if data.path.non-empty() and self.find(data.path).is-some() { return :err PLUGIN_STATE_CONFLICT }
     let owners = data.owners().try
@@ -153,12 +153,8 @@ ns for workspace {
       } else { entries.get(key) ? :null }
       if project-command.non-empty() and key == "filters" {
         if not self.plugins.permits-project(item, project-command) { return :err STORAGE_FAILURE }
-        let mode = _project-mode(value).try
-        // A previous session may have enabled literal matching. Keep
-        // its bytes intact when this command has only the regex grant.
-        if mode is :literal and self.plugins.project-toggle != project-command {
-          value = _project-filters(:regex)
-        }
+        let saved = saved-filters/decode(entries).try
+        if not (value is :null) { value = saved.for-command(self.plugins.&, project-command).encode() }
       }
       return :ok `{"ok":true,"value":{"value":${json/to-string(value)}}}`
     }
@@ -166,6 +162,7 @@ ns for workspace {
         params.get("value") is :some value and _valid-data(value, 3) else {
       return :err INVALID_DOCUMENT_OPTIONS
     }
+    if key == "filters" and entries.get(HIDDEN_COMMAND_KEY).is-some() { return :err INVALID_DOCUMENT_OPTIONS }
     let updated = _with-field(entries, key, value)
     data.commit(_with-field(owners, item.owner, updated), item.deadline).try
     :ok `{"ok":true,"value":null}`

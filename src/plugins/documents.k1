@@ -214,7 +214,8 @@ ns for workspace {
     }
     let binding = batch.documents.&
     let request = _document-call(reply, item.last-id, binding.calls).try
-    if (self.plugins.opens-project(binding) or self.plugins.toggles-project(binding) or self.plugins.exports-project(binding)) and
+    if (self.plugins.opens-project(binding) or self.plugins.toggles-project(binding) or
+        self.plugins.allows-hidden(binding) or self.plugins.exports-project(binding)) and
         ((not self._current-project(item, binding)) or (not _project-call(request, binding.calls)) or
           host/child-current(item.child) != 1) {
       return :err COMMAND_FAILED

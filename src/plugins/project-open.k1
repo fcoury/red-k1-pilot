@@ -1,7 +1,7 @@
 // The scanner writes an opaque 32-byte stamp. The query owns a copy
 // with each selected file's name and byte position through dismissal.
 type(alias) project-stamp = array[u64, 4]
-type project-target = { stamp: project-stamp, byte: size, id: string, location: picker-location }
+type project-target = { stamp: project-stamp, hidden: bool, byte: size, id: string, location: picker-location }
 
 // The key freezes both fields. Single means use the current pane even
 // when that pane is already part of a split.
@@ -54,7 +54,7 @@ ns for project-picker {
         prompt.marked() == :some index and index < prompt.items.len() and
         self.query is :some query and query.owner == prompt.generation and
         query.request == prompt.request and query.call == prompt.call and
-        query.scan.is-null() and (not query.project.is-some()) and
+        query.hidden == self.hidden and query.scan.is-null() and (not query.project.is-some()) and
         query.rows.len() == self.count and self.count == prompt.items.len() else { return :none }
     :some query.rows.[index]
   }
@@ -168,9 +168,18 @@ ns for workspace {
       return :err PROJECT_STALE
     }
     let bytes = mem/current-arena().alloc-buffer[u8](MAX_BYTES)
-    let n = host/project-read(self.root.to-c(), relative.to-c(), target.stamp.&,
-      state.path.to-c(), state.identity.&, startup.config-path.to-c(), startup.config-id.&,
-      bytes.data-ptr(), bytes.len())
+    let n = if target.hidden {
+      if self.plugins.project-hidden.is-empty() or self.plugins.project-hidden != self.plugins.project-command {
+        return :err PROJECT_STALE
+      }
+      host/project-read-filtered(self.root.to-c(), relative.to-c(), target.stamp.&,
+        state.path.to-c(), state.identity.&, startup.config-path.to-c(), startup.config-id.&,
+        bytes.data-ptr(), bytes.len(), 1)
+    } else {
+      host/project-read(self.root.to-c(), relative.to-c(), target.stamp.&,
+        state.path.to-c(), state.identity.&, startup.config-path.to-c(), startup.config-id.&,
+        bytes.data-ptr(), bytes.len())
+    }
     if n <= 0 or n.as-size() > bytes.len() { return :err PROJECT_STALE }
     let text = bytes.take(n.as-size()).as-span()
     if text.position(0).is-some() or (not utf8/is-valid(text)) or not _project-boundary(text, target.byte) {

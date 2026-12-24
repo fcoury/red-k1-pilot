@@ -4,6 +4,8 @@ ns(lib("redhost")) host {
   fn(extern("red_walk_next")) walk-next(walk: ptr, out: ptr, cap: size): i32
   fn(extern("red_walk_close")) walk-close(walk: ptr)
   fn(extern("red_scan_open")) scan-open(root: *u8, relative: *u8, recursive: i32): ptr
+  fn(extern("red_project_scan")) project-scan(root: *u8, hidden: i32,
+    state-path: *u8, state-id: *file-identity, config-path: *u8, config-id: *file-identity): ptr
   fn(extern("red_scan_exclude")) scan-exclude(scan: ptr, device: u64, inode: u64)
   fn(extern("red_scan_next")) scan-next(scan: ptr, out: ptr, cap: size): i32
   fn(extern("red_scan_read")) scan-read(scan: ptr, out: ptr, cap: size): i32
@@ -13,6 +15,9 @@ ns(lib("redhost")) host {
   fn(extern("red_project_read")) project-read(root: *u8, relative: *u8, stamp: *project-stamp,
     state-path: *u8, state-id: *file-identity, config-path: *u8, config-id: *file-identity,
     out: ptr, capacity: size): i32
+  fn(extern("red_project_read_filtered")) project-read-filtered(root: *u8, relative: *u8, stamp: *project-stamp,
+    state-path: *u8, state-id: *file-identity, config-path: *u8, config-id: *file-identity,
+    out: ptr, capacity: size, hidden: i32): i32
   fn(extern("red_scan_close")) scan-close(scan: ptr)
   fn(extern("red_job_start")) job-start(exe: *u8, root: *u8, args: ptr, length: size): ptr
   fn(extern("red_job_next")) job-next(job: ptr, out: ptr, cap: size): i32

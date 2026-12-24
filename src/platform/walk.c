@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -20,6 +21,7 @@ enum { MAX_RULES = 1024, MAX_PATTERN = 1024, MAX_DEPTH = 64 };
 struct walk {
     FTS *tree;
     char root[PATH_MAX];
+    int include_hidden;
     char *rules[MAX_RULES];
     size_t base[MAX_RULES];
     size_t count;
@@ -136,8 +138,15 @@ static int matches_rule(const char *pattern, const char *path) {
     return 0;
 }
 
+// Hidden mode belongs exclusively to a project scan. Neither directory
+// traversal nor a later checked open may enter a metadata directory.
+static int excluded_name(const struct walk *walk, const char *name) {
+    return *name == '.' && (!walk->include_hidden || !strcmp(name, ".") ||
+        !strcmp(name, "..") || !strcasecmp(name, ".git") || !strcasecmp(name, ".bare"));
+}
+
 static int ignored(struct walk *walk, const char *path, const char *name, int directory) {
-    if (*name == '.') return 1;
+    if (excluded_name(walk, name)) return 1;
     int ignore = 0;
     for (size_t i = 0; i < walk->count; i++) {
         const char *rule = walk->rules[i];
@@ -320,6 +329,8 @@ struct plugin_scan {
     int recursive, depth, readable, listing_error, stamped_read;
     size_t base;
     uint64_t private_device, private_inode;
+    uint64_t config_id[2];
+    char config_path[PATH_MAX], state_path[PATH_MAX];
     struct stat last;
     char path[PATH_MAX];
 };
@@ -423,9 +434,29 @@ void red_scan_exclude(struct plugin_scan *s, uint64_t device, uint64_t inode) {
     s->private_inode = inode;
 }
 
+// No grant changes the general scan API. A project scan starts at the
+// resolved root and owns both protected path names until red_scan_close.
+struct plugin_scan *red_project_scan(const char *root, int hidden,
+                                     const char *state_path, const uint64_t *state_id,
+                                     const char *config_path, const uint64_t *config_id) {
+    if (!root || !state_path || !state_id || !config_path || !config_id ||
+        (hidden != 0 && hidden != 1) || strlen(root) >= PATH_MAX ||
+        strlen(state_path) >= PATH_MAX || strlen(config_path) >= PATH_MAX) return NULL;
+    struct plugin_scan *s = red_scan_open(root, ".", 1);
+    if (!s) return NULL;
+    s->rules->include_hidden = hidden;
+    strcpy(s->rules->root, root);
+    strcpy(s->state_path, state_path);
+    strcpy(s->config_path, config_path);
+    red_scan_exclude(s, state_id[0], state_id[1]);
+    memcpy(s->config_id, config_id, sizeof s->config_id);
+    return s;
+}
+
 static int private_entry(const struct plugin_scan *s, const struct stat *st) {
-    return s->private_inode && (uint64_t)st->st_ino == s->private_inode &&
-           (uint64_t)st->st_dev == s->private_device;
+    const uint64_t state_id[] = {s->private_device, s->private_inode};
+    return protected_file(s->state_path, state_id, st) ||
+           protected_file(s->config_path, s->config_id, st);
 }
 
 int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
@@ -448,7 +479,7 @@ int red_scan_next(struct plugin_scan *s, unsigned char *out, size_t capacity) {
             continue;
         }
         const char *name = entry->d_name;
-        if (*name == '.' || strpbrk(name, "\r\n")) continue;
+        if (excluded_name(s->rules, name) || strpbrk(name, "\r\n")) continue;
         int parent = dirfd(level.dir);
         struct stat st;
         if (fstatat(parent, name, &st, AT_SYMLINK_NOFOLLOW)) continue;
@@ -519,6 +550,13 @@ done:
 }
 
 int red_scan_read(struct plugin_scan *s, unsigned char *out, size_t capacity) {
+    if (s && s->rules->root[0]) {
+        char path[PATH_MAX];
+        const char *root = s->rules->root;
+        int n = snprintf(path, sizeof path, "%s%s%s", root, !strcmp(root, "/") ? "" : "/", s->path);
+        if (n <= 0 || (size_t)n >= sizeof path) return -1;
+        return scan_read(s, out, capacity, path);
+    }
     return scan_read(s, out, capacity, NULL);
 }
 
@@ -551,20 +589,20 @@ int red_scan_stamp(struct plugin_scan *s, const unsigned char *bytes, size_t len
 
 // Reapply the scanner's visibility policy to just the host-selected path.
 // Keep ancestor descriptors until the bytes and their provenance agree.
-int red_project_read(const char *root, const char *relative, const unsigned char *stamp,
-                     const char *state_path, const uint64_t *state_id,
-                     const char *config_path, const uint64_t *config_id,
-                     unsigned char *out, size_t capacity) {
+int red_project_read_filtered(const char *root, const char *relative, const unsigned char *stamp,
+                              const char *state_path, const uint64_t *state_id,
+                              const char *config_path, const uint64_t *config_id,
+                              unsigned char *out, size_t capacity, int hidden) {
     if (!root || !relative || !stamp || !out || !*relative || *relative == '/' ||
         strlen(relative) >= PATH_MAX - 1 || strpbrk(relative, "\r\n")) return -1;
-    struct plugin_scan *s = red_scan_open(root, ".", 1);
+    struct plugin_scan *s = red_project_scan(root, hidden, state_path, state_id, config_path, config_id);
     if (!s) return -1;
     int result = -1;
     char copy[PATH_MAX];
     strcpy(copy, relative);
     char *rest = copy, *part;
     while ((part = strsep(&rest, "/")) != NULL) {
-        if (!*part || *part == '.') goto done;
+        if (!*part || excluded_name(s->rules, part)) goto done;
         struct scan_level level = s->levels[s->depth - 1];
         int parent = dirfd(level.dir);
         strcpy(s->path + level.length, part);
@@ -582,12 +620,8 @@ int red_project_read(const char *root, const char *relative, const unsigned char
             !S_ISREG(s->last.st_mode) || s->last.st_nlink != 1 || !(s->last.st_mode & 0444) ||
             protected_file(state_path, state_id, &s->last) ||
             protected_file(config_path, config_id, &s->last)) goto done;
-        char absolute[PATH_MAX];
-        int len = snprintf(absolute, sizeof absolute, "%s%s%s", root,
-                           !strcmp(root, "/") ? "" : "/", relative);
-        if (len <= 0 || (size_t)len >= sizeof absolute) goto done;
         s->readable = 1;
-        int n = scan_read(s, out, capacity, absolute);
+        int n = red_scan_read(s, out, capacity);
         unsigned char found[32];
         if (n <= 0 || !red_scan_stamp(s, out, (size_t)n, found) ||
             memcmp(found, stamp, sizeof found)) goto done;
@@ -596,4 +630,12 @@ int red_project_read(const char *root, const char *relative, const unsigned char
 done:
     red_scan_close(s);
     return result;
+}
+
+int red_project_read(const char *root, const char *relative, const unsigned char *stamp,
+                     const char *state_path, const uint64_t *state_id,
+                     const char *config_path, const uint64_t *config_id,
+                     unsigned char *out, size_t capacity) {
+    return red_project_read_filtered(root, relative, stamp, state_path, state_id,
+                                     config_path, config_id, out, capacity, 0);
 }

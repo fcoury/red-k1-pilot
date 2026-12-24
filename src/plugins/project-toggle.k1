@@ -8,44 +8,93 @@ ns for project-mode {
   fn flipped(self): project-mode { if (self is :regex) :literal else :regex }
 }
 
-fn _project-mode(value: rpc-value): result[project-mode, string] {
-  if value is :null { return :ok :regex }
-  require _only-fields(value, ["hidden", "ignored", "follow", "regex"]) and
-      value.get("hidden") is :some :bool false and value.get("ignored") is :some :bool false and
-      value.get("follow") is :some :bool false and value.get("regex") is :some :bool regex
-    else { return :err STORAGE_FAILURE }
-  :ok project-mode/from-regex(regex)
+let HIDDEN_COMMAND_KEY: string = "project_hidden_command"
+
+type saved-filters = { mode: project-mode, hidden: bool, command: string }
+
+ns for saved-filters {
+  // command borrows the decoded owner object for this frame only.
+  fn decode(entries: rpc-value): result[saved-filters, string] {
+    let command = ""
+    if entries.get(HIDDEN_COMMAND_KEY) is :some marker {
+      require marker is :str grant and _valid-grant(grant) else { return :err STORAGE_FAILURE }
+      command = grant
+    }
+    let value = entries.get("filters") ? :null
+    if value is :null { return :ok .0 }
+    require _only-fields(value, ["hidden", "ignored", "follow", "regex"]) and
+        value.get("hidden") is :some :bool hidden and
+        value.get("ignored") is :some :bool false and value.get("follow") is :some :bool false and
+        value.get("regex") is :some :bool regex else { return :err STORAGE_FAILURE }
+    if hidden and command.is-empty() { return :err STORAGE_FAILURE }
+    :ok .{ mode = project-mode/from-regex(regex), hidden, command }
+  }
+
+  fn for-command(self, host: *plugin-host, command: string): saved-filters {
+    let mode = if host.project-toggle == command self.mode else :regex
+    let hidden = self.hidden and command.non-empty() and self.command == command and host.project-hidden == command
+    self | .{ mode, hidden }
+  }
+
+  fn encode(self): rpc-value {
+    :object [
+      .{ key = "hidden", value = :bool self.hidden },
+      .{ key = "ignored", value = :bool false },
+      .{ key = "follow", value = :bool false },
+      .{ key = "regex", value = :bool (self.mode is :regex) },
+    ]
+  }
 }
 
-// Construct the settings locally in the request arena. Only the mode
-// crosses the picker boundary and no guest can supply visibility options.
+fn _project-mode(value: rpc-value): result[project-mode, string] {
+  let filters = saved-filters/decode(:object [.{ key = "filters", value }]).try
+  :ok filters.mode
+}
+
 fn _project-filters(mode: project-mode): rpc-value {
-  :object [
-    .{ key = "hidden", value = :bool false },
-    .{ key = "ignored", value = :bool false },
-    .{ key = "follow", value = :bool false },
-    .{ key = "regex", value = :bool (mode is :regex) },
-  ]
+  let filters: saved-filters = .0 | .{ mode }
+  filters.encode()
 }
 
 ns for plugin-data {
-  fn project-mode(self, owner: string): result[project-mode, string] {
+  fn filters(self, owner: string): result[saved-filters, string] {
     let owners = self.owners().try
-    require owners.get(owner) is :some entries else { return :ok :regex }
-    _project-mode(entries.get("filters") ? :null)
+    saved-filters/decode(owners.get(owner) ? :object .0)
+  }
+
+  fn project-mode(self, owner: string): result[project-mode, string] {
+    let saved = self.filters(owner).try
+    :ok saved.mode
   }
 
   fn remember-mode(*self, owner: string, mode: project-mode, deadline: u64): status {
+    self.remember-filters(owner, mode, "", false, deadline)
+  }
+
+  // A regex-only change keeps the stored visibility, including when
+  // this command cannot see a preference saved by a different command.
+  fn remember-filters(*self, owner: string, mode: project-mode, command: string, hidden: bool, deadline: u64): status {
     let owners = self.owners().try
     let entries = owners.get(owner) ? :object .0
-    let _ = _project-mode(entries.get("filters") ? :null).try
+    let saved = saved-filters/decode(entries).try
     if not _storage-integers-fit(string/wrap-bytes(self.bytes.as-span())) { return :err STORAGE_FAILURE }
-    let updated = _with-field(entries, "filters", _project-filters(mode))
+    saved.mode = mode
+    if command.non-empty() {
+      if not command.starts-with("$owner/") { return :err STORAGE_FAILURE }
+      saved.hidden = hidden
+      entries = _with-field(entries, HIDDEN_COMMAND_KEY, :str command)
+    }
+    let updated = _with-field(entries, "filters", saved.encode())
     self.commit(_with-field(owners, owner, updated), deadline)
   }
 }
 
 ns for plugin-host {
+  fn allows-hidden(self: *plugin-host, binding: *document-binding): bool {
+    self.project-hidden.non-empty() and self.project-hidden == self.project-command and
+      self.project-hidden == binding.project-command
+  }
+
   fn toggles-project(self: *plugin-host, binding: *document-binding): bool {
     self.project-toggle.non-empty() and self.project-toggle == self.project-command and
       self.project-toggle == binding.project-command
@@ -54,13 +103,20 @@ ns for plugin-host {
 
 ns for project-picker {
   fn permitted(self: *project-picker, host: *plugin-host, binding: *document-binding, splits: bool): bool {
-    self.navigable == host.opens-project(binding) and self.toggle == host.toggles-project(binding) and
+    self.visibility == host.allows-hidden(binding) and (self.visibility or not self.hidden) and
+      self.navigable == host.opens-project(binding) and self.toggle == host.toggles-project(binding) and
       self.panel == host.exports-project(binding) and splits == host.splits-project(binding)
   }
 
   fn _take-toggle(*self, params: rpc-value, query: string, current: bool): status {
-    require self.toggle and self.sent == self.mode.flipped() and
-        _only-fields(params, ["handle", "seq", "query", "regex", "preview", "request_id", "status"]) and
+    let keys: span[string] = ["handle", "seq", "query", "regex", "preview", "request_id", "status", "hidden", "action"]
+    if self.visibility {
+      require self.filter-action is :some action and
+          params.get("action") is :some :str name and name == action.name() and
+          params.get("hidden") is :some :bool hidden and hidden == self.sent-hidden else { return :err COMMAND_FAILED }
+      if action == :regex and not self.toggle { return :err COMMAND_FAILED }
+    } else if (not self.toggle) or self.sent != self.mode.flipped() { return :err COMMAND_FAILED }
+    require _only-fields(params, if self.visibility keys else keys.take(7)) and
         params.get("query") is :some :str echo and echo == query and
         params.get("regex") is :some :bool regex and project-mode/from-regex(regex) == self.sent and
         params.get("preview") is :some :bool visible and visible != self.scan-hidden and
@@ -72,6 +128,13 @@ ns for project-picker {
       if id != self.request-id + 1 or label != PROJECT_WAIT { return :err COMMAND_FAILED }
       // Superseded searches still consumed a request ID in Lua.
       self.request-id = id
+    }
+    if self.visibility {
+      self.hidden = self.sent-hidden
+      self.desired = self.sent
+      self.save-filters = true
+      if self.filter-action != :some :regex { self.save-hidden = true }
+      self.filter-action = :none
     }
     self.mode = self.sent
     self.phase = if current and query.non-empty() :scanning else :idle

@@ -1,0 +1,74 @@
+fn _filter-binding(value: ?rpc-value, key: string, name: string, label: string): bool {
+  value is :some action and _only-fields(action, ["key", "action", "label"]) and
+    action.get("key") is :some :str k and k == key and
+    action.get("action") is :some :str a and a == name and
+    action.get("label") is :some :str text and text == label
+}
+
+type filter-action = either { visibility, regex, reset }
+
+ns for filter-action {
+  fn name(self): string {
+    if self is {
+      :visibility -> "toggle_hidden",
+      :regex -> "toggle_regex",
+      :reset -> "reset_filters",
+    }
+  }
+}
+
+// Only unsent actions can be combined. Reset supersedes them all. Keep
+// pairs of identical flips so returning to defaults still saves a choice.
+type filter-plan = { reset: bool, visibility: size, regex: size }
+
+ns for filter-plan {
+  fn remaining(self): size { self.visibility + self.regex + (if self.reset 1 else 0) }
+
+  fn take(*self): ?filter-action {
+    if self.reset { self.reset = false; return :some :reset }
+    if self.visibility > 0 { self.visibility = self.visibility - 1; return :some :visibility }
+    if self.regex > 0 { self.regex = self.regex - 1; return :some :regex }
+    :none
+  }
+}
+
+ns for project-picker {
+  fn change-filter(*self, key: terminal-input): bool {
+    if key is :toggle-regex and self.toggle {
+      if self.visibility { self.plan.regex = if self.plan.regex == 1 2 else 1 }
+      else { self.desired = self.desired.flipped() }
+    } else if key is :toggle-hidden and self.visibility {
+      self.plan.visibility = if self.plan.visibility == 1 2 else 1
+    } else if key is :reset-filters and self.visibility {
+      self.plan = .0 | .{ reset = true }
+    } else { return false }
+    true
+  }
+
+  fn begin-filter(*self, action: filter-action, latest: size): string {
+    // Reserve a distinct sequence for each continuation. Synchronize
+    // the latest query even if typing overtook a suspended callback.
+    self.seq = latest - self.plan.remaining()
+    self.filter-action = :some action
+    self.sent = self.mode
+    self.sent-hidden = self.hidden
+    if action is {
+      :reset -> { self.sent = :regex; self.sent-hidden = false },
+      :regex -> { self.sent = self.mode.flipped() },
+      :visibility -> { self.sent-hidden = not self.hidden },
+    }
+    `"action":"${action.name()}","hidden":${self.sent-hidden},"regex":${self.sent is :regex}`
+  }
+
+  fn badges(self: *project-picker): string {
+    let literal = if self.visibility self.display-mode is :literal else self.mode is :literal
+    if self.display-hidden { return if literal " literal +hidden " else " +hidden " }
+    if literal " literal " else ""
+  }
+
+  fn confirms-search(self: *project-picker, params: rpc-value): bool {
+    let keys: span[string] = ["handle", "seq", "request_id", "query", "regex", "preview", "hidden"]
+    if not self.visibility { return _only-fields(params, keys.take(6)) }
+    _only-fields(params, keys) and params.get("hidden") is :some :bool hidden and hidden == self.hidden
+  }
+}

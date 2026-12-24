@@ -22,6 +22,7 @@ type file-query = {
   relative: string,
   content: bool,
   preview: bool,
+  hidden: bool,
   generation: i64,
   matcher,
   project: ?*project-regex,
@@ -124,7 +125,7 @@ ns for file-query {
   fn new(owner: u64, request: size, call: size): *file-query {
     let storage = arena/init(64 * arena/kb)
     storage.push[file-query](.{
-      storage, owner, request, call, scan = ptr/null, path = "", relative = ".", content = false, preview = false,
+      storage, owner, request, call, scan = ptr/null, path = "", relative = ".", content = false, preview = false, hidden = false,
       generation = 0, project = :none, stamp = :none, matcher = .0, progress = .0, row = .0,
       entry = storage.alloc-buffer[u8](4096),
       file = .0, length = 0, rows = .0, bytes = 0, total = 0, truncated = false, cancelled = false, issue = :none,
@@ -186,7 +187,7 @@ ns for file-query {
         preview = :some location
         if self.stamp is :some stamp {
           target = :some self.storage.push[project-target](.{
-            stamp, byte = self.row.byte, id = item.id.copied-in(self.storage), location,
+            stamp, hidden = self.hidden, byte = self.row.byte, id = item.id.copied-in(self.storage), location,
           })
         }
       }

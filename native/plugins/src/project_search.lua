@@ -7,6 +7,7 @@ local array_mt = getmetatable(red.array())
 local first_match = "workspace_search:first_match"
 project.split = access and access.split
 project.toggle = access and access.toggle
+project.hidden = access and access.hidden
 project.preview = access and access.preview
 
 local directions = {open_horizontal="horizontal", open_vertical="vertical"}
@@ -53,20 +54,48 @@ function project.toggle_action(bindings)
     return assert(found, "missing regex binding")
 end
 
+function project.visibility_actions(bindings)
+    assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
+    local visibility, reset
+    for _, entry in ipairs(bindings) do
+        for part in string.gmatch(entry.key, "[^/]+") do
+            local chord = string.lower(string.match(part, "^%s*(.-)%s*$"))
+            if chord == "alt-h" or chord == "m-h" then assert(entry.action == "toggle_hidden") end
+            if chord == "f6" then assert(entry.action == "reset_filters") end
+        end
+        if entry.action == "toggle_hidden" then
+            assert(not visibility, "duplicate visibility binding")
+            visibility = binding(entry, "Alt-h", "Toggle hidden")
+        elseif entry.action == "reset_filters" then
+            assert(not reset, "duplicate reset binding")
+            reset = binding(entry, "F6", "Reset filters")
+        end
+    end
+    assert(visibility and reset, "missing project filter binding")
+    return visibility, reset
+end
+
+-- The original guest emits literal before +hidden. Do not admit sparse
+-- arrays, duplicates, ignored files or link following through this channel.
 function project.read_badges(d, badges)
     assert(type(badges) == "table")
-    if next(badges) == nil then return true end
-    assert(d.toggle and rawget(badges, 1) == "literal" and next(badges) == 1
-        and next(badges, 1) == nil, "unsupported project filters")
-    return false
+    local literal = rawget(badges, 1) == "literal"
+    local count = literal and 1 or 0
+    local hidden = rawget(badges, count + 1) == "+hidden"
+    assert((not literal or d.toggle) and (not hidden or d.visibility))
+    if hidden then count = count + 1 end
+    for key in next, badges do
+        assert(math.type(key) == "integer" and key >= 1 and key <= count, "unsupported project filters")
+    end
+    return not literal, hidden
 end
 
 -- The action may propose exactly one preference. K1 independently
 -- reconstructs the stored value after checking the continuation.
 function project.store_filter(d, key, value)
-    assert(d.toggle and d.stage == "toggle" and not d.saved and key == "filters")
+    assert((d.toggle or d.visibility) and d.stage == "toggle" and not d.saved and key == "filters")
     local flags = freeze(value)
-    assert(type(flags) == "table" and flags.regex == d.regex and flags.hidden == false
+    assert(type(flags) == "table" and flags.regex == d.regex and flags.hidden == d.hidden
         and flags.ignored == false and flags.follow == false, "unsupported filter change")
     for k in pairs(flags) do
         assert(k == "regex" or k == "hidden" or k == "ignored" or k == "follow")
@@ -124,7 +153,8 @@ function project.register(spec, callback)
     assert((d.stage == "timer" or (d.stage == "toggle" and d.saved))
         and not d.callback and type(callback) == "function")
     assert(spec.pattern == d.query and spec.regex == d.regex and spec.preview == d.shown
-        and not spec.ignored and not spec.hidden and not spec.follow and spec.generation == nil,
+        and not spec.ignored and not spec.follow and spec.generation == nil
+        and (d.visibility and spec.hidden == d.hidden or not d.visibility and not spec.hidden),
         "unsupported search options")
     d.request_id = d.request_id + 1
     d.request_preview = d.shown
@@ -175,7 +205,7 @@ local function refresh(d, items, callback, ...)
     callback(...)
     if d.panel then project.panel.matches(d.expected) end
     d.expected = nil
-    assert(not (d.toggle or d.preview) or d.confirmed_badges, "missing project badges")
+    assert(not (d.toggle or d.preview or d.visibility) or d.confirmed_badges, "missing project badges")
     assert(d.count and type(d.params.status) == "string", "missing search update")
 end
 
@@ -183,6 +213,7 @@ local event_fields = {
     query={query=true}, timer={timer_id=true},
     panel={request_id=true,turn=true,index=true},
     toggle={query=true,regex=true},
+    filter={query=true,action=true,regex=true,hidden=true},
     preview={request_id=true,turn=true,index=true,visible=true},
     first={request_id=true, item=true}, result={request_id=true, result=true},
 }
@@ -212,13 +243,31 @@ local function change_query(d, event)
 end
 
 local function toggle(d, event, action, out)
-    assert(d.toggle and event.regex == (not d.regex) and action, "unexpected regex toggle")
+    local selected = d.toggle
+    local regex, hidden = d.regex, d.hidden
+    if event.kind == "filter" then
+        assert(d.visibility, "unauthorized project filters")
+        if event.action == d.visibility.action then
+            selected, hidden = d.visibility, not hidden
+        elseif event.action == d.reset.action then
+            selected, regex, hidden = d.reset, true, false
+        else
+            assert(d.toggle and event.action == d.toggle.action)
+            regex = not regex
+        end
+        assert(event.hidden == hidden, "unexpected project visibility")
+        out.action, out.hidden = selected.action, hidden
+    else
+        assert(d.toggle and not d.visibility, "unexpected legacy toggle")
+        regex = not regex
+    end
+    assert(action and event.regex == regex, "unexpected project mode")
     -- Input can advance while another response is draining. Bring the
     -- guest up to date before it cancels the old timer or scanner.
     if d.query ~= event.query then change_query(d, event) end
     local previous = d.request_id
-    d.stage, d.seq, d.regex, d.saved = "toggle", event.seq, event.regex, false
-    refresh(d, {}, action, {action=d.toggle.action, query=d.query})
+    d.stage, d.seq, d.regex, d.hidden, d.saved = "toggle", event.seq, regex, hidden, false
+    refresh(d, {}, action, {action=selected.action, query=d.query})
     assert(d.saved and not d.timer and d.count == 0, "incomplete regex toggle")
     if d.query == "" then
         assert(not d.callback and d.request_id == previous)
@@ -261,10 +310,10 @@ local function update(d, event, action)
         assert(k == "kind" or k == "handle" or k == "seq" or fields[k], "unknown search field")
     end
     local out = {handle=d.handle, seq=event.seq}
-    if event.kind == "query" or event.kind == "toggle" then
+    if event.kind == "query" or event.kind == "toggle" or event.kind == "filter" then
         assert(event.seq > d.seq and type(event.query) == "string")
         d.completed, d.first = nil, nil
-        if event.kind == "toggle" then return toggle(d, event, action, out) end
+        if event.kind ~= "query" then return toggle(d, event, action, out) end
         change_query(d, event)
         out.query, out.status = d.query, d.params.status
         out.timer_id, out.delay_ms = d.timer, d.timer and 100 or 0
@@ -284,6 +333,7 @@ local function update(d, event, action)
         d.stage = "started"
         out.query, out.request_id = d.query, d.request_id
         out.regex, out.preview = d.regex, d.request_preview
+        if d.visibility then out.hidden = d.hidden end
         return "ProjectSearch", out
     end
     assert(d.callback and math.type(event.request_id) == "integer"
@@ -373,6 +423,10 @@ function project.answer(work, d, cancelled, selected, action)
     d.seq, d.request_id, d.query, d.turn = 0, 0, "", 0
     d.params.project_search = {handle=d.handle}
     if d.panel then d.params.project_search.panel = d.panel end
+    if d.visibility then
+        local params = d.params.project_search
+        params.visibility, params.reset, params.hidden = d.visibility, d.reset, d.hidden
+    end
     if d.preview then d.params.project_search.preview = d.preview end
     if d.toggle then
         d.params.project_search.toggle = d.toggle

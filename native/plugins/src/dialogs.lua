@@ -310,17 +310,18 @@ function ui.open_picker(title, items, options, handlers)
         assert(options.external_filter == true and #items == 0)
         local params = picker(title, {placeholder=options.placeholder, status=options.status})
         local d = { method="OpenPicker", params=params, project=true, regex=true, shown=true }
-        if project.split or project.toggle or project.panel or (project.preview and options.actions) then
+        if project.split or project.toggle or project.hidden or project.panel or (project.preview and options.actions) then
             local bindings = freeze(options.actions)
             if project.split then params.actions = project.split_actions(bindings, array()) end
             if project.toggle then d.toggle = project.toggle_action(bindings) end
+            if project.hidden then d.visibility, d.reset = project.visibility_actions(bindings) end
             if project.preview then d.preview = project.preview_action(bindings) end
             if project.panel then d.panel = project.panel.binding(bindings) end
-            if project.split or d.toggle or d.preview or d.panel then
+            if project.split or d.toggle or d.visibility or d.preview or d.panel then
                 assert(type(handlers.action) == "function", "missing project action handler")
             end
         end
-        d.regex = project.read_badges(d, options.badges)
+        d.regex, d.hidden = project.read_badges(d, options.badges)
         return schedule(d, handlers, true)
     end
     local d = { method = "OpenPicker", params = picker(title, options) }
@@ -370,7 +371,9 @@ end
 if project then
     function ui.update_picker_badges(id, badges)
         local d = pending(id)
-        assert(d.project and project.read_badges(d, badges) == d.regex, "wrong project mode")
+        local regex, hidden = project.read_badges(d, badges)
+        assert(d.project and regex == d.regex and hidden == d.hidden
+            and (not d.visibility or not d.confirmed_badges), "wrong project mode")
         d.confirmed_badges = true
     end
 end

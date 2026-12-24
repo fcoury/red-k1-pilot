@@ -176,6 +176,8 @@ type plugin-host = {
   project-search: script-grant,
   project-command: string,
   project-toggle: string,
+  project-hidden: string,
+  panel-hidden: bool,
   project-open: string,
   project-split: string,
   project-panel: string,

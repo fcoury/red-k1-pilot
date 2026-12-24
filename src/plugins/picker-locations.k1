@@ -67,8 +67,9 @@ ns for workspace {
         self.plugins.locate(prompt.generation) is :some owner and
         self._owns-dialog(prompt, self.plugins.active.[owner], self.plugins.queue.[0].&) else { return :none }
     let binding = self.plugins.queue.[0].documents.&
-    if prompt.project.is-some() {
-      if not self._current-project(self.plugins.active.[owner], binding) { return :none }
+    if prompt.project is :some project {
+      if (not self._current-project(self.plugins.active.[owner], binding)) or
+          not project.permitted(self.plugins.&, binding, prompt.actions.non-empty()) { return :none }
       // The preview borrows the saved row until the next query edit or dismissal.
       return :some grapheme/as-clusters-in(mem/current-arena(), prompt.items.[index].detail).!
     }
