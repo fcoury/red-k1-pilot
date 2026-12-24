@@ -57,7 +57,8 @@ end
 
 function project.visibility_actions(bindings)
     assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
-    local visibility, ignore, reset
+    local both = project.hidden and project.ignored
+    local visibility, ignore, reset, combined
     for _, entry in ipairs(bindings) do
         for part in string.gmatch(entry.key, "[^/]+") do
             local chord = string.lower(string.match(part, "^%s*(.-)%s*$"))
@@ -67,6 +68,9 @@ function project.visibility_actions(bindings)
             if project.ignored and (chord == "alt-i" or chord == "m-i") then
                 assert(entry.action == "toggle_ignored")
             end
+            if both and (chord == "ctrl-e" or chord == "c-e" or chord == "control-e") then
+                assert(entry.action == "toggle_all")
+            end
             if chord == "f6" then assert(entry.action == "reset_filters") end
         end
         if project.hidden and entry.action == "toggle_hidden" then
@@ -75,6 +79,9 @@ function project.visibility_actions(bindings)
         elseif project.ignored and entry.action == "toggle_ignored" then
             assert(not ignore, "duplicate ignored binding")
             ignore = binding(entry, "Alt-i", "Toggle ignored")
+        elseif both and entry.action == "toggle_all" then
+            assert(not combined, "duplicate combined binding")
+            combined = binding(entry, "Ctrl-e", "Toggle hidden and ignored")
         elseif entry.action == "reset_filters" then
             assert(not reset, "duplicate reset binding")
             reset = binding(entry, "F6", "Reset filters")
@@ -82,7 +89,8 @@ function project.visibility_actions(bindings)
     end
     assert(reset and (not project.hidden or visibility) and (not project.ignored or ignore),
         "missing project filter binding")
-    return visibility, ignore, reset
+    assert(not both or combined, "missing combined binding")
+    return visibility, ignore, reset, combined
 end
 
 -- Require the guest's exact badge order and reject sparse or duplicate entries.
@@ -266,6 +274,9 @@ local function toggle(d, event, action, out)
             selected, hidden = d.visibility, not hidden
         elseif d.ignore and event.action == d.ignore.action then
             selected, ignored = d.ignore, not ignored
+        elseif d.combined and event.action == d.combined.action then
+            -- The guest derives both flags from the previous hidden state.
+            selected, hidden, ignored = d.combined, not hidden, not hidden
         elseif event.action == d.reset.action then
             selected, regex, hidden, ignored = d.reset, true, false, false
         else
@@ -292,7 +303,7 @@ local function toggle(d, event, action, out)
     d.stage, d.seq, d.regex, d.hidden, d.saved = "toggle", event.seq, regex, hidden, false
     d.ignored = ignored
     refresh(d, {}, action, {action=selected.action, query=d.query})
-    assert(d.saved and not d.timer and d.count == 0, "incomplete regex toggle")
+    assert(d.saved and not d.timer and d.count == 0, "incomplete filter change")
     if d.query == "" then
         assert(not d.callback and d.request_id == previous)
         d.stage, out.request_id = "query", 0

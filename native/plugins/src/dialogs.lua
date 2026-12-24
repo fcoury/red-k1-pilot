@@ -316,7 +316,7 @@ function ui.open_picker(title, items, options, handlers)
             if project.split then params.actions = project.split_actions(bindings, array()) end
             if project.toggle then d.toggle = project.toggle_action(bindings) end
             if project.hidden or project.ignored then
-                d.visibility, d.ignore, d.reset = project.visibility_actions(bindings)
+                d.visibility, d.ignore, d.reset, d.combined = project.visibility_actions(bindings)
             end
             if project.preview then d.preview = project.preview_action(bindings) end
             if project.panel then d.panel = project.panel.binding(bindings) end

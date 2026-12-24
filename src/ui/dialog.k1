@@ -9,9 +9,10 @@ fn _dialog-hint(prompt: *plugin-dialog): string {
     if project.has-filters() and not prompt.submitted {
       let hidden = if project.visibility " Alt-H hidden" else ""
       let ignored = if project.ignore " Alt-I ignored" else ""
+      let combined = if project.can-toggle-all() " Ctrl-E both" else ""
       let regex = if project.toggle " Alt-R" else ""
       let open = if project.navigable " Ctrl-H Ctrl-L Enter" else ""
-      return "$hidden$ignored F6 reset$regex$open Esc/Ctrl-C "
+      return "$hidden$ignored$combined F6 reset$regex$open Esc/Ctrl-C "
     }
     if project.toggle and not prompt.submitted {
       if project.navigable { return " Alt-R toggle regex  Ctrl-H older  Ctrl-L newer Enter Esc/Ctrl-C " }
@@ -151,7 +152,8 @@ ns for grid {
     if mode.filters() is :some keys and hint.len() > box.width - 3 {
       let hidden = if mode.can-toggle-hidden() " Alt-H" else ""
       let ignored = if (mode is :ignore) " Alt-I" else ""
-      let filters = "$hidden$ignored F6"
+      let combined = if mode.can-toggle-all() " Ctrl-E" else ""
+      let filters = "$hidden$ignored$combined F6"
       let regex = if keys.toggle " Alt-R" else ""
       let open = if keys.navigable " Ctrl-H Ctrl-L Enter" else ""
       let shortcuts = "$regex$open Esc/Ctrl-C "

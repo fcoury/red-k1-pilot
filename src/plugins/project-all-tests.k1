@@ -1,0 +1,121 @@
+fn(test) decodes-ctrl-e-only-with-both-visibility-grants() {
+  let both: picker-keys = :ignore .{ hidden = true, keys = .0 }
+  for keys in [:ordinary, :symbols, :panel, :project, :toggle true, :preview .0,
+               :visibility .0, :ignore .0, both]: span[picker-keys] {
+    let input: decoder = .0 | .{ held = :some 5 }
+    let expected: terminal-input = if keys == both :toggle-all else :ignored
+    assert(input.next-for-picker(0, [], keys) == :ok expected)
+    assert((_project-key(91, "101;5u", keys) is :some :toggle-all) == (keys == both))
+    assert(_project-key(79, "101;5u", keys) is :none)
+    for text in ["101u", "101;3u", "101;6u", "69;5u", "101;5:3u", "102;3u"] {
+      assert(_project-key(91, text, keys) is :none)
+    }
+  }
+}
+
+fn(test) derives-the-combined-action-from-both-descriptors-only() {
+  for visibility in [false, true] {
+    for ignore in [false, true] {
+      let project: project-picker = .0 | .{ visibility, ignore }
+      assert(not project.change-filter(:paste [5]))
+      assert(project.change-filter(:toggle-all) == (visibility and ignore))
+      if visibility and ignore { assert(project.plan.take() is :some :all) }
+      assert(project.plan.remaining() == 0)
+    }
+  }
+}
+
+fn(test-runtime) preserves-logical-order-when-combining-visibility-actions() {
+  for hidden in [false, true] {
+    for ignored in [false, true] {
+      let session = _project-session()
+      defer session.release()
+      let plugins = session.plugins.&
+      let command = plugins.project-command
+      plugins.project-hidden = command
+      plugins.project-ignored = command
+      let edits: filter-edits = .{ mode = :some :literal, hidden = :some hidden, ignored = :some ignored }
+      for keys in ["e", "ee", "eee", "he", "eh", "ehe", "ieie", "re", "ehireh", "heeiiheeehie"] {
+        plugins.dismiss-dialog()
+        plugins.data.merge-filters("one", command, edits, u64/max-value).!
+        let params = _ignored-picker(_visibility-picker(_json(PROJECT_OPEN), hidden), ignored)
+        _pending-picker(session.&, :picker, params).!
+        let prompt = plugins.dialog.!
+        let project = prompt.project.!
+        assert(prompt.input-mode().can-toggle-all() and _dialog-hint(prompt).contains-string("Ctrl-E"))
+        let h = hidden
+        let i = ignored
+        for key in keys {
+          if key is {
+            'e' -> { _dispatch-input(session.&, :toggle-all); h = not h; i = h },
+            'h' -> { _dispatch-input(session.&, :toggle-hidden); h = not h },
+            'i' -> { _dispatch-input(session.&, :toggle-ignored); i = not i },
+            _ -> { _dispatch-input(session.&, :reset-filters); h = false; i = false },
+          }
+        }
+        assert(project.plan.remaining() <= keys.len())
+        if keys == "e" { assert(project.plan.remaining() == 1) }
+        while project.plan.take() is :some action {
+          let previous = project.seq
+          let fields = project.begin-filter(action, prompt.live.seq)
+          assert(project.seq > previous)
+          project.phase = :toggle
+          prompt.batch.waiting = true
+          let empty = `"query":"","status":"$PROJECT_IDLE","preview":true,"request_id":0`
+          project.take-reply(prompt, _workspace-frame("ProjectToggle", project.seq, `$fields,$empty`)).!
+          assert(project.phase is :idle and project.query is :none and project.request-id == 0)
+          assert(plugins.data.filters("one").!.mode is :literal)
+        }
+        assert(project.seq == keys.len() and project.save-hidden and project.save-ignored)
+        project.persist-filters(plugins.data.&, "one", command, u64/max-value).!
+        let saved = plugins.data.filters("one").!
+        assert(saved.command == command and saved.ignored-command == command)
+        assert(saved.hidden == h and saved.ignored == i)
+        assert((saved.mode is :regex) == keys.contains-string("r"))
+      }
+    }
+  }
+}
+
+fn(test-runtime) drains-an-overtaken-ctrl-e-before-saving-the-current-confirmation() {
+  let session = _preview-session()
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.dismiss-dialog()
+  let command = plugins.project-command
+  plugins.project-hidden = command
+  plugins.project-ignored = command
+  let base = _with-preview(_toggle-picker(true, true), _json(PREVIEW_ACTION))
+  _pending-picker(session.&, :picker, _ignored-picker(_visibility-picker(base, false), false)).!
+  let prompt = plugins.dialog.!
+  let project = prompt.project.!
+  _select-second-project-row(prompt)
+  _dispatch-input(session.&, :toggle-all)
+  assert(project.query is :none and prompt.items.is-empty() and prompt.marked() is :none)
+  let fields = project.begin-filter(project.plan.take().!, prompt.live.seq)
+  assert-equals(fields, `"action":"toggle_all","hidden":true,"regex":true,"ignored":true`)
+  project.phase = :toggle
+  prompt.batch.waiting = true
+  let request = `"query":" a ","preview":true,"status":"$PROJECT_WAIT"`
+  let frame = _workspace-frame("ProjectToggle", project.seq, `$fields,$request,"request_id":2`)
+  for field in ["action", "hidden", "ignored", "query", "regex", "preview", "request_id", "status", "seq", "handle"] {
+    let wrong = _with-field(frame.get("params").!, field, :bool false)
+    assert(project.take-reply(prompt, _with-field(frame, "params", wrong)) is :err)
+    assert(not project.pending-filters())
+  }
+  _dispatch-input(session.&, :toggle-hidden)
+  project.take-reply(prompt, frame).!
+  assert(project.phase is :idle and project.request-id == 2 and project.badges().is-empty())
+  assert(prompt.action-answer(:ctrl-s) is :none and prompt.key(ENTER, 80) is :ok :none)
+  assert(plugins.data.filters("one").!.command.is-empty())
+  let next = project.begin-filter(project.plan.take().!, prompt.live.seq)
+  project.phase = :toggle
+  prompt.batch.waiting = true
+  assert(project.take-reply(prompt, frame) is :err)
+  project.take-reply(prompt, _workspace-frame("ProjectToggle", project.seq, `$next,$request,"request_id":3`)).!
+  assert(project.phase is :scanning and project.seq == prompt.live.seq)
+  project.persist-filters(plugins.data.&, "one", command, u64/max-value).!
+  let saved = plugins.data.filters("one").!
+  assert(saved.command == command and saved.ignored-command == command)
+  assert((not saved.hidden) and saved.ignored and not project.pending-filters())
+}

@@ -175,7 +175,9 @@ ns for project-picker {
           else { return :err COMMAND_FAILED }
       }
       if (action == :regex and not self.toggle) or (action == :visibility and not self.visibility) or
-          (action == :ignore and not self.ignore) { return :err COMMAND_FAILED }
+          (action == :ignore and not self.ignore) or (action == :all and not self.can-toggle-all()) {
+        return :err COMMAND_FAILED
+      }
     } else if (not self.toggle) or self.sent != self.mode.flipped() { return :err COMMAND_FAILED }
     let allowed = if self.ignore keys else if self.visibility keys.take(9) else keys.take(7)
     require _only-fields(params, allowed) and
@@ -196,13 +198,13 @@ ns for project-picker {
       self.ignored = self.sent-ignored
       self.desired = self.sent
       // Preserve a confirmed reset across later flips in the same burst.
-      if self.filter-action is :some :reset {
-        self.save-mode = true
+      if self.filter-action is :some :reset or self.filter-action is :some :all {
+        if self.filter-action is :some :reset { self.save-mode = true }
         self.save-hidden = self.visibility
         self.save-ignored = self.ignore
       } else if self.filter-action is :some :regex { self.save-mode = true }
       else if self.filter-action is :some :visibility { self.save-hidden = true }
-      else { self.save-ignored = true }
+      else if self.filter-action is :some :ignore { self.save-ignored = true }
       self.filter-action = :none
     }
     self.mode = self.sent

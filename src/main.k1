@@ -82,6 +82,7 @@ to remember the mode between sessions.
 Add --grant-project-hidden OWNER/COMMAND for the same search command to
 include hidden files with Alt-H. Add --grant-project-ignored OWNER/COMMAND
 to include ignored files with Alt-I. Ignored dotfiles need both grants.
+With both grants, Ctrl-E sets both flags to the opposite of hidden.
 F6 restores regex and clears granted visibility flags. Links stay excluded.
 Use --plugin-state PATH to save preferences. Renew grants each session.
 Add --grant-project-panel OWNER/COMMAND for the same command to export
@@ -226,7 +227,7 @@ fn _dispatch-input(session: *workspace, action: terminal-input) {
         prompt._recall(older)
       }
     },
-    :toggle-regex or :toggle-hidden or :toggle-ignored or :reset-filters -> {
+    :toggle-regex or :toggle-hidden or :toggle-ignored or :toggle-all or :reset-filters -> {
       if (not session.agent.modal()) and session.plugins.dialog is :some prompt and
           prompt.project is :some project and project.change-filter(action) {
         prompt._query-edited()
@@ -590,7 +591,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.29)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.30)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or

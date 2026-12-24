@@ -5,13 +5,14 @@ fn _filter-binding(value: ?rpc-value, key: string, name: string, label: string):
     action.get("label") is :some :str text and text == label
 }
 
-type filter-action = either { visibility, ignore, regex, reset }
+type filter-action = either { visibility, ignore, all, regex, reset }
 
 ns for filter-action {
   fn name(self): string {
     if self is {
       :visibility -> "toggle_hidden",
       :ignore -> "toggle_ignored",
+      :all -> "toggle_all",
       :regex -> "toggle_regex",
       :reset -> "reset_filters",
     }
@@ -20,13 +21,34 @@ ns for filter-action {
 
 // Only unsent actions can be combined. Reset supersedes them all. Keep
 // pairs of identical flips so returning to defaults still saves a choice.
-type filter-plan = { reset: bool, visibility: size, ignore: size, regex: size }
+type filter-plan = {
+  reset: bool, before-all: bool, combined: size, visibility: size, ignore: size, regex: size,
+}
 
 ns for filter-plan {
-  fn remaining(self): size { self.visibility + self.ignore + self.regex + (if self.reset 1 else 0) }
+  // Ctrl-E reads hidden and overwrites ignored. Retain an odd Alt-H
+  // before the first Ctrl-E. Between two Ctrl-E actions an odd Alt-H
+  // cancels the second inversion, since both outputs are equal again.
+  fn toggle-all(*self) {
+    if self.combined == 0 {
+      self.before-all = self.visibility == 1
+      self.combined = 1
+    } else if self.visibility != 1 {
+      self.combined = if self.combined == 1 2 else 1
+    }
+    self.visibility = 0
+    self.ignore = 0
+  }
+
+  fn remaining(self): size {
+    self.visibility + self.ignore + self.regex + self.combined +
+      (if self.reset 1 else 0) + (if self.before-all 1 else 0)
+  }
 
   fn take(*self): ?filter-action {
     if self.reset { self.reset = false; return :some :reset }
+    if self.before-all { self.before-all = false; return :some :visibility }
+    if self.combined > 0 { self.combined = self.combined - 1; return :some :all }
     if self.visibility > 0 { self.visibility = self.visibility - 1; return :some :visibility }
     if self.ignore > 0 { self.ignore = self.ignore - 1; return :some :ignore }
     if self.regex > 0 { self.regex = self.regex - 1; return :some :regex }
@@ -36,6 +58,8 @@ ns for filter-plan {
 
 ns for project-picker {
   fn has-filters(self: *project-picker): bool { self.visibility or self.ignore }
+
+  fn can-toggle-all(self: *project-picker): bool { self.visibility and self.ignore }
 
   fn pending-filters(self: *project-picker): bool { self.save-mode or self.save-hidden or self.save-ignored }
 
@@ -47,6 +71,8 @@ ns for project-picker {
       self.plan.visibility = if self.plan.visibility == 1 2 else 1
     } else if key is :toggle-ignored and self.ignore {
       self.plan.ignore = if self.plan.ignore == 1 2 else 1
+    } else if key is :toggle-all and self.can-toggle-all() {
+      self.plan.toggle-all()
     } else if key is :reset-filters and self.has-filters() {
       self.plan = .0 | .{ reset = true }
     } else { return false }
@@ -66,6 +92,7 @@ ns for project-picker {
       :regex -> { self.sent = self.mode.flipped() },
       :visibility -> { self.sent-hidden = not self.hidden },
       :ignore -> { self.sent-ignored = not self.ignored },
+      :all -> { self.sent-hidden = not self.hidden; self.sent-ignored = self.sent-hidden },
     }
     let fields = `"action":"${action.name()}","hidden":${self.sent-hidden},"regex":${self.sent is :regex}`
     if self.ignore `$fields,"ignored":${self.sent-ignored}` else fields

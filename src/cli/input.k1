@@ -2,7 +2,8 @@
 // and pastes are never dispatched as a series of ordinary editor commands.
 type terminal-input = either {
   key(u32), arrow(u32), page(bool), picker-action(picker-key), paste(span[u8]),
-  recall(bool), toggle-regex, toggle-hidden, toggle-ignored, reset-filters, bar-press(size), pane-press(point),
+  recall(bool), toggle-regex, toggle-hidden, toggle-ignored, toggle-all, reset-filters,
+  bar-press(size), pane-press(point),
   wheel({ cell: point, down: bool }), resize, closed, ignored, idle, warning(string),
 }
 // Derive this for each read. In particular, byte 8 must revert to
@@ -24,6 +25,8 @@ ns for picker-keys {
   }
 
   fn can-toggle-hidden(self): bool { self is :visibility or (self is :ignore granted and granted.hidden) }
+
+  fn can-toggle-all(self): bool { self is :ignore granted and granted.hidden }
 
   fn can-recall(self): bool {
     self is :project or self is :toggle true or (self is :preview keys and keys.navigable) or
@@ -173,6 +176,7 @@ fn _project-key(prefix: i32, sequence: string, keys: picker-keys): ?terminal-inp
     }
   }
   if prefix == 91 and keys.filters() is :some granted {
+    if sequence == "101;5u" and keys.can-toggle-all() { return :some :toggle-all }
     if sequence == "105;3u" and keys is :ignore { return :some :toggle-ignored }
     if sequence == "104;3u" and keys.can-toggle-hidden() { return :some :toggle-hidden }
     if sequence == "17~" or sequence == "57369u" or sequence == "57369;1u" { return :some :reset-filters }
@@ -407,6 +411,7 @@ ns for decoder {
     if code < 0 { return :err "Terminal input error" }
     if code >= 128 { return :ok self._utf8(code) }
     if code == 27 { return :ok self._escape(actions, keys) }
+    if code == 5 and keys.can-toggle-all() { return :ok :toggle-all }
     if keys.can-recall() and (code == 8 or code == 12) { return :ok :recall (code == 8) }
     if keys.pages-results() and (code == 6 or code == 2) { return :ok :page (code == 6) }
     if code == 19 { return :ok _picker-shortcut(actions, :ctrl-s) }

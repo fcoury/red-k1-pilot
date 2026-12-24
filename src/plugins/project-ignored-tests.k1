@@ -175,7 +175,7 @@ fn(test-runtime) fits-three-ordered-badges-and-both-visibility-shortcuts-in-fort
   let hints = string-builder/new()
   for y in 0.until(10) { for cell in image.row(y) { hints.write(cell.text) } }
   let text = hints.build()
-  for key in ["Alt-H", "Alt-I", "F6", "Alt-R", "Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C",
+  for key in ["Alt-H", "Alt-I", "Ctrl-E", "F6", "Alt-R", "Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C",
               "Alt-p / F4", "Ctrl-s", "Ctrl-v", "Ctrl-Q", "literal +hidden +ignored", "Type to search"] {
     assert(text.contains-string(key))
   }
@@ -219,6 +219,7 @@ fn(test-runtime) preserves-filter-keys-when-panel-actions-move-to-the-title-row(
       let text = hints.build()
       assert(text.contains-string("Alt-H") == (grant != "ignored"))
       assert(text.contains-string("Alt-I") == (grant != "hidden"))
+      assert(text.contains-string("Ctrl-E") == (grant == "both"))
       for label in ["Find in Files", "4 matches", "Alt-p / F4", "Ctrl-s", "Ctrl-v", "Ctrl-Q",
                     "F6", "Alt-R", "Ctrl-H", "Ctrl-L", "Enter", "Esc", "Ctrl-C"] {
         assert(text.contains-string(label))
