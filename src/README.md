@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L838). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L852). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,13 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Alt-H in Find in Files
+
+1. [The input decoder](cli/input.k1) recognizes Alt-H and F6. [The editor](main.k1) routes them to a granted project picker.
+2. [The filter plan](plugins/project-hidden.k1) tracks rapid changes. [The picker](plugins/project-picker.k1) invalidates rows and sends the latest query to [the worker](../native/plugins/src/project_search.lua).
+3. [The filter owner](plugins/project-toggle.k1) checks the reply, merges confirmed preferences and publishes badges. The worker cannot grant hidden access by changing a setting.
+4. [The file query](plugins/file-queries.k1) supplies visibility and private paths to [the native scanner](platform/walk.c). [Opening a result](plugins/project-open.k1) repeats the checks.
 
 ## Follow a wheel event in Project Search Results
 

@@ -2,6 +2,28 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.28 checks
+
+Read the [contract](../phase95g28/contract.md), [protocol](../phase95g28/abi.md) and [review results](../reports/phase-9.5-g-28/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase95g28/port_visibility.py
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g28/inventory_visibility.py --diagnose
+env -u NO_COLOR python3 -B phase95g28/verify_visibility.py
+env -u NO_COLOR python3 -B phase95g28/channel_visibility.py
+env -u NO_COLOR python3 -B phase95g28/live_visibility.py
+env -u NO_COLOR python3 -B phase95g28/inventory_visibility.py
+env -u NO_COLOR python3 -B phase95g28/review_visibility.py
+env -u NO_COLOR python3 -B phase95g28/regressions_visibility.py
+```
+
+In cumulative checks, run [the G.19 review adapter](../reports/phase-9.5-g-28/prior_open.py) after `phase95g19/verify_open.py`. It applies the G.28 rule that configuration data stays out of search results. The optional `--previous` flag verifies G.27's historical result with the saved G.27 release pair.
+
+Use `verify_visibility.py --score` only after freezing the candidate. Add `--scored` to the five checks that follow it. The [terminal](../reports/phase-9.5-g-28/terminal_visibility.py) and [leak](../reports/phase-9.5-g-28/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-28/quiet_check.py) after all other terminal checks exit.
+
 ## Phase 9.5G.27 checks
 
 Read the [contract](../phase95g27/contract.md), [protocol](../phase95g27/abi.md) and [review results](../reports/phase-9.5-g-27/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.

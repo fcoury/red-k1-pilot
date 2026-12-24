@@ -155,7 +155,7 @@ Enter `:ProjectSearch` and type a regular expression. Lowercase literals match e
 
 **What you share.** A trusted startup Lua script receives the search text, matching file paths, line contents and match locations. Set `--root` explicitly. The grant covers the named command under that root. It does not grant ordinary listing, navigation, editing or saving. Unrelated plugin grants still apply independently.
 
-**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. It skips hidden entries, links, binary files, the private plugin state and files excluded by supported ignore rules. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. [Panel export](#export-project-search-results) has its own grant. Visibility filters remain unsupported. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. By default it skips hidden entries. Links, binary files, the loaded configuration, private plugin state and files excluded by supported ignore rules stay out of results. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. [Panel export](#export-project-search-results) has its own grant. Use [Alt-H](#search-hidden-project-files) to include hidden entries with a separate grant. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
 
 ### Export project search results
 
@@ -230,6 +230,22 @@ PageDown and PageUp move by the visible result count. Ctrl-D and Ctrl-U also pag
 
 The existing `--grant-project-search` permission covers the preview. Hiding it does not reduce the data shared with the plugin. Opening a match, splitting a pane and changing the matching mode still require separate grants. See [limits and rollback](../../reports/phase-9.5-g-23/README.md#limits-and-rollback).
 
+### Search hidden project files
+
+Grant access only to a trusted startup plugin. Dotfiles such as `.env` can contain credentials. A search can send matching paths and entire matching lines to the plugin. Use a narrow root and a dedicated state file. Try the [temporary project](../../README.md#search-hidden-project-files) first.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-hidden project_search/ProjectSearch src/editor.k1
+```
+
+- **Alt-H** includes dotfiles and files under hidden directories. Press it again to hide them. The picker refreshes the current query and shows `+hidden` when enabled.
+- **F6** hides hidden files and restores regex, even on an empty query. It leaves preview visibility unchanged. Alt-R, navigation, split and panel actions each require their own grants.
+- **Exclusions** still apply. Project search skips symbolic and hard links, nonregular files, `.git` and `.bare` even with different capitalization. It supports a subset of ignore patterns. In descending priority, it checks `.rgignore`, `.ignore`, `.gitignore` and `.git/info/exclude`. Within each source the last matching rule wins. Alt-I and following links remain unavailable.
+- **Preferences** stay in memory unless you pass `--plugin-state PATH`. A confirmed Alt-H or F6 saves visibility for the exact command, even after Escape. The same state file can restore that preference in another root with the same grant. Omitting the grant masks it. Use F6 before returning to an older editor, or keep separate state files. See [rollback details](../../reports/phase-9.5-g-28/README.md#limits-and-rollback).
+
 ### Switch between regex and literal search
 
 Try the [disposable project](../../README.md#switch-between-regex-and-literal-search). This example enables toggling and preview under `src/` without opening files from the picker.
@@ -243,7 +259,7 @@ env -u NO_COLOR ./bin/red-k1 --root src \
 
 Press Alt-R in Find in Files. The `literal` badge means punctuation is matched as typed. For example, type `[` in regex mode, then use Alt-R to search for the bracket. Smart case still applies. The picker refreshes immediately, and normal typing and history recall retain their 100 ms delay. The same shortcut switches back to regex. The decoder accepts Escape followed by lowercase `r` and the CSI-u encoding for Alt-r.
 
-The mode belongs to the plugin owner. It stays in memory unless you supply `--plugin-state PATH`, which saves confirmed changes even if you later dismiss the picker. A shared state file shares this mode across project roots for that owner. Query history remains scoped by root. Omitting the toggle permission keeps regex mode without erasing the saved preference. Hidden files, ignored paths and symlinks stay excluded.
+The mode belongs to the plugin owner. It stays in memory unless you supply `--plugin-state PATH`, which saves confirmed changes even if you later dismiss the picker. A shared state file shares this mode across project roots for that owner. Query history remains scoped by root. Omitting the toggle permission keeps regex mode without erasing the saved preference. Alt-R leaves the saved hidden-file preference alone.
 
 If saving fails, the picker closes and reports the error. Restore write access and run `:ProjectSearch` again. If another process replaced the private state, restart the editor to load the new file. See [limitations](../../reports/phase-9.5-g-22/README.md#limits-and-rollback).
 

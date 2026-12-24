@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Search hidden project files
+
+Try this in a temporary Rust project with the editor and worker from `bin/`.
+
+```fish
+env -u NO_COLOR python3 -B examples/search-hidden/preview.py
+```
+
+1. **Search.** Enter `:ProjectSearch` and type `sky.stroke`. The picker starts with no matches.
+2. **Include hidden files.** Press Alt-H. The `+hidden` badge appears with three matches in `.sky/brush.rs`.
+3. **Match the dot literally.** Alt-R leaves two calls. F6 returns to regex and hides the file again.
+4. **Open a match.** Press Alt-H, then Enter. Use `:qa!` to leave the temporary project.
+
+See [scope and saved preferences](src/cli/README.md#search-hidden-project-files) before granting this to a plugin in your own project.
+
 ## Scroll project search results
 
 After building the editor and plugin worker, run the [temporary 240-match demo](examples/panel-wheel/preview.py) in a mouse-capable terminal.
@@ -518,7 +533,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L838) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L852) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -587,6 +602,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-25` | [Open exported results in the current pane](reports/phase-9.5-g-25/README.md) |
 | `phase-9.5-g-26` | [Select and open results with the mouse](reports/phase-9.5-g-26/README.md) |
 | `phase-9.5-g-27` | [Scroll project search results with the wheel](reports/phase-9.5-g-27/README.md) |
+| `phase-9.5-g-28` | [Search hidden files and reset filters](reports/phase-9.5-g-28/README.md) |
 
 ## Earlier in-memory preview
 

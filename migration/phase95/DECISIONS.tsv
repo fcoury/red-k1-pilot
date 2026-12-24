@@ -180,3 +180,8 @@ compatibility	panel_wheel	reference/src/editor.rs	Route only complete vertical n
 compatibility	panel_scroll_view	reference/src/plugin/panel.rs	Share clamping and scroll margins with page keys, refit even a zero step after resize and keep inverted bounds safe	review-1
 compatibility	mouse_scroll_lines	src/cli/settings.k1	Normalize the root wheel setting before checking duplicates and parse nonnegative decimal values including signed zero	review-1
 compatibility	pending_panel_wheel	src/plugins/project-panel-press.k1	Preserve counts and operators without consuming pending Vim g, search or command keys	review-1
+compatibility	toggle_hidden	reference/plugins/project_search.lua	Require an explicit visibility grant and confirmed changes, preserve independent search and navigation grants	partial
+compatibility	reset_filters	reference/plugins/project_search.lua	Restore regex and hide dotfiles together without changing query or preview	partial
+compatibility	masked_filters	src/plugins/project-toggle.k1	Merge only confirmed fields and retain masked literal and visibility preferences across other changes	review-1
+compatibility	ignore_sources	reference/crates/red-workspace-search/src/lib.rs	Apply source precedence and nested Git excludes on both scan and reopen	review-1
+compatibility	project_bom	src/platform/walk.c	Consume a UTF-8 mark only in project ignore rules so a negation cannot widen another caller	review-2

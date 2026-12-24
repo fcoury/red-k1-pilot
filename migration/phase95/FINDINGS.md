@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.28
+
+The draft could expose ignored files when a nested rule came from a lower-priority source, a rule file began with a UTF-8 byte order mark, or a nested repository used its own Git excludes. Alt-H could overwrite a masked literal preference. The first repair changed how legacy scans interpreted negation. Both reviewers checked the final scope using temporary projects. See [evidence and limitations](../../reports/phase-9.5-g-28/README.md#review-and-repairs).
+
 ## Batch G.27
 
 The first draft skipped the bounds check for zero. Growing a 10-row terminal to 26 rows at the bottom of 44 matches then opened line 44 instead of 41. Wheel steps now pass through the same bounds check as keyboard pages. Both Rust profiles panicked when an oversized margin left inverted bounds after growing a short list. K1 keeps the last available result selected in that case.

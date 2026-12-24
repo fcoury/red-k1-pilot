@@ -1,5 +1,7 @@
 # Porting
 
+**Batch G.28.** Keep stored preferences separate from effective permissions. Merge only the fields a confirmed action changes. F6 changes both flags, even when another action follows before the reply. Filter changes invalidate selected rows and hidden results exported to a panel. Apply the same rule precedence at [scan and reopen](../../src/platform/walk.c). Test a negation through an unrelated caller before expanding a shared ignore reader.
+
 **Batch G.27.** Share [the scroll calculation](../../src/plugins/project-panel.k1) between wheel events and keyboard paging. [Rust](../../reference/src/plugin/panel.rs#L3091) first bounds the viewport offset. Only a changed offset can move the selection into the permitted margin. A zero wheel step can still correct an old offset after growth. Saturate before adding and keep the lower selection bound within the list even if a resized viewport leaves fewer matches than the margin.
 
 [Wheel input](../../src/plugins/project-panel-press.k1) and clicks share a rectangle and ownership checks. Only clicks can take focus. A wheel event leaves any completed first press attached to its original result. An unfinished mouse report expires across viewport changes. Preserve the stricter click guards when the editor owns an edit or operator.

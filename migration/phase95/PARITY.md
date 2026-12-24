@@ -2,6 +2,12 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.28 hidden project search and reset
+
+The G.28 protocol tightens the configuration boundary. In G.19 the editor could publish a row pointing at the loaded configuration and then reject Enter. The [versioned G.19 replay](../../reports/phase-9.5-g-28/prior_open.py) requires zero matches, no row or line disclosure, no navigation and unchanged history. The existing late switch to a configuration alias still has to fail on Enter. The original G.19 suite remains intact.
+
+Use the [comparison contract](../../phase95g28/contract.md) and [permission protocol](../../phase95g28/abi.md). Compare the complete picker state with one matching file. For multiple files Rust publishes parallel batches, so check the set and the first visible selection separately. Keep empty and pending changes, masking, restart, stale opens, rejected replies and both directions of an ignore negation in coverage. Require explicit visibility permission on top of search. See [results](../../reports/phase-9.5-g-28/README.md).
+
 ## Batch G.27 scrolling with the wheel
 
 Compare [the wheel journeys](../../phase95g27/contract.md) by visible row text, ANSI selection, file, cursor, dirty state, split, both histories and disk bytes. Use the next key to check focus. Confirm that the worker receives no navigation request until a separate authorized Enter or double-click. Exercise zero, large distances, resize, stale reports and partial input. Preserve the existing mode when K1 and Rust start in different modes.

@@ -1,0 +1,18 @@
+{
+  "debug": {
+    "invalid": 52,
+    "reset": true,
+    "first": true,
+    "restored": true,
+    "selections": 3,
+    "cancelled": true
+  },
+  "release": {
+    "invalid": 52,
+    "reset": true,
+    "first": true,
+    "restored": true,
+    "selections": 3,
+    "cancelled": true
+  }
+}
