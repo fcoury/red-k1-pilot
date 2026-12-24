@@ -9,8 +9,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 WORK = ROOT / ".work/phase95g29"
-BASE = HERE / "baseline.json"
-TRACE = HERE / "visible.jsonl"
+BASE = HERE / "baseline-v2.json"
+TRACE = HERE / "visible-v2.jsonl"
 sys.path.insert(0, str(HERE))
 from cases_ignored import (
     case,
@@ -218,8 +218,8 @@ def freeze():
         raise ValueError("already frozen")
     data = dict(
         protected=protected(),
-        cohort=(WORK / "cohort").read_text(),
-        seed="60bcd3b69b5026f3ee17aeaecd1b2252a87c0ce9eddf7fe4498b6688f565dc22",
+        cohort=(WORK / "cohort-v2").read_text(),
+        seed="a31118176c7a92f7c4dd79c09c12da33a8b378912498c6d4fe6ada1c2a45aeab",
     )
     for label, cases in [("public", list(public())), ("reserved", hidden(data))]:
         first = None

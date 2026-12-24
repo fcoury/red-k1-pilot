@@ -51,7 +51,7 @@ def public():
     yield case("visible", DOT, IGNORE, RESET, extra={".ignore": RULES})
     yield case("git", HIDE, IGNORE, DOT, path=".git/brush.txt")
     yield case("invalid", "orchid29[", IGNORE, TOGGLE, RESET)
-    yield case("draft", IGNORE, "foo.", OLD, NEW, entries=["cobalt"])
+    yield case("draft", IGNORE, "foo.", OLD, NEW, entries=["^Cobalt"])
     yield case("position", IGNORE, DOT, "Down", accept="Enter")
     yield case("first", DOT, IGNORE, accept="Enter", path="gen/cache/file.txt")
     yield case("below", DOT, IGNORE, accept="C-s", both=True)
