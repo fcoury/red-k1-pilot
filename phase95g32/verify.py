@@ -11,7 +11,7 @@ spec.loader.exec_module(runner)
 runner.fixed()
 session.fixed()
 runner.HERE, runner.WORK = HERE, WORK
-runner.BASE, runner.TRACE = HERE / "baseline.json", HERE / "visible.jsonl"
+runner.BASE, runner.TRACE = HERE / "baseline-v2.json", HERE / "visible-v2.jsonl"
 runner.public, runner.variants, runner.record = public, variants, record
 
 
@@ -28,8 +28,8 @@ def freeze():
     assert not runner.BASE.exists() and not runner.TRACE.exists()
     data = dict(
         inputs=guard(),
-        cohort=(WORK / "cohort").read_text(),
-        seed="0ed87e83ae7eb18219b7d79f1795379e0e5fad10bff212d248b54cd4acb987f5",
+        cohort=(WORK / "cohort-v2").read_text(),
+        seed="68c7771de4879b96ecbb0723b30f85e69b3432e176208c6eac21ccf1cf7758b6",
     )
     for label, cases in (("public", public()), ("reserved", runner.reserved(data))):
         expected = None
@@ -41,6 +41,10 @@ def freeze():
                 runner.compare(expected, results)
             print(label, profile, len(cases), "twice", flush=True)
         if label == "public":
+            runner.compare(
+                list(map(json.loads, (HERE / "visible.jsonl").read_bytes().splitlines())),
+                expected[:8],
+            )
             assert not record(session.red("release"), cases[0], mutant=True)["panel"]
             data["faults"] = runner.challenge(expected)
             trace = b"".join(runner.encode(row) + b"\n" for row in expected)

@@ -30,6 +30,8 @@ def public():
         sample("repeat", again=True),
         sample("reverse", reverse=True),
         sample("light", light=True),
+        sample("wide", "月 "),
+        sample("combining", "e\u0301 "),
     ]
 
 
@@ -131,7 +133,13 @@ def reopen(root, exe, vm, c, cfg, shown, permission="both"):
         screen = panel.rows(run)
         present = panel.TITLE in screen[0]
         assert shown == present and screen[-2].rstrip().endswith("1:1")
-        content = panel.inspect(run, root, 80, c.get("light", False))["rows"] if present else []
+        # As in G.31, character indexes can differ from display columns.
+        content = [
+            line[line.index(str(root)) :].rstrip().replace(str(root), "<root>", 1)
+            for line in screen
+            if str(root) + "/" in line
+        ]
+        assert len(content) == int(present), (c["name"], content)
         panel.send(run, "l")
         panel.wait(run, lambda s: s[-2].rstrip().endswith("1:2"))
         view = session.frame(run, [NAME])

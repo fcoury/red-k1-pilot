@@ -1,0 +1,10 @@
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"ordinary","panel":true,"rows":["<root>/ink.txt:2:7: light amber ink"]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"closed","panel":false,"rows":[]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"none","panel":false,"rows":[]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"accent","panel":true,"rows":["<root>/ink.txt:2:4: é amber ink"]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"later","panel":true,"rows":["<root>/ink.txt:5:3:   amber ink"]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"repeat","panel":true,"rows":["<root>/ink.txt:3:8: second cyan37 event"]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"reverse","panel":true,"rows":["<root>/ink.txt:2:1: amber ink"]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"light","panel":true,"rows":["<root>/ink.txt:2:1: amber ink"]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"wide","panel":true,"rows":["<root>/ink.txt:2:5: 月 amber ink"]}
+{"active":"ink.txt","cursor":"1:2","dirty":false,"mode":"NORMAL","name":"combining","panel":true,"rows":["<root>/ink.txt:2:5: é amber ink"]}
