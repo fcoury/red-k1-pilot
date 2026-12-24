@@ -674,6 +674,14 @@ impl Plugin {
             .filter(|_| !readonly && config["project_search"] == true);
         let project_access = if config["project_search"] == true && !readonly {
             let access = lua.create_table()?;
+            // Match the original picker's normalization before resolving
+            // competing keys. The guest can replace its public text helpers.
+            access.set(
+                "normalize_chord",
+                lua.create_function(|_, key: String| {
+                    Ok(key.trim().to_ascii_lowercase().replace("ctrl-", "c-"))
+                })?,
+            )?;
             access.set("toggle", config["project_toggle"] == true)?;
             access.set("hidden", config["project_hidden"] == true)?;
             access.set("ignored", config["project_ignored"] == true)?;

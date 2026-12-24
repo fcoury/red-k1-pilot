@@ -23,10 +23,6 @@ function panel.binding(bindings)
     local found
     for _, entry in ipairs(bindings) do
         local export = entry.action == "export"
-        for key in string.gmatch(entry.key, "[^/]+") do
-            local chord = string.lower(string.match(key, "^%s*(.-)%s*$"))
-            if chord == "ctrl-q" or chord == "c-q" then assert(export, "duplicate export key") end
-        end
         if export then
             fields(entry, {key=true,action=true,label=true})
             assert(not found and entry.key == "Ctrl-q" and entry.label == "Export results")

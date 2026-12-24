@@ -14,6 +14,34 @@ project.preview = access and access.preview
 local directions = {open_horizontal="horizontal", open_vertical="vertical"}
 local split_keys = {open_horizontal="Ctrl-s", open_vertical="Ctrl-v"}
 
+-- A competing binding could intercept a granted shortcut in the original
+-- picker. Validate every component before projecting the granted actions.
+local reserved = {}
+if project.hidden then reserved["alt-h"], reserved["m-h"] = "toggle_hidden", "toggle_hidden" end
+if project.ignored then reserved["alt-i"], reserved["m-i"] = "toggle_ignored", "toggle_ignored" end
+if project.hidden or project.ignored then reserved.f6 = "reset_filters" end
+if project.hidden and project.ignored then
+    reserved["c-e"], reserved["control-e"] = "toggle_all", "toggle_all"
+end
+if project.toggle then reserved["alt-r"] = "toggle_regex" end
+if project.preview then reserved["alt-p"], reserved.f4 = "toggle_preview", "toggle_preview" end
+if project.split then reserved["c-s"], reserved["c-v"] = "open_horizontal", "open_vertical" end
+if access and access.install_panel then reserved["c-q"] = "export" end
+
+function project.validate_keys(bindings)
+    assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
+    for _, entry in ipairs(bindings) do
+        -- The serialized guest uses action exclusively. An additional id
+        -- aliases action in Red and must not bypass duplicate validation.
+        assert(type(entry.key) == "string" and type(entry.action) == "string" and entry.id == nil,
+            "invalid project action")
+        for part in string.gmatch(entry.key, "[^/]+") do
+            local expected = reserved[access.normalize_chord(part)]
+            assert(not expected or entry.action == expected, "conflicting project shortcut")
+        end
+    end
+end
+
 -- Validate before projecting a guest action. Otherwise a malformed
 -- binding would look identical to a trusted one on the host.
 local function binding(entry, key, label)
@@ -31,10 +59,6 @@ function project.preview_action(bindings)
     local found
     for _, entry in ipairs(bindings) do
         local preview = entry.action == "toggle_preview"
-        for key in string.gmatch(entry.key, "[^/]+") do
-            local chord = string.lower(string.match(key, "^%s*(.-)%s*$"))
-            if chord == "alt-p" or chord == "f4" then assert(preview, "duplicate preview key") end
-        end
         if preview then
             assert(not found, "duplicate preview binding")
             found = binding(entry, "Alt-p / F4", "Toggle preview")
@@ -47,8 +71,8 @@ function project.toggle_action(bindings)
     assert(type(bindings) == "table" and getmetatable(bindings) == array_mt)
     local found
     for _, entry in ipairs(bindings) do
-        if entry.key == "Alt-r" or entry.action == "toggle_regex" then
-            assert(not found and entry.action == "toggle_regex", "invalid regex binding")
+        if entry.action == "toggle_regex" then
+            assert(not found, "duplicate regex binding")
             found = binding(entry, "Alt-r", "Toggle regex")
         end
     end
@@ -60,19 +84,6 @@ function project.visibility_actions(bindings)
     local both = project.hidden and project.ignored
     local visibility, ignore, reset, combined
     for _, entry in ipairs(bindings) do
-        for part in string.gmatch(entry.key, "[^/]+") do
-            local chord = string.lower(string.match(part, "^%s*(.-)%s*$"))
-            if project.hidden and (chord == "alt-h" or chord == "m-h") then
-                assert(entry.action == "toggle_hidden")
-            end
-            if project.ignored and (chord == "alt-i" or chord == "m-i") then
-                assert(entry.action == "toggle_ignored")
-            end
-            if both and (chord == "ctrl-e" or chord == "c-e" or chord == "control-e") then
-                assert(entry.action == "toggle_all")
-            end
-            if chord == "f6" then assert(entry.action == "reset_filters") end
-        end
         if project.hidden and entry.action == "toggle_hidden" then
             assert(not visibility, "duplicate visibility binding")
             visibility = binding(entry, "Alt-h", "Toggle hidden")
@@ -135,8 +146,6 @@ function project.split_actions(options, actions)
             local expected = #actions == 0 and "open_horizontal" or "open_vertical"
             assert(name == expected, "invalid split order")
             actions[#actions + 1] = binding(entry, split_keys[name], "Open " .. directions[name] .. " split")
-        else
-            assert(entry.key ~= "Ctrl-s" and entry.key ~= "Ctrl-v", "duplicate split key")
         end
     end
     assert(#actions == 2, "missing split bindings")

@@ -313,6 +313,7 @@ function ui.open_picker(title, items, options, handlers)
         if project.split or project.toggle or project.hidden or project.ignored or project.panel
             or (project.preview and options.actions) then
             local bindings = freeze(options.actions)
+            project.validate_keys(bindings)
             if project.split then params.actions = project.split_actions(bindings, array()) end
             if project.toggle then d.toggle = project.toggle_action(bindings) end
             if project.hidden or project.ignored then
