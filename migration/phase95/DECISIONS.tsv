@@ -185,3 +185,8 @@ compatibility	reset_filters	reference/plugins/project_search.lua	Restore regex a
 compatibility	masked_filters	src/plugins/project-toggle.k1	Merge only confirmed fields and retain masked literal and visibility preferences across other changes	review-1
 compatibility	ignore_sources	reference/crates/red-workspace-search/src/lib.rs	Apply source precedence and nested Git excludes on both scan and reopen	review-1
 compatibility	project_bom	src/platform/walk.c	Consume a UTF-8 mark only in project ignore rules so a negation cannot widen another caller	review-2
+compatibility	toggle_ignored	reference/plugins/project_search.lua	Require the same owner and command as the search grant, independently from hidden files and navigation	partial
+compatibility	ignored_storage	src/plugins/project-toggle.k1	Merge only confirmed fields and require the matching marker and grant on every startup	partial
+compatibility	project_stamp	src/platform/walk.c	Bind privileged stamps to both flags and validate the identical policy on reopen	review-1
+compatibility	filter_hints	src/ui/dialog.k1	Fit the compact footer before placing visible keys on the panel action row	review-1
+compatibility	limit_badges	reference/src/ui/picker.rs	Reserve the full limit status before admitting an ordered prefix of whole badges	review-1

@@ -155,7 +155,7 @@ Enter `:ProjectSearch` and type a regular expression. Lowercase literals match e
 
 **What you share.** A trusted startup Lua script receives the search text, matching file paths, line contents and match locations. Set `--root` explicitly. The grant covers the named command under that root. It does not grant ordinary listing, navigation, editing or saving. Unrelated plugin grants still apply independently.
 
-**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. By default it skips hidden entries. Links, binary files, the loaded configuration, private plugin state and files excluded by supported ignore rules stay out of results. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. [Panel export](#export-project-search-results) has its own grant. Use [Alt-H](#search-hidden-project-files) to include hidden entries with a separate grant. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
+**Limits.** Search reads saved, regular UTF-8 files up to 512 KiB. By default it skips hidden and ignored entries. Links, binary files, the loaded configuration and private plugin state stay out of results. Queries are limited to 4,096 UTF-8 bytes. The picker can show up to 500 matching lines, 256 spans per line and a 2 MiB result payload. A large file can be absent from the count. Opening a result and recording its query require the separate [navigation permission](#open-a-project-search-result). Use a separate permission for Alt-R. [Panel export](#export-project-search-results) has its own grant. Use [Alt-H](#search-hidden-project-files) to include hidden entries with a separate grant. See [the report](../../reports/phase-9.5-g-18/README.md#limits-and-rollback).
 
 ### Export project search results
 
@@ -230,6 +230,22 @@ PageDown and PageUp move by the visible result count. Ctrl-D and Ctrl-U also pag
 
 The existing `--grant-project-search` permission covers the preview. Hiding it does not reduce the data shared with the plugin. Opening a match, splitting a pane and changing the matching mode still require separate grants. See [limits and rollback](../../reports/phase-9.5-g-23/README.md#limits-and-rollback).
 
+### Search ignored project files
+
+Alt-I lets a trusted startup plugin search files excluded by supported ignore rules. Ignored files may include credentials, local exports or generated code. The plugin can read entire matching lines and paths. Start with the [temporary demo](../../README.md#search-ignored-project-files). To allow this only in `src/`, run the following from the pilot root.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" --plugin reference/plugins/project_search.lua \
+    --grant-project-search project_search/ProjectSearch \
+    --grant-project-ignored project_search/ProjectSearch src/editor.k1
+```
+
+- **Alt-I** toggles `+ignored` and refreshes the current query. Dotfiles and hidden directories also need the matching hidden grant and Alt-H. Alt-R and file opening remain separate permissions.
+- **F6** restores regex and clears each visibility filter authorized for that command. It preserves the query, preview and any ungranted saved visibility choice.
+- **Storage** is session-only by default. With `--plugin-state PATH`, confirmed changes persist even after dismissal. Sharing that file can restore the preference in another project with the same command and grant. Use a dedicated file per project.
+- **Limits** still exclude Git metadata, links, private state and the loaded configuration. Ctrl-E and Alt-F remain unavailable. To disable ignored search, omit its grant. Before downgrading, see [rollback](../../reports/phase-9.5-g-29/README.md#limits-and-rollback).
+
 ### Search hidden project files
 
 Grant access only to a trusted startup plugin. Dotfiles such as `.env` can contain credentials. A search can send matching paths and entire matching lines to the plugin. Use a narrow root and a dedicated state file. Try the [temporary project](../../README.md#search-hidden-project-files) first.
@@ -243,8 +259,8 @@ env -u NO_COLOR ./bin/red-k1 --root src \
 
 - **Alt-H** includes dotfiles and files under hidden directories. Press it again to hide them. The picker refreshes the current query and shows `+hidden` when enabled.
 - **F6** hides hidden files and restores regex, even on an empty query. It leaves preview visibility unchanged. Alt-R, navigation, split and panel actions each require their own grants.
-- **Exclusions** still apply. Project search skips symbolic and hard links, nonregular files, `.git` and `.bare` even with different capitalization. It supports a subset of ignore patterns. In descending priority, it checks `.rgignore`, `.ignore`, `.gitignore` and `.git/info/exclude`. Within each source the last matching rule wins. Alt-I and following links remain unavailable.
-- **Preferences** stay in memory unless you pass `--plugin-state PATH`. A confirmed Alt-H or F6 saves visibility for the exact command, even after Escape. The same state file can restore that preference in another root with the same grant. Omitting the grant masks it. Use F6 before returning to an older editor, or keep separate state files. See [rollback details](../../reports/phase-9.5-g-28/README.md#limits-and-rollback).
+- **Exclusions** still apply. Project search skips symbolic and hard links, nonregular files, `.git` and `.bare` even with different capitalization. It supports a subset of ignore patterns. In descending priority, it checks `.rgignore`, `.ignore`, `.gitignore` and `.git/info/exclude`. Within each source the last matching rule wins. [Alt-I](#search-ignored-project-files) requires a separate grant. Following links remains unavailable.
+- **Preferences** stay in memory unless you pass `--plugin-state PATH`. A confirmed Alt-H or F6 saves hidden-file visibility for the exact command, even after Escape. The same state file can restore that preference in another root with the same grant. Omitting the grant masks it. Use F6 before returning to an older editor, or keep separate state files. See [rollback details](../../reports/phase-9.5-g-28/README.md#limits-and-rollback).
 
 ### Switch between regex and literal search
 

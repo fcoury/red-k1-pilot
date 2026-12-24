@@ -2,6 +2,30 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.29 checks
+
+Read the [contract](../phase95g29/contract.md), [protocol](../phase95g29/abi.md) and [review results](../reports/phase-9.5-g-29/README.md#review-and-repairs). Use the version 2 observations and the pinned Rust binaries and temporary homes. Run from the pilot root in fish.
+
+```fish
+env -u NO_COLOR python3 -B phase95g29/port_ignored.py
+env -u NO_COLOR python3 -B phase9/workers.py
+env -u NO_COLOR python3 -B phase7/check.py
+env -u NO_COLOR python3 -B phase9/check.py
+env -u NO_COLOR python3 -B phase95g29/inventory_ignored.py --diagnose
+env -u NO_COLOR python3 -B phase95g29/verify_ignored.py
+env -u NO_COLOR python3 -B phase95g29/channel_ignored.py
+env -u NO_COLOR python3 -B phase95g29/live_ignored.py
+env -u NO_COLOR python3 -B phase95g29/inventory_ignored.py
+env -u NO_COLOR python3 -B phase95g29/review_ignored.py
+env -u NO_COLOR python3 -B phase95g29/regressions_ignored.py
+```
+
+Use `verify_ignored.py --score` only after freezing the candidate. Add `--scored` to the five checks that follow it. The [terminal](../reports/phase-9.5-g-29/terminal_ignored.py) and [leak](../reports/phase-9.5-g-29/leaks.py) checks require those binaries. Run [timing](../reports/phase-9.5-g-29/quiet_check.py) after all other terminal checks exit.
+
+Keep the [G.19 configuration replay](../reports/phase-9.5-g-28/prior_open.py) in the earlier suites. The [G.29 privacy control](../phase95g29/review_ignored.py) checks the original recall case separately from the version 2 comparison.
+
+After the G.20 public run, use `env -u NO_COLOR python3 -B reports/phase-9.5-g-29/isolated_split.py` to check the repeated split and undo journey with its generated preference directory excluded.
+
 ## Phase 9.5G.28 checks
 
 Read the [contract](../phase95g28/contract.md), [protocol](../phase95g28/abi.md) and [review results](../reports/phase-9.5-g-28/README.md#review-and-repairs). Use the pinned Rust binaries and temporary homes. Run from the pilot root in fish.

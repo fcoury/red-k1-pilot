@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.29
+
+Rust included its temporary preferences in an ignored-file search. K1 intentionally excluded the private file. Retain a separate disclosure check. Two layout regressions hid the filter shortcuts or truncated the result limit at small sizes. The first draft stored visibility next to the native stamp. The repair also includes both flags in the stamp. See [review evidence](../../reports/phase-9.5-g-29/README.md#review-and-repairs).
+
 ## Batch G.28
 
 The draft could expose ignored files when a nested rule came from a lower-priority source, a rule file began with a UTF-8 byte order mark, or a nested repository used its own Git excludes. Alt-H could overwrite a masked literal preference. The first repair changed how legacy scans interpreted negation. Both reviewers checked the final scope using temporary projects. See [evidence and limitations](../../reports/phase-9.5-g-28/README.md#review-and-repairs).

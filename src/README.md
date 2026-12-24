@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L852). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L864). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow Alt-I in Find in Files
+
+1. [Startup](main.k1) binds the ignored-file permission to one search command. [The decoder](cli/input.k1) distinguishes Alt-I from Tab.
+2. [The picker](plugins/project-hidden.k1) queues filter actions. [The worker](../native/plugins/src/project_search.lua) invokes the original Lua callback and checks its proposal. [The host](plugins/project-toggle.k1) merges only confirmed changes.
+3. [The scanner](platform/walk.c) reads ignore rules unless the authorized query requests ignored files. It still checks hidden paths and private files. The selected [target](plugins/project-open.k1) retains both flags and a file stamp. [Panel activation](plugins/project-panel-open.k1) rechecks the same policy.
 
 ## Follow Alt-H in Find in Files
 

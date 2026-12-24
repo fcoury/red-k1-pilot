@@ -1,5 +1,9 @@
 # Porting
 
+In terminal fixtures, keep generated history and preferences outside the searchable set. With normal ignore handling, exclude the fixture's private `red/` directory as in the [G.20 split control](../../reports/phase-9.5-g-29/isolated_split.py). With Alt-I active use a pattern that cannot match its own stored form, or explicitly check for the reference's extra private hit.
+
+**Batch G.29.** An ignored file may also be hidden. Treat both grants independently, preserve masked settings and carry each flag through selection and panel export. Bind both to the native stamp. Filtering out matches after scanning can expose private text to the guest, so exclude private files before reading. In compact pickers, reserve the full status first, fit only whole badges and keep filter hints clear of panel actions.
+
 **Batch G.28.** Keep stored preferences separate from effective permissions. Merge only the fields a confirmed action changes. F6 changes both flags, even when another action follows before the reply. Filter changes invalidate selected rows and hidden results exported to a panel. Apply the same rule precedence at [scan and reopen](../../src/platform/walk.c). Test a negation through an unrelated caller before expanding a shared ignore reader.
 
 **Batch G.27.** Share [the scroll calculation](../../src/plugins/project-panel.k1) between wheel events and keyboard paging. [Rust](../../reference/src/plugin/panel.rs#L3091) first bounds the viewport offset. Only a changed offset can move the selection into the permitted margin. A zero wheel step can still correct an old offset after growth. Saturate before adding and keep the lower selection bound within the list even if a resized viewport leaves fewer matches than the margin.

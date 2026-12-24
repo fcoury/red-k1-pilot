@@ -31,6 +31,21 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Search ignored project files
+
+Try Alt-I in a disposable Rust project. The [example](examples/search-ignored/preview.py) uses the binaries in `bin/`.
+
+```fish
+env -u NO_COLOR python3 -B examples/search-ignored/preview.py
+```
+
+1. **Search.** Enter `:ProjectSearch` and type `sky.stroke`. The project ignores `target/`, so the picker starts empty.
+2. **Include ignored files.** Press Alt-I. Three matches appear in `target/brush.rs`, including `sky_stroke`.
+3. **Match the dot literally.** Alt-R leaves two calls. F6 resets the filters and returns to zero results.
+4. **Combine filters.** Press Alt-I, then Alt-H. A fourth match appears in `target/.cache.rs`.
+
+Enter opens the selected match. Escape dismisses the picker. Use `:qa!` to quit. Read [what the plugin can see](src/cli/README.md#search-ignored-project-files) before enabling this in a real project.
+
 ## Search hidden project files
 
 Try this in a temporary Rust project with the editor and worker from `bin/`.
@@ -533,7 +548,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L852) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L864) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -603,6 +618,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-26` | [Select and open results with the mouse](reports/phase-9.5-g-26/README.md) |
 | `phase-9.5-g-27` | [Scroll project search results with the wheel](reports/phase-9.5-g-27/README.md) |
 | `phase-9.5-g-28` | [Search hidden files and reset filters](reports/phase-9.5-g-28/README.md) |
+| `phase-9.5-g-29` | [Search ignored project files](reports/phase-9.5-g-29/README.md) |
 
 ## Earlier in-memory preview
 

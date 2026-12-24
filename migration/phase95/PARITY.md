@@ -2,6 +2,10 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.29 ignored project search
+
+Use the [version 2 agreement](../../phase95g29/contract.md) with the unchanged guest, the new reserved cohort and [separate grant](../../phase95g29/abi.md). Check ordered results in one file and verify private data exclusion separately. The [review cases](../../phase95g29/review_ignored.py) preserve the first recall fixture, all four reopen combinations and the whole-badge thresholds. G.28 hidden access alone still respects ignore rules. [Results](../../reports/phase-9.5-g-29/README.md).
+
 ## Batch G.28 hidden project search and reset
 
 The G.28 protocol tightens the configuration boundary. In G.19 the editor could publish a row pointing at the loaded configuration and then reject Enter. The [versioned G.19 replay](../../reports/phase-9.5-g-28/prior_open.py) requires zero matches, no row or line disclosure, no navigation and unchanged history. The existing late switch to a configuration alias still has to fail on Enter. The original G.19 suite remains intact.
