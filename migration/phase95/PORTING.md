@@ -1,5 +1,9 @@
 # Porting
 
+**Batch G.26.** [Rust](../../reference/src/plugin/panel.rs#L5825) remembers a panel ID, row ID and monotonic timestamp. The snapshot is immutable in K1. Keep the row index and time inside the exporting [panel](../../src/plugins/project-panel-press.k1) so replacement or removal automatically ends the pair. Resolve each press against the painted panel and scroll position. Do not reuse screen coordinates as row identity.
+
+The [terminal decoder](../../src/cli/input.k1) consumes incomplete mouse reports across polls. A report belongs to the view where it started. Invalidate it across resize, scroll, focus or owner changes. Drain malformed input so its suffix cannot execute as keys, without blocking callbacks or terminal shutdown. Double-click uses the same activation path as Enter.
+
 **Batch G.25.** The [shipped listener](../../reference/plugins/project_search.lua#L431) looks up the exported ID among current search items. Preserve that lookup and compare any proposal with a separate copy of the export. The [worker](../../native/plugins/src/project_panel.lua) keeps private IDs and locations. The [host](../../src/plugins/project-panel-open.k1) owns the saved scanner key, stamp, full byte offset and location until the panel closes or is replaced. Never decode a clipped label.
 
 A panel activation owns a single pending operation, independent of the suspended picker. Require the exporting generation, process, request, panel, marked row, source document and pane to remain current. Reuse [file staging and publication](../../src/plugins/project-open.k1) without setting either history. Drain cancellation before committing. A queued close follows the activation. A bad reply retires the owner. A stale file keeps the panel usable.

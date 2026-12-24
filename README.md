@@ -31,6 +31,22 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Click a project search result
+
+After building both binaries, run the [disposable two-file demo](examples/panel-mouse/preview.py) in a terminal with mouse support.
+
+```fish
+env -u NO_COLOR python3 -B examples/panel-mouse/preview.py
+```
+
+1. **Search.** Run `:ProjectSearch` and type `sky.stroke`. Wait for **28 matches**.
+2. **Export.** Press Ctrl-Q, then Escape to reveal the results.
+3. **Select.** Click the second result, `Clouds`. It highlights while `start.rs` stays open.
+4. **Open.** Double-click the third result, `Ridge`. The editor opens `ink.rs` at line 14, column 5. The panel stays focused.
+5. **Return.** Escape returns to editing. Click a result to refocus the visible panel, or press Ctrl-W w. Press q to close the panel and `:qa!` to exit.
+
+[Read-only panels](src/cli/README.md#click-an-exported-match) also support selection. Opening a file uses the existing panel opening permission. Mouse reporting can change how you select text in the terminal while the panel is visible.
+
 ## Open a match from the results panel
 
 After building both binaries, run the [disposable project](examples/panel-open/preview.py).
@@ -486,7 +502,7 @@ See [local agent permissions](src/cli/README.md#local-agent-permissions). Existi
 
 ## Read the editor
 
-Start at [main.k1](src/main.k1#L820) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
+Start at [main.k1](src/main.k1#L835) for the process entry point, [workspace.k1](src/cli/workspace.k1) for open buffers and [editor.k1](src/editor.k1) for the shared editing core. Follow a keypress through [app.k1](src/app.k1) and [the renderer](src/ui/render.k1). [The source map](src/README.md) describes the module boundaries.
 
 | Question | Start here |
 | --- | --- |
@@ -553,6 +569,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-23` | [Show or hide the selected search preview](reports/phase-9.5-g-23/README.md) |
 | `phase-9.5-g-24` | [Keep completed searches in a read-only results panel](reports/phase-9.5-g-24/README.md) |
 | `phase-9.5-g-25` | [Open exported results in the current pane](reports/phase-9.5-g-25/README.md) |
+| `phase-9.5-g-26` | [Select and open results with the mouse](reports/phase-9.5-g-26/README.md) |
 
 ## Earlier in-memory preview
 

@@ -1,5 +1,11 @@
 # Findings
 
+## Batch G.26
+
+An invalid control or high byte inside an unfinished mouse report returned the remaining bytes to the ordinary key decoder. Both reviewers reproduced a carriage return opening a result and a NUL inserting the suffix into an unsaved buffer. K1 now drains the damaged report. The [review cases](../../phase95g26/review_click.py) check both contexts, recovery of the next command, embedded mouse reports, bracketed paste and cancellation.
+
+The original status-line click can defocus a panel. The pilot limits panel hits to its visible rectangle and preserves editor ownership outside it. Clicking the title or an empty panel cell focuses the list without selecting a different match.
+
 ## Batch G.25
 
 Both reviewers reproduced a wrong-row open after Ctrl-J or Ctrl-K. The [decoder](../../src/cli/input.k1) now moves on those keys in the panel and handles Ctrl-G as first row. Plain CSI-u Enter activates the match. Modified Enter stays inert.

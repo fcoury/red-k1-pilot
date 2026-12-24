@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L820). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L835). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a mouse press in Project Search Results
+
+1. The [terminal loop](main.k1) enables mouse reports for visible panels or authorized breadcrumb clicks. The [decoder](cli/input.k1) converts a complete report into a zero-based display cell.
+2. The [panel](plugins/project-panel-press.k1) shares its visibility check with the [painter](cli/paint.k1). It maps a hit below the title to an immutable row using the current scroll offset. The panel owns the previous row and timestamp.
+3. A second press within 400 ms on the same result calls [the Enter handler](plugins/project-panel-open.k1). The same file, permission and cancellation checks apply. Unrelated header presses still use [breadcrumb navigation](plugins/breadcrumb-jumps.k1).
 
 ## Follow Enter in Project Search Results
 

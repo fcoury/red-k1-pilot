@@ -2,6 +2,10 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.26 selecting and opening with the mouse
+
+Compare [SGR button reports](../../phase95g26/contract.md) in real terminals. Check the selected row using ANSI backgrounds, the active file, cursor, split, dirty flag, histories and saved bytes. Keep fast click pairs in one input burst and verify the exact 400 ms cutoff independently with a supplied monotonic timestamp. Check the transition between visible, hidden and closed panels, including the case where a breadcrumb grant independently owns terminal mouse tracking.
+
 ## Batch G.25 opening an exported result
 
 Compare the [selected row](../../phase95g25/contract.md), panel title, visible locations, active file, cursor, mode, unsaved flag and pane before and after Enter. Verify that a second selection opens from the same panel and q closes it. Compare both histories, filters and disk bytes. Count terminal cells for placement and UTF-8 bytes for search locations. Check cancellation and stale results separately because K1 stages navigation asynchronously and rejects changed files.

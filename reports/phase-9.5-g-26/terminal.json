@@ -1,0 +1,58 @@
+{
+  "debug": [
+    "no-grant",
+    "no-export",
+    "read-only",
+    "select",
+    "open",
+    "close",
+    "ctrl-q",
+    "signal",
+    "partial-signal",
+    "narrow",
+    "unload",
+    "reload"
+  ],
+  "release": [
+    "no-grant",
+    "no-export",
+    "read-only",
+    "select",
+    "open",
+    "close",
+    "ctrl-q",
+    "signal",
+    "partial-signal",
+    "narrow",
+    "unload",
+    "reload"
+  ],
+  "sanitize": [
+    "no-grant",
+    "no-export",
+    "read-only",
+    "select",
+    "open",
+    "close",
+    "ctrl-q",
+    "signal",
+    "partial-signal",
+    "narrow",
+    "unload",
+    "reload"
+  ],
+  "asan": [
+    "no-grant",
+    "no-export",
+    "read-only",
+    "select",
+    "open",
+    "close",
+    "ctrl-q",
+    "signal",
+    "partial-signal",
+    "narrow",
+    "unload",
+    "reload"
+  ]
+}
