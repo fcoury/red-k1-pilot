@@ -54,7 +54,9 @@ ns for tool-grant {
 }
 
 type plugin-timer = { generation: u64, id: u64, deadline: u64 }
-type plugin-job = { generation: u64, id: u64, deadline: u64, handle: ptr, lines: size }
+// A nonzero request reserves a single raw result for the waiting command.
+type process-launch = either { tool(tool-grant), git-status(size) }
+type plugin-job = { generation: u64, id: u64, deadline: u64, handle: ptr, lines: size, request: size }
 
 type job-result = either {
   line({ stream: string, text: string }),
@@ -170,18 +172,26 @@ ns for plugin-services {
     delay.low[i32]
   }
 
-  fn spawn(*self, generation: u64, root: string, grant: tool-grant): result[string, string] {
+  fn spawn(*self, generation: u64, root: string, launch: process-launch): result[u64, string] {
     if self.jobs.len() >= MAX_HOST_JOBS { return :err PROCESS_FAILED }
     let count: size = 0
     for job in self.jobs { if job.generation == generation { count = count + 1 } }
     if count >= MAX_PLUGIN_JOBS { return :err PROCESS_FAILED }
-    let handle = grant.start(root)
+    let request: size = 0
+    let handle = if launch is {
+      :tool grant -> grant.start(root),
+      :git-status id -> {
+        if id == 0 or count != 0 { return :err PROCESS_FAILED }
+        request = id
+        host/git-status-start(root.to-c())
+      },
+    }
     if handle.is-null() { return :err PROCESS_FAILED }
     self.serial = self.serial + 1
     self.jobs.append-in(heap, .0 | .{
-      generation, id = self.serial, deadline = host/millis() + JOB_TIMEOUT, handle,
+      generation, id = self.serial, deadline = host/millis() + JOB_TIMEOUT, handle, request,
     })
-    :ok `{"ok":true,"value":"p-${self.serial}"}`
+    :ok self.serial
   }
 
   fn kill(*self, generation: u64, id: string) {
@@ -197,14 +207,17 @@ ns for plugin-services {
 ns for plugin-host {
   fn service(*self, item: plugin, root: string, name: string, params: rpc-value): result[string, string] {
     let now = host/millis()
-    require item.lua and now < item.deadline and self.locate(item.generation) is :some index and
+    require item.lua and item.reader == :inactive and now < item.deadline and self.locate(item.generation) is :some index and
         self.active.[index].owner == item.owner else { return :err COMMAND_FAILED }
     let services = self.services.&
     if name == "SpawnProcess" {
       require _only-fields(params, ["command", "args"]) and params.get("command") is :some :str alias and
           params.get("args") is :some :array args else { return :err PROCESS_DENIED }
       for grant in self.tools {
-        if grant.permits(item.owner, alias, args) { return services.spawn(item.generation, root, grant) }
+        if grant.permits(item.owner, alias, args) {
+          let id = services.spawn(item.generation, root, :tool grant).try
+          return :ok `{"ok":true,"value":"p-$id"}`
+        }
       }
       return :err PROCESS_DENIED
     }
@@ -257,6 +270,7 @@ ns for plugin-host {
   fn _read-job(*self, index: size, out: buffer[u8]): bool {
     let services = self.services.&
     let job = services.jobs.[index].&
+    if job.request != 0 { return false }
     require self.locate(job.generation) is :some recipient else { services._close(index); return true }
     let owner = self.active.[recipient].owner
     if job.handle.is-null() {

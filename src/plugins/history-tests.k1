@@ -38,7 +38,7 @@ fn(test-runtime) isolates-history-capability-and-preserves-edit-time-lines() {
   host.history-source = .{ source = "guest.lua", path = "/guest.lua" }
   let item = plugin/new("guest", "/guest.lua", ptr/null)
   item.explicit-startup = true
-  item.reads-history = true
+  item.reader = :history
   let command = `{"name":"AgentHistory","agent":false,"arguments":false}`
   assert(item.register(_json(`{"id":1,"commands":[$command],"events":["editor:ready"]}`)) is :err)
   item.register(_json(`{"id":1,"commands":[$command],"events":[]}`)).!
@@ -57,7 +57,7 @@ fn(test-runtime) isolates-history-capability-and-preserves-edit-time-lines() {
   host.workspace-grants = ["guest/AgentHistory"]
   session.execute("AgentHistory").!
   let binding = host.queue.[host.queue.len() - 1].documents
-  assert(binding.history and not (binding.granted or binding.workspace or binding.provider))
+  assert(binding.reader == :history and not (binding.granted or binding.workspace or binding.provider))
 }
 
 fn(test-runtime) draws-workspace-rows-across-resize-and-discards-inert-input() {

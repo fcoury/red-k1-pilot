@@ -1,31 +1,50 @@
-// Only this command can alternate a workspace history read and a modal
-// update. The ordinary document protocol keeps its existing call budget.
+// Read-only workspaces share one modal lifetime. Their nested calls never
+// enter the ordinary Lua service or document protocol.
 ns for workspace {
   // The command has taken focus even before the first guest update.
   // Leave typeahead in the decoder so only the modal can consume it.
   fn awaiting-workspace(self: *workspace): bool {
-    if self.plugins.dialog.is-some() or self.plugins.history-source.path.is-empty() { return false }
+    if self.plugins.dialog.is-some() or
+        (self.plugins.history-source.path.is-empty() and self.plugins.git-source.path.is-empty()) { return false }
     for batch in self.plugins.queue {
-      if batch.documents.history { return true }
+      if batch.documents.reader != :inactive { return true }
     }
     false
   }
 
-  fn _current-history(self: *workspace, item: plugin, batch: *plugin-batch): bool {
-    batch.operation is :command and batch.sent and batch.documents.history and
+  fn _current-reader(self: *workspace, item: plugin, batch: *plugin-batch): bool {
+    batch.operation is :command and batch.sent and batch.documents.reader == item.reader and
       (not batch.documents.cancelled) and self._current-binding(batch.documents.&) and
       batch.generations.len() == 1 and batch.generations.[0] == item.generation and
       self.plugins.locate(item.generation) is :some index and
       self.plugins.active.[index].child == item.child and self.plugins.active.[index].last-id == item.last-id and
-      self.plugins.permits-history(item) and host/child-current(item.child) == 1
+      self.plugins.permits-reader(item) and host/child-current(item.child) == 1
   }
 
-  fn _answer-history(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): status {
-    if not self._current-history(item, batch) { return :err COMMAND_FAILED }
+  fn _answer-reader(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): status {
+    if not self._current-reader(item, batch) { return :err COMMAND_FAILED }
     let previous = batch.documents.calls
-    let call = _nested-call(reply, item.last-id, previous, 4096).try
+    let limit: size = if (item.reader == :git-status) 2 else 4096
+    let call = _nested-call(reply, item.last-id, previous, limit).try
     let params = call.params
     batch.documents.calls = previous + 1
+    if item.reader == :git-status {
+      if previous == 0 {
+        require call.name == "SpawnProcess" and _git-status-request(params) else { return :err PROCESS_DENIED }
+        require self.plugins.services.spawn(item.generation, self.root, :git-status item.last-id) is :ok id else {
+          return :err GIT_STATUS_FAILED
+        }
+        batch.status-job = id
+        return :ok
+      }
+      require call.name == "UpdateWorkspace" and params.get("id") is :some :str "git-dashboard" and
+          params.get("title") is :some :str "Git" and params.get("filter") is :some :str "" and
+          params.get("header") is :some :str header and header.non-empty() and
+          params.get("rows") is :some :array rows and rows.non-empty() and rows.len() <= 505 and
+          params.get("detail") is :some :array lines and lines.is-empty() and
+          params.get("continuation") is :none else { return :err COMMAND_FAILED }
+      return self._open-dialog(item, batch, :workspace, params)
+    }
     if previous % 2 == 0 {
       require call.name == "EditHistory" and _only-fields(params, ["scope"]) and
           params.get("scope") is :some :str "workspace" else { return :err COMMAND_FAILED }

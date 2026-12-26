@@ -146,11 +146,13 @@ impl Guest {
                 "invalid project open grant"
             );
         }
-        let history = msg.get("history");
-        if let Some(grant) = history.or_else(|| msg.get("project_search")) {
+        let modes = ["history", "git_status", "project_search"];
+        let mut requested = modes.into_iter().filter(|key| msg.get(*key).is_some());
+        let mode = requested.next();
+        if let Some(key) = mode {
             ensure!(
-                grant == true
-                    && (history.is_none() || msg.get("project_search").is_none())
+                msg[key] == true
+                    && requested.next().is_none()
                     && msg["language"] == "lua"
                     && manifest.is_none()
                     && msg["discovered"] != true
@@ -159,22 +161,19 @@ impl Guest {
                         .all(|key| msg.get(*key).is_none())
                     && (msg["config"].is_object() || msg["config"].is_null()),
                 "invalid {} grant",
-                if history.is_some() {
-                    "history"
-                } else {
-                    "project search"
-                }
+                key.replace('_', " ")
             );
         }
         let (mut guest, catalog) = match msg["language"].as_str() {
             Some("lua") => {
                 let mut config = msg["config"].clone();
                 if let Some(fields) = config.as_object_mut() {
-                    fields.remove("history");
+                    for key in modes {
+                        fields.remove(key);
+                    }
                     fields.remove("symbol_icons");
                     fields.remove("inlay");
                     fields.remove("breadcrumbs");
-                    fields.remove("project_search");
                     fields.remove("project_root");
                     fields.remove("project_split");
                     fields.remove("project_toggle");
@@ -185,11 +184,10 @@ impl Guest {
                     fields.remove("project_panel_open");
                     fields.remove("project_panel_restore");
                 }
-                if history.is_some() {
-                    config["history"] = true.into();
+                if let Some(key) = mode {
+                    config[key] = true.into();
                 }
                 if msg["project_search"] == true {
-                    config["project_search"] = true.into();
                     config["project_toggle"] = (msg["project_toggle"] == true).into();
                     config["project_hidden"] = (msg["project_hidden"] == true).into();
                     config["project_ignored"] = (msg["project_ignored"] == true).into();

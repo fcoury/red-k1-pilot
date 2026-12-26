@@ -19,6 +19,7 @@ fn history_only_registers_the_explicit_read_only_command() {
         json!({"commands":[{"name":"AgentHistory","agent":false,"arguments":false}],"events":[]})
     );
     for key in [
+        "git_status",
         "project_search",
         "discovered",
         "symbols",
@@ -34,6 +35,30 @@ fn history_only_registers_the_explicit_read_only_command() {
     for value in [json!("true"), json!(1), Value::Null, json!(false)] {
         msg["history"] = value;
         assert!(Guest::load(&msg, None).is_err());
+    }
+}
+
+#[test]
+fn git_status_is_explicit_and_never_enables_other_git_actions() {
+    let mut msg = json!({"id":1,"language":"lua","owner":"git","config":{"git_status":true},
+        "source":r#"local r=require('red')
+        r.on('filesystem:changed:1502', function() end)
+        r.on('workspace:event:git-dashboard', function() end)
+        r.configure(function() error('unexpected configuration') end)
+        r.lifecycle('activate',function() error('unexpected activation') end)
+        r.command{name='GitRefresh',run=function() end}
+        r.command{name='GitDashboard',run=function() end}"#});
+    assert!(Guest::load(&msg, None).is_err());
+    msg["git_status"] = true.into();
+    let (_, catalog) = Guest::load(&msg, None).unwrap();
+    assert_eq!(
+        catalog,
+        json!({"commands":[{"name":"GitDashboard","agent":false,"arguments":false}],"events":[]})
+    );
+    for key in ["history", "project_search", "discovered", "progress"] {
+        let mut other = msg.clone();
+        other[key] = true.into();
+        assert!(Guest::load(&other, None).is_err());
     }
 }
 

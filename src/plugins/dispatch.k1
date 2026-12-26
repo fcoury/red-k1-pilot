@@ -15,6 +15,7 @@ type plugin-batch = {
   index: size,
   sent: bool,
   timer: u64,
+  status-job: u64,
   documents: document-binding,
   read-latest: bool,
   view: view-binding,
@@ -82,7 +83,7 @@ ns for plugin-host {
     self.close-symbol-search()
     if self.dialog is :some prompt and prompt.submitted { self.dismiss-dialog() }
     let batch = self.queue.[0]
-    if batch.documents.history { self.discard-picker-input = true }
+    if batch.documents.reader != :inactive { self.discard-picker-input = true }
     self.queued-bytes = self.queued-bytes - batch.bytes()
     batch.release()
     self.queue.remove(0)
@@ -231,7 +232,7 @@ ns for workspace {
     if self.plugins.dialog is :some prompt and prompt.paused() {
       if not self._owns-dialog(prompt, item.*, batch) { return :err COMMAND_FAILED }
       if prompt.kind is :workspace {
-        if not self._current-history(item.*, batch) { return :err COMMAND_FAILED }
+        if not self._current-reader(item.*, batch) { return :err COMMAND_FAILED }
       } else if prompt.project is :some project {
         self._advance-project(prompt, project, item, batch).try
       } else if prompt.live.handle != 0 {
@@ -243,6 +244,10 @@ ns for workspace {
       } else if host/child-quiet(item.child) != 1 {
         return :err COMMAND_FAILED
       }
+      return :ok :none
+    }
+    if batch.status-job != 0 {
+      self._poll-git-status(item.*, batch).try
       return :ok :none
     }
     if not batch.sent {
@@ -294,9 +299,9 @@ ns for workspace {
       self._answer-call(item.*, batch, reply).try
       return :ok :none
     }
-    if item.reads-history or batch.documents.history {
+    if item.reader != :inactive or batch.documents.reader != :inactive {
       require self.plugins.dialog is :some prompt and prompt.submitted and prompt.view.closing and
-          self._owns-dialog(prompt, item.*, batch) and self._current-history(item.*, batch) and
+          self._owns-dialog(prompt, item.*, batch) and self._current-reader(item.*, batch) and
           _only-fields(reply, ["id", "effects"]) and reply.get("effects") is :some :array effects and
           effects.is-empty() else { return :err COMMAND_FAILED }
       return :ok :some ""

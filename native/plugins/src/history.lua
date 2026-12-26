@@ -1,12 +1,46 @@
--- Only the history command installs this adapter. The guest keeps the row
--- data, chooses the diff and handles selection. K1 owns input and lifetime.
-local red, request, array, null, current = ...
-local history = {}
+-- One read-only workspace per command. Only K1 can approve a read or
+-- return an input action. No other listeners enter the public catalog.
+local red, request, array, null, current, git_clock, finished = ...
+local id = git_clock and "git-dashboard" or "agent-history"
+local modal = { command = git_clock and "GitDashboard" or "AgentHistory" }
 
-function history.listen(name, callback)
-    if name == "workspace:event:agent-history" then
-        assert(not history.event)
-        history.event = callback
+function modal.listen(name, callback, loading)
+    if loading then
+        if name == "workspace:event:" .. id then
+            assert(not modal.event)
+            modal.event = callback
+        end
+        return
+    end
+    local work = current()
+    assert(git_clock and work)
+    if name == "process:" and work.reported then return end
+    local result = assert(work.status)
+    assert(name == "process:" .. result.process_id)
+    work.status, work.reported = nil, true
+    callback(red, { type = "stdout", process_id = result.process_id, line = result.line })
+    callback(red, { type = "exit", process_id = result.process_id, code = result.code })
+end
+
+if git_clock then
+    local function unavailable()
+        return nil, { code = "denied", message = "Read-only status" }
+    end
+    red.time = { now = git_clock, set_timeout = unavailable, cancel_timeout = unavailable }
+    red.log = unavailable
+    red.process.spawn = function(spec)
+        local work = current()
+        assert(work.view and not work.status)
+        -- Git asks for a diff before publishing the list. An empty handle
+        -- leaves this optional job inactive. Never forward its path.
+        if work.reported then
+            assert(spec.command == "git" and spec.args[1] == "diff")
+            return "", "Diff unavailable"
+        end
+        local reply = request("SpawnProcess", spec)
+        assert(reply.ok and reply.value.code == 0)
+        work.status = reply.value
+        return work.status.process_id
     end
 end
 
@@ -16,9 +50,9 @@ local function text(segments)
     return table.concat(parts)
 end
 
-function red.ui.open_workspace(id, options)
+function red.ui.open_workspace(name, options)
     local work = current()
-    assert(id == "agent-history" and not work.view)
+    assert(name == id and not work.view)
     work.view = { id = id, title = options.title }
 end
 
@@ -28,10 +62,7 @@ function red.ui.close_workspace(id)
     work.view = nil
 end
 
-function red.ui.update_workspace(id, update)
-    local work = current()
-    local view = work.view
-    assert(view.id == id and not view.closing)
+local function history(update)
     local rows, detail = array(), array()
     local header, selected = text(update.header), 0
     for i, row in ipairs(update.rows) do
@@ -56,24 +87,45 @@ function red.ui.update_workspace(id, update)
     for _, action in ipairs(update.actions) do
         if action.hint.id == "a" then filter = action.hint.label end
     end
-    local reply = request("UpdateWorkspace", {
-        id = id, title = view.title, header = header, rows = rows, selected = selected,
-        detail = detail, filter = filter, continuation = view.call,
-    })
+    return { header = header, rows = rows, selected = selected, detail = detail, filter = filter }
+end
+
+local function status(update)
+    local rows, selected = array(), 0
+    for i, row in ipairs(update.rows) do
+        local left = text(row.segments)
+        if row.id:sub(1, 8) == "section:" then left = "▾ " .. left end
+        if row.selectable and selected == 0 then selected = i end
+        rows[i] = { id = row.id, left = left, right = text(row.right_segments or {}),
+                    selectable = row.selectable }
+    end
+    return { header = text(update.header), rows = rows, selected = selected, detail = array(), filter = "" }
+end
+
+function red.ui.update_workspace(name, update)
+    local work = current()
+    local view = work.view
+    assert(view.id == name and not view.closing)
+    local params = git_clock and status(update) or history(update)
+    params.id, params.title, params.continuation = name, view.title, view.call
+    local reply = request("UpdateWorkspace", params)
     assert(reply.ok)
     view.call = reply.call
     local event = reply.value
     if event == null then
         view.closing = true
-        history.event(red, { action = "q" })
+        modal.event(red, { action = "q" })
         assert(not work.view)
+        -- Retire this completed one-shot task before the guest can queue
+        -- stats, watches or repository-operation probes after the render.
+        if git_clock then return coroutine.yield(finished) end
     elseif event.action == "select" then
-        assert(rows[event.index])
-        history.event(red, { action = "select", row = update.rows[event.index] })
+        assert(not git_clock and params.rows[event.index])
+        modal.event(red, { action = "select", row = update.rows[event.index] })
     else
-        assert(event.action == "a")
-        history.event(red, { action = "a" })
+        assert(not git_clock and event.action == "a")
+        modal.event(red, { action = "a" })
     end
 end
 
-return history
+return modal

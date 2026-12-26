@@ -257,13 +257,14 @@ fn host_request(
     lua: &Lua,
     state: State,
     readonly: bool,
-    history: bool,
+    view_query: Option<&'static str>,
     meter: Arc<AtomicUsize>,
 ) -> mlua::Result<Function> {
     lua.create_function(move |lua, (method, params): (String, mlua::Value)| {
-        if history && !matches!(method.as_str(), "EditHistory" | "UpdateWorkspace")
-            || !history && method == "UpdateWorkspace"
-        {
+        if match view_query {
+            Some(query) => method != query && method != "UpdateWorkspace",
+            None => method == "UpdateWorkspace",
+        } {
             return Err(mlua::Error::runtime(INVALID));
         }
         // A selection finishes the command. Capture the one proposal until
@@ -377,7 +378,7 @@ fn host_request(
                 return Err(mlua::Error::runtime("unexpected picker continuation"));
             }
             // A history turn exchanges one read and one view per user action.
-            let limit = if history { 4096 } else { 32 };
+            let limit = if view_query == Some("EditHistory") { 4096 } else { 32 };
             if !update && turn.calls >= limit {
                 return Err(mlua::Error::runtime("too many requests"));
             }
@@ -777,16 +778,29 @@ impl Plugin {
         } else {
             None
         };
-        let history = !readonly && config["history"] == true;
-        let install_history = history
+        let view_query = if !readonly && config["history"] == true {
+            Some("EditHistory")
+        } else if !readonly && config["git_status"] == true {
+            Some("SpawnProcess")
+        } else {
+            None
+        };
+        let install_workspace = view_query
+            .is_some()
             .then(|| lua.load(include_str!("history.lua")).into_function())
+            .transpose()?;
+        let git_clock = (view_query == Some("SpawnProcess"))
+            .then(|| {
+                let start = std::time::Instant::now();
+                lua.create_function(move |_, ()| Ok(start.elapsed().as_millis() as u64))
+            })
             .transpose()?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
                 emit(&lua, state.clone(), "PrintWarning", readonly)?,
                 captured,
-                host_request(&lua, state.clone(), readonly, history, meter.clone())?,
+                host_request(&lua, state.clone(), readonly, view_query, meter.clone())?,
                 lua.create_function(|lua, table: Option<Table>| {
                     let array = match table {
                         Some(t) => t,
@@ -814,7 +828,7 @@ impl Plugin {
                     None
                 },
                 project_search,
-                (project_access, install_history),
+                (project_access, install_workspace, git_clock),
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;

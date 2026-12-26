@@ -14,11 +14,11 @@ ns for grid {
     let columns = width
     let x: size = 1
     let top: size = 2
-    if width >= 88 {
+    if (not view.rows-only) and width >= 88 {
       columns = (width * 44 / 100).min(48)
       for y in 2.until(2 + body) { self.put(columns, y, "│", DIALOG_EDGE) }
       x = columns + 2
-    } else {
+    } else if not view.rows-only {
       rows = ((body - 1) * 35 / 100).min(11).max(1)
       self.row(2 + rows).fill(.{ text = "─", style = DIALOG_EDGE })
       top = rows + 3

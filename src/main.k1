@@ -7,7 +7,7 @@ Usage: red-k1 [--vim | --helix] [--config PATH] [--root DIR]
               [--plugin PATH]... [--plugin-dir DIR]... [--plugin-state PATH]
               [--grant-restore OWNER] [--grant-session-save OWNER]
               [--grant OWNER/COMMAND]...
-              [--grant-history OWNER/AgentHistory]
+              [--grant-history OWNER/AgentHistory] [--grant-git-status OWNER/GitDashboard]
               [--grant-documents OWNER/COMMAND]... [--grant-workspace OWNER/COMMAND]...
               [--grant-files OWNER/COMMAND]... [--grant-search OWNER]...
               [--grant-viewport OWNER] [--grant-progress OWNER] [--grant-inlay-hints OWNER]
@@ -138,6 +138,9 @@ Lua commands can open pickers, input, confirmation, composer and theme dialogs.
 Use --grant-history OWNER/AgentHistory with one explicit --plugin OWNER.lua
 to inspect edits in open files. Use j/k or arrows to move, a to filter,
 and q or Escape to close. Keep this owner separate from other grants.
+Use --grant-git-status OWNER/GitDashboard with one explicit --plugin OWNER.lua
+and --root DIR for a private, disposable Git repository. Give this owner no
+other grants. Use j/k or arrows to move, q or Escape to close. Reopen to refresh.
 Use --grant-documents OWNER/COMMAND to let a Lua command read and edit the
 active buffer or undo its plugin’s latest change.
 Use --grant-workspace OWNER/COMMAND to let a Lua command inspect editor state,
@@ -424,7 +427,7 @@ fn _run(args: span[string]): status {
   let paths: list[string] = .0
   let check = false
   let literal = false
-  let root = "."
+  let root: ?string = :none
   let formatter = ""
   let server = ""
   let plugin-host = ""
@@ -445,6 +448,7 @@ fn _run(args: span[string]): status {
   let workspace-command = ""
   let reference-command = ""
   let history-owner = ""
+  let git-owner = ""
   let project-command = ""
   let project-toggle = ""
   let project-hidden = ""
@@ -469,7 +473,7 @@ fn _run(args: span[string]): status {
     if not utf8/is-valid(arg.span-bytes()) { return :err "Invalid UTF-8 argument" }
     if option.non-empty() {
       if option == "--config" { config-path = :some arg }
-      else if option == "--root" { root = arg }
+      else if option == "--root" { root = :some arg }
       else if option == "--plugin-state" {
         if state-path.non-empty() or not _valid-path(arg) { return :err "Invalid plugin state path" }
         state-path = arg
@@ -501,6 +505,13 @@ fn _run(args: span[string]): status {
         }
         if history-owner.non-empty() { return :err "Duplicate history grant" }
         history-owner = parts.before
+      } else if option == "--grant-git-status" {
+        let parts = arg.split-once("/")
+        require _valid-owner(parts.before) and parts.after is :some "GitDashboard" else {
+          return :err "--grant-git-status requires OWNER/GitDashboard"
+        }
+        if git-owner.non-empty() { return :err "Duplicate Git status grant" }
+        git-owner = parts.before
       } else if option == "--grant-project-search" {
         if not _valid-grant(arg) { return :err "--grant-project-search requires OWNER/COMMAND" }
         if project-command.non-empty() { return :err "Duplicate project search grant" }
@@ -634,14 +645,15 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.33)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.34)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
       "--plugin-host" or "--plugin" or "--plugin-dir" or "--plugin-state" or
       "--agent-provider" or "--agent-read" or "--agent-write" or "--grant-agent" or
       "--grant-process" or "--process-arg" or "--grant-files" or "--grant-search" or "--grant-restore" or
-      "--grant-history" or "--grant-project-search" or "--grant-project-toggle" or "--grant-project-hidden" or
+      "--grant-history" or "--grant-git-status" or
+      "--grant-project-search" or "--grant-project-toggle" or "--grant-project-hidden" or
       "--grant-project-ignored" or "--grant-project-panel" or "--grant-project-panel-save" or
       "--grant-project-panel-restore" or
       "--grant-project-panel-open" or "--grant-project-open" or "--grant-project-split" or "--grant-references" or
@@ -810,9 +822,16 @@ fn _run(args: span[string]): status {
     }
   }
   if option == "--grant-history" { return :err "--grant-history requires OWNER/AgentHistory" }
-  if history-owner.non-empty() {
-    if plugin-host.is-empty() { return :err "--grant-history requires --plugin-host" }
-    let conflict = "History requires a separate owner"
+  if option == "--grant-git-status" { return :err "--grant-git-status requires OWNER/GitDashboard" }
+  if git-owner.non-empty() and git-owner == history-owner { return :err "Git status requires a separate owner" }
+  for owner in [history-owner, git-owner] {
+    if owner.is-empty() { continue }
+    if plugin-host.is-empty() {
+      return :err (if owner == history-owner "--grant-history requires --plugin-host"
+        else "--grant-git-status requires --plugin-host")
+    }
+    if owner == git-owner and root is :none { return :err "--grant-git-status requires --root" }
+    let conflict = if owner == history-owner "History requires a separate owner" else "Git status requires a separate owner"
     let other: span[string] = [
       restore-owner, save-owner, viewport-owner, progress-owner, inlay-owner, breadcrumb-owner,
       reference-owner, symbol-command, workspace-command, project-owner,
@@ -822,10 +841,11 @@ fn _run(args: span[string]): status {
       file-grants.as-span(), search-grants.as-span(), agent-grants.as-span(),
     ]
     for group in groups {
-      for grant in group { if grant.split-once("/").before == history-owner { return :err conflict } }
+      for grant in group { if grant.split-once("/").before == owner { return :err conflict } }
     }
-    for tool in tools { if tool.owner == history-owner { return :err conflict } }
+    for tool in tools { if tool.owner == owner { return :err conflict } }
   }
+  let git-source = script-grant/resolve("git-status", git-owner, sources.as-span()).try
   let history-source = script-grant/resolve("history", history-owner, sources.as-span()).try
   let breadcrumbs = script-grant/resolve("breadcrumbs", breadcrumb-owner, sources.as-span()).try
   let inlay = script-grant/resolve("inlay-hints", inlay-owner, sources.as-span()).try
@@ -875,11 +895,11 @@ fn _run(args: span[string]): status {
   }
   let session: workspace = .0 | .{
     config = settings.finish(),
-    root = resolve-root(root).try,
+    root = resolve-root(root ? ".").try,
     split-provider = split-symbol-owner.non-empty() and server.non-empty(),
     formatter, agent,
     plugins = .0 | .{
-      executable = plugin-host, startup = plugins.as-span(), viewport, progress, history-source,
+      executable = plugin-host, startup = plugins.as-span(), viewport, progress, history-source, git-source,
       inlay, parameter-hints = settings.parameter-hints,
       breadcrumbs, breadcrumb-options = settings.breadcrumb-options,
       symbols, symbol-command, workspace-symbols, workspace-command, references, reference-command,

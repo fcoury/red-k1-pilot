@@ -1,0 +1,83 @@
+let GIT_STATUS_FAILED: string = "Git status failed"
+
+// Compare the shipped request in full. No guest string reaches the launcher.
+fn _git-status-request(params: rpc-value): bool {
+  let expected: span[string] = ["status", "--porcelain=v2", "--branch", "--show-stash", "-z", "--untracked-files=all"]
+  require _only-fields(params, ["command", "args", "env", "raw_output", "cwd"]) and
+      params.get("command") is :some :str "git" and params.get("cwd") is :some :str "." and
+      params.get("raw_output") is :some :bool true and
+      params.get("args") is :some :array args and args.len() == expected.len() and
+      params.get("env") is :some env and
+      _only-fields(env, ["GIT_PAGER", "GIT_OPTIONAL_LOCKS", "GIT_TERMINAL_PROMPT", "LC_ALL"]) and
+      env.get("GIT_PAGER") is :some :str "cat" and env.get("GIT_OPTIONAL_LOCKS") is :some :str "0" and
+      env.get("GIT_TERMINAL_PROMPT") is :some :str "0" and env.get("LC_ALL") is :some :str "C" else { return false }
+  for arg in args { require arg is :str text and text == expected.[it-index] else { return false } }
+  true
+}
+
+// The process owner checks UTF-8. Validate framing before handing the
+// NUL-delimited records to the shipped parser, including the unborn case.
+fn _git-status-frame(text: string): bool {
+  let nul = string/wrap-bytes([0])
+  if not text.ends-with(nul) { return false }
+  let oid = text.split-once(nul)
+  require oid.before.starts-with("# branch.oid ") and oid.after is :some rest else { return false }
+  let hash = oid.before.drop("# branch.oid ".len())
+  if hash != "(initial)" {
+    if hash.len() != 40 and hash.len() != 64 { return false }
+    for ch in hash { if not (ch.is-ascii-digit() or (ch >= 'a' and ch <= 'f')) { return false } }
+  }
+  let head = rest.split-once(nul).before
+  if (not head.starts-with("# branch.head ")) or head.len() == "# branch.head ".len() or
+      not _safe-breadcrumb(head) { return false }
+  // Lua skips unknown or incomplete records. Reject those before a failed
+  // read can appear clean. Only the parser interprets XY codes and paths.
+  let original-path = false
+  for record in rest.split(nul) {
+    if it-index == 0 { continue }
+    if record.is-empty() { return false }
+    if original-path { original-path = false; continue }
+    if record.len() < 3 or record.[1] != ' ' { return false }
+    if record.starts-with("# branch.upstream ") or record.starts-with("# branch.ab ") or
+        record.starts-with("# stash ") { continue }
+    original-path = record.[0] == '2'
+    let fields: size = if record.[0] is {
+      '?' -> 1, '1' -> 8, '2' -> 9, 'u' -> 10, _ -> return false,
+    }
+    let tail = record
+    for 0.until(fields) {
+      let part = tail.split-once(" ")
+      require part.before.non-empty() and part.after is :some after else { return false }
+      tail = after
+    }
+    if tail.is-empty() { return false }
+  }
+  not original-path
+}
+
+ns for workspace {
+  // The batch retains only the process ID. Poll in place while the guest
+  // awaits call one. Revalidate the owner before sending any repository data.
+  fn _poll-git-status(*self, item: plugin, batch: *plugin-batch): status {
+    require item.reader == :git-status and batch.documents.calls == 1 and
+        host/millis() < item.deadline and self._current-reader(item, batch) else { return :err GIT_STATUS_FAILED }
+    let services = self.plugins.services.&
+    for i in 0.until(services.jobs.len()) {
+      let job = services.jobs.[i].&
+      if job.id != batch.status-job { continue }
+      require job.generation == item.generation and job.request == item.last-id and
+          not job.handle.is-null() else { return :err GIT_STATUS_FAILED }
+      let out = self.plugins.receive.take(MAX_LINE_BYTES + 1)
+      let code = host/job-next(job.handle, out.data-ptr(), out.len())
+      if code == 0 { return :ok }
+      defer services._close(i)
+      require code > 0 and code.as-size() <= out.len() and job.decode(code, out) is :line line and
+          line.stream == "stdout" and _git-status-frame(line.text) else { return :err GIT_STATUS_FAILED }
+      let value = `{"process_id":"p-${job.id}","line":${json/to-string(line.text)},"code":0}`
+      if host/child-current(item.child) != 1 { return :err COMMAND_FAILED }
+      batch.status-job = 0
+      return item.respond(1, :ok `{"ok":true,"value":$value}`)
+    }
+    :err GIT_STATUS_FAILED
+  }
+}

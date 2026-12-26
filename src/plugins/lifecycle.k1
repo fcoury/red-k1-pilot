@@ -33,7 +33,7 @@ ns for plugin-load {
     let path = item.path
     self.root = host/package-open(path.to-c())
     if not self.root.is-null() {
-      if item.reads-history { return :err LOAD_FAILED }
+      if item.reader != :inactive { return :err LOAD_FAILED }
       item.packaged = true
       item.reads-project = false
       let source = _package-source(self.root, PACKAGE_MANIFEST, 64 * arena/kb).try
@@ -95,8 +95,10 @@ ns for plugin-load {
     let restore = if item.explicit-startup and item.reads-project and plugins.grants-panel-restore() {
       `,"project_panel_restore":true`
     } else ""
-    let history = if item.reads-history `,"history":true` else ""
-    let fields = `"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare$access-fields$restore$history`
+    let reader = if item.reader is {
+      :history -> `,"history":true`, :git-status -> `,"git_status":true`, :inactive -> "",
+    }
+    let fields = `"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare$access-fields$restore$reader`
     if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }
     item.send(fields)
   }
@@ -234,15 +236,16 @@ ns for plugin-host {
     load.candidate.discovered = origin.discovered
     load.candidate.reads-project = access.project and not source.package-only
     load.candidate.explicit-startup = startup and not (origin.discovered or origin.reload or previous.is-some())
-    if self.history-source.path.non-empty() and
-        (path == self.history-source.path or origin.path == self.history-source.source) {
-      require load.candidate.explicit-startup and path == self.history-source.path and
-          origin.path == self.history-source.source and
+    for reader in [:history, :git-status]: span[workspace-reader] {
+      let grant = self.reader-source(reader)
+      if grant.path.is-empty() or (path != grant.path and origin.path != grant.source) { continue }
+      require load.candidate.explicit-startup and path == grant.path and
+          origin.path == grant.source and load.candidate.reader == :inactive and
           access.fields.is-empty() and not source.package-only else {
         load.release()
         return :err LOAD_FAILED
       }
-      load.candidate.reads-history = true
+      load.candidate.reader = reader
     }
     if load._start(self, source.package-only, access.fields) is :err reason {
       load.release()

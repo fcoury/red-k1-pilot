@@ -25,6 +25,15 @@ fn _valid-grant(grant: string): bool {
   _valid-owner(parts.before) and parts.after is :some name and _valid-command(name)
 }
 
+// A reader owns one modal command. It cannot inherit ordinary Lua grants.
+type workspace-reader = either { inactive, history, git-status }
+
+ns for workspace-reader {
+  fn command(self): string {
+    if self is { :history -> "AgentHistory", :git-status -> "GitDashboard", :inactive -> "" }
+  }
+}
+
 type plugin-command = { name: string, agent: bool, arguments: bool }
 
 // Each generation owns one child and one arena. Path, owner and all
@@ -53,7 +62,7 @@ type plugin = {
   reads-workspace-symbols: bool,
   reads-references: bool,
   reads-project: bool,
-  reads-history: bool,
+  reader: workspace-reader,
   exports: bool,
   before-exit: bool,
   commands: span[plugin-command],
@@ -73,7 +82,7 @@ ns for plugin {
       exports = false, before-exit = false, reads-viewport = false, reads-progress = false, reads-symbols = false,
       reads-inlay = false, reads-breadcrumbs = false, last-inlay = 0, inlay-origin = .0,
       breadcrumb-origin = :none, outline-origins = .0, last-breadcrumb = 0, accepts-bar-action = false,
-      reads-workspace-symbols = false, reads-references = false, reads-project = false, reads-history = false,
+      reads-workspace-symbols = false, reads-references = false, reads-project = false, reader = :inactive,
       generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
@@ -105,10 +114,11 @@ ns for plugin {
       reply.get("id").is-some() and
       reply.get("commands") is :some :array commands and commands.len() <= 128 and
       reply.get("events") is :some :array events else { return :err LOAD_FAILED }
-    if self.reads-history {
+    if self.reader != :inactive {
       require self.lua and self.explicit-startup and (not (self.packaged or self.discovered)) and
           _only-fields(reply, ["id", "commands", "events"]) and events.is-empty() and
-          commands.len() == 1 and commands.[0].get("name") is :some :str "AgentHistory" and
+          commands.len() == 1 and commands.[0].get("name") is :some :str reader-name and
+          reader-name == self.reader.command() and
           commands.[0].get("agent") is :some :bool false and
           commands.[0].get("arguments") is :some :bool false else { return :err LOAD_FAILED }
     }
@@ -182,6 +192,7 @@ type plugin-host = {
   references: script-grant,
   reference-command: string,
   history-source: script-grant,
+  git-source: script-grant,
   project-search: script-grant,
   project-command: string,
   project-toggle: string,
@@ -323,10 +334,14 @@ ns for plugin-host {
     output.build()
   }
 
-  fn permits-history(self: *plugin-host, item: plugin): bool {
-    item.reads-history and item.lua and item.explicit-startup and (not (item.discovered or item.packaged)) and
-      item.path == self.history-source.path and item.path.ends-with("/${item.owner}.lua") and
-      item.commands.len() == 1 and item.commands.[0].name == "AgentHistory" and
+  fn reader-source(self: *plugin-host, reader: workspace-reader): script-grant {
+    if reader is { :history -> self.history-source, :git-status -> self.git-source, :inactive -> .0 }
+  }
+
+  fn permits-reader(self: *plugin-host, item: plugin): bool {
+    item.reader != :inactive and item.lua and item.explicit-startup and (not (item.discovered or item.packaged)) and
+      item.path == self.reader-source(item.reader).path and item.path.ends-with("/${item.owner}.lua") and
+      item.commands.len() == 1 and item.commands.[0].name == item.reader.command() and
       not (item.commands.[0].arguments or item.commands.[0].agent)
   }
 
@@ -339,7 +354,7 @@ ns for plugin-host {
 
   fn resolve(self: *plugin-host, token: string, args: string, agent: bool):
       result[{ generation: u64, name: string, documents: bool, workspace: bool, files: bool, provider: bool,
-               symbols: bool, workspace-symbols: bool, references: bool, history: bool, project-command: string }, string] {
+               symbols: bool, workspace-symbols: bool, references: bool, reader: workspace-reader, project-command: string }, string] {
     if agent {
       if not self.grants.position(token).is-some() { return :err "No user grant" }
       let parts = token.split-once("/")
@@ -351,7 +366,7 @@ ns for plugin-host {
         return :ok .{
           generation = item.generation, name, documents = false, workspace = false,
           files = false, provider = false, symbols = false, workspace-symbols = false, references = false,
-          history = false, project-command = "",
+          reader = :inactive, project-command = "",
         }
       }
       return :err NO_DECLARATION
@@ -360,11 +375,12 @@ ns for plugin-host {
       if item.command(token) is :some command {
         if args.non-empty() and not command.arguments { return :err UNKNOWN_PLUGIN_COMMAND }
         let grant = "${item.owner}/$token"
-        let history = item.reads-history
-        if history or (token == "AgentHistory" and self.history-source.path.non-empty()) {
-          if not self.permits-history(item) { return :err UNKNOWN_PLUGIN_COMMAND }
+        let reader = item.reader
+        if reader != :inactive or token == "GitDashboard" or
+            (token == "AgentHistory" and self.history-source.path.non-empty()) {
+          if not self.permits-reader(item) { return :err UNKNOWN_PLUGIN_COMMAND }
         }
-        let lua = item.lua and not history
+        let lua = item.lua and reader == :inactive
         let workspace = lua and self.workspace-grants.position(grant).is-some()
         let symbols = lua and item.reads-symbols and grant == self.symbol-command
         let workspace-symbols = lua and item.reads-workspace-symbols and grant == self.workspace-command
@@ -374,7 +390,7 @@ ns for plugin-host {
         let provider = lua and self.agent-grants.position(grant).is-some()
         return :ok .{
           generation = item.generation, name = token, documents, workspace, files, provider,
-          symbols, workspace-symbols, references, history,
+          symbols, workspace-symbols, references, reader,
           project-command = if self.permits-project(item, grant) self.project-command else "",
         }
       }

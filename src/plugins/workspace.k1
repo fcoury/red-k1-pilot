@@ -40,7 +40,7 @@ ns for workspace {
     let target = self.plugins.resolve(token, args, agent).try
     let operation = if agent "agent" else "command"
     let name = json/to-string(target.name)
-    let snapshot = if target.history `"info":{}` else if target.workspace and self.files.non-empty() {
+    let snapshot = if (target.reader != :inactive) `"info":{}` else if target.workspace and self.files.non-empty() {
       let info = self.editor-info().try
       let windows = self.plugin-windows()
       let viewport = self.plugin-viewport()
@@ -54,7 +54,7 @@ ns for workspace {
       self.plugins.queue.[self.plugins.queue.len() - 1].documents = .0 | .{
         symbols = target.symbols, workspace-symbols = target.workspace-symbols, references = target.references,
         granted = target.documents, workspace = target.workspace, project-command = target.project-command,
-        files = target.files, provider = target.provider, history = target.history,
+        files = target.files, provider = target.provider, reader = target.reader,
         file = self.active, epoch = self.document-epoch,
         revision = self.current().file.revision(),
       }

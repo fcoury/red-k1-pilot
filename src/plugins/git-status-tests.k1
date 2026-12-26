@@ -1,0 +1,78 @@
+fn(test) requires-the-entire-git-status-request() {
+  let request = _json(`{"command":"git","cwd":".","raw_output":true,
+    "args":["status","--porcelain=v2","--branch","--show-stash","-z","--untracked-files=all"],
+    "env":{"LC_ALL":"C","GIT_OPTIONAL_LOCKS":"0","GIT_PAGER":"cat","GIT_TERMINAL_PROMPT":"0"}}`)
+  assert(_git-status-request(request))
+  assert(not _git-status-request(_with-field(request, "args", :array [:str "status"])))
+  assert(not _git-status-request(_with-field(request, "cwd", :str "..")))
+  assert(not _git-status-request(_with-field(request, "command", :str "/usr/bin/git")))
+  assert(not _git-status-request(_with-field(request, "raw_output", :bool false)))
+  let env = _with-field(request.get("env").!, "HOME", :str "/")
+  assert(not _git-status-request(_with-field(request, "env", env)))
+}
+
+fn(test) preserves-raw-git-status-records-through-json() {
+  let nul = string/wrap-bytes([0])
+  let initial = "# branch.oid (initial)${nul}# branch.head pilot${nul}"
+  let raw = "${initial}? azul月.txt${nul}"
+  assert(_git-status-frame(initial) and _git-status-frame(raw))
+  assert(json/to-string(raw).contains-string(`\u0000`))
+  assert(_json(json/to-string(raw)) is :str text and text == raw)
+  assert(not _git-status-frame(raw.take(raw.len() - 1)))
+  assert(not _git-status-frame("${initial}unexpected${nul}"))
+  assert(not _git-status-frame("${initial}1 .M N...${nul}"))
+  let renamed = "${initial}2 R. N... 100644 100644 100644 abc abc R100 new path${nul}"
+  assert(not _git-status-frame(renamed))
+  assert(_git-status-frame("${renamed}old path${nul}"))
+  let branch = "${initial}# branch.upstream origin/pilot${nul}# branch.ab +0 -0${nul}# stash 1${nul}"
+  assert(_git-status-frame("${branch}u UU N... 100644 100644 100644 100644 abc abc abc  月.txt${nul}"))
+  assert(not _git-status-frame("# branch.oid (initial)${nul}"))
+  assert(not _git-status-frame("# branch.oid bad${nul}# branch.head pilot${nul}"))
+}
+
+fn(test-runtime) isolates-git-status-from-general-command-grants() {
+  assert(_run(["--grant-git-status", "one/Run"]) is :err)
+  assert(_run(["--plugin-host", "/worker", "--root", ".", "--grant-git-status", "one/GitDashboard",
+    "--grant-process", "one/git=/usr/bin/git"]) is :err "Git status requires a separate owner")
+  let session = _state-session(.0)
+  defer session.release()
+  let plugins = session.plugins.&
+  plugins.executable = "fixture"
+  let item = plugin/new("guest", "/guest.lua", ptr/null)
+  item.reader = :git-status
+  let catalog = _json(`{"id":1,"commands":[{"name":"GitDashboard","agent":false,"arguments":false}],"events":[]}`)
+  assert(item.register(catalog) is :err)
+  item.explicit-startup = true
+  assert(item.register(_with-field(catalog, "exports", :bool true)) is :err)
+  item.register(catalog).!
+  plugins.activate(item).!
+  assert(session.execute("GitDashboard") is :err)
+  plugins.git-source = .{ source = "guest.lua", path = "/guest.lua" }
+  session.execute("GitDashboard").!
+  let binding = plugins.queue.[plugins.queue.len() - 1].documents
+  assert(binding.reader == :git-status and not (binding.granted or binding.workspace or binding.provider))
+  assert(session.awaiting-workspace())
+}
+
+fn(test-runtime) moves-locally-across-git-status-sections() {
+  let data = _json(`{"id":"git-dashboard","title":"Git","header":"pilot","filter":"","selected":2,"detail":[],
+    "rows":[{"id":"section:staged","left":"Staged","right":"","selectable":false},
+            {"id":"staged:file","left":"file","right":"~","selectable":true},
+            {"id":"section:unstaged","left":"Unstaged","right":"","selectable":false},
+            {"id":"unstaged:file","left":"file","right":"~","selectable":true}]}`)
+  assert(plugin-dialog/new(:workspace, _with-field(data, "selected", :int 1)) is :err)
+  assert(plugin-dialog/new(:workspace, _with-field(data, "selected", :int 4)) is :err)
+  let session = _document-session("original")
+  defer session.release()
+  let prompt = plugin-dialog/new(:workspace, data).!
+  session.plugins.dialog = :some prompt
+  for key in [97, 114, 107, ENTER]: span[u32] { assert(prompt.view.key(key) is :none) }
+  _dispatch-input(session.&, :paste "q".span-bytes())
+  _dispatch-input(session.&, :arrow 106)
+  assert(prompt.view.selected == 4 and not prompt.submitted)
+  assert(prompt.view.key(107) is :none and prompt.view.selected == 2)
+  assert(prompt.view.key(113) is :some "null")
+  assert(prompt.view.key(ESCAPE) is :some "null")
+  assert-equals(_dialog-hint(prompt), "q/Esc close  j/k move")
+  _expect(session.current(), "original")
+}

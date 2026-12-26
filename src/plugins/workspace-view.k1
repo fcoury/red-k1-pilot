@@ -1,12 +1,13 @@
 // The enclosing dialog arena owns each label and both spans until the
-// next update or close. The guest owns the model and its selected detail.
-type workspace-row = { id: string, left: string, right: string }
+// next update or close. Without detail, movement is entirely local.
+type workspace-row = { id: string, left: string, right: string, disabled: bool }
 type workspace-line = { kind: string, text: string, line: size }
 type workspace-view = {
   rows: span[workspace-row],
   detail: span[workspace-line],
   filter: string,
-  selected: size, // One-based on the wire. Zero means no rows.
+  rows-only: bool,
+  selected: size, // One-based on the wire. Zero means no selectable rows.
   requested: size,
   closing: bool,
 }
@@ -16,13 +17,21 @@ ns for workspace-view {
   fn key(*self, code: u32): ?string {
     if code == ESCAPE { return :some "null" }
     let index = self.selected
-    if _command(code) is {
-      'q' -> return :some "null",
-      'a' -> return :some `{"action":"a"}`,
-      'j' -> { if index >= self.rows.len() { return :none }; index = index + 1 },
-      'k' -> { if index <= 1 { return :none }; index = index - 1 },
-      _ -> return :none,
+    let key = _command(code)
+    if key == 'q' { return :some "null" }
+    if key == 'a' and not self.rows-only { return :some `{"action":"a"}` }
+    if index == 0 or (key != 'j' and key != 'k') { return :none }
+    loop {
+      if key == 'j' {
+        if index >= self.rows.len() { return :none }
+        index = index + 1
+      } else {
+        if index <= 1 { return :none }
+        index = index - 1
+      }
+      if not self.rows.[index - 1].disabled { break }
     }
+    if self.rows-only { self.selected = index; return :none }
     self.requested = index
     :some `{"action":"select","index":$index}`
   }
@@ -45,25 +54,34 @@ ns for plugin-dialog {
   }
 
   fn _decode-workspace(*self, params: rpc-value): status {
+    let rows-only = params.get("id") is :some :str "git-dashboard"
     let keys: span[string] = ["id", "title", "header", "rows", "selected", "detail", "filter", "continuation"]
     require _only-fields(params, keys) and _safe-breadcrumb(self.title) and
         params.get("rows") is :some :array rows and rows.len() <= MAX_DIALOG_ROWS and
         params.get("detail") is :some :array lines and lines.len() <= MAX_DIALOG_ROWS and
-        _unsigned(params.get("selected")) is :some selected and selected <= rows.len() and
-        (selected == 0) == rows.is-empty() else { return :err INVALID_DIALOG }
+        _unsigned(params.get("selected")) is :some selected and selected <= rows.len() else { return :err INVALID_DIALOG }
+    if (not rows-only) and (selected == 0) != rows.is-empty() { return :err INVALID_DIALOG }
     self.continuation = _unsigned(params.get("continuation"))
     self.message = self._workspace-label(params, "header").try
     let filter = self._workspace-label(params, "filter").try
     let items = self.storage.alloc-list[workspace-row](rows.len())
+    let first: size = 0
     for row in rows {
-      if not _only-fields(row, ["id", "left", "right"]) { return :err INVALID_DIALOG }
+      let disabled = false
+      if rows-only {
+        require _only-fields(row, ["id", "left", "right", "selectable"]) and
+            row.get("selectable") is :some :bool selectable else { return :err INVALID_DIALOG }
+        disabled = not selectable
+        if selectable and first == 0 { first = it-index + 1 }
+      } else if not _only-fields(row, ["id", "left", "right"]) { return :err INVALID_DIALOG }
       let id = self._workspace-label(row, "id").try
       if id.is-empty() { return :err INVALID_DIALOG }
       for prior in items { if prior.id == id { return :err INVALID_DIALOG } }
       items.append-in(self.storage, .{
-        id, left = self._workspace-label(row, "left").try, right = self._workspace-label(row, "right").try,
+        id, disabled, left = self._workspace-label(row, "left").try, right = self._workspace-label(row, "right").try,
       })
     }
+    if rows-only and first != selected { return :err INVALID_DIALOG }
     let detail = self.storage.alloc-buffer[workspace-line](lines.len())
     for item in lines {
       require _only-fields(item, ["kind", "line", "text"]) and
@@ -73,7 +91,7 @@ ns for plugin-dialog {
           (line == 0) == (kind == "text" or kind == "hunk") else { return :err INVALID_DIALOG }
       detail.[it-index] = .{ kind, line, text = self._workspace-label(item, "text").try }
     }
-    self.view = .0 | .{ rows = items.as-span(), detail = detail.as-span(), filter, selected }
+    self.view = .0 | .{ rows = items.as-span(), detail = detail.as-span(), filter, selected, rows-only }
     :ok
   }
 }

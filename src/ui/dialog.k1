@@ -27,7 +27,7 @@ fn _dialog-hint(prompt: *plugin-dialog): string {
     return " y accept   Enter / n / Esc cancel "
   }
   if prompt.kind is {
-    :workspace -> "q/Esc close  a ${prompt.view.filter}  j/k move",
+    :workspace -> if prompt.view.rows-only "q/Esc close  j/k move" else "q/Esc close  a ${prompt.view.filter}  j/k move",
     :picker or :themes -> " Enter choose   Esc cancel ",
     :input -> " Enter submit   Esc cancel ",
     :confirm -> " Y accept   N cancel   Enter select ",

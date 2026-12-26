@@ -6,7 +6,7 @@ use std/ulid
 type document-binding = {
   granted: bool,
   workspace: bool,
-  history: bool,
+  reader: workspace-reader,
   symbols: bool,
   workspace-symbols: bool,
   references: bool,
@@ -222,7 +222,9 @@ ns for workspace {
       return :err COMMAND_FAILED
     }
     let binding = batch.documents.&
-    if item.reads-history or binding.history { return self._answer-history(item, batch, reply) }
+    if item.reader != :inactive or binding.reader != :inactive {
+      return self._answer-reader(item, batch, reply)
+    }
     let request = _document-call(reply, item.last-id, binding.calls).try
     if (self.plugins.opens-project(binding) or self.plugins.toggles-project(binding) or
         self.plugins.allows-hidden(binding) or self.plugins.allows-ignored(binding) or
