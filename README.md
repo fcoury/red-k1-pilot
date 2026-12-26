@@ -31,6 +31,22 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Git status demo (fixture only)
+
+**G.34 is fixture-only. Ordinary Git repositories are unsupported.** The frozen launcher requires a private root under `/private/tmp` and rejects `.git/config`, which even `git init` creates. Leave your own repository and configuration intact.
+
+With the editor and plugin worker built, run the [demo](phase95g34/controls.py) from the pilot root. It creates its own private repository and opens a separate test file.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g34" python3 -B phase95g34/controls.py --demo
+```
+
+1. **Open status.** Enter `:GitDashboard`. The staged and unstaged sections both include `stage.txt`. The untracked section includes `notes.txt`.
+2. **Move the selection.** Use `j`, `k` or the arrow keys. The selection skips section headers.
+3. **Close or refresh.** Press `q` or Escape. Reopen the command for fresh status. Exit the demo with `:qa!`.
+
+Only status is available. See [the grant and repository restrictions](src/cli/README.md#read-only-git-status).
+
 ## Inspect edit history
 
 Try the shipped Agent plugin's `:AgentHistory` command with both binaries built. This demo creates a disposable file and grants access only to history. It runs locally without starting an agent.
@@ -678,6 +694,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-31` | [Restore one read-only search result](reports/phase-9.5-g-31/README.md) |
 | `phase-9.5-g-32` | [Save and reopen an exported search result](reports/phase-9.5-g-32/README.md) |
 | `phase-9.5-g-33` | [Inspect edits with AgentHistory](reports/phase-9.5-g-33/README.md) |
+| `phase-9.5-g-34` | [GitDashboard status demo (fixture only)](reports/phase-9.5-g-34/README.md) |
 
 ## Earlier in-memory preview
 

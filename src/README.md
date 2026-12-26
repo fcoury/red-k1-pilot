@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L951). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L972). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow GitDashboard (fixture only)
+
+1. [Registration](plugins/registry.k1) checks the direct startup command. [The reader](plugins/history-reader.k1) accepts one exact [status request](plugins/git-status.k1).
+2. [Plugin services](plugins/services.k1) own the job, deadline and cleanup. The [native launcher](platform/jobs.c) pins the disposable directories and returns the complete NUL-delimited output after a successful exit.
+3. [The shipped parser](../reference/plugins/git/status.lua) classifies changes. [Its dashboard](../reference/plugins/git/dashboard.lua) builds the sections and labels. The [worker](../native/plugins/src/history.lua) passes only those rows to the shared [selection model](plugins/workspace-view.k1) and [renderer](ui/workspace.k1).
 
 ## Follow AgentHistory
 

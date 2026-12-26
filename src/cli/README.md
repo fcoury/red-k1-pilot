@@ -133,6 +133,7 @@ Use [the example invocation](../../README.md#try-a-plugin) to enable the optiona
 | `--grant buffers/CountBuffers` | Allow one declared local Lua agent command. Repeat for more grants. |
 | `--grant-documents edit/MarkDocument` | Give this ordinary Lua command access to the active document. Repeat for more commands. |
 | `--grant-history agent/AgentHistory` | Let the trusted startup script inspect changes in named open files through the [read-only view](#read-only-edit-history). |
+| `--grant-git-status git/GitDashboard` | **Fixture only.** Run one fixed local [status read](#read-only-git-status) in the G.34 demo. |
 | `--grant-workspace workspace/PeekBuffer` | Give this ordinary Lua command access to editor state and all open documents, including unsaved text and edits. |
 | `:agent buffers/CountBuffers dirty=true` | Run the example tool in a fresh VM and show its JSON result. |
 
@@ -643,6 +644,15 @@ env -u NO_COLOR "$pilot/bin/red-k1" $session_args
 - **Dirty files** are excluded on `:qa!`. Use `:w` or `:wq` to save document changes you want to keep. A normal quit with dirty buffers stays in the editor.
 - **Storage** uses private permissions and a 512 KiB total size limit. Keys beginning with `latest:/` belong to the host. The supported layout has one pane and up to 16 open buffers. The same file eligibility rules as startup apply. Close other panes before quitting.
 - **Failure** returns a nonzero status after restoring the terminal. A failed hook, stale reply, conflicting file update or interrupted capture leaves the previous session intact. A completed document write survives a later session failure. See [the report](../../reports/phase-9.5-g-4/README.md) for timing and scope.
+
+## Read-only Git status
+
+**G.34 is fixture-only.** The launcher requires a private root under `/private/tmp` and rejects the `.git/config` created by `git init`. A normal repository will fail this check. Use the [disposable demo](../../README.md#git-status-demo-fixture-only). Its setup writes test files and local commits before launching the editor. Leave your own repositories and configuration intact.
+
+- **Access.** Only the explicit startup Lua owner can use the grant. The script receives the branch, paths, object IDs and status flags in Git's porcelain v2 format. Other commands, process grants, providers and background callbacks stay disabled for that owner.
+- **Isolation.** Use only a private, single-user disposable repository under `/private/tmp`. Both the root and its ordinary `.git` directory are pinned at startup. Repository configuration, redirected metadata, alternate objects and linked worktrees are unsupported. Keep the fixture under your control throughout the session. The checks do not sandbox concurrent changes by another program running as you.
+- **Operation.** The host launches `/usr/bin/git` directly with fixed arguments and an isolated environment. No staging, writing, hooks, filters, network access, credentials, secondary diffs, polling or automatic refresh. Press `q` or Escape and run `:GitDashboard` again to reload.
+- **Limits.** The list contains up to 500 changes. The job rejects failed scans, output beyond 256 KiB, unsafe labels and invalid UTF-8. The metadata check accepts up to 4,096 entries across 16 directory levels. A failed command can retire the plugin. Restart the demo to reset it.
 
 ## Read-only edit history
 

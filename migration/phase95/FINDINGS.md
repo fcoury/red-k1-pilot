@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.34
+
+**Fixture only.** The launcher requires a private root under `/private/tmp` and rejects `.git/config`. The initial draft accepted a replacement repository or linked exclude file, hid a trailing notice and blocked an ordinary command that shared a name. The first screen reader also ignored unexpected rows. [Run 40](../../reports/phase-9.5-g-34/README.md) records the reproductions, corrections, remaining limits and rollback.
+
 ## Batch G.33
 
 In the first draft, `qx` could edit behind the closing view and retire the worker. The 64-entry cap also hid earlier edits, and duplicate filenames collapsed the guest's file count. [The reviewed fixes](../../reports/phase-9.5-g-33/README.md) keep modal ownership through close, reuse the existing history limit and distinguish external files. The second observation format records line numbers and blank changes and distinguishes edit text from unsupported hints.

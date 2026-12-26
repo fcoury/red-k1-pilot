@@ -1,5 +1,9 @@
 # Porting
 
+**Future batches.** Use disposable roots in the harness. Keep production authorization portable through the existing root and grant policy. Group checks by shared contract and applicable engines. Avoid adding per-plugin command branches when an existing capability covers the operation.
+
+**Batch G.34.** Keep status parsing and labels in the shipped Lua guest. Reserve process execution for the host. A row-only workspace uses the same input lifetime as a detail view, skips headings and makes a trailing notice visible at the last selectable row.
+
 **Batch G.33.** Bind the history reader to one startup command. Keep selection and rendering independent of the guest. A modal owns queued keys from submission until the close acknowledgement. Pass back only supported actions. Keep recorded replacements with their original line numbers so later edits cannot change their locations.
 
 **Batch G.32.** Freeze the location at successful export. The picker may already hold a different query by shutdown. Keep optional host metadata beside the ordinary session so permission changes and older readers can still restore the file. Save both in the existing commit. Reconstruct text only after checking the stamp and the current file.

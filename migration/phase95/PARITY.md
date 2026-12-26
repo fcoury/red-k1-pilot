@@ -2,6 +2,10 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.34 read-only Git status
+
+Use the [Git status contract](../../phase95g34/contract.md). The original Red fixture receives actual status bytes under a controlled process ID. Compare its heading, sections, labels and selection with the live K1 terminal. Check navigation, close, reopening, unchanged files and process denial separately. The fixture accepts dialog keys only, so keyboard checks on the workspace use K1 directly.
+
 ## Batch G.33 read-only workspace
 
 Use the [history contract](../../phase95g33/contract.md). Compare real edits, row identities, diff lines, filter behavior and focus after close. Hold opening and closing input inside the modal. Verify the disabled revert action at the keyboard and worker boundary. The ordinary history API keeps its previous response schema.

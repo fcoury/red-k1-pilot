@@ -203,3 +203,6 @@ compatibility	panel_downgrade	src/plugins/restore.k1	Reopen a normal empty-panel
 compatibility	AgentHistory	reference/plugins/agent/history.lua	Enable only the read-only command and its workspace listener under one grant	partial
 compatibility	EditHistory	reference/src/editor/edit_history.rs	Project bounded previews from the original replacements only for the granted reader	partial
 compatibility	workspace:event:<id>	reference/src/plugin/workspace.rs	Keep selection and detail together and consume pending keys through close	partial
+compatibility	GitDashboard	reference/plugins/git/refresh.lua	Permit only the explicit startup command and status job in the pinned disposable repo	partial
+compatibility	SpawnProcess	reference/plugins/git/commands.lua	Validate the entire request and deliver the raw output only after successful exit	partial
+compatibility	UpdateWorkspace	reference/plugins/git/dashboard.lua	Reuse modal selection for read-only lists and skip disabled section headings	partial

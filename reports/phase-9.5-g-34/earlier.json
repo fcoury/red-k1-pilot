@@ -1,0 +1,27 @@
+{
+  "candidate": "0ff792b6d0299d15bb70b2584ceb928980fd4ab6",
+  "builds": {
+    "debug": "af56b81b801e9953954cf53235b2d93d0cd4d9c198ee567052ed569b3b9e6466",
+    "release": "1573e2240f16accd742d0003d6439b050452c1978ef43999af0971583786fddd",
+    "sanitize": "31a62ff95f7cb132d1fa0364e3d0272c1c5ea6938512a7cfdb5c422675be026c",
+    "asan": "13fef8cf4c9532ce7002d14ca42b02321372fbed26815f752e71e5af595bc211"
+  },
+  "workers": {
+    "debug": "432c79859629c66f7eead5c03b94e5931f26be69fa12ee00791ae18bc4170005",
+    "release": "ab72835a0b6d213734b756e61fc9d47379ddcfe69314906add1451dfe0a02fed"
+  },
+  "inventory": {
+    "reports/phase-9.5-g-30/inventory.json": "8371913ba6a5435931aa1869c8944908dacf93ad7eb5af1fc1961e0f3a18b10a"
+  },
+  "checks": {
+    "phase95g33/verify.py": "pass",
+    "phase95g33/controls.py": "pass"
+  },
+  "previous": {
+    "reports/phase-9.5-g-33/earlier.json": "4390ff86ee6a4360d597621f0ddd6138db69fb3baf270bfd7a41e3b319d1c1aa"
+  },
+  "count": 186,
+  "retried": [
+    "phase95g7/regressions_y.py"
+  ]
+}

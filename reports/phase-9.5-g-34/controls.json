@@ -1,0 +1,6 @@
+{
+  "debug": ["limit","allowed","absent","config","redirect","link","swap","forged","broken","unsafe"],
+  "release": ["limit","allowed","absent","config","redirect","link","swap","forged","broken","unsafe"],
+  "sanitize": ["limit","allowed","absent","config","redirect","link","swap","forged","broken","unsafe"],
+  "asan": ["limit","allowed","absent","config","redirect","link","swap","forged","broken","unsafe"]
+}

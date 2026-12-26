@@ -2,6 +2,19 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.34 checks
+
+**Fixture only.** The status runner requires a private configuration-free repository under `/private/tmp`. Ordinary repositories remain unsupported.
+
+Use the [G.30 build and inventory sequence](#phase-95g30-checks). The [dashboard adapter](../phase95g34/dashboard.py) creates private repositories and supplies real status bytes to the original Red process fixture. It uses the [G.33 scoring setup](../phase95g33/verify.py) with the [G.31 runner](../phase95g31/check.py).
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g34" python3 -B phase95g34/verify.py
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g34" python3 -B phase95g34/controls.py
+```
+
+Only the coordinator uses `--score` on the frozen candidate with a fresh cohort. See the [contract](../phase95g34/contract.md) and [report](../reports/phase-9.5-g-34/README.md).
+
 ## Phase 9.5G.33 checks
 
 Use the [existing build and inventory checks](#phase-95g30-checks). Run from the pilot root in disposable homes. The [history adapter](../phase95g33/history.py) runs the shipped command with real edits. The [G.31 runner](../phase95g31/check.py) handles profiles, commitments and scoring.
