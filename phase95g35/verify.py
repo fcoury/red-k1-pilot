@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "phase95g34"))
 runner = runpy.run_path(str(ROOT / "phase95g34/verify.py"))["runner"]
 runner.fixed()
 runner.HERE, runner.WORK = HERE, WORK
-runner.BASE, runner.TRACE = HERE / "baseline.json", HERE / "visible.jsonl"
+runner.BASE, runner.TRACE = HERE / "baseline-v2.json", HERE / "visible-v2.jsonl"
 runner.public, runner.variants, runner.record = public, variants, record
 runner.challenge = runpy.run_path(str(ROOT / "phase95g31/check.py"))["challenge"]
 
@@ -18,6 +18,7 @@ def guard():
     paths = [HERE / n for n in ("contract.md", "tree.py", "verify.py")]
     paths += [
         ROOT / "reference/src/plugin/tree.rs",
+        ROOT / "reference/src/buffer/directory.rs",
         ROOT / "phase95g34/verify.py",
         ROOT / "phase95g31/check.py",
     ]
@@ -28,8 +29,8 @@ def freeze():
     assert not runner.BASE.exists() and not runner.TRACE.exists()
     data = dict(
         inputs=guard(),
-        cohort=(WORK / "cohort").read_text(),
-        seed="2a31b4ada8ad4021b8e422a6cb06d0edafd20eb33c450e0b1030632f6699822a",
+        cohort=(WORK / "cohort-v2").read_text(),
+        seed="817ee7a94a0a8e3017d4852787c426837818408709a6a0e734700624a6ed696d",
     )
     for label, cases in (("public", public()), ("reserved", runner.reserved(data))):
         expected = None
@@ -41,6 +42,12 @@ def freeze():
                 runner.compare(expected, results)
             print(label, profile, len(cases), "twice", flush=True)
         if label == "public":
+            runner.compare(
+                list(map(json.loads, (HERE / "visible.jsonl").read_bytes().splitlines())),
+                expected[:7],
+            )
+            assert expected[-2]["rows"][0][0][1] == ["file", "éclair.txt"]
+            assert expected[-1]["rows"][0][0][1:] == [["file", "A│B.txt"], ["file", "▸z.txt"]]
             assert record(red("release"), cases[0], mutant=True)["rows"] != expected[0]["rows"]
             data["faults"] = runner.challenge(expected)
             trace = b"".join(runner.encode(row) + b"\n" for row in expected)

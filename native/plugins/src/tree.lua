@@ -44,7 +44,13 @@ function red.ui.create_panel(id, options)
     -- The ordinary dialog scheduler drains list and availability callbacks
     -- before publishing the final tree. Never send loading or stale children.
     work.dialog = { task = coroutine.create(function()
-        assert(active.ready and active.focused and active.model == active.entries)
+        local model = active.model
+        assert(active.focused and model.path == "." and model.truncated == active.truncated)
+        assert(#model.entries == #active.entries)
+        for i, original in ipairs(active.entries) do
+            local entry = model.entries[i]
+            assert(entry.name == original[1] and entry.path == original[2] and entry.kind == original[3])
+        end
         local reply = request("UpdateTreePanel", {
             id = id, width = active.width, count = #active.entries, truncated = active.truncated,
         })
@@ -75,7 +81,12 @@ end
 function panel.capture(listing)
     local active = view(panel.panel)
     assert(not active.entries and listing.path == "." and listing.error == null)
-    active.entries, active.truncated = listing.entries, listing.truncated
+    -- The guest can mutate its own tables before or after update_directory.
+    -- Keep just the ordered tuple of immutable strings until publication.
+    active.entries, active.truncated = {}, listing.truncated
+    for i, entry in ipairs(listing.entries) do
+        active.entries[i] = { entry.name, entry.path, entry.kind }
+    end
 end
 
 red.tree = {}
@@ -83,9 +94,7 @@ function red.tree.update_directory(id, _, children, expanded, selected, clipboar
     local active = view(id)
     assert(#expanded == 1 and expanded[1] == "." and #selected == 0 and #clipboard == 0
         and root == "" and #statuses == 0 and not matches and #children <= 1)
-    local entry = children[1]
-    active.ready = entry and entry.path == "." and entry.truncated == active.truncated
-    active.model = entry and entry.entries
+    active.model = children[1]
 end
 
 return panel

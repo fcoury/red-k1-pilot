@@ -35,6 +35,35 @@ pub unsafe extern "C" fn red_text_width(input: *const u8, len: usize) -> usize {
     std::str::from_utf8(bytes).map_or(usize::MAX, display_width)
 }
 
+/// Red sorts directory names using whole-string Unicode lowercase.
+///
+/// # Safety
+/// The input and output regions must be valid for len and capacity bytes.
+#[no_mangle]
+pub unsafe extern "C" fn red_lowercase(
+    input: *const u8,
+    len: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    if input.is_null() || out.is_null() || len > 4096 {
+        return usize::MAX;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(input, len) };
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return usize::MAX;
+    };
+    let lower = text.to_lowercase();
+    if lower.len() > capacity {
+        return usize::MAX;
+    }
+    unsafe { std::ptr::copy_nonoverlapping(lower.as_ptr(), out, lower.len()) };
+    lower.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,5 +82,16 @@ mod tests {
         assert_eq!(unsafe { red_text_width(std::ptr::null(), 0) }, 0);
         assert_eq!(unsafe { red_text_width(std::ptr::null(), 1) }, usize::MAX);
         assert_eq!(unsafe { red_text_width([255].as_ptr(), 1) }, usize::MAX);
+    }
+
+    #[test]
+    fn lowercase_can_expand_and_never_writes_a_partial_name() {
+        let name = "İΣ";
+        let mut bytes = [0; 8];
+        let mut lower =
+            |n| unsafe { red_lowercase(name.as_ptr(), name.len(), bytes.as_mut_ptr(), n) };
+        assert_eq!(lower(4), usize::MAX);
+        let n = lower(8);
+        assert_eq!(&bytes[..n], "i\u{307}ς".as_bytes());
     }
 }

@@ -58,6 +58,20 @@ fn _directory-path(path: string): result[string, string] {
   :ok string/join(parts, "/")
 }
 
+// Red lowercases whole names. Keep ASCII listings on the K1 fast path.
+fn _directory-key(name: string): string {
+  let key = string-builder/new()
+  for c in name {
+    if not c.is-ascii() {
+      let bytes = mem/current-arena().alloc-buffer[u8](name.len() * 3)
+      let n = plugin-unicode/lowercase(name.data-ptr(), name.len(), bytes.data-ptr(), bytes.len())
+      return if n >= 0 string/wrap-byte-buffer(bytes.take(n)) else name
+    }
+    key.write-char(c.to-ascii-lower())
+  }
+  key.build()
+}
+
 // Count starts in a validated file. A byte regex can split a scalar,
 // in which case its partial prefix counts as one replacement character.
 fn _detail-scalars(bytes: span[u8]): size {
@@ -215,10 +229,8 @@ ns for file-query {
     let prefix = if self.path.ends-with("/") self.path else "${self.path}/"
     let path = json/to-string("$prefix$name")
     let entry = `{"name":${json/to-string(name)},"path":$path,"kind":"$kind"}`
-    let key = string-builder/new()
-    for c in name { key.write-char(c.to-ascii-lower()) }
     let display: ?dialog-item = if (self.tree == :listing) :some (.0 | .{ label = name }) else :none
-    self._add(if directory 0 else 1, key.build(), self.total, entry, display)
+    self._add(if directory 0 else 1, _directory-key(name), self.total, entry, display)
   }
 
   fn _record-match(*self, root: string, text: string): bool {

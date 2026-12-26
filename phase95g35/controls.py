@@ -5,7 +5,21 @@ import sys
 import subprocess
 import tempfile
 from pathlib import Path
-from tree import ROOT, WORK, public, setup, launch, start, wait, keys, command, end, frame, GRANT
+from tree import (
+    ROOT,
+    WORK,
+    public,
+    setup,
+    launch,
+    start,
+    wait,
+    keys,
+    command,
+    end,
+    frame,
+    GRANT,
+    red,
+)
 from terminal import configure, environment
 
 sys.path.insert(0, str(ROOT / "phase95g30"))
@@ -45,6 +59,13 @@ def exercise(exe, vm, case):
         (folder / ".gitignore").write_text("ignored\n")
         (folder / "ignored").touch()
         (folder / "link").symlink_to(home / "note.txt")
+        if case == "reorder":
+            (folder / "a.txt").touch()
+            path = home / "neotree/navigation.lua"
+            key = "local entries = listing.entries"
+            path.write_text(
+                path.read_text().replace(key, key + "; entries[1],entries[2]=entries[2],entries[1]")
+            )
         relay(home, [None, None], vm, "observe")
         peer = home / ".relay"
         args[args.index("--plugin-host") + 1] = str(peer)
@@ -71,6 +92,7 @@ def exercise(exe, vm, case):
                 "absent": "Unknown plugin command",
                 "swap": "File access denied",
                 "forged": "Invalid dialog parameters",
+                "reorder": "Plugin command failed",
             }.get(case)
             if error:
                 wait(run, lambda s: error in s[-1] and s[0].strip() == "1 original")
@@ -99,7 +121,7 @@ def exercise(exe, vm, case):
             m["response"]["value"] for m in requests if "response" in m and m["response"].get("ok")
         ]
         listings = [v for v in responses if v and "entries" in v]
-        assert len(listings) == (int(case == "forged") if error else 2)
+        assert len(listings) == (int(case in ("forged", "reorder")) if error else 2)
         if not error:
             assert responses == [listings[0], None, listings[1], None]
         assert all(
@@ -108,11 +130,39 @@ def exercise(exe, vm, case):
         return case
 
 
+def ordinary(exe, vm):
+    with tempfile.TemporaryDirectory() as d:
+        home = Path(d).resolve()
+        case = next(c for c in public() if c["name"] == "case")
+        program, args, cfg = setup(home, case, exe, vm)
+        plugins = home if vm else home / "red/plugins"
+        (plugins / "neotree.lua").write_text("""local r=require("red")
+r.command{name="Names",run=function()
+  r.workspace.list_directory(".",function(v)
+    r.ui.message(v.entries[1].name.." / "..v.entries[2].name)
+  end)
+end}""")
+        if vm:
+            args[args.index(GRANT[-1])] = "neotree/Names"
+        with launch(program, home, args, settings=cfg) as run:
+            start(run)
+            if vm:
+                wait(run, lambda s: "Loaded neotree" in s[-1])
+            command(run, "Names")
+            wait(run, lambda s: s[-1].strip() == "éclair.txt / Émile.txt")
+            end(run)
+    return "ordinary"
+
+
 def test(exe, vm):
-    return [exercise(exe, vm, k) for k in ("allowed", "generic", "absent", "swap", "forged")]
+    return [ordinary(exe, vm)] + [
+        exercise(exe, vm, k) for k in ("allowed", "generic", "absent", "swap", "forged", "reorder")
+    ]
 
 
 if __name__ == "__main__":
+    for profile in ("debug", "release"):
+        ordinary(red(profile), None)
     result = {}
     for mode in host.MODES:
         result[mode] = test(host.program(mode), host.worker(mode))

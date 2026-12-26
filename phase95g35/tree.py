@@ -1,7 +1,6 @@
 """Run the unchanged tree command in a real editor with its home outside the listing."""
 
 import random
-import re
 import sys
 import tempfile
 import time
@@ -30,6 +29,8 @@ def public():
         sample("unicode", ["雪.txt"], ["j", "k"]),
         sample("folder", ["samples/"], ["k", "j"]),
         sample("sorted", ["Zoo/", "abc/", "file 2.txt", "B.doc"], ["j", "j", "j"]),
+        sample("case", ["Émile.txt", "éclair.txt"], ["j"]),
+        sample("literal", ["▸z.txt", "A│B.txt"], ["Down"]),
     ]
 
 
@@ -87,21 +88,29 @@ def frame(run, vm):
     selected = []
     labels = []
     for i, line in enumerate(screen[:-2]):
-        left, divider, _ = line.partition("│")
+        left, divider, _ = line.rpartition("│")
         assert divider
-        title = left.strip()
-        if not title:
+        left = left.rstrip()
+        if not left:
             continue
-        if vm and title.startswith("›"):
-            selected.append(i)
-            title = title[1:].strip()
-        kind = "root" if not i else ("directory" if title[0] in "▸\ue5ff" else "file")
-        name = re.sub(r"^[▾▸\ue000-\uf8ff\U000f0000-\U0010ffff]\s*", "", title)
+        if vm:
+            if left.startswith("›"):
+                selected.append(i)
+            directory = left[1:5] == "  ▸ "
+            assert left[1:3] == "▾ " if not i else directory or left[1:5] == "    "
+            name = left[5:] if i else left[3:]
+        else:
+            icon, space, name = left.lstrip().partition(" ")
+            assert icon and space
+            directory = icon == "\ue5ff"
+        kind = "root" if not i else ("directory" if directory else "file")
         assert name and "Loading..." not in name
         labels.append([kind, name])
     if not vm:
         selected = [
-            i for i, r in enumerate(rows(run, True)[:-2]) if "48;2;97;97;102m" in r.split("│")[0]
+            i
+            for i, r in enumerate(rows(run, True)[:-2])
+            if "48;2;97;97;102m" in r.rpartition("│")[0]
         ]
     assert len(selected) == 1 and "second" in screen[1]
     return [labels, selected[0]]

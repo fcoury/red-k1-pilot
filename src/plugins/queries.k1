@@ -2,6 +2,7 @@ ns(lib("redunicode")) plugin-unicode {
   // Borrow the request's UTF-8 for this call only. The bridge returns
   // usize::MAX (negative in K1's signed size) for invalid input.
   fn(extern("red_text_width")) text-width(input: ptr, len: size): size
+  fn(extern("red_lowercase")) lowercase(input: ptr, len: size, out: ptr, capacity: size): size
 }
 
 // The wire mixes three different units. Cursor x is a grapheme offset,
