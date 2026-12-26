@@ -917,6 +917,7 @@ fn _run(args: span[string]): status {
     },
     dimensions = .{ width = 80, height = 24 },
   }
+  if git-owner.non-empty() { session.plugins.services.git-root = host/git-status-pin(session.root.to-c()) }
   let run = _launch(session.&, settings, config-path, state-path, paths.as-span(), server)
   let accepted = run is :ok and session.quit
   let closed = session.close(accepted)

@@ -136,14 +136,21 @@ def arguments(vm, repo):
     ]
 
 
-def dashboard(screen):
+def dashboard(screen, reference=False):
     assert screen[0].strip() == "Git" and "(no upstream)" in screen[1]
+    if reference:
+        assert screen[2].strip() == "› Changes"
+        stop = next(i for i, line in enumerate(screen) if line.startswith("─"))
+        body = screen[3:stop]
+    else:
+        assert screen[-1].strip() == "q/Esc close  j/k move"
+        body = screen[2:-1]
     result = []
     selected = 0
-    for r in screen[2:]:
+    for r in body:
         line = r.strip()
-        if line.startswith("─"):
-            break
+        if not line:
+            continue
         if line == "Working tree clean" or line.startswith("▾ "):
             result.append(" ".join(line.split()))
         elif re.search(r"  [+~?!R−]$", line):
@@ -151,8 +158,11 @@ def dashboard(screen):
                 assert not selected
                 selected = len(result) + 1
                 line = line[1:].strip()
-            line = re.sub(r"^[\ue000-\uf8ff\U000f0000-\U0010ffff]\s+", "", line)
+            if reference:
+                line = re.sub(r"^[\ue000-\uf8ff\U000f0000-\U0010ffff]\s+", "", line)
             result.append(" ".join(line.split()))
+        else:
+            raise ValueError("unexpected Git workspace row")
     assert result and (selected or result == ["Working tree clean"])
     return dict(branch=screen[1].strip(), rows=result, selected=selected)
 
@@ -181,7 +191,7 @@ def record(exe, c, vm=None, mutant=False):
             )
             data = json.loads(reply)["data"]
             assert "SpawnProcess" in data["calls"] and "UpdateWorkspace" in data["calls"]
-            view = dashboard(data["screen"])
+            view = dashboard(data["screen"], reference=True)
         else:
             with launch(exe, root, arguments(vm, repo)) as run:
                 start(run)

@@ -376,7 +376,7 @@ ns for plugin-host {
         if args.non-empty() and not command.arguments { return :err UNKNOWN_PLUGIN_COMMAND }
         let grant = "${item.owner}/$token"
         let reader = item.reader
-        if reader != :inactive or token == "GitDashboard" or
+        if reader != :inactive or (token == "GitDashboard" and self.git-source.path.non-empty()) or
             (token == "AgentHistory" and self.history-source.path.non-empty()) {
           if not self.permits-reader(item) { return :err UNKNOWN_PLUGIN_COMMAND }
         }

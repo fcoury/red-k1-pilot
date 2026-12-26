@@ -23,7 +23,10 @@ ns for grid {
       self.row(2 + rows).fill(.{ text = "─", style = DIALOG_EDGE })
       top = rows + 3
     }
-    let first = _back(view.selected, rows)
+    // Keep a trailing limit notice visible at the last selectable row.
+    let through = if view.rows-only and view.selected + 1 == view.rows.len() and
+        view.rows.[view.selected].disabled view.rows.len() else view.selected
+    let first = _back(through, rows)
     for i in first.until((first + rows).min(view.rows.len())) {
       let row = view.rows.[i]
       let y = 2 + i - first

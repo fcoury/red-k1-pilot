@@ -1,5 +1,7 @@
 # G.34 · Git status in a read-only workspace
 
+**Observation revision 2.** Preserve the first baseline at 065b221. Require the original public trace byte for byte. Reject unexpected status, error and loading rows inside the comparison area. Check the entire K1 list and its read-only footer. Compare the Rust list above the diff divider. Only score the fresh second cohort, commitment 6511bb1e30d8700303b4d2489af616e8b04aa4fe3ffe95707e45bd06df45dc41. Recheck the original directory and metadata identities, reject redirected metadata and keep the truncation notice reachable.
+
 Use the shipped git.lua and its adjacent modules at Red 705bf1bd203f49d99aeedd9468bad19a1ffa54bd without edits. Only disposable private local repositories. The fixture builder creates a repository and edits its files before invocation. During the command, check worktree and Git metadata for changes. Never use user repositories or accounts.
 
 - One explicit `--grant-git-status OWNER/GitDashboard` for a direct startup Lua script. Use the read-only command and modal owners from G.33. No combination with other permissions for this owner. No authority from configuration, discovery or reload. Leave other commands and listeners inactive.

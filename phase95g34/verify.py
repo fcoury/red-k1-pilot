@@ -3,14 +3,14 @@
 import json
 import runpy
 import sys
-from dashboard import HERE, ROOT, WORK, public, variants, record
+from dashboard import HERE, ROOT, WORK, public, variants, record, dashboard
 
 sys.path.insert(0, str(ROOT / "phase95g33"))
 prior = runpy.run_path(str(ROOT / "phase95g33/verify.py"))
 runner = prior["runner"]
 runner.fixed()
 runner.HERE, runner.WORK = HERE, WORK
-runner.BASE, runner.TRACE = HERE / "baseline.json", HERE / "visible.jsonl"
+runner.BASE, runner.TRACE = HERE / "baseline-v2.json", HERE / "visible.jsonl"
 runner.public, runner.variants, runner.record = public, variants, record
 
 
@@ -28,12 +28,31 @@ def guard():
     }
 
 
+def challenge(rows):
+    count = prior["challenge"](rows)
+    for extra in (
+        "Git status failed",
+        "Git status stale: failure",
+        "Loading diff…",
+        "extra.txt  D",
+    ):
+        try:
+            dashboard(
+                ["Git", rows[0]["branch"], "Working tree clean", extra, "q/Esc close  j/k move"]
+            )
+        except ValueError:
+            count += 1
+            continue
+        raise AssertionError("accepted extra workspace message")
+    return count
+
+
 def freeze():
-    assert not runner.BASE.exists() and not runner.TRACE.exists()
+    assert not runner.BASE.exists()
     data = dict(
         inputs=guard(),
-        cohort=(WORK / "cohort").read_text(),
-        seed="89a12e11c40f03cad10df24afdfd9a533c70dedcc2bf7570a221770fe05ac8d6",
+        cohort=(WORK / "cohort-v2").read_text(),
+        seed="6511bb1e30d8700303b4d2489af616e8b04aa4fe3ffe95707e45bd06df45dc41",
     )
     for label, cases in (("public", public()), ("reserved", runner.reserved(data))):
         expected = None
@@ -51,12 +70,12 @@ def freeze():
             trace = b"".join(runner.encode(row) + b"\n" for row in expected)
             data["trace"] = runner.digest(trace)
         data[label] = runner.receipts(cases, expected)
-    runner.TRACE.write_bytes(trace)
+    assert runner.TRACE.read_bytes() == trace
     runner.BASE.write_text(json.dumps(data, indent=2) + "\n")
     runner.fixed()
 
 
-runner.guard = guard
+runner.guard, runner.challenge = guard, challenge
 if __name__ == "__main__":
     if "--freeze" in sys.argv:
         freeze()

@@ -87,6 +87,7 @@ ns for plugin-job {
 // Only scalar IDs and native job handles survive a turn. A generation
 // owns its jobs and timers, never a name or a position in the registry.
 type plugin-services = {
+  git-root: ptr,
   serial: u64,
   timers: list[plugin-timer],
   jobs: list[plugin-job],
@@ -98,6 +99,7 @@ ns for plugin-services {
 
   fn release(*self) {
     for job in self.jobs { host/job-close(job.handle) }
+    if not self.git-root.is-null() { host/git-status-unpin(self.git-root) }
     self.jobs.inner-buffer().free-in(heap)
     self.timers.inner-buffer().free-in(heap)
     self.* = .0
@@ -183,7 +185,7 @@ ns for plugin-services {
       :git-status id -> {
         if id == 0 or count != 0 { return :err PROCESS_FAILED }
         request = id
-        host/git-status-start(root.to-c())
+        host/git-status-start(root.to-c(), self.git-root)
       },
     }
     if handle.is-null() { return :err PROCESS_FAILED }

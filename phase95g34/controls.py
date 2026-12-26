@@ -1,6 +1,7 @@
 """Exercise the installed dashboard and probe the process boundary in disposable repos."""
 
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -45,6 +46,9 @@ def exercise(exe, vm, case):
             (repo / ".gitattributes").write_text("* filter=trial\n")
         elif case == "redirect":
             (meta / "commondir").write_text("..\n")
+        elif case == "link":
+            (meta / "info").mkdir(exist_ok=True)
+            (meta / "info/exclude").symlink_to(root / "note.txt")
         elif case == "forged":
             peer = root / ".relay"
             peer.write_text(
@@ -65,6 +69,9 @@ def exercise(exe, vm, case):
             wait(
                 run, lambda s: ("Plugin load failed" if case == "absent" else "Loaded git") in s[-1]
             )
+            if case == "swap":
+                repo.rename(root / "old")
+                shutil.copytree(root / "old", repo)
             command(run, "GitDashboard")
             if case != "allowed":
                 wait(run, lambda s: error in s[-1] and s[0].strip() == "1 original")
@@ -102,8 +109,28 @@ def exercise(exe, vm, case):
 
 
 def test(exe, vm):
-    return [
-        exercise(exe, vm, k) for k in "allowed absent config redirect forged broken unsafe".split()
+    with fixture(public()[1]) as (root, repo):
+        for n in range(501):
+            (repo / f"x{n:03d}").touch()
+        before = contents(repo)
+        with launch(exe, root, arguments(vm, repo)) as run:
+            wait(run, lambda s: "Loaded git" in s[-1])
+            command(run, "GitDashboard")
+            wait(run, lambda s: any("x000" in r for r in s))
+            keys(run, ["j" * 501])
+            wait(
+                run,
+                lambda s: any("status limited to 500 entries" in r for r in s)
+                and any(r.startswith("›x499") for r in s),
+                seconds=12,
+            )
+            keys(run, ["q"])
+            wait(run, lambda s: "NORMAL" in s[-2])
+            end(run)
+        assert contents(repo) == before
+    return ["limit"] + [
+        exercise(exe, vm, k)
+        for k in "allowed absent config redirect link swap forged broken unsafe".split()
     ]
 
 

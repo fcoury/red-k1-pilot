@@ -54,6 +54,16 @@ fn(test-runtime) isolates-git-status-from-general-command-grants() {
   assert(session.awaiting-workspace())
 }
 
+fn(test-runtime) keeps-ordinary-dashboard-commands-outside-the-status-grant() {
+  let session = _state-session(.0)
+  defer session.release()
+  let item = plugin/new("ordinary", "/ordinary.lua", ptr/null)
+  item.register(_json(`{"id":1,"commands":[{"name":"GitDashboard","agent":false,"arguments":false}],"events":[]}`)).!
+  session.plugins.activate(item).!
+  let target = session.plugins.resolve("GitDashboard", "", false).!
+  assert(target.reader == :inactive)
+}
+
 fn(test-runtime) moves-locally-across-git-status-sections() {
   let data = _json(`{"id":"git-dashboard","title":"Git","header":"pilot","filter":"","selected":2,"detail":[],
     "rows":[{"id":"section:staged","left":"Staged","right":"","selectable":false},

@@ -1,5 +1,6 @@
 // Byte transport for explicitly granted line-oriented plugin tools.
 // K1 owns the grant, event destinations, deadlines and total output budget.
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -100,38 +101,82 @@ struct plugin_job *red_job_start(const char *exe, const char *root, const char *
     return start_job(exe, root, args, length, -1);
 }
 
-// Only private disposable roots. Do not discover a parent repository, read
-// configuration (including filter drivers), or follow a linked worktree.
-struct plugin_job *red_git_status_start(const char *root) {
+// The status grant owns both descriptors from startup until service teardown.
+// A new tree at either path must never inherit the original grant.
+struct status_root { int dir, git; };
+static const int dir_flags = O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW_ANY;
+
+struct status_root *red_git_status_pin(const char *root) {
+    if (!root || strncmp(root, "/private/tmp/", 13)) return NULL;
+    int dir = open(root, dir_flags);
+    if (dir < 0) return NULL;
+    int git = openat(dir, ".git", dir_flags);
+    struct status_root *pin = git < 0 ? NULL : malloc(sizeof *pin);
+    if (pin) *pin = (struct status_root){dir, git};
+    else {
+        if (git >= 0) close(git);
+        close(dir);
+    }
+    return pin;
+}
+
+void red_git_status_unpin(struct status_root *pin) {
+    if (!pin) return;
+    close(pin->git);
+    close(pin->dir);
+    free(pin);
+}
+
+// Git reads more than the index (including info/exclude, attributes and refs).
+// Bound this walk to small local fixtures and fail closed on redirected metadata.
+static int private_metadata(int fd, int depth, int *remaining) {
+    if (!depth) return 0;
+    int copy = openat(fd, ".", dir_flags);
+    if (copy < 0) return 0;
+    DIR *dir = fdopendir(copy);
+    if (!dir) { close(copy); return 0; }
+    int ok = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) { ok = !errno; break; }
+        const char *name = entry->d_name;
+        if (!strcmp(name, ".") || !strcmp(name, "..")) continue;
+        struct stat st;
+        if (--*remaining < 0 || fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) ||
+            st.st_uid != geteuid() || (st.st_mode & 022)) break;
+        if (S_ISREG(st.st_mode) && st.st_nlink == 1) continue;
+        if (!S_ISDIR(st.st_mode)) break;
+        int child = openat(fd, name, dir_flags);
+        if (child < 0) break;
+        int valid = private_metadata(child, depth-1, remaining);
+        close(child);
+        if (!valid) break;
+    }
+    closedir(dir);
+    return ok;
+}
+
+// Never discover a parent repo, read filter configuration or allow alternate objects.
+struct plugin_job *red_git_status_start(const char *root, const struct status_root *pin) {
     static const char args[] = "--no-pager\0--no-optional-locks\0--no-lazy-fetch\0"
         "--git-dir=.git\0--work-tree=.\0-c\0core.hooksPath=/dev/null\0-c\0core.fsmonitor=false\0"
         "status\0--porcelain=v2\0--branch\0--show-stash\0-z\0--untracked-files=all\0--ignore-submodules=all";
-    if (!root || strncmp(root, "/private/tmp/", 13)) return NULL;
-    int flags = O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW_ANY;
-    int dir = open(root, flags);
-    if (dir < 0) return NULL;
-    int git = openat(dir, ".git", flags);
-    struct plugin_job *job = NULL;
-    struct stat st;
+    if (!root || !pin) return NULL;
+    int dir = pin->dir, git = pin->git, remaining = 4096;
+    struct stat st, current;
     char path[PATH_MAX];
-    if (git < 0 || fcntl(dir, F_GETPATH, path) || strcmp(path, root) ||
+    if (fcntl(dir, F_GETPATH, path) || strcmp(path, root) ||
         fstat(dir, &st) || st.st_uid != geteuid() || (st.st_mode & 077) ||
-        fstat(git, &st) || st.st_uid != geteuid() || (st.st_mode & 022)) goto done;
+        fstat(git, &st) || st.st_uid != geteuid() || (st.st_mode & 022) ||
+        fstatat(dir, ".git", &current, AT_SYMLINK_NOFOLLOW) ||
+        current.st_dev != st.st_dev || current.st_ino != st.st_ino ||
+        !private_metadata(git, 16, &remaining)) return NULL;
     const char *absent[] = {"config", "config.worktree", "commondir", "gitdir", "modules",
                             "objects/info/alternates", "objects/info/http-alternates", NULL};
     for (size_t i = 0; absent[i]; i++)
-        if (!fstatat(git, absent[i], &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT) goto done;
-    if (fstatat(git, "HEAD", &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) ||
-        fstatat(git, "objects", &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode) ||
-        fstatat(git, "refs", &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode)) goto done;
-    if (!fstatat(git, "index", &st, AT_SYMLINK_NOFOLLOW)) {
-        if (!S_ISREG(st.st_mode)) goto done;
-    } else if (errno != ENOENT) goto done;
-    job = start_job("/usr/bin/git", root, args, sizeof args, dir);
-done:
-    if (git >= 0) close(git);
-    close(dir);
-    return job;
+        if (!fstatat(git, absent[i], &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT) return NULL;
+    return start_job("/usr/bin/git", root, args, sizeof args, dir);
 }
 
 static int emit_line(struct job_stream *s, unsigned char *out) {
