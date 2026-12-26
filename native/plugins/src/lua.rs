@@ -18,6 +18,8 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+pub(super) const HEAP_LIMIT: usize = 64 * 1024 * 1024;
+
 // Decode the full table, not just Lua's sequence prefix. A table with
 // integer keys must be a dense sequence. Charge repeated references too.
 pub(super) fn decode(lua: &Lua, value: mlua::Value) -> Reply {
@@ -25,12 +27,44 @@ pub(super) fn decode(lua: &Lua, value: mlua::Value) -> Reply {
 }
 
 fn decode_bounded(lua: &Lua, value: mlua::Value, budget: usize) -> Reply {
-    fn read(lua: &Lua, value: mlua::Value, remaining: &mut usize, depth: u8) -> Option<Value> {
+    Decode {
+        remaining: budget,
+        local_json: false,
+        path: Vec::new(),
+    }
+    .read(lua, value)
+    .ok_or("Invalid result")
+}
+
+pub(super) fn decode_for_json(lua: &Lua, value: mlua::Value) -> Reply {
+    Decode {
+        remaining: HEAP_LIMIT,
+        local_json: true,
+        path: Vec::new(),
+    }
+    .read(lua, value)
+    .ok_or("Invalid result")
+}
+
+struct Decode {
+    remaining: usize,
+    local_json: bool,
+    path: Vec<*const std::ffi::c_void>,
+}
+
+impl Decode {
+    fn read(&mut self, lua: &Lua, value: mlua::Value) -> Option<Value> {
         use mlua::Value as V;
-        if depth >= 64 {
+        // Local JSON counts tables for depth and charges each expanded host
+        // value. Other callers count all levels and charge one byte per node.
+        let bytes = if self.local_json {
+            size_of::<husk::HostValue>()
+        } else if self.path.len() >= 64 {
             return None;
-        }
-        *remaining = remaining.checked_sub(1)?;
+        } else {
+            1
+        };
+        self.remaining = self.remaining.checked_sub(bytes)?;
         match value {
             V::Nil => Some(Value::Null),
             V::LightUserData(p) if p.0.is_null() => Some(Value::Null),
@@ -38,13 +72,18 @@ fn decode_bounded(lua: &Lua, value: mlua::Value, budget: usize) -> Reply {
             V::Number(v) => serde_json::Number::from_f64(v).map(Value::Number),
             V::Integer(v) => Some(v.into()),
             V::String(s) => {
-                *remaining = remaining.checked_sub(s.as_bytes().len())?;
+                self.remaining = self.remaining.checked_sub(s.as_bytes().len())?;
                 Some(Value::String(s.to_str().ok()?.to_string()))
             }
             V::Table(table) => {
+                let ptr = table.to_pointer();
+                if self.path.len() >= 64 || self.path.contains(&ptr) {
+                    return None;
+                }
+                self.path.push(ptr);
                 let len = table.raw_len();
-                if len != 0 || table.metatable() == Some(lua.array_metatable()) {
-                    if len > *remaining {
+                let data = if len != 0 || table.metatable() == Some(lua.array_metatable()) {
+                    if len > self.remaining / bytes {
                         return None;
                     }
                     let mut data = Vec::new();
@@ -53,34 +92,31 @@ fn decode_bounded(lua: &Lua, value: mlua::Value, budget: usize) -> Reply {
                         if item.is_nil() {
                             return None;
                         }
-                        data.push(read(lua, item, remaining, depth + 1)?);
+                        data.push(self.read(lua, item)?);
                     }
                     for pair in table.pairs::<V, V>() {
                         if !matches!(pair.ok()?.0,V::Integer(i) if i>0 && i as usize<=len) {
                             return None;
                         }
                     }
-                    Some(Value::Array(data))
+                    Value::Array(data)
                 } else {
                     let mut data = serde_json::Map::new();
                     for pair in table.pairs::<V, V>() {
                         let (V::String(k), v) = pair.ok()? else {
                             return None;
                         };
-                        *remaining = remaining.checked_sub(k.as_bytes().len())?;
-                        data.insert(
-                            k.to_str().ok()?.to_string(),
-                            read(lua, v, remaining, depth + 1)?,
-                        );
+                        self.remaining = self.remaining.checked_sub(k.as_bytes().len())?;
+                        data.insert(k.to_str().ok()?.to_string(), self.read(lua, v)?);
                     }
-                    Some(Value::Object(data))
-                }
+                    Value::Object(data)
+                };
+                self.path.pop();
+                Some(data)
             }
             _ => None,
         }
     }
-    let mut budget = budget;
-    read(lua, value, &mut budget, 0).ok_or("Invalid result")
 }
 
 struct Command {
@@ -607,7 +643,7 @@ impl Plugin {
             StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE,
             LuaOptions::default(),
         )?;
-        lua.set_memory_limit(64 * 1024 * 1024)?;
+        lua.set_memory_limit(HEAP_LIMIT)?;
         let meter = Arc::new(AtomicUsize::new(0));
         let count = meter.clone();
         lua.set_global_hook(
@@ -1504,5 +1540,103 @@ impl Drop for Plugin {
             }
             let _ = self.hook("deactivate", None);
         }
+    }
+}
+
+#[cfg(test)]
+mod codec_tests {
+    use super::*;
+    use mlua::Value as V;
+
+    fn plugin() -> Plugin {
+        let source = r#"require("red").command{name="Probe", run=function() end}"#;
+        Plugin::prepare(source, false, None, BTreeMap::new(), &Value::Null).unwrap()
+    }
+
+    #[test]
+    fn empty_arrays_have_the_vm_tag_and_keep_table_identity() -> Result<()> {
+        let vm = plugin();
+        let array: Function = vm.ctx.get("array")?;
+        let tag = vm.lua.array_metatable();
+        let fresh: Table = array.call(())?;
+        let input = vm.lua.create_table()?;
+        let alias: Table = array.call(input.clone())?;
+        assert_eq!(alias, input);
+        assert_ne!(fresh, input);
+        assert_eq!(fresh.metatable().as_ref(), Some(&tag));
+        assert_eq!(input.metatable().as_ref(), Some(&tag));
+
+        let codec: Table = vm.ctx.get("json")?;
+        let decode: Function = codec.get("decode")?;
+        let nested: Table = decode.call("[[],{}]")?;
+        assert_eq!(nested.metatable().as_ref(), Some(&tag));
+        assert_eq!(nested.get::<Table>(1)?.metatable(), Some(tag));
+        assert_eq!(nested.get::<Table>(2)?.metatable(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn local_json_limits_do_not_change_outbound_payloads() -> Result<()> {
+        let vm = plugin();
+        let codec: Table = vm.ctx.get("json")?;
+        let encode: Function = codec.get("encode")?;
+        let parse: Function = codec.get("decode")?;
+        for len in [LIMIT - 1, LIMIT, 512 * 1024] {
+            let text = "x".repeat(len);
+            let quoted = format!(r#""{text}""#);
+            assert_eq!(encode.call::<String>(text.as_str())?, quoted);
+            let parsed = parse.call::<V>(quoted)?;
+            assert_eq!(decode(&vm.lua, parsed.clone()).is_ok(), len < LIMIT);
+            assert_eq!(parsed, V::String(vm.lua.create_string(text)?));
+        }
+
+        let nested = |n| format!("{}0{}", "[".repeat(n), "]".repeat(n));
+        let data = parse.call::<V>(nested(64))?;
+        assert!(decode(&vm.lua, data.clone()).is_err());
+        assert_eq!(encode.call::<String>(data)?, nested(64));
+        assert!(encode.call::<V>(parse.call::<V>(nested(65))?).is_err());
+        assert!(parse.call::<V>(nested(127)).is_ok());
+        assert!(parse.call::<V>(nested(128)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn json_charges_shared_objects_per_occurrence_and_rejects_cycles() -> Result<()> {
+        let lua = Lua::new();
+        let pair: V = lua.load("local t = {x='abc'}; return {t,t}").eval()?;
+        let read = |remaining| {
+            Decode {
+                remaining,
+                local_json: true,
+                path: Vec::new(),
+            }
+            .read(&lua, pair.clone())
+        };
+        let cost = 5 * size_of::<husk::HostValue>() + 2 * ("x".len() + "abc".len());
+        assert!(read(cost).is_some());
+        assert!(read(cost - 1).is_none());
+        for src in [
+            "local t = {}; t.x={t}; return t",
+            "return {1,x=2}",
+            "return {[2]=1}",
+        ] {
+            assert!(decode_for_json(&lua, lua.load(src).eval()?).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn json_parser_preserves_numeric_types_and_last_duplicate() -> Result<()> {
+        let vm = plugin();
+        let codec: Table = vm.ctx.get("json")?;
+        let parse: Function = codec.get("decode")?;
+        let values: Table =
+            parse.call(r#"[{"x":0,"x":null},9223372036854775807,9223372036854775808,-0]"#)?;
+        assert_eq!(values.get::<Table>(1)?.get::<V>("x")?, vm.lua.null());
+        assert!(matches!(values.get::<V>(2)?, V::Integer(i64::MAX)));
+        assert!(matches!(values.get::<V>(3)?, V::Number(_)));
+        assert!(matches!(values.get::<V>(4)?, V::Number(n) if n.is_sign_negative()));
+        assert!(parse.call::<V>("[0] true").is_err());
+        Ok(())
     }
 }
