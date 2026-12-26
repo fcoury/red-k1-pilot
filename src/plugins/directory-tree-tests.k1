@@ -1,0 +1,78 @@
+fn(test) scopes-directory-tree-catalogs-to-one-explicit-command() {
+  let host: plugin-host = .0 | .{ file-grants = ["demo/Explore", "other/Browse"], file-root = :some .0 }
+  let item = plugin/new("demo", "/demo.lua", ptr/null)
+  defer item.storage.release()
+  let command = `{"name":"Explore","agent":false,"arguments":false}`
+  let ordinary = _json(`{"id":1,"commands":[$command],"events":[]}`)
+  let panel = _with-field(ordinary, "directory_panel", :str "custom-list")
+  assert(item.register(panel) is :err)
+  item.directory-command = host.directory-command(item.owner)
+  item.explicit-startup = true
+  item.register(ordinary).!
+  assert(item.reader == :inactive)
+  assert(item.register(_with-field(ordinary, "directory_panel", :str "a/b")) is :err)
+  item.register(panel).!
+  assert(item.reader == :tree and host.permits-reader(item))
+  host.file-grants = ["demo/Explore", "demo/Other"]
+  assert(not host.permits-reader(item))
+  host.file-grants = ["demo/Other"]
+  assert(not host.permits-reader(item))
+}
+
+fn(test-runtime) binds-directory-tree-rows-to-the-listing-and-copies-them-before-close() {
+  let session: workspace = .0 | .{ dimensions = .{ width = 80, height = 24 }, root = resolve-root(".").! }
+  defer session.release()
+  let path = workspace-path(session.root, "雪.txt")
+  session.files.append-in(heap, opened-file/new(.0, session.dimensions, 0, path, :some "abc".span-bytes()))
+  let plugins = session.plugins.&
+  let identity: file-identity = .0
+  assert(host/scan-root-id(session.root.to-c(), identity.&) == 1)
+  let item = plugin/new("guest", "/guest.lua", ptr/null)
+  item.directory-command = "Browse"
+  item.explicit-startup = true
+  item.deadline = u64/max-value
+  let command = `{"name":"Browse","agent":false,"arguments":false}`
+  item.register(_json(`{"id":1,"commands":[$command],"events":[],"directory_panel":"left"}`)).!
+  plugins.activate(item).!
+  plugins.file-grants = ["guest/Browse"]
+  plugins.workspace-grants = plugins.file-grants
+  plugins.file-root = :some identity
+  session.invoke-plugin("Browse", false).!
+  let binding = plugins.queue.[0].documents
+  assert(session.awaiting-workspace() and not (binding.files or binding.workspace or binding.granted))
+  binding.calls = 1
+  let guest = plugins.active.[0]
+  assert(session._start-query(guest, binding.&, "ListDirectory", _json(`{"path":"src"}`)) is :err)
+  assert(session._start-query(guest, binding.&, "SearchWorkspaceContent", _json("{}")) is :err)
+  session._start-query(guest, binding.&, "ListDirectory", _json(`{"path":"."}`)).!
+  let query = plugins.query.!
+  query.close-scan()
+  query._entry("雪.txt", false)
+  query._entry("unsafe\t", false)
+  query._entry("docs", true)
+  let _ = query.response(session.root)
+  let params = _json(`{"id":"left","width":30,"count":2,"truncated":false}`)
+  assert(session._tree-dialog(guest, params) is :err)
+  query.tree = :ready
+  assert(session._tree-dialog(guest, _with-field(params, "width", :int 0)) is :err)
+  assert(session._tree-dialog(guest, _with-field(params, "count", :int 0)) is :err)
+  assert(session._tree-dialog(guest, _with-field(params, "id", :str "other")) is :err)
+  assert(session._tree-dialog(guest, _with-field(params, "truncated", :bool true)) is :err)
+  plugins.file-root = :some .0
+  assert(session._tree-dialog(guest, params) is :err)
+  plugins.file-root = :some identity
+  let prompt = session._tree-dialog(guest, params).!
+  plugins.dialog = :some prompt
+  plugins.close-query()
+  assert(prompt.view.selected == 3 and not plugins.queue.[0].fields.contains-string("雪"))
+  _dispatch-input(session.&, :paste "q".span-bytes())
+  _dispatch-input(session.&, :arrow 107)
+  let image = session.current().as-display().render(mem/current-arena())
+  image.put(48, 0, "雪", TEXT)
+  assert(not image.dialog(prompt))
+  assert(image.row(0).[1].text == "▾" and image.row(0).[30].text == "│")
+  assert(image.row(1).[0].text == "›" and image.row(1).[3].text == "▸" and image.row(2).[5].text == "雪")
+  assert(image.row(0).[35].text == "a" and image.row(0).[79].text == " ")
+  plugins.dismiss-dialog()
+  assert(session.current().as-display().render(mem/current-arena()).row(0).[4].text == "a")
+}

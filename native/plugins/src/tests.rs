@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn directory_views_require_a_command_grant_and_its_panel_listener() {
+    let mut msg = json!({"id":1,"language":"lua","owner":"browse","config":{"directory_command":"Browse"},
+        "source":r#"local r=require("red")
+        r.command{name="Browse",run=function() end}
+        r.command{name="Write",run=function() end}
+        r.on("panel:event:files",function() end)
+        r.lifecycle("before_exit",function() error("unexpected call") end)"#});
+    assert!(Guest::load(&msg, None).is_err());
+    msg["directory_command"] = "Browse".into();
+    let (_, catalog) = Guest::load(&msg, None).unwrap();
+    assert_eq!(
+        catalog,
+        json!({"commands":[{"name":"Browse","arguments":false,"agent":false}],
+        "directory_panel":"files","events":[]})
+    );
+    for name in ["discovered", "history", "git_status", "project_search"] {
+        let mut other = msg.clone();
+        other[name] = true.into();
+        assert!(Guest::load(&other, None).is_err());
+    }
+    msg["directory_command"] = "Missing".into();
+    assert!(Guest::load(&msg, None).is_err());
+    msg["source"] = "require('red').command{name='List',run=function() end}".into();
+    let (_, files) = Guest::load(&msg, None).unwrap();
+    assert!(files.get("directory_panel").is_none());
+    assert_eq!(files["commands"][0]["name"], "List");
+}
+
+#[test]
 fn history_only_registers_the_explicit_read_only_command() {
     let mut msg = json!({"id":1,"language":"lua","owner":"agent","config":{"history":true},
         "source":r#"local r=require('red')

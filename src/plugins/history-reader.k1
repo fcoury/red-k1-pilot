@@ -5,7 +5,8 @@ ns for workspace {
   // Leave typeahead in the decoder so only the modal can consume it.
   fn awaiting-workspace(self: *workspace): bool {
     if self.plugins.dialog.is-some() or
-        (self.plugins.history-source.path.is-empty() and self.plugins.git-source.path.is-empty()) { return false }
+        (self.plugins.history-source.path.is-empty() and self.plugins.git-source.path.is-empty() and
+          self.plugins.file-grants.is-empty()) { return false }
     for batch in self.plugins.queue {
       if batch.documents.reader != :inactive { return true }
     }
@@ -24,10 +25,16 @@ ns for workspace {
   fn _answer-reader(*self, item: plugin, batch: *plugin-batch, reply: rpc-value): status {
     if not self._current-reader(item, batch) { return :err COMMAND_FAILED }
     let previous = batch.documents.calls
-    let limit: size = if (item.reader == :git-status) 2 else 4096
+    let limit: size = if (item.reader == :history) 4096 else 2
     let call = _nested-call(reply, item.last-id, previous, limit).try
     let params = call.params
     batch.documents.calls = previous + 1
+    if item.reader == :tree {
+      if previous == 0 { return self._start-query(item, batch.documents.&, call.name, params) }
+      if call.name != "UpdateTreePanel" { return :err COMMAND_FAILED }
+      defer self.plugins.close-query()
+      return self._open-dialog(item, batch, :workspace, params)
+    }
     if item.reader == :git-status {
       if previous == 0 {
         require call.name == "SpawnProcess" and _git-status-request(params) else { return :err PROCESS_DENIED }

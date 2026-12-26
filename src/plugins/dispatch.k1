@@ -225,7 +225,7 @@ ns for workspace {
       self._advance-symbols(flow, item.*, batch).try
       return :ok :none
     }
-    if self.plugins.query is :some query {
+    if self.plugins.query is :some query and query.tree != :ready {
       self._advance-query(query, item.*, batch).try
       return :ok :none
     }

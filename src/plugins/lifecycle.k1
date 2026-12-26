@@ -96,7 +96,16 @@ ns for plugin-load {
       `,"project_panel_restore":true`
     } else ""
     let reader = if item.reader is {
-      :history -> `,"history":true`, :git-status -> `,"git_status":true`, :inactive -> "",
+      :history -> `,"history":true`,
+      :git-status -> `,"git_status":true`,
+      :tree -> return :err LOAD_FAILED,
+      :inactive -> {
+        if item.lua and item.explicit-startup and (not item.packaged) and access-fields.is-empty() and
+            owner != plugins.restore.owner and owner != plugins.save.owner {
+          item.directory-command = plugins.directory-command(owner)
+        }
+        if item.directory-command.non-empty() `,"directory_command":${json/to-string(item.directory-command)}` else ""
+      },
     }
     let fields = `"op":"load",$info,"config":$config,"source":${json/to-string(source)}$prepare$access-fields$restore$reader`
     if fields.len() > MAX_PLUGIN_PAYLOAD { return :err PLUGIN_TOO_LARGE }

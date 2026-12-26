@@ -645,7 +645,7 @@ fn _run(args: span[string]): status {
     if arg != "--process-arg" { accepting-args = false }
     if arg is {
       "--help" or "-h" -> return _send(HELP),
-      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.34)\n"),
+      "--version" or "-V" -> return _send("Red K1 pilot (Phase 9.5G.35)\n"),
       "--vim" -> { settings.model = :some false },
       "--helix" -> { settings.model = :some true },
       "--config" or "--root" or "--formatter" or "--lsp" or
@@ -943,7 +943,12 @@ fn _launch(session: *workspace, settings, config-path: ?string, state-path: stri
       startup.state-id = session.plugins.data.identity
     }
   }
-  if session.plugins.project-command.non-empty() or session.plugins.restore.owner.non-empty() or
+  if session.plugins.file-grants.non-empty() {
+    let identity: file-identity = .0
+    if host/scan-root-id(session.root.to-c(), identity.&) == 1 { session.plugins.file-root = :some identity }
+  }
+  if session.plugins.file-grants.non-empty() or session.plugins.project-command.non-empty() or
+      session.plugins.restore.owner.non-empty() or
       session.plugins.save.owner.non-empty() {
     let startup = session.plugins.restore.&
     startup.config-path = if _resolve(config-name) is :ok path path else config-name

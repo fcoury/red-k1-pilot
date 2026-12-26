@@ -4,6 +4,10 @@ ns(lib("redhost")) host {
   fn(extern("red_walk_next")) walk-next(walk: ptr, out: ptr, cap: size): i32
   fn(extern("red_walk_close")) walk-close(walk: ptr)
   fn(extern("red_scan_open")) scan-open(root: *u8, relative: *u8, recursive: i32): ptr
+  // Synchronous identity check. The bound scan copies both IDs and config path on open.
+  fn(extern("red_scan_root_id")) scan-root-id(root: *u8, out: *file-identity): i32
+  fn(extern("red_scan_open_bound")) scan-open-bound(root: *u8, relative: *u8, recursive: i32,
+    expected: *file-identity, config-path: *u8, config-id: *file-identity): ptr
   fn(extern("red_project_scan")) project-scan(root: *u8, hidden: i32,
     state-path: *u8, state-id: *file-identity, config-path: *u8, config-id: *file-identity): ptr
   fn(extern("red_project_scan_with_filters")) project-scan-with-filters(root: *u8, hidden: i32,

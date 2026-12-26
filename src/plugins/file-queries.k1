@@ -3,6 +3,7 @@ let FILE_REPLY_BYTES: size = 2 * arena/mb
 let MAX_DIRECTORY_ENTRIES: size = 4096
 let MATCH_DETAIL_BYTES: size = 2048
 
+type tree-query = either { inactive, listing, ready }
 type directory-error = either { regular-file, missing }
 type file-result = {
   group: size, key: string, line: size, json: string, display: ?*dialog-item, target: ?*project-target,
@@ -21,6 +22,7 @@ type file-query = {
   path: string,
   relative: string,
   content: bool,
+  tree: tree-query,
   preview: bool,
   hidden: bool,
   ignored: bool,
@@ -128,7 +130,7 @@ ns for file-query {
     let storage = arena/init(64 * arena/kb)
     storage.push[file-query](.{
       storage, owner, request, call, scan = ptr/null, path = "", relative = ".", content = false, preview = false,
-      hidden = false, ignored = false,
+      hidden = false, ignored = false, tree = :inactive,
       generation = 0, project = :none, stamp = :none, panel-stamp = :none, matcher = .0, progress = .0, row = .0,
       entry = storage.alloc-buffer[u8](4096),
       file = .0, length = 0, rows = .0, bytes = 0, total = 0, truncated = false, cancelled = false, issue = :none,
@@ -208,13 +210,15 @@ ns for file-query {
   }
 
   fn _entry(*self, name: string, directory: bool) {
+    if self.tree == :listing and not _safe-breadcrumb(name) { return }
     let kind = if directory "directory" else "file"
     let prefix = if self.path.ends-with("/") self.path else "${self.path}/"
     let path = json/to-string("$prefix$name")
     let entry = `{"name":${json/to-string(name)},"path":$path,"kind":"$kind"}`
     let key = string-builder/new()
     for c in name { key.write-char(c.to-ascii-lower()) }
-    self._add(if directory 0 else 1, key.build(), self.total, entry, :none)
+    let display: ?dialog-item = if (self.tree == :listing) :some (.0 | .{ label = name }) else :none
+    self._add(if directory 0 else 1, key.build(), self.total, entry, display)
   }
 
   fn _record-match(*self, root: string, text: string): bool {
@@ -317,11 +321,18 @@ ns for file-query {
     :ok false
   }
 
-  fn open(*self, root: string, state: plugin-data): status {
+  fn open(*self, root: string, plugins: *plugin-host): status {
+    let state = plugins.data
     let private = state.path
     let target = workspace-path(root, self.relative)
     if private.non-empty() and (target == private or target.starts-with("$private/")) { return :err FILE_DENIED }
-    self.scan = host/scan-open(root.to-c(), self.relative.to-c(), if self.content 1 else 0)
+    self.scan = if self.tree == :listing {
+      require plugins.file-root is :some expected else { return :err FILE_DENIED }
+      let identity = expected
+      let startup = plugins.restore.&
+      host/scan-open-bound(root.to-c(), self.relative.to-c(), 0, identity.&,
+        startup.config-path.to-c(), startup.config-id.&)
+    } else host/scan-open(root.to-c(), self.relative.to-c(), if self.content 1 else 0)
     if self.scan.is-null() { return :err FILE_DENIED }
     // Keep the identity of the descriptor that supplied plugin state
     // excluded even if the file subsequently moves to another name.
@@ -379,18 +390,23 @@ ns for plugin-host {
 
 ns for workspace {
   fn _start-query(*self, item: plugin, binding: *document-binding, name: string, params: rpc-value): status {
-    if (not binding.files) or self.plugins.query.is-some() or self.quit or host/millis() >= item.deadline {
-      return :err FILE_DENIED
-    }
+    if self.plugins.query.is-some() or self.quit or host/millis() >= item.deadline { return :err FILE_DENIED }
+    if binding.reader == :tree {
+      require item.reader == :tree and self.plugins.permits-reader(item) and binding.calls == 1 and
+          name == "ListDirectory" and params.get("path") is :some :str "." else { return :err FILE_DENIED }
+    } else if (not binding.files) or item.reader != :inactive { return :err FILE_DENIED }
     let query = file-query/new(item.generation, item.last-id, binding.calls)
+    if binding.reader == :tree { query.tree = :listing }
     if query.configure(name, params) is :err reason { query.storage.release(); return :err reason }
-    if query.open(self.root, self.plugins.data) is :err reason { query.release(); return :err reason }
+    if query.open(self.root, self.plugins.&) is :err reason { query.release(); return :err reason }
     self.plugins.query = :some query
     :ok
   }
 
   fn _advance-query(*self, query: *file-query, item: plugin, batch: *plugin-batch): status {
-    require batch.sent and batch.operation is :command and batch.documents.files and item.lua and
+    let tree = query.tree == :listing
+    let permitted = if tree self._current-reader(item, batch) else batch.documents.files
+    require batch.sent and batch.operation is :command and permitted and item.lua and
         batch.documents.calls == query.call and item.generation == query.owner and item.last-id == query.request and
         host/millis() < item.deadline and host/child-quiet(item.child) == 1 else { return :err COMMAND_FAILED }
     let result: result[string, string] = :err "Search cancelled"
@@ -400,6 +416,16 @@ ns for workspace {
         :ok true -> { result = :ok `{"ok":true,"value":${query.response(self.root)}}` },
         :err error -> { result = :err error },
       }
+    }
+    if tree {
+      // Retain only the sorted snapshot through the second call. The registry
+      // also releases it on timeout, invalid reply or generation retirement.
+      query.close-scan()
+      require result is :ok body and body.len() <= MAX_PLUGIN_PAYLOAD and query.issue is :none and
+          self._current-file-root() and self._current-reader(item, batch) else { return :err FILE_DENIED }
+      item.respond(query.call, result).try
+      query.tree = :ready
+      return :ok
     }
     defer self.plugins.close-query()
     item.respond(query.call, result)

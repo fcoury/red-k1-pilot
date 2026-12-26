@@ -146,13 +146,21 @@ impl Guest {
                 "invalid project open grant"
             );
         }
-        let modes = ["history", "git_status", "project_search"];
+        let modes = [
+            "history",
+            "git_status",
+            "project_search",
+            "directory_command",
+        ];
         let mut requested = modes.into_iter().filter(|key| msg.get(*key).is_some());
         let mode = requested.next();
         if let Some(key) = mode {
             ensure!(
-                msg[key] == true
-                    && requested.next().is_none()
+                (if key == "directory_command" {
+                    msg[key].as_str().is_some_and(valid_name)
+                } else {
+                    msg[key] == true
+                }) && requested.next().is_none()
                     && msg["language"] == "lua"
                     && manifest.is_none()
                     && msg["discovered"] != true
@@ -185,7 +193,7 @@ impl Guest {
                     fields.remove("project_panel_restore");
                 }
                 if let Some(key) = mode {
-                    config[key] = true.into();
+                    config[key] = msg[key].clone();
                 }
                 if msg["project_search"] == true {
                     config["project_toggle"] = (msg["project_toggle"] == true).into();

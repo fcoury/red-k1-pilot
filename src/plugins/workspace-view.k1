@@ -7,6 +7,7 @@ type workspace-view = {
   detail: span[workspace-line],
   filter: string,
   rows-only: bool,
+  tree-width: size,
   selected: size, // One-based on the wire. Zero means no selectable rows.
   requested: size,
   closing: bool,

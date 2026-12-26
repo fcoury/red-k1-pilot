@@ -1,7 +1,8 @@
 -- Loaded once per VM. The script receives only the environment and the
 -- red table. Registration closes before callbacks become accessible.
 local message, warning, captured, request, array, setting, null, dialogs, freeze, services, workspace,
-    breadcrumbs, defer_symbols, install_chain, install_project, project_access, install_workspace, git_clock = ...
+    breadcrumbs, defer_symbols, install_chain, install_project, project_access, install_workspace,
+    git_clock, directory_command, install_tree = ...
 local commands, events, loading = {}, {}, true
 local hooks, config, tests = {}, {}, {}
 local red = {
@@ -98,7 +99,10 @@ end
 
 local function call(method, params, callback, document)
     local reply
-    if method == "GetConfig" then
+    if modal and modal.panel and (method == "GetWindows" or method == "GetGitStatus") then
+        -- Directory access does not grant window paths or a Git service.
+        reply = { ok = false, error = "Access denied", windows = array() }
+    elseif method == "GetConfig" then
         assert(queue or (initializing and callback), "blocking configuration read outside a task")
         reply = { ok = true, value = { value = setting(params.key) } }
     else
@@ -129,6 +133,10 @@ local function call(method, params, callback, document)
             code = reply.code or "host_error",
             result = reply,
         }
+    end
+    if modal and modal.panel and method == "ListDirectory" then
+        assert(reply.ok, reply.error)
+        modal.capture(value)
     end
     if callback then
         local payload = value
@@ -379,6 +387,16 @@ local env = {
 
 return env, red, function()
     loading = false
+    if install_tree then
+        modal = install_tree(red, events, directory_command, current, request, call, null)
+        if modal then
+            local selected = {}
+            for _, command in ipairs(commands) do
+                if command.name == directory_command then selected[#selected + 1] = command end
+            end
+            commands, events, hooks, config = selected, {}, {}, {}
+        end
+    end
     if modal then
         assert(modal.event and #commands == 1 and not commands[1].agent and not commands[1].arguments)
     end
@@ -386,5 +404,5 @@ return env, red, function()
         command.run = wrap(command.run)
     end
     return commands, events, hooks, configure, #config > 0, service_handlers,
-        project and project.panel and project.panel.event
+        project and project.panel and project.panel.event, modal and modal.panel
 end

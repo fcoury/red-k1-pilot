@@ -1,8 +1,38 @@
 ns for grid {
+  // Shift only the frame, leaving the editor layout and status untouched.
+  // Remove a wide glyph cut by the right edge before moving cells backwards.
+  fn _tree(self, prompt: *plugin-dialog, area: bounds) {
+    let view = prompt.view
+    let width = view.tree-width.min(area.width - 2)
+    let offset = width + 1
+    let height = area.height - 2
+    let first = _back(view.selected, height)
+    for y in 0.until(height) {
+      let row = self.row(y)
+      let end = area.width - offset
+      self._clip-left(end, y)
+      while end > 0 {
+        end = end - 1
+        row.[end + offset] = row.[end]
+      }
+      let index = first + y
+      let active = index + 1 == view.selected
+      let ink = if active DIALOG_ACTIVE else CURRENT
+      self.fill(0, y, width, ink)
+      self.put(width, y, "│", DIALOG_EDGE)
+      if index >= view.rows.len() { continue }
+      if active { self.put(0, y, "›", ink) }
+      let _ = self._dialog-label(1, y, width - 1, view.rows.[index].left, ink)
+    }
+    self.fill(0, area.height - 1, area.width, CURRENT)
+    let _ = self.label(0, area.height - 1, "q close · ${prompt.message} · Git unavailable", DIALOG_EDGE)
+  }
+
   // Fill the full modal surface so shrinking either pane cannot leave old
   // labels, detail lines or editor cells behind. All dimensions are cells.
   fn _workspace(self, prompt: *plugin-dialog, area: bounds) {
     let view = prompt.view
+    if view.tree-width > 0 { return self._tree(prompt, area) }
     let width = area.width
     let body = area.height - 4
     for y in 0.until(area.height) { self.fill(0, y, width, CURRENT) }

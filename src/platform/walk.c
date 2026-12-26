@@ -393,22 +393,44 @@ static int push_level(struct plugin_scan *s, int fd, size_t n) {
     return 0;
 }
 
+// Open the resolved root without following a replacement in any ancestor.
+static int scan_root(const char *root) {
+#ifdef O_NOFOLLOW_ANY
+    return open(root, O_DIRECTORY | O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC);
+#else
+    return open(root, scan_flags);
+#endif
+}
+
+int red_scan_root_id(const char *root, uint64_t id[2]) {
+    if (!root || *root != '/' || !id) return 0;
+    int fd = scan_root(root);
+    if (fd < 0) return 0;
+    struct stat st;
+    int ok = fstat(fd, &st) == 0;
+    close(fd);
+    if (!ok) return 0;
+    id[0] = (uint64_t)st.st_dev;
+    id[1] = (uint64_t)st.st_ino;
+    return 1;
+}
+
 static struct plugin_scan *scan_open(const char *root, const char *relative,
-                                     int recursive, int project, int include_ignored) {
+                                     int recursive, int project, int include_ignored,
+                                     const uint64_t *expected) {
     if (!root || *root != '/' || !relative || !*relative ||
         strlen(relative) >= PATH_MAX - 1) return NULL;
     struct plugin_scan *s = calloc(1, sizeof *s);
     if (!s) return NULL;
     s->rules = calloc(1, sizeof *s->rules);
     s->recursive = recursive;
-    // The workspace root was resolved at startup. Reject a substituted
-    // symlink in any ancestor before reading ignore rules or opening files.
-#ifdef O_NOFOLLOW_ANY
-    int fd = open(root, O_DIRECTORY | O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC);
-#else
-    int fd = open(root, scan_flags);
-#endif
+    int fd = scan_root(root);
     if (fd < 0 || !s->rules) goto fail;
+    if (expected) {
+        struct stat st;
+        if (fstat(fd, &st) || (uint64_t)st.st_dev != expected[0] ||
+            (uint64_t)st.st_ino != expected[1]) goto fail;
+    }
     s->rules->project = project;
     s->rules->include_ignored = include_ignored;
     if (scan_rules(s->rules, fd, 0)) goto fail;
@@ -453,7 +475,17 @@ fail:
 }
 
 struct plugin_scan *red_scan_open(const char *root, const char *relative, int recursive) {
-    return scan_open(root, relative, recursive, 0, 0);
+    return scan_open(root, relative, recursive, 0, 0, NULL);
+}
+
+struct plugin_scan *red_scan_open_bound(const char *root, const char *relative, int recursive,
+        const uint64_t *expected, const char *config_path, const uint64_t *config_id) {
+    if (!expected || !config_path || !config_id || strlen(config_path) >= PATH_MAX) return NULL;
+    struct plugin_scan *s = scan_open(root, relative, recursive, 0, 0, expected);
+    if (!s) return NULL;
+    strcpy(s->config_path, config_path);
+    memcpy(s->config_id, config_id, sizeof s->config_id);
+    return s;
 }
 
 void red_scan_exclude(struct plugin_scan *s, uint64_t device, uint64_t inode) {
@@ -470,7 +502,7 @@ struct plugin_scan *red_project_scan_with_filters(
         (include_ignored != 0 && include_ignored != 1) ||
         (hidden != 0 && hidden != 1) || strlen(root) >= PATH_MAX ||
         strlen(state_path) >= PATH_MAX || strlen(config_path) >= PATH_MAX) return NULL;
-    struct plugin_scan *s = scan_open(root, ".", 1, 1, include_ignored);
+    struct plugin_scan *s = scan_open(root, ".", 1, 1, include_ignored, NULL);
     if (!s) return NULL;
     s->rules->include_hidden = hidden;
     strcpy(s->rules->root, root);

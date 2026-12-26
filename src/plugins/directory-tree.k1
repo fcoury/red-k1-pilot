@@ -1,0 +1,41 @@
+ns for workspace {
+  fn _current-file-root(self: *workspace): bool {
+    let current: file-identity = .0
+    host/scan-root-id(self.root.to-c(), current.&) == 1 and self.plugins.file-root == :some current
+  }
+
+  // The guest acknowledges the same listing it received. No guest row,
+  // path or selection reaches the grid. Copy labels before closing the query.
+  fn _tree-dialog(self: *workspace, item: plugin, params: rpc-value): result[*plugin-dialog, string] {
+    require self.plugins.query is :some query and query.tree == :ready and
+        query.owner == item.generation and query.request == item.last-id and query.call == 1 and
+        (not query.cancelled) and query.scan.is-null() and
+        _only-fields(params, ["id", "width", "count", "truncated"]) and
+        params.get("id") is :some :str panel and panel == item.directory-panel and
+        _unsigned(params.get("width")) is :some width and width > 0 and width <= 120 and
+        _unsigned(params.get("count")) == :some query.rows.len() and
+        params.get("truncated") is :some :bool truncated and truncated == query.truncated and
+        self._current-file-root() else { return :err INVALID_DIALOG }
+    let leaf = "/"
+    for part in self.root.split("/") { if part.non-empty() { leaf = part } }
+    if not _safe-breadcrumb(leaf) { return :err INVALID_DIALOG }
+    let path = self.files.[self.active].path()
+    let prefix = workspace-path(self.root, "")
+    let active = if path.starts-with(prefix) path.drop(prefix.len()) else ""
+    let prompt = plugin-dialog/init(:workspace)
+    let rows = prompt.storage.alloc-buffer[workspace-row](query.rows.len() + 1)
+    rows.[0] = .0 | .{ left = "▾ $leaf".copied-in(prompt.storage) }
+    let selected: size = 1
+    for entry in query.rows {
+      require entry.display is :some display else { prompt.storage.release(); return :err INVALID_DIALOG }
+      let name = display.label
+      let folder = entry.group == 0
+      if (not folder) and active == name { selected = it-index + 2 }
+      let label = if folder "  ▸ $name" else "    $name"
+      rows.[it-index + 1] = .0 | .{ left = label.copied-in(prompt.storage) }
+    }
+    prompt.message = if truncated "limited snapshot" else "snapshot"
+    prompt.view = .0 | .{ rows = rows.as-span(), selected, rows-only = true, tree-width = width }
+    :ok prompt
+  }
+}

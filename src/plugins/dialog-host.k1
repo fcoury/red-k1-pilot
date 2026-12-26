@@ -24,7 +24,9 @@ ns for workspace {
     // command recovers from the correlated error with another dialog.
     let installed = false
     defer { if not installed { self.plugins.dismiss-dialog() } }
-    let prompt = plugin-dialog/new(kind, params).try
+    let prompt = if item.reader == :tree {
+      self._tree-dialog(item, params).try
+    } else plugin-dialog/new(kind, params).try
     defer { if not installed { prompt.storage.release() } }
     prompt.generation = item.generation
     prompt.request = item.last-id
@@ -126,7 +128,7 @@ ns for workspace {
     } else if prompt.live.handle != 0 { return self._finish-symbol-search(prompt, item, value) }
     if prompt.kind is :workspace {
       if not self._current-reader(item.*, self.plugins.queue.[0].&) { return :err COMMAND_FAILED }
-      if item.reader == :git-status and value != "null" { return :err COMMAND_FAILED }
+      if item.reader != :history and value != "null" { return :err COMMAND_FAILED }
       // Keep queued input with this modal through the final empty acknowledgement.
       prompt.submitted = true
       prompt.view.closing = value == "null"

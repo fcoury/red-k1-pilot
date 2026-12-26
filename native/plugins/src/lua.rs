@@ -429,6 +429,7 @@ fn host_request(
                     | "DocumentUndo"
                     | "EditHistory"
                     | "UpdateWorkspace"
+                    | "UpdateTreePanel"
                     | "GetEditorInfo"
                     | "GetWindows"
                     | "GetViewportLayout"
@@ -587,6 +588,7 @@ pub(super) struct Plugin {
     configure: Function,
     service_handlers: Function,
     panel_event: Option<Function>,
+    directory_panel: Option<String>,
     active: bool,
     triggers: Option<package::Activation>,
     meter: Arc<AtomicUsize>,
@@ -795,6 +797,10 @@ impl Plugin {
                 lua.create_function(move |_, ()| Ok(start.elapsed().as_millis() as u64))
             })
             .transpose()?;
+        let directory = config["directory_command"].as_str().filter(|_| !readonly);
+        let install_tree = directory
+            .map(|_| lua.load(include_str!("tree.lua")).into_function())
+            .transpose()?;
         let (env, ctx, finish): (Table, Table, Function) =
             lua.load(include_str!("bindings.lua")).call((
                 emit(&lua, state.clone(), "Print", readonly)?,
@@ -828,7 +834,13 @@ impl Plugin {
                     None
                 },
                 project_search,
-                (project_access, install_workspace, git_clock),
+                (
+                    project_access,
+                    install_workspace,
+                    git_clock,
+                    directory,
+                    install_tree,
+                ),
             ))?;
         sdk::install(&lua, &ctx)?;
         viewport::install(&lua, &ctx, state.clone(), readonly)?;
@@ -850,6 +862,7 @@ impl Plugin {
             configured,
             service_handlers,
             panel_event,
+            directory_panel,
         ): (
             Table,
             Table,
@@ -858,6 +871,7 @@ impl Plugin {
             bool,
             Function,
             Option<Function>,
+            Option<String>,
         ) = finish.call(())?;
         let mut hooks = BTreeMap::new();
         for pair in declarations.pairs::<String, Function>() {
@@ -906,6 +920,7 @@ impl Plugin {
             configure,
             service_handlers,
             panel_event,
+            directory_panel,
             active: false,
             triggers: None,
             source: source.to_owned(),
@@ -920,6 +935,9 @@ impl Plugin {
         }).collect::<Vec<_>>();
         let mut result =
             json!({"commands":commands,"events":self.events.keys().collect::<Vec<_>>()});
+        if let Some(id) = &self.directory_panel {
+            result["directory_panel"] = json!(id);
+        }
         if self.hooks.contains_key("state_export") {
             result["exports"] = json!(true);
         }

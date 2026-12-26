@@ -26,13 +26,7 @@ fn _valid-grant(grant: string): bool {
 }
 
 // A reader owns one modal command. It cannot inherit ordinary Lua grants.
-type workspace-reader = either { inactive, history, git-status }
-
-ns for workspace-reader {
-  fn command(self): string {
-    if self is { :history -> "AgentHistory", :git-status -> "GitDashboard", :inactive -> "" }
-  }
-}
+type workspace-reader = either { inactive, history, git-status, tree }
 
 type plugin-command = { name: string, agent: bool, arguments: bool }
 
@@ -63,6 +57,8 @@ type plugin = {
   reads-references: bool,
   reads-project: bool,
   reader: workspace-reader,
+  directory-command: string, // Borrows the startup grant until shutdown.
+  directory-panel: string,
   exports: bool,
   before-exit: bool,
   commands: span[plugin-command],
@@ -83,7 +79,7 @@ ns for plugin {
       reads-inlay = false, reads-breadcrumbs = false, last-inlay = 0, inlay-origin = .0,
       breadcrumb-origin = :none, outline-origins = .0, last-breadcrumb = 0, accepts-bar-action = false,
       reads-workspace-symbols = false, reads-references = false, reads-project = false, reader = :inactive,
-      generation = 0, commands = .0, events = .0,
+      directory-command = "", directory-panel = "", generation = 0, commands = .0, events = .0,
       last-id = 0, deadline = 0,
     }
   }
@@ -102,6 +98,12 @@ ns for plugin {
     :none
   }
 
+  fn reader-command(self): string {
+    if self.reader is {
+      :history -> "AgentHistory", :git-status -> "GitDashboard", :tree -> self.directory-command, :inactive -> "",
+    }
+  }
+
   fn _lua-hook(self, reply: rpc-value, key: string): result[bool, string] {
     require reply.get(key) is :some value else { return :ok false }
     require value is :bool enabled else { return :err LOAD_FAILED }
@@ -110,15 +112,21 @@ ns for plugin {
   }
 
   fn register(*self, reply: rpc-value): status {
-    require _only-fields(reply, ["id", "commands", "events", "exports", "effects", "before_exit"]) and
+    if reply.get("directory_panel") is :some panel {
+      require self.reader == :inactive and self.directory-command.non-empty() and
+          panel is :str id and _valid-owner(id) else { return :err LOAD_FAILED }
+      self.reader = :tree
+      self.directory-panel = id.copied-in(self.storage)
+    }
+    require _only-fields(reply, ["id", "commands", "events", "exports", "effects", "before_exit", "directory_panel"]) and
       reply.get("id").is-some() and
       reply.get("commands") is :some :array commands and commands.len() <= 128 and
       reply.get("events") is :some :array events else { return :err LOAD_FAILED }
     if self.reader != :inactive {
       require self.lua and self.explicit-startup and (not (self.packaged or self.discovered)) and
-          _only-fields(reply, ["id", "commands", "events"]) and events.is-empty() and
+          reply is :object fields and fields.len() == (if (self.reader == :tree) 4 else 3) and events.is-empty() and
           commands.len() == 1 and commands.[0].get("name") is :some :str reader-name and
-          reader-name == self.reader.command() and
+          reader-name == self.*.reader-command() and
           commands.[0].get("agent") is :some :bool false and
           commands.[0].get("arguments") is :some :bool false else { return :err LOAD_FAILED }
     }
@@ -219,6 +227,7 @@ type plugin-host = {
   document-grants: span[string],
   workspace-grants: span[string],
   file-grants: span[string],
+  file-root: ?file-identity,
   search-grants: span[string],
   search-epoch: u64,
   agent-grants: span[string],
@@ -335,13 +344,29 @@ ns for plugin-host {
   }
 
   fn reader-source(self: *plugin-host, reader: workspace-reader): script-grant {
-    if reader is { :history -> self.history-source, :git-status -> self.git-source, :inactive -> .0 }
+    if reader is { :history -> self.history-source, :git-status -> self.git-source, :inactive or :tree -> .0 }
+  }
+
+  // A single explicit command can narrow its file grant to a root listing.
+  fn directory-command(self: *plugin-host, owner: string): string {
+    let command = ""
+    for grant in self.file-grants {
+      let parts = grant.split-once("/")
+      if parts.before != owner { continue }
+      if command.non-empty() { return "" }
+      command = parts.after ? ""
+    }
+    command
   }
 
   fn permits-reader(self: *plugin-host, item: plugin): bool {
+    let allowed = if item.reader == :tree {
+      self.file-root.is-some() and item.directory-panel.non-empty() and
+        item.directory-command == self.directory-command(item.owner)
+    } else item.path == self.reader-source(item.reader).path
     item.reader != :inactive and item.lua and item.explicit-startup and (not (item.discovered or item.packaged)) and
-      item.path == self.reader-source(item.reader).path and item.path.ends-with("/${item.owner}.lua") and
-      item.commands.len() == 1 and item.commands.[0].name == item.reader.command() and
+      allowed and item.path.ends-with("/${item.owner}.lua") and
+      item.commands.len() == 1 and item.commands.[0].name == item.reader-command() and
       not (item.commands.[0].arguments or item.commands.[0].agent)
   }
 
