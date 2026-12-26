@@ -31,6 +31,23 @@ env -u NO_COLOR ./bin/red-k1 --plugin-host "$PWD/bin/red-k1-plugins" \
 
 Try `:plugins`, `:Buffers`, `:HelloHusk` and `:agent buffers/CountBuffers dirty=true`. The last command runs a local read-only tool against the editor's current buffer list. See [plugin commands and limits](src/cli/README.md#plugins).
 
+## Inspect a directory with NeoTree
+
+With the editor and plugin worker built, run this from the pilot root.
+
+```fish
+env -u NO_COLOR ./bin/red-k1 --root src \
+    --plugin-host "$PWD/bin/red-k1-plugins" \
+    --plugin reference/plugins/neotree.lua \
+    --grant-files neotree/NeoTree src/editor.k1
+```
+
+1. **Open the tree.** Enter `:NeoTree`. The left panel lists the immediate children of `src` and selects `editor.k1`.
+2. **Move.** Use `j`, `k` or the arrow keys. The document stays in place.
+3. **Return.** Press `q` or Escape. Reopen the command for a fresh listing. Use `:qa!` to exit.
+
+Choose an ordinary directory with `--root`. The current view is a read-only snapshot. Folder expansion, file opening, watches and Git decorations remain unavailable. Read [what the file grant allows](src/cli/README.md#read-only-directory-panels) before using another script.
+
 ## Git status demo (fixture only)
 
 **G.34 is fixture-only. Ordinary Git repositories are unsupported.** The frozen launcher requires a private root under `/private/tmp` and rejects `.git/config`, which even `git init` creates. Leave your own repository and configuration intact.
@@ -695,6 +712,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-32` | [Save and reopen an exported search result](reports/phase-9.5-g-32/README.md) |
 | `phase-9.5-g-33` | [Inspect edits with AgentHistory](reports/phase-9.5-g-33/README.md) |
 | `phase-9.5-g-34` | [GitDashboard status demo (fixture only)](reports/phase-9.5-g-34/README.md) |
+| `phase-9.5-g-35` | [Read-only directory panels and NeoTree](reports/phase-9.5-g-35/README.md) |
 
 ## Earlier in-memory preview
 

@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.35
+
+The draft sorted names using ASCII and trusted an array that the guest could mutate in place. The comparator also mistook literal filename characters for UI delimiters. [Run 41](../../reports/phase-9.5-g-35/README.md) corrects all three. Hidden files, links, and automatic reveal beneath a subdirectory remain outside this read-only root view.
+
 ## Batch G.34
 
 **Fixture only.** The launcher requires a private root under `/private/tmp` and rejects `.git/config`. The initial draft accepted a replacement repository or linked exclude file, hid a trailing notice and blocked an ordinary command that shared a name. The first screen reader also ignored unexpected rows. [Run 40](../../reports/phase-9.5-g-34/README.md) records the reproductions, corrections, remaining limits and rollback.

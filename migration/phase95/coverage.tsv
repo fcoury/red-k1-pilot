@@ -76,9 +76,9 @@ call	CloseWindowBar	ui.close_window_bar	D	partial	reports/phase-9.5-g-12/README.
 call	OpenWorkspace	ui.open_workspace	D	partial	reports/phase-9.5-g-34/README.md
 call	UpdateWorkspace	ui.update_workspace	D	partial	reports/phase-9.5-g-34/README.md
 call	CloseWorkspace	ui.close_workspace	D	partial	reports/phase-9.5-g-34/README.md
-call	CreatePanel	ui.create_panel	D	partial	reports/phase-9.5-g-32/README.md
+call	CreatePanel	ui.create_panel	D	partial	reports/phase-9.5-g-35/README.md
 call	UpdatePanel	ui.update_panel	D	partial	reports/phase-9.5-g-32/README.md
-call	UpdateTreePanel	ui.update_tree_panel	D	open	-
+call	UpdateTreePanel	ui.update_tree_panel	D	partial	reports/phase-9.5-g-35/README.md
 call	SetPanelStatus	ui.set_panel_status	D	open	-
 call	CancelWorkspaceSearch	workspace.cancel_search	E	partial	reports/phase-9.5-g-22/README.md
 call	CancelGitStatus	workspace.cancel_git_status	E	open	-
@@ -100,11 +100,11 @@ call	SetTextPanelComposerHistory	ui.set_text_panel_composer_history	D	open	-
 call	SetTextPanelStatus	ui.set_text_panel_status	D	open	-
 call	ClearTextPanelComposer	ui.clear_text_panel_composer	D	open	-
 call	SelectPanelRow	ui.select_panel_row	D	open	-
-call	FocusPanel	ui.focus_panel	D	partial	reports/phase-9.5-g-24/README.md
+call	FocusPanel	ui.focus_panel	D	partial	reports/phase-9.5-g-35/README.md
 call	RestorePanelFocus	ui.restore_panel_focus	D	open	-
-call	FocusEditor	ui.focus_editor	D	open	-
+call	FocusEditor	ui.focus_editor	D	partial	reports/phase-9.5-g-35/README.md
 call	SetPanelVisible	ui.set_panel_visible	D	open	-
-call	ClosePanel	ui.close_panel	D	partial	reports/phase-9.5-g-24/README.md
+call	ClosePanel	ui.close_panel	D	partial	reports/phase-9.5-g-35/README.md
 call	SpawnProcess	process.spawn	E	partial	reports/phase-9.5-g-34/README.md
 call	KillProcess	process.kill	E	partial	reports/phase-9.5-e/README.md
 call	RecordCursorMoved	editor.record_cursor_moved	B	open	-
@@ -139,7 +139,7 @@ call	ListRuntimeAssets	editor.list_runtime_assets	C	open	-
 call	GetTextDisplayWidth	editor.text_width	B	partial	reports/phase-9.5-b/README.md
 call	CharIndexToDisplayColumn	editor.char_index_to_display_column	B	partial	reports/phase-9.5-b/README.md
 call	DisplayColumnToCharIndex	editor.display_column_to_char_index	B	partial	reports/phase-9.5-b/README.md
-call	ListDirectory	workspace.list_directory	E	partial	reports/phase-9.5-e/README.md
+call	ListDirectory	workspace.list_directory	E	partial	reports/phase-9.5-g-35/README.md
 call	SearchWorkspaceContent	workspace.search_content	E	partial	reports/phase-9.5-g-30/README.md
 call	SearchWorkspacePaths	workspace.search_paths	E	open	-
 call	GetGitStatus	workspace.git_status	E	open	-
@@ -183,7 +183,7 @@ event	file:saved	file:saved	B	partial	reports/phase-9.5-b/README.md
 event	filesystem:changed:<id>	filesystem:changed:<id>	E	open	-
 event	lsp:progress	lsp:progress	E	partial	reports/phase-9.5-g-6/README.md
 event	mode:changed	mode:changed	B	partial	reports/phase-9.5-b/README.md
-event	panel:event:<id>	panel:event:<id>	D	partial	reports/phase-9.5-g-27/README.md
+event	panel:event:<id>	panel:event:<id>	D	partial	reports/phase-9.5-g-35/README.md
 event	process:<id>	process:<id>	E	partial	reports/phase-9.5-g-34/README.md
 event	search:cleared	search:cleared	B	partial	reports/phase-9.5-g-2/README.md
 event	search:highlighted	search:highlighted	B	partial	reports/phase-9.5-g-2/README.md
@@ -229,7 +229,7 @@ helper	text.trim	text.trim	C	partial	reports/phase-9.5-c/README.md
 helper	text.lower	text.lower	C	partial	reports/phase-9.5-c/README.md
 helper	text.is_whitespace	text.is_whitespace	C	partial	reports/phase-9.5-c/README.md
 helper	text.byte_to_char	text.byte_to_char	C	partial	reports/phase-9.5-c/README.md
-helper	tree.update_directory	tree.update_directory	D	open	-
+helper	tree.update_directory	tree.update_directory	D	partial	reports/phase-9.5-g-35/README.md
 helper	tree.status_entries	tree.status_entries	D	open	-
 helper	diff.preview	diff.preview	D	open	-
 helper	util.equal	util.equal	C	partial	reports/phase-9.5-c/README.md

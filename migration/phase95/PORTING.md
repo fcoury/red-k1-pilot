@@ -1,5 +1,7 @@
 # Porting
 
+**Batch G.35.** Use one existing file grant and a matching panel registration. Keep the sorted root listing under the host's ownership. Validate the guest's final ordered entries against private immutable values. Mark the visible active file locally and expose no window path to the script.
+
 **Future batches.** Use disposable roots in the harness. Keep production authorization portable through the existing root and grant policy. Group checks by shared contract and applicable engines. Avoid adding per-plugin command branches when an existing capability covers the operation.
 
 **Batch G.34.** Keep status parsing and labels in the shipped Lua guest. Reserve process execution for the host. A row-only workspace uses the same input lifetime as a detail view, skips headings and makes a trailing notice visible at the last selectable row.

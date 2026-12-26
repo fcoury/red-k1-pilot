@@ -1,6 +1,6 @@
 # Red editor core
 
-The executable starts at [main.k1](main.k1#L972). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
+The executable starts at [main.k1](main.k1#L977). Its [workspace](cli/workspace.k1) manages open files and routes terminal commands. Each buffer keeps an [editor](editor.k1) with independent history. This type owns the current file buffer, window manager, configuration, mode and keyboard state. K1 collects companion methods in the same module, so the methods in [editor/vim.k1](editor/vim.k1) and [editor/helix.k1](editor/helix.k1) both operate on this editor.
 
 ## Follow a keypress
 
@@ -26,6 +26,12 @@ flowchart TD
     E -->|Prepared display| U[Renderer]
     U -->|Grid| Host
 ```
+
+## Follow a directory panel
+
+1. [Registration](plugins/registry.k1) matches one existing file grant to the directory command and panel listener. [The scanner](platform/walk.c) checks the resolved root before opening it.
+2. [The directory query](plugins/file-queries.k1) sorts entries and retains the checked listing. The [Lua adapter](../native/plugins/src/tree.lua) verifies that the guest returned the same ordered model.
+3. [The panel](plugins/directory-tree.k1) copies labels before releasing the query. [Selection](plugins/workspace-view.k1) and [drawing](ui/workspace.k1) reuse the workspace and grid. Focus stays with the panel until the guest acknowledges close.
 
 ## Follow GitDashboard (fixture only)
 

@@ -46,15 +46,7 @@
     "services",
     "agent-tools"
   ],
-  "active": {
-    "id": 41,
-    "mode": "expand",
-    "units": [
-      "compatibility"
-    ],
-    "minutes": 480,
-    "started": "2026-12-26T06:00:43.069494+00:00"
-  },
+  "active": null,
   "verified": null,
   "history": [
     {
@@ -698,6 +690,22 @@
         "sha256": "f2a279c46736c62573face383b3ac07f2db28ddd3faa91d4c136b4e3f2dd6316"
       },
       "ended": "2026-12-26T05:59:49.942908+00:00"
+    },
+    {
+      "id": 41,
+      "mode": "expand",
+      "units": [
+        "compatibility"
+      ],
+      "minutes": 480,
+      "started": "2026-12-26T06:00:43.069494+00:00",
+      "result": "revise",
+      "candidate": "f7cb991dcf678c3cdfc67b32444973f7b56532de",
+      "report": {
+        "file": "runs/41.md",
+        "sha256": "08d8b300ac289d42dba4e885af05c117bd78ede81a346d24b84112dbad1c76cb"
+      },
+      "ended": "2026-12-26T07:00:33.367673+00:00"
     }
   ]
 }

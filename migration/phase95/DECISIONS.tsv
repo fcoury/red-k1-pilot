@@ -206,3 +206,6 @@ compatibility	workspace:event:<id>	reference/src/plugin/workspace.rs	Keep select
 compatibility	GitDashboard	reference/plugins/git/refresh.lua	Permit only the explicit startup command and status job in the pinned disposable repo	partial
 compatibility	SpawnProcess	reference/plugins/git/commands.lua	Validate the entire request and deliver the raw output only after successful exit	partial
 compatibility	UpdateWorkspace	reference/plugins/git/dashboard.lua	Reuse modal selection for read-only lists and skip disabled section headings	partial
+compatibility	ListDirectory	reference/src/buffer/directory.rs	Group directories first and sort whole Unicode lowercase names in the shared query	partial
+compatibility	UpdateTreePanel	reference/src/plugin/tree.rs	Check the granted root model against the sorted listing before publishing	partial
+compatibility	FocusEditor	reference/plugins/neotree/panel.lua	Close the panel and restore editor focus without invoking any file operations	partial

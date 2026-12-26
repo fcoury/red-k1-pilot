@@ -1,0 +1,6 @@
+{
+  "debug": ["ordinary","allowed","generic","absent","swap","forged","reorder"],
+  "release": ["ordinary","allowed","generic","absent","swap","forged","reorder"],
+  "sanitize": ["ordinary","allowed","generic","absent","swap","forged","reorder"],
+  "asan": ["ordinary","allowed","generic","absent","swap","forged","reorder"]
+}

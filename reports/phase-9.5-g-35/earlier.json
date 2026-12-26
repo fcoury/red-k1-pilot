@@ -1,0 +1,35 @@
+{
+  "candidate": "f7cb991dcf678c3cdfc67b32444973f7b56532de",
+  "builds": {
+    "debug": "a88ada5cfe715bca709f447507e1bca8768f4f64e0cb592665d9867f332c4f33",
+    "release": "4eb64ca62eed19bff6af14807a0b6b5ed07d4f43733fa5eaae2553ad9a5a013a",
+    "sanitize": "c7f3d068f95808656a7ea2a625645a4c84b9ef2d5f02ebe7a9cb054a61bef248",
+    "asan": "e9ba72c1f5e0acd8032d12b06fbc63fa21a48f6d106e045f7f15bd4e16b438b8"
+  },
+  "workers": {
+    "debug": "79be026250c99c8143e17a5530c05e106eb2664bfea6198887c3072b7136d55a",
+    "release": "3541ae45ef1c07cf354aaa6a401a41b890aa149ad4f882e80d19f8439e690c63"
+  },
+  "inventory": {
+    "reports/phase-9.5-g-30/inventory.json": "8371913ba6a5435931aa1869c8944908dacf93ad7eb5af1fc1961e0f3a18b10a"
+  },
+  "checks": {
+    "phase95g34/verify.py": "pass",
+    "phase95g34/controls.py": "pass"
+  },
+  "previous": {
+    "reports/phase-9.5-g-34/earlier.json": "f2bdf8abc3c70f05397c716d087d1c222c21ba102086417bb9f329796aaaeade"
+  },
+  "count": 188,
+  "retried": [
+    "phase95g2/regressions_s.py",
+    "phase95g2/live_s.py",
+    "phase95g2/events_s.py",
+    "phase95g15/regressions_panes.py",
+    "phase95g16/review_scopes.py",
+    "phase95g16/regressions_scopes.py",
+    "reports/phase-9.5-g-8/terminal_v2.py",
+    "phase95g5/regressions_v.py",
+    "phase95g4/regressions_x.py"
+  ]
+}

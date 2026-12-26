@@ -714,6 +714,14 @@ The [stream example](../../examples/services/version.lua) listens for stdout, st
 
 Directory results stop at 4,096 entries. Content results stop at 500 rows. Both use a 2 MiB encoded item budget. Check the `truncated` flag. Long-running queries remain subject to the command deadline. Regex, live updates, filesystem writes, watcher APIs and general subprocess execution remain outside this trial.
 
+## Read-only directory panels
+
+Try [NeoTree](../../README.md#inspect-a-directory-with-neotree) with the supplied command. The existing `--root` policy applies to ordinary directories. A root defaults to the startup directory when omitted. Choose trusted code and scope the grant carefully. **An ordinary file grant can expose saved text.**
+
+- **Scope.** One matching `--grant-files OWNER/COMMAND` on a direct startup Lua script with a compatible panel listener narrows that command to a root listing and one read-only panel. The guest receives names, relative paths and kinds. The host chooses the initial selection locally. Other commands, file reads, writes, persistence, timers, providers and processes stay disabled for this reader.
+- **Listing.** Directories precede files. All `ListDirectory` clients now use Red's Unicode lowercase ordering. The panel omits hidden, ignored and unsafe entries, links, special files and private configuration and state. It marks a limited snapshot when the listing is truncated.
+- **Interaction.** Move with `j` or `k` and the up or down arrow. Press `q` or Escape to close and return to the editor. The panel clips the right of the visible document while focused. Reopening reads current names. The tree cannot open files, expand folders, watch for changes or decorate entries with Git status.
+
 ## Plugin dialogs
 
 Try [the dialog examples](../../README.md#try-plugin-dialogs). Only ordinary Lua commands may open a dialog. A dialog does not grant access to the document. The editor keeps one dialog in focus and suspends the command's remaining timeout while you decide.

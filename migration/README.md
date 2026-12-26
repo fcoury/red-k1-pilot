@@ -2,6 +2,17 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.35 checks
+
+Use the [existing build and inventory sequence](#phase-95g30-checks). The [directory adapter](../phase95g35/tree.py) runs the unchanged script in both terminals, using a fresh workspace separate from its home.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g35" python3 -B phase95g35/verify.py
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g35" python3 -B phase95g35/controls.py
+```
+
+Only the coordinator uses `--score` on a reviewed, frozen candidate with a fresh cohort. See the [contract](../phase95g35/contract.md) and [incremental evidence](../reports/phase-9.5-g-35/README.md).
+
 ## Phase 9.5G.34 checks
 
 **Fixture only.** The status runner requires a private configuration-free repository under `/private/tmp`. Ordinary repositories remain unsupported.
