@@ -1,5 +1,7 @@
 # G.36 · Lua value helpers
 
+**Revision 2.** Preserve the first reference from 5aba911 byte for byte. Require exactly one nil for missing field and discriminator results. Check source contents and shared references after list operations. For a raising helper discard any returned value before encoding an unexpected success. Compare a fresh reserved cohort only after rechecking the draft.
+
 Verify the 25 `util.*` entries in the Lua-only helper list for Red 705bf1bd203f49d99aeedd9468bad19a1ffa54bd. All declare phase `any`. Run each expression at package load and again in a separate ordinary handler. No Husk binding is declared. No production edits, live plugins, providers or permissions.
 
 - Use [the Phase C packages](../phase95c/cases_c.py), original CLI check and try, and the [real terminal runner](../phase95c/verify_c.py) in fresh homes. Observe the owner, registered command, typed result vector, dirty state and bytes on disk. Keep nil, no return and JSON null distinct where applicable. Exercise structural equality, reference identity, mutation, literal separators, defaults and Unicode scalar boundaries. Use only acyclic data.

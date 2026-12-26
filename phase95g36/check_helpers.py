@@ -18,7 +18,7 @@ spec = importlib.util.spec_from_file_location("cohort", ROOT / "phase95g31/check
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 runner.HERE, runner.WORK = HERE, WORK
-runner.BASE, runner.TRACE = HERE / "baseline.json", HERE / "visible.jsonl"
+runner.BASE, runner.TRACE = HERE / "baseline-v2.json", HERE / "visible.jsonl"
 runner.public = lambda: list(cases())
 runner.variants = lambda seed: list(cases(seed))
 
@@ -122,7 +122,7 @@ def receipts(inputs, rows):
 
 
 def freeze():
-    assert not runner.BASE.exists() and not runner.TRACE.exists()
+    assert not runner.BASE.exists()
     folder = Path(tempfile.mkdtemp(dir=STORE, prefix="util-g36-"))
     seed = secrets.token_bytes(32)
     (folder / "seed").write_bytes(seed)
@@ -151,7 +151,7 @@ def freeze():
             assert mutant["values"][3:] == ["absent", False, False]
             assert mutant != expected[i]
     assert data["inputs"] == guard()
-    runner.TRACE.write_bytes(trace)
+    assert runner.TRACE.read_bytes() == trace
     runner.BASE.write_text(json.dumps(data, indent=2) + "\n")
     runner.fixed()
 

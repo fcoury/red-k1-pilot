@@ -27,18 +27,24 @@ def helpers():
 # zero results and one nil, shallow copies and in-place changes.
 def examples():
     yield "equal", """
-return f({x,{k=N}},{x,{k=N}}),f({1},{1,2}),f({1,2},{1}),f({k=x},{k=false}),f(N,nil),f(x,x)
+local a,b={k=N},{k=N}; local t,v={x,a},{x,b}; local same=f(t,v)
+assert(t[1]==x and v[1]==x and t[2]==a and v[2]==b and a.k==N and b.k==N)
+return same,f({1},{1,2}),f({1,2},{1}),f({k=x},{k=false}),f(N,nil),f(x,x)
 """
     yield "copy", """
-local a={key=x, inner={N}}; local b=f(a)
+local original={N}; local a={key=x,inner=original}; local b=f(a)
+assert(a.inner==original and b.key==x and a.key==x and original[1]==N and #original==1)
 b.key="other"; b.inner[2]=x
 return a.key,b.key,b.inner[1],a.inner[2] or "absent",rawequal(a,b),rawequal(a.inner,b.inner)
 """
     yield "present", "return f(nil),f(N),f(false),f(0),f(''),f({})"
     yield "get", """
-local t={key={N,flag=false}}
-return f(t,"key",1)==N,f(t,"key","flag"),rawequal(f(t,"key"),t.key),
-       f(t,"absent",x)==nil,f(false,x)==nil,select("#",f(t,"key",1,x))
+local original={N,flag=false}; local t={key=original}
+assert(absent(f(t,"missing")) and absent(f(t,"key",1,x)))
+local values={f(t,"key",1)==N,f(t,"key","flag"),rawequal(f(t,"key"),original),
+       absent(f(t,"absent",x)),absent(f(false,x)),select("#",f(t,"key",1,x))}
+assert(t.key==original and original[1]==N and original.flag==false)
+return table.unpack(values)
 """
     yield "boolean", "return f(true),f(false,true),f(N,true),f(0),f(x,false),f(nil)"
     yield "text", "return f(x),f('',x),f(N,x),f(false),f(nil),f(1,'one')"
@@ -50,8 +56,11 @@ local n,pos=f("a\xff")
 return f(s),f({a=true,b=N}),f({x,N,false}),f({}),f(N),f(false),n==nil,pos
 """
     yield "slice", """
-local a={x,{N},3}; local b=f(a,0,2); b[1]=7
-return f(s,1,2),f(s,-3,-1),f(s,2),f(s,9),f(s,3,1),a[1],rawequal(a[2],b[2]),#b,f(a,2,2)
+local t={N}; local a={x,t,3}; local b=f(a,0,2)
+assert(b~=a and b[1]==x and b[2]==t); b[1]=7
+local empty=f(a,2,2)
+assert(#a==3 and a[1]==x and a[2]==t and a[3]==3 and t[1]==N)
+return f(s,1,2),f(s,-3,-1),f(s,2),f(s,9),f(s,3,1),a[1],rawequal(a[2],b[2]),#b,empty
 """
     yield "char_at", "return f(s,0),f(s,1),f(s,3),f(s,4),f(s,5),f('',0)"
     yield "starts_with", "return f(x..'.b',x..'.'),f('ab','.'),f(x,''),f(x,x..x)"
@@ -65,28 +74,36 @@ return f(s,1,2),f(s,-3,-1),f(s,2),f(s,9),f(s,3,1),a[1],rawequal(a[2],b[2]),#b,f(
     yield "replace", """return f("."..x.."..",".","%1"),f("foo",x,""),f(x..x,x,"")"""
     yield "contains", """
 local t={x}; local a={false,N,t}
-return f(x..".*",".*"),f(x,"."),f(a,N),f(a,false),f(a,t),f(a,{x})
+local found={f(a,N),f(a,false),f(a,t),f(a,{x})}
+assert(#a==3 and a[1]==false and a[2]==N and a[3]==t and t[1]==x)
+return f(x..".*",".*"),f(x,"."),table.unpack(found)
 """
     yield "without", """
 local t={x}; local a={N,t,N,false}; local b=f(a,N)
+local unchanged=f(a,x)
+assert(a~=b and unchanged~=a and #unchanged==4 and unchanged[2]==t)
+assert(#a==4 and a[1]==N and a[2]==t and a[3]==N and a[4]==false and t[1]==x)
 return b,#a,rawequal(b[1],t),f({x},x),f({x},N)
 """
     yield "reversed", """
 local t={x}; local a={N,false,t}; local b=f(a)
+assert(#a==3 and a[1]==N and a[2]==false and a[3]==t and t[1]==x)
 return b,a[1],rawequal(b[1],t),rawequal(a,b),f({})
 """
     yield "append", """
 local t={x}; local a={t,N}; local b=f(a,false)
+assert(#a==2 and a[1]==t and a[2]==N and t[1]==x)
 return b,#a,rawequal(a,b),rawequal(b[1],t),f({},x)
 """
     yield "extend", """
 local t={x}; local a={N}; local b={t,false}; local c=f(a,b)
+assert(#b==2 and b[1]==t and b[2]==false and t[1]==x)
 local self={x,1}; f(self,self)
 return a,rawequal(a,c),rawequal(a[2],t),#b,self
 """
     yield "kind", """
 return f({type=x,session_update=2,kind=3}),f({session_update=2,kind=3}),
-       f({kind=3,["$case"]=4}),f({["$case"]=4}),f({type=N})==N,f(false)==nil,f({})==nil
+       f({kind=3,["$case"]=4}),f({["$case"]=4}),f({type=N})==N,absent(f(false)),absent(f({}))
 """
 
 
@@ -155,8 +172,13 @@ def cases(seed=None):
             body = f"local n={rng.randrange(3,50)}; return " + EXTRA[key]
         for phase, ctx in (("load", "red"), ("handler", "ctx")):
             prefix = f'local f={ctx}.util.{key}; local x="{x}"; local N={ctx}.json.null; local s="A"..x.."é🌙"\n'
+            if key in ("get", "kind"):
+                prefix += 'local function absent(...) return select("#",...)==1 and ...==nil end\n'
             for outcome in (["value", "error"] if seed is None and key in ERRORS else ["value"]):
-                action = body if outcome == "value" else f"return f({ERRORS[key]})"
+                # Never let an unserializable return value count as a helper raising.
+                action = (
+                    body if outcome == "value" else f'f({ERRORS[key]}); return "unexpected success"'
+                )
                 expr = f"(function() {prefix}local function probe() {action} end; return {ctx}.json.encode({{probe()}}) end)()"
                 name = f"util.{key}/{phase}/" + ("reserved" if seed is not None else outcome)
                 yield package(
