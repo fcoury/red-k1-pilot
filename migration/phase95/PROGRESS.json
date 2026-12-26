@@ -46,7 +46,15 @@
     "services",
     "agent-tools"
   ],
-  "active": null,
+  "active": {
+    "id": 40,
+    "mode": "expand",
+    "units": [
+      "compatibility"
+    ],
+    "minutes": 480,
+    "started": "2026-12-26T05:13:41.656313+00:00"
+  },
   "verified": null,
   "history": [
     {

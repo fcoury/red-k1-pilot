@@ -1,0 +1,9 @@
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"both","rows":["▾ Staged 1","stage.txt ~","▾ Unstaged 1","stage.txt ~"],"selected":2}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"clean","rows":["Working tree clean"],"selected":0}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"new","rows":["▾ Untracked 1","new file.txt ?"],"selected":2}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"staged","rows":["▾ Staged 1","snow.txt +"],"selected":2}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"delete","rows":["▾ Unstaged 1","old.txt −"],"selected":2}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"rename","rows":["▾ Staged 1","renamed.txt ← old name.txt R"],"selected":2}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"nested","rows":["▾ Untracked 1","leaf.txt dir ?"],"selected":2}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"edit","rows":["▾ Unstaged 1","azul月.txt ~"],"selected":2}
+{"branch":"pilot (no upstream)  ↑0 ↓0","name":"unborn","rows":["▾ Untracked 1","fresh.txt ?"],"selected":2}

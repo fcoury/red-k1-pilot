@@ -1,0 +1,93 @@
+{
+  "inputs": {
+    "phase95g34/contract.md": "ed5a8aa9aaa80257486cf9809b1e2280bc3c4dbbcf3ae2d1b0f6f4e9b7440529",
+    "phase95g34/dashboard.py": "d626bddee7fdbe0d8456206796777a566c3185a0e85e0727e9a282bee5ff46be",
+    "phase95g34/verify.py": "720dcee8d7b0ed5662436542b196de37e5d633d1c61344e0de0bfe4eb688735d",
+    "phase95g33/verify.py": "d52b58066bb36331da63773630fb6f83a0f6140c3bda3efd5c5fba0069f8dc19",
+    "phase95g31/check.py": "d51c3ee21c740784f6dc9b26439874a5a0ac5593ec4d35c475320c1c7a54cd01",
+    "reference/src/plugin/lua/fixture.rs": "8d24af969f181819f610278900b84e41915ca51e1cc5f3f4272cbde30de134e4"
+  },
+  "cohort": "git-g34-1mxtcu3l",
+  "seed": "89a12e11c40f03cad10df24afdfd9a533c70dedcc2bf7570a221770fe05ac8d6",
+  "faults": 8,
+  "trace": "f2a1ff3b3756880a600d6929bd5a79e36629735688fec407fbaaf5dfb3548d44",
+  "public": [
+    {
+      "name": "both",
+      "input": "b37d50491599e1b27e0f6fa971c464ce4bcf7a6d1987ff2761143b0c9f804877",
+      "output": "7c1a47e0cc5669bc758aeea9dc669402b190a64980e8f43ff67f283f0b462bdc"
+    },
+    {
+      "name": "clean",
+      "input": "6ce62126cc29d09ab202ccc6286621fe3e0d00393961b1577555ec6818ea1b61",
+      "output": "8d82bcfe68dff0670470293758e970f03b3dbd9f64728685d48d90b2d312519d"
+    },
+    {
+      "name": "new",
+      "input": "58c9e58e0ecb0524b2ab49e4f0d14fcc2433dc77fc29e80a3750f6e53d011286",
+      "output": "35eb7e6307b8609411fe844bf29d877f385cce3d9b03d93d8f706a238361e27a"
+    },
+    {
+      "name": "staged",
+      "input": "8d4bec125bd3b5635caa13e941dfb214e8b4e0b026db59b11b7bfadbfc3b2989",
+      "output": "925edf3dbbeb77fccef6df7cb0cf134cfa0868d178d99daaa871d93642900311"
+    },
+    {
+      "name": "delete",
+      "input": "f9604460be40fa0f2e621cff87ed73369667d504ab7886d96c85ef144d836dc6",
+      "output": "b9ad6f2f91f7b84ede68929aed897cc3d13862af89fb6c04fe70ee8c2c48e4a9"
+    },
+    {
+      "name": "rename",
+      "input": "6bbbc132857ace71157cae966fa2cbf6406d8c1d8350510054998289bbc11736",
+      "output": "540ee587b46952ad785c7b391d3ffc8fd35cc226c2d3661993fc1bc3a2d54c8d"
+    },
+    {
+      "name": "nested",
+      "input": "c85e71e979cf6b361ea5357a0300448d0251400fb0e280077bc37b1a12683bad",
+      "output": "2d0d751b85eeee22946e8eca33ead304f3f97fd72a6ec550b3051b9d81df3b44"
+    },
+    {
+      "name": "edit",
+      "input": "f7512190aafc1e7265193238cd99233fb19f6b1836017ea1ff1216b48b836af0",
+      "output": "d82daaf9d54d68d138806b8459d49e0b4c6d67e43a4ec3efd34c2b2693c34c96"
+    },
+    {
+      "name": "unborn",
+      "input": "49248becbf2ebea654279bcc7444bc431bc01074b213f7240a4c05701b920e6e",
+      "output": "926bbcd2cb73aa1c8689a5e7c967fb1868a15621aefc3cfa88dbd5c9908ce168"
+    }
+  ],
+  "reserved": [
+    {
+      "name": "edit",
+      "input": "5751da6ff5059b339bb22a7d29d5e65452a3ab432a222438a4da1f34bda66f65",
+      "output": "d0be04a68f364fddcb143147a015ef8a99219ed4827fafeee69cb4811b21707e"
+    },
+    {
+      "name": "nested",
+      "input": "367c3364c106c7d1d91f888b3dbf42907c37f7d84cef0ad5cf2f80f1163c73c2",
+      "output": "baa72bea735ad5eeb1376d33940de712e7dcbc64f11cf1ec05b96e96e01d46cd"
+    },
+    {
+      "name": "rename",
+      "input": "9f7d5c48d74d25a7c4efa80913e60632973fbaf83c8c824f6c02874b33b35869",
+      "output": "4ac0610ace2609282988001503ce8ab424b90dbf350129a25abffcb9345c46cd"
+    },
+    {
+      "name": "new",
+      "input": "6fccdeced4df344beddf84a38fcdc9c33f627fdc6461b322c2b84e3352a718a1",
+      "output": "82ea52b5f055c971e6b6d38071ae4ac0d8e8f48457d0e7f90d8ba7edd37cbd39"
+    },
+    {
+      "name": "both",
+      "input": "ea87ae9b19f798468fd27b1aa89d1453500504ccea53dd374cdc0e55f666672a",
+      "output": "567f32ef19ca2fbbd0238fa1dde288811020903291bf6a18973ad64946a670f1"
+    },
+    {
+      "name": "clean",
+      "input": "dabf4b482a2a52a917564767aceedcc1b39091835bc7d88c5ff2917595ee1b3c",
+      "output": "53285663a800d05158d883082ff14300e819d1628becb5c8fee826367d1db3ff"
+    }
+  ]
+}
