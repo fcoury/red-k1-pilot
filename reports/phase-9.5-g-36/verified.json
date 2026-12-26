@@ -1,0 +1,29 @@
+{
+  "inputs": "526f48889fe04c8e24d2b605b6e67536dbb5daebe321d56de941f26fc8b3dc15",
+  "public": {
+    "debug": 84,
+    "release": 84,
+    "sanitize": 84,
+    "asan": 84
+  },
+  "reserved": {
+    "debug": 50,
+    "release": 50,
+    "sanitize": 50,
+    "asan": 50
+  },
+  "candidate": "58c5994ae2d1c67acf7f31b734f061134111b650",
+  "baseline": "8441e745b944d36b5db2a6cad2f8cae61ba66c820bc6a49736f0cd20bfe2febf",
+  "prior": {
+    "reports/phase-9.5-g-35/earlier.json": "a76f8ea40b22b551a2e424bbaefa8d53ab27feca9f396101cb648b986bed648c",
+    "reports/phase-9.5-g-35/health.json": "67fc2ca3e117b4aca3c22ad71bb50eb25d283a74585095120a3d213075846e3a",
+    "reports/phase-9.5-g-35/motion.json": "3b7b54b01286a73ed4267dd904cf8de151342322f378c23591d91ceb2c2b58dd",
+    "reports/phase-9.5-c/regressions.json": "a09fa091bd32a1334d8a68f6a247c4153455c78ceba4aba220b91c7938055ac5"
+  },
+  "regressions": {
+    "debug": 29,
+    "release": 29,
+    "sanitize": 29,
+    "asan": 29
+  }
+}

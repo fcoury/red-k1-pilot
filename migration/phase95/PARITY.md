@@ -2,6 +2,10 @@
 
 Phase 9.5 starts with Red host 0.23.0. See [the first batch contract](../../phase95/contract.md), [original style and test rules](../../MIGRATION.md) and [the phase gate](../../ROADMAP.md#phase-95-acceptance). Each batch needs an independent Rust witness, explicit failure probes, held-out comparison, real terminal coverage, earlier regressions and a review of resource lifetime and input responsiveness.
 
+## Batch G.36 Lua value helpers
+
+Use [keyed package probes](../../phase95g36/probes.py) at load time and inside a command. Compare typed output, command visibility and the phase of failure. Check source mutations and identity before serialization. Scope verification to the pinned Lua-only keys. Preserve the [prior build dependency](../../reports/phase-9.5-g-35/earlier.json) and use [version 2](../../phase95g36/contract.md) for scoring.
+
 ## Batch G.35 directory panels
 
 Use the [terminal contract](../../phase95g35/contract.md). Verify directory order, names, kinds, active selection, movement, close and focus. Preserve the host's root and file exclusions. The newer observer distinguishes actual labels from icons and dividers. Ordinary listings use the same Unicode order as tree panels.

@@ -2,6 +2,18 @@
 
 [The application source](../src/README.md) is separate from the pilot. Use [the native guide](../src/cli/README.md) to build and run the standalone editor. The in-memory comparison host remains available with `env -u NO_COLOR python3 -B phase6/show.py`.
 
+## Phase 9.5G.36 checks
+
+This verification-only batch uses the [G.35 binaries](../reports/phase-9.5-g-35/earlier.json). The [runner](../phase95g36/check_helpers.py) checks their content hashes and the pinned helper source before replaying the [public probes](../phase95g36/visible.jsonl). Run from the pilot root with the corresponding build receipts.
+
+```fish
+env -u NO_COLOR PYTHONPATH="$PWD/phase95g36" python3 -B phase95g36/check_helpers.py
+env -u NO_COLOR PYTHONPATH="$PWD/phase95c" python3 -B phase95c/regressions_c.py
+env -u NO_COLOR python3 -B migration/phase95/inventory.py
+```
+
+The coordinator uses `--score` only after review and freeze, with the reserved seed held outside Git. A changed build needs its own verified receipts before reuse. See the [contract](../phase95g36/contract.md) and [report](../reports/phase-9.5-g-36/README.md).
+
 ## Phase 9.5G.35 checks
 
 Use the [existing build and inventory sequence](#phase-95g30-checks). The [directory adapter](../phase95g35/tree.py) runs the unchanged script in both terminals, using a fresh workspace separate from its home.

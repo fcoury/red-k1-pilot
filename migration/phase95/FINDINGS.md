@@ -1,5 +1,9 @@
 # Findings
 
+## Batch G.36
+
+Reviewers showed that no return could masquerade as nil, mutation could escape when the expected and actual values shared a parent, and a JSON failure could masquerade as a helper exception. [Run 42](../../reports/phase-9.5-g-36/README.md) isolated those outcomes and checked the repairs against the original public results. Production stayed unchanged.
+
 ## Batch G.35
 
 The draft sorted names using ASCII and trusted an array that the guest could mutate in place. The comparator also mistook literal filename characters for UI delimiters. [Run 41](../../reports/phase-9.5-g-35/README.md) corrects all three. Hidden files, links, and automatic reveal beneath a subdirectory remain outside this read-only root view.

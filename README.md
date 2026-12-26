@@ -713,6 +713,7 @@ Keep completed work in `main`. At the end of every phase, commit the final repor
 | `phase-9.5-g-33` | [Inspect edits with AgentHistory](reports/phase-9.5-g-33/README.md) |
 | `phase-9.5-g-34` | [GitDashboard status demo (fixture only)](reports/phase-9.5-g-34/README.md) |
 | `phase-9.5-g-35` | [Read-only directory panels and NeoTree](reports/phase-9.5-g-35/README.md) |
+| `phase-9.5-g-36` | [Lua value helper verification](reports/phase-9.5-g-36/README.md) |
 
 ## Earlier in-memory preview
 

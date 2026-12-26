@@ -1,5 +1,7 @@
 # Porting
 
+**Batch G.36.** Verify Lua helpers in every declared phase. Count returns to distinguish a missing result from one nil. Retain the original nested references through the last call. For an expected exception discard the call's result before emitting a success marker so the encoder cannot disguise a wrong return as a helper error.
+
 **Batch G.35.** Use one existing file grant and a matching panel registration. Keep the sorted root listing under the host's ownership. Validate the guest's final ordered entries against private immutable values. Mark the visible active file locally and expose no window path to the script.
 
 **Future batches.** Use disposable roots in the harness. Keep production authorization portable through the existing root and grant policy. Group checks by shared contract and applicable engines. Avoid adding per-plugin command branches when an existing capability covers the operation.
